@@ -56,15 +56,21 @@ discrete definition of drift based on an implicit notion of rescaling.
 An embedded model can then be defined as a plain model on the rescaled
 arrival sequences, using the base model relation (assuming this
 relation does not depend on additional time values, which would
-otherwise need to be rescaled). On the other hand, rescaling does seem
-to make much sense for schedules. In general, the schedules of the
-embedded model might be significantly different from the base model
-ones, because the drifts might actually lead to schedule jobs in a
-different sequential order.
+otherwise need to be rescaled). Rescaling arrival sequences may alter
+the order of job arrival locally (though it is easy to constrain this
+not to happen), and it will alter that order globally, in the long run
+(by comulation of drifts). Still, arrival rescaling can be determined
+in a compositional way. There is no comparably easy and precise way to
+rescale the schedules, unless we implement the scheduler. In general,
+the schedules of the embedded model may differ in non-compositional
+ways from those in the base model, both because the drifts might lead
+to schedule jobs in a different sequential order and because of idle
+times.
 
 Nonetheless, we can constrain the definition of embedded model so to
-ensure that the order correspondence holds. This definition can also
-work as an abstract constraint on the drifts.  *)
+ensure that order preservation holds, locally, for arrivals as well as
+for schedules. This definition can also work as an abstract constraint
+on the drifts.  *)
 
 (*******************************************************************)
 
@@ -145,14 +151,23 @@ Definition clock := nat.
    clock in the model. *)
 Variable Scale : nat.
 
-(* A drift value is associated to each clock. *)
+(* A drift factor is associated to each clock. *)
 Variable Drift : clock -> nat.
 
-(* Sanity condition on drifts. Drifts are bounded by Scale, and they
-   should model only finer-grained divergences: we don't want a clock
-   to have an unitary interval which is half or less than another one.  *)
-Hypothesis DriftSanity : forall c, Drift c > Scale / 2                   
-                                /\ Drift c <= Scale.
+(* Main general condition on drifts. Drifts are bounded by Scale.
+   Notice that, since ideal time is going to be rescaled by Scale, the
+   larger is the drift factor, the smaller the actual drift.
+ *)
+Hypothesis DriftMainCondition: forall c, Drift c <= Scale.
+
+(* In order to constrain drifts, we introduce explicit bounds on them. *) 
+Variable DriftBound : clock -> nat.
+
+(* Drift bounds are constrained by Scale as muuch as drifts. *)
+Hypothesis BoundMainCondition: forall c, DriftBound c <= Scale.
+
+(* Drifts are constrained by the bounds. *)
+Hypothesis DriftBoundCondition: forall c, Drift c >= DriftBound c. 
 
 (* In the model, we assume we have a given set of clocks *)
 Variable ModelClocks : set clock.
@@ -226,13 +241,62 @@ Definition transl_arr_seq (asq1 asq2: arrival_seq) : Prop :=
                forall t3, t2 < t3 < t2 + Drift c ->
                   arrival_seq_on asq2 c t3 = nil.        
 
-(* General notion of drift model relation: we constrain the arrival
-   sequences to the translation of base model ones, but we do not
-   constrain the resulting schedules, other than to comply with the
-   base model policy. *)
+(* General notion of drift model relation: we only constrain the
+   arrival sequences to be the translation of base model ones; we do
+   not constrain the resulting schedules, other than to comply with
+   the base model policy. *)
 Definition embedded_drift_model : arrival_seq -> schedule PState -> Prop :=
   fun asq sch => exists asq0, transl_arr_seq asq0 asq      
                            /\ base_model asq sch.
+
+(**********************************************************************)
+
+(* Relations on arrival sequences (examples) *)
+
+(* Temporary fix (replaces arrival_between). *)
+Definition arrivals_between' (asq: arrival_seq) (t1 t2 : instant) : seq job. 
+Admitted.
+
+(* same arrivals on sequence asq1 and its transaltion asq2 
+   in the same interval (rescaled wrt asq2) *)
+Definition same_arrivals (asq1 asq2: arrival_seq)
+           (t1 t2: time) : Prop :=
+  arrivals_between' asq1 t1 t2 =
+  arrivals_between' asq2 (t1 * Scale) (t2 * Scale). 
+
+(* same order of arrival in the two sequences - quantitative notion:
+   at each base time instant, the set of arrivals has to be the same
+   (across the rescaling) *)
+Definition ordered_same_arrivals (asq1 asq2: arrival_seq)
+           (t1 t2: time) : Prop :=
+  forall t, t1 <= t -> t <= t2 ->
+            same_arrivals asq1 asq2 t1 t.
+
+Definition jobArrival (j: job) := job_arrival (job_info j).
+
+(* Less-than for job arrivals *)
+Definition arrival_lt (asq: arrival_seq) 
+           (jA jB: job) : Prop :=
+    jobArrival jA < jobArrival jB.
+  
+(* Qualitative notion: equivalence of the less-than relation 
+   across the two sequences. *) 
+Definition arrival_lt_equiv (asq1 asq2: arrival_seq) (jA jB: job) : Prop :=
+    arrival_lt asq1 jA jB <-> arrival_lt asq2 jA jB. 
+
+(* The less-than relation is the same in an interval 
+   across the two sequences (using the qualitative notion). *) 
+Definition full_arrival_lt_equiv (asq1 asq2: arrival_seq)
+           (t1 t2: time) : Prop :=
+  same_arrivals asq1 asq2 t1 t2 /\ 
+  forall jA jB,
+    List.In jA (arrivals_between' asq1 t1 t2) ->
+    List.In jB (arrivals_between' asq1 t1 t2) ->
+    arrival_lt_equiv asq1 asq2 jA jB.
+
+(*******************************************************************)
+
+(* Relations on schedules (examples) *)
 
 (* PROBLEMATIC: pointwise translation of a schedule. Defining it
    probably amounts to implementing an abstract machine for scheduling
@@ -240,27 +304,98 @@ Definition embedded_drift_model : arrival_seq -> schedule PState -> Prop :=
    know how to rescale jobs, but what about idle times?  *)
 Definition pointwiseTranslationRelation (s1 s2: schedule PState) : Prop.
 Admitted.
-
-(* TO BE DEFINED: for all jobs j1 j2, execution of j1 starts before
-   that of j2 on s1 whenever the same holds on s2 *)
-Definition startPreserve (s1 s2: schedule PState) : Prop.
+    
+(* Start of job execution wrt a schedule *)
+Definition start_exec (sch: schedule PState) (j: job) : time.
 Admitted.
 
-(* TO BE DEFINED: for all jobs j1 j2, execution of j1 ends before
-   that of j2 on s1 whenever the same holds on s2 *)
-Definition endPreserve (s1 s2: schedule PState) : Prop.
+(* Completion of job execution wrt a schedule (to be treated
+   similarly to start_exec) *)
+Definition complete_exec (sch: schedule PState) (j: job) : time.
 Admitted.
 
-(* Constrained notion of drift model relation. This notion could be
-   probably used to constrain the drifts abstractly. *)
+(* Job execution starts in interval wrt a schedule *)
+Definition start_exec_between (sch: schedule PState) (t1 t2: time)
+           (j: job) :=
+  start_exec sch j <= t1 /\ start_exec sch j < t2.
+
+(* Quantitaive notion: essentially, the set of the job starts is the
+   same across the two schedules, modulo base time rescaling *)
+Definition related_start_exec (sch1 sch2: schedule PState)
+           (t1 t2: time) : Prop :=
+  forall j, start_exec_between sch1 t1 t2 j <->
+            start_exec_between sch2 (t1 * Scale) (t2 * Scale) j.
+
+(* Probably too strong: precisely preserves start order, under a
+   (somehow arbitrary) rescaling. *)
+Definition eq_order_start_exec (sch1 sch2: schedule PState)
+           (t1 t2: time) : Prop :=
+  forall t, t1 <= t -> t <= t2 ->
+            related_start_exec sch1 sch2 t1 t.
+
+(* Less-than wrt execution start *)
+Definition start_exec_lt (sch: schedule PState)
+           (jA jB: job) : Prop :=
+  start_exec sch jA < start_exec sch jB.
+
+(* Qualitative notion: equivalence of the less-than relation 
+   across the two schedules. *)
+Definition start_exec_lt_equiv (sch1 sch2: schedule PState)
+           (jA jB: job) : Prop :=
+  start_exec_lt sch1 jA jB <-> start_exec_lt sch2 jA jB. 
+ 
+(* The less-than relation is the same in an interval across the two
+   sequences and the corresponding schedules (using the qualitative
+   notion). *) 
+Definition full_arrival_and_start_exec_lt_equiv (asq1 asq2: arrival_seq)
+           (sch1 sch2: schedule PState)
+           (t1 t2: time) : Prop :=
+  same_arrivals asq1 asq2 t1 t2 /\ 
+  forall jA jB,
+    List.In jA (arrivals_between' asq1 t1 t2) ->
+    List.In jB (arrivals_between' asq1 t1 t2) ->
+    arrival_lt_equiv asq1 asq2 jA jB /\
+    start_exec_lt_equiv sch1 sch2 jA jB.
+
+
+(* Constrained notion of drift model relation (using the relation
+   above). The definition should reflect on the drift bounds, thus
+   abstractly constraining drifts. *)
 Definition wb_embedded_drift_model :
-      arrival_seq -> schedule PState -> Prop :=
-  fun asq sch => exists asq0 sch0, transl_arr_seq asq0 asq
-                                   /\ base_model asq0 sch0
-                                   /\ startPreserve sch0 sch
-                                   /\ endPreserve sch0 sch                 
-                                   /\ base_model asq sch.
+      arrival_seq -> schedule PState -> time -> time -> Prop :=
+  fun asq sch t1 t2 => exists asq0 sch0, transl_arr_seq asq0 asq
+             /\ base_model asq0 sch0                
+             /\ base_model asq sch
+             /\ full_arrival_and_start_exec_lt_equiv asq0 asq sch0 sch t1 t2.
+                                        
+(**************************************************************************)
 
+(* analogous to the definitions for exec_start *)
+Definition complete_exec_between (sch: schedule PState) (t1 t2: time)
+           (j: job) :=
+  complete_exec sch j <= t1 /\ complete_exec sch j < t2.
+
+Definition related_complete_exec (sch1 sch2: schedule PState)
+           (t1 t2: time) : Prop :=
+  forall j, complete_exec_between sch1 t1 t2 j <->
+            complete_exec_between sch2 (t1 * Scale) (t2 * Scale) j.
+
+Definition eq_order_complete_exec (sch1 sch2: schedule PState)
+           (t1 t2: time) : Prop :=
+  forall t, t1 <= t -> t <= t2 ->
+            related_complete_exec sch1 sch2 t1 t.
+
+(* Local constraints based on predicates. *)
+Definition local_constraint1 (P: job -> Prop) (asq: arrival_seq)
+           (t1 t2: time) : Prop :=
+  forall j, List.In j (arrivals_between' asq t1 t2) -> P j. 
+
+(* Local constraints based on binary relations. *)
+Definition local_constraint2 (P: job -> job -> Prop) (asq: arrival_seq)
+           (t1 t2: time) : Prop :=
+  forall j1 j2, List.In j1 (arrivals_between' asq t1 t2) ->
+                List.In j2 (arrivals_between' asq t1 t2) ->
+                P j1 j2. 
 
 End EMBED.
 
