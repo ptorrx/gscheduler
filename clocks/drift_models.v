@@ -246,7 +246,8 @@ Definition transl_arr_seq (asq1 asq2: arrival_seq) : Prop :=
    not constrain the resulting schedules, other than to comply with
    the base model policy. *)
 Definition embedded_drift_model : arrival_seq -> schedule PState -> Prop :=
-  fun asq sch => exists asq0, transl_arr_seq asq0 asq      
+  fun asq sch => exists asq0 sch0, transl_arr_seq asq0 asq      
+                           /\ base_model asq0 sch0 
                            /\ base_model asq sch.
 
 (**********************************************************************)
