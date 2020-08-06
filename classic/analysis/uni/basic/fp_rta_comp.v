@@ -43,7 +43,7 @@ Module ResponseTimeIterationFP.
                        W (ts, tsk, R (step-1))      otherwise.       *)
     Definition per_task_rta ts tsk :=
       iter_fixpoint (W ts tsk) (max_steps tsk) (task_cost tsk).
-
+    
     (* Then, to validate the computed response-time bound, we
        check (a) if the iteration returned some value and
        (b) if the value is no larger than the deadline of the task. *)

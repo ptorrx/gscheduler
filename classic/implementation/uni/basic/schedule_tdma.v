@@ -54,10 +54,13 @@ Module ConcreteSchedulerTDMA.
         Let job_in_time_slot:=
           fun job => Task_in_time_slot ts slot_order (job_task job) time_slot t.
 
+        Print findP.
+        Print job_in_time_slot.
+        Print Task_in_time_slot.
 
         Definition job_to_schedule :=
           findP job_in_time_slot pending_jobs.
-
+        
       Section Lemmas.
 
         Hypothesis arr_seq_is_a_set:
@@ -152,13 +155,13 @@ Module ConcreteSchedulerTDMA.
 
     End JobSchedule.
 
-
+Print build_schedule_from_prefixes.
 
     Section SchedulerTDMA.
 
         Let empty_schedule : schedule Job := fun t => None.
         Definition scheduler_tdma:=
-           build_schedule_from_prefixes job_to_schedule empty_schedule.
+          build_schedule_from_prefixes job_to_schedule empty_schedule.
 
         Lemma scheduler_depends_only_on_prefix:
           forall sched1 sched2 t,

@@ -190,6 +190,8 @@ Hypothesis TaskClockHyp : forall i: TaskId,
 
 Definition JobClock (j: job) : clock := TaskClock (JobTask j).
 
+Definition JobDrift (j: job) : nat := Drift (JobClock j).
+
 (***********************************************************************)
 
 Section EMBED.
@@ -542,3 +544,22 @@ Definition StrongAllenPreserve (i1 i2: interval) (c: clock) : Prop :=
    AllenRel i1 i2 = AllenRel (transl_interval i1 c) (transl_interval i2 c). 
 
 End SEGMENTS.
+
+Section WINDOWS.
+
+Require Import List.
+
+Record absBusyWindow := { abw_jobs: list job;
+                            abw_idle: duration;
+                          }.
+
+Variable ideal_cost : job -> time.
+
+Definition abw_rescale (w: absBusyWindow) : duration :=
+  fold_right (fun j t => JobDrift j + t) 0 (abw_jobs w).
+
+Definition abw_preservation (w: absBusyWindow) : Prop :=
+  abw_rescale w < abw_idle w.
+
+End WINDOWS.
+

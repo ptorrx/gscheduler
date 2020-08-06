@@ -44,7 +44,7 @@ Module ConcreteScheduler.
         seq_min (higher_eq_priority t) pending_jobs.
 
     End ScheduleConstruction.
-
+    
     (* Starting from the empty schedule, the final schedule is obtained by iteratively
        picking the highest-priority job. *)
     Let empty_schedule : schedule Job := fun t => None.
