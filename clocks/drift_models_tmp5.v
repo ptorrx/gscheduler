@@ -716,16 +716,52 @@ Definition total_workload_bound_fp_DR2A
                                                tsk_cost tsk_period
                                                heq_prior intv ls.   
 
+Definition total_workload_bound_fp_DR2B
+        (tsk_drift1: task -> nat)
+        (tsk_drift2: task -> nat)
+        (tsk_cost tsk_period : task -> time)
+        (heq_prior : FP_policy)
+        (ts: seq task)
+        (tsk: task) (intv _: time) : ATyp1 :=
+ total_workload_bound_fp_DR2A tsk_drift1 tsk_drift2
+                                               tsk_cost tsk_period
+                                               heq_prior ts tsk intv. 
+
 Variable dummy_eq : arinfo1 -> arinfo1 -> bool.
 
-Fixpoint iter_fixpoint (f: time -> time -> ATyp1) (max_steps: nat)
+Fixpoint iter_fixpoint_DR2 (f: time -> time -> ATyp1) (max_steps: nat)
          (x1 x2: time) (n: nat) :=
     if max_steps is step.+1 then
       let x' := f x1 x2 n in
         if dummy_eq (ari1 n x1 x2) x' then
           Some x'
-        else iter_fixpoint f step (ari_fst1 x') (ari_snd1 x') (ari_max1 x')  
+        else iter_fixpoint_DR2 f step
+                               (ari_fst1 x') (ari_snd1 x') (ari_max1 x')  
     else None.
+
+Definition max_steps
+        (tsk_drift1: task -> nat)
+        (tsk_drift2: task -> nat)
+        (tsk_cost tsk_deadline: task -> nat)
+           (tsk: task) :=
+  max ((tsk_deadline tsk - tsk_cost tsk + 1) * tsk_drift1 tsk)
+      ((tsk_deadline tsk - tsk_cost tsk + 1) * tsk_drift2 tsk).
+
+Definition per_task_rta_DR2
+        (tsk_drift1: task -> nat)
+        (tsk_drift2: task -> nat)
+        (tsk_cost tsk_period tsk_deadline: task -> time)
+        (heq_prior : FP_policy)
+           ts tsk max :=
+  iter_fixpoint_DR2 (total_workload_bound_fp_DR2B
+        tsk_drift1 
+        tsk_drift2
+        tsk_cost tsk_period
+        heq_prior ts tsk)
+                (max_steps tsk_drift1 tsk_drift2 tsk_cost tsk_deadline tsk)
+                (tsk_cost tsk * tsk_drift1 tsk)
+                (tsk_cost tsk * tsk_drift2 tsk) max. 
+
 
              
 (*
