@@ -637,11 +637,12 @@ Definition task_workload_bound_FP_DR2
         (tsk_drift1: task -> nat)
         (tsk_drift2: task -> nat)
         (tsk_cost tsk_period : task -> time)
-        (tsk: task) (intv: time)
-        (w0 w1 w2: time) 
-        (p0: w0 = task_workload_bound_FP tsk_cost tsk_period tsk intv)
-        (p1: w1 = tsk_drift1 tsk * w0)
-        (p2: w2 = tsk_drift2 tsk * w0)
+        (tsk: task) (intv1 intv2: time)
+        (w1 w2: time) 
+        (p1: w1 = tsk_drift1 tsk *
+             task_workload_bound_FP tsk_cost tsk_period tsk intv1)
+        (p2: w2 = tsk_drift2 tsk *
+             task_workload_bound_FP tsk_cost tsk_period tsk intv2)
   : ATyp1 := fun max => ari1 (max + (w1 - w2)) w1 w2.
 
 
@@ -649,15 +650,16 @@ Definition task_workload_bound_FP_DR2A
         (tsk_drift1: task -> nat)
         (tsk_drift2: task -> nat)
         (tsk_cost tsk_period : task -> time)
-        (tsk: task) (intv: time) : ATyp1 :=
-  let w0 := task_workload_bound_FP tsk_cost tsk_period tsk intv in
-  let w1 := tsk_drift1 tsk * w0 in
-  let w2 := tsk_drift2 tsk * w0 in
+        (tsk: task) (intv1 intv2: time) : ATyp1 :=
+  let w01 := task_workload_bound_FP tsk_cost tsk_period tsk intv1 in
+  let w02 := task_workload_bound_FP tsk_cost tsk_period tsk intv2 in
+  let w1 := tsk_drift1 tsk * w01 in
+  let w2 := tsk_drift2 tsk * w02 in
   task_workload_bound_FP_DR2 tsk_drift1 tsk_drift2
                              tsk_cost tsk_period
-                             tsk intv
-                             w0 w1 w2
-                             Logic.eq_refl Logic.eq_refl Logic.eq_refl.
+                             tsk intv1 intv2 
+                             w1 w2
+                             Logic.eq_refl Logic.eq_refl.
 
 (*
 Definition MMBind (tt: arinfo) (m: ApproxRelR tt)
@@ -691,16 +693,16 @@ Fixpoint total_workload_bound_fp_DR2
         (tsk_drift2: task -> nat)
         (tsk_cost tsk_period : task -> time)
         (heq_prior : FP_policy)
-        (intv: time) (ls: seq task) : ATyp1 :=
+        (intv1 intv2: time) (ls: seq task) : ATyp1 :=
   fun max => match ls with
              | nil => ari1 max 0 0
              | x :: xs => 
                let w1 := task_workload_bound_FP_DR2A tsk_drift1 tsk_drift2
                                                      tsk_cost tsk_period
-                                                     x intv in
+                                                     x intv1 intv2 in
                let w2 := total_workload_bound_fp_DR2 tsk_drift1 tsk_drift2
                                                      tsk_cost tsk_period
-                                                     heq_prior intv xs in
+                                                     heq_prior intv1 intv2 xs in
                APlus1 w1 w2 max
                end.       
 
@@ -710,22 +712,11 @@ Definition total_workload_bound_fp_DR2A
         (tsk_cost tsk_period : task -> time)
         (heq_prior : FP_policy)
         (ts: seq task)
-        (tsk: task) (intv: time) : ATyp1 :=
+        (tsk: task) (intv1 intv2: time) : ATyp1 :=
   let ls := [seq tsk' <- ts | heq_prior tsk tsk'] in 
   total_workload_bound_fp_DR2 tsk_drift1 tsk_drift2
                                                tsk_cost tsk_period
-                                               heq_prior intv ls.   
-
-Definition total_workload_bound_fp_DR2B
-        (tsk_drift1: task -> nat)
-        (tsk_drift2: task -> nat)
-        (tsk_cost tsk_period : task -> time)
-        (heq_prior : FP_policy)
-        (ts: seq task)
-        (tsk: task) (intv _: time) : ATyp1 :=
- total_workload_bound_fp_DR2A tsk_drift1 tsk_drift2
-                                               tsk_cost tsk_period
-                                               heq_prior ts tsk intv. 
+                                               heq_prior intv1 intv2 ls.   
 
 Variable dummy_eq : arinfo1 -> arinfo1 -> bool.
 
@@ -753,7 +744,7 @@ Definition per_task_rta_DR2
         (tsk_cost tsk_period tsk_deadline: task -> time)
         (heq_prior : FP_policy)
            ts tsk max :=
-  iter_fixpoint_DR2 (total_workload_bound_fp_DR2B
+  iter_fixpoint_DR2 (total_workload_bound_fp_DR2A
         tsk_drift1 
         tsk_drift2
         tsk_cost tsk_period
