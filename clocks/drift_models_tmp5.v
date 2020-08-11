@@ -579,7 +579,8 @@ From mathcomp Require Import ssreflect ssrbool eqtype ssrnat seq fintype bigop d
 Section DRIFTPAR.
 
 Definition FP_policy := task -> task -> bool.
-  
+
+(*
 Variable ApproxRel' : nat * time * time -> Prop.
 
 Inductive ApproxRel : nat -> list time -> list time -> Prop :=
@@ -601,6 +602,14 @@ Definition ApproxRelR (tt: arinfo) : Prop :=
   ApproxRel (ari_max tt) (ari_fst tt) (ari_snd tt).
 
 Definition ATyp := nat -> (list time * list time * nat).
+*)
+(* Import ListNotations. *)
+
+Definition task_workload_bound_FP
+        (tsk_cost tsk_period : task -> time) (tsk: task) (intv: time) : time 
+  := (div_ceil intv (tsk_period tsk)) * tsk_cost tsk. 
+
+
 
 Record arinfo1 := ari1 {
   ari_max1 : nat;
@@ -621,17 +630,10 @@ Definition APlus1 (m1 m2: ATyp1) : ATyp1 :=
                 (ari_fst1 tt1 + ari_fst1 tt2)
                 (ari_snd1 tt1 + ari_snd1 tt2). 
 
-  
-Definition task_workload_bound_FP
-        (tsk_cost tsk_period : task -> time) (tsk: task) (intv: time) : time 
-  := (div_ceil intv (tsk_period tsk)) * tsk_cost tsk. 
-
 Definition task_workload_bound_FP_DR
         (tsk_drift: task -> nat)
         (tsk_cost tsk_period : task -> time) (tsk: task) (intv: time) : time 
   := task_workload_bound_FP tsk_cost tsk_period tsk intv * tsk_drift tsk. 
-
-Import ListNotations.
 
 Definition task_workload_bound_FP_DR2
         (tsk_drift1: task -> nat)
@@ -639,38 +641,28 @@ Definition task_workload_bound_FP_DR2
         (tsk_cost tsk_period : task -> time)
         (tsk: task) (intv1 intv2: time)
         (w1 w2: time) 
-        (p1: w1 = tsk_drift1 tsk *
-             task_workload_bound_FP tsk_cost tsk_period tsk intv1)
-        (p2: w2 = tsk_drift2 tsk *
-             task_workload_bound_FP tsk_cost tsk_period tsk intv2)
+        (p1: w1 = task_workload_bound_FP_DR
+                    tsk_drift1 tsk_cost tsk_period tsk intv1) 
+        (p2: w2 = task_workload_bound_FP_DR
+                    tsk_drift2 tsk_cost tsk_period tsk intv2)
   : ATyp1 := fun max => ari1 (max + (w1 - w2)) w1 w2.
-
 
 Definition task_workload_bound_FP_DR2A 
         (tsk_drift1: task -> nat)
         (tsk_drift2: task -> nat)
         (tsk_cost tsk_period : task -> time)
         (tsk: task) (intv1 intv2: time) : ATyp1 :=
-  let w01 := task_workload_bound_FP tsk_cost tsk_period tsk intv1 in
-  let w02 := task_workload_bound_FP tsk_cost tsk_period tsk intv2 in
-  let w1 := tsk_drift1 tsk * w01 in
-  let w2 := tsk_drift2 tsk * w02 in
+  let w1 := task_workload_bound_FP_DR
+                    tsk_drift1 tsk_cost tsk_period tsk intv1 in
+  let w2 := task_workload_bound_FP_DR
+                    tsk_drift2 tsk_cost tsk_period tsk intv2 in
   task_workload_bound_FP_DR2 tsk_drift1 tsk_drift2
                              tsk_cost tsk_period
                              tsk intv1 intv2 
                              w1 w2
                              Logic.eq_refl Logic.eq_refl.
 
-(*
-Definition MMBind (tt: arinfo) (m: ApproxRelR tt)
-           (f:  forall tt':arinfo, ApproxRelR tt')) :
-   sig (fun tt'' => ApproxRelR tt'') :=
-  
-Definition MMBind (m:  sig (fun tt => ApproxRelR tt))
-           (f:  sig (fun tt => ApproxRelR tt)) :
-   sig (fun tt => ApproxRelR tt) :=
-*)
-
+(* useless *)
 Definition total_workload_bound_fp_DR
         (tsk_drift: task -> nat)
         (tsk_cost tsk_period : task -> time)
@@ -680,31 +672,23 @@ Definition total_workload_bound_fp_DR
   \sum_(tsk' <- ts | heq_prior tsk' tsk)
      (task_workload_bound_FP_DR tsk_drift tsk_cost tsk_period tsk' intv).
 
-(*
-Definition ppp (heq_prior : FP_policy)
-        (ts: list task)
-        (tsk: task) :=
-  [seq tsk' <- ts | heq_prior tsk tsk'].
-*)
-
-
 Fixpoint total_workload_bound_fp_DR2
         (tsk_drift1: task -> nat)
         (tsk_drift2: task -> nat)
         (tsk_cost tsk_period : task -> time)
         (heq_prior : FP_policy)
-        (intv1 intv2: time) (ls: seq task) : ATyp1 :=
-  fun max => match ls with
-             | nil => ari1 max 0 0
-             | x :: xs => 
-               let w1 := task_workload_bound_FP_DR2A tsk_drift1 tsk_drift2
-                                                     tsk_cost tsk_period
-                                                     x intv1 intv2 in
-               let w2 := total_workload_bound_fp_DR2 tsk_drift1 tsk_drift2
-                                                     tsk_cost tsk_period
-                                                     heq_prior intv1 intv2 xs in
-               APlus1 w1 w2 max
-               end.       
+        (intv1 intv2: time) (ls: seq task) : ATyp1 := fun max =>
+     match ls with
+     | nil => ari1 max 0 0
+     | x :: xs => 
+       let w1 := task_workload_bound_FP_DR2A tsk_drift1 tsk_drift2
+                                             tsk_cost tsk_period
+                                             x intv1 intv2 in
+       let w2 := total_workload_bound_fp_DR2 tsk_drift1 tsk_drift2
+                                             tsk_cost tsk_period heq_prior
+                                             intv1 intv2 xs in
+       APlus1 w1 w2 max
+     end.       
 
 Definition total_workload_bound_fp_DR2A
         (tsk_drift1: task -> nat)
@@ -715,13 +699,13 @@ Definition total_workload_bound_fp_DR2A
         (tsk: task) (intv1 intv2: time) : ATyp1 :=
   let ls := [seq tsk' <- ts | heq_prior tsk tsk'] in 
   total_workload_bound_fp_DR2 tsk_drift1 tsk_drift2
-                                               tsk_cost tsk_period
-                                               heq_prior intv1 intv2 ls.   
+                              tsk_cost tsk_period heq_prior
+                              intv1 intv2 ls.   
 
 Variable dummy_eq : arinfo1 -> arinfo1 -> bool.
 
 Fixpoint iter_fixpoint_DR2 (f: time -> time -> ATyp1) (max_steps: nat)
-         (x1 x2: time) (n: nat) :=
+                             (x1 x2: time) (n: nat) :=
     if max_steps is step.+1 then
       let x' := f x1 x2 n in
         if dummy_eq (ari1 n x1 x2) x' then
@@ -734,7 +718,7 @@ Definition max_steps
         (tsk_drift1: task -> nat)
         (tsk_drift2: task -> nat)
         (tsk_cost tsk_deadline: task -> nat)
-           (tsk: task) :=
+        (tsk: task) :=
   max ((tsk_deadline tsk - tsk_cost tsk + 1) * tsk_drift1 tsk)
       ((tsk_deadline tsk - tsk_cost tsk + 1) * tsk_drift2 tsk).
 
@@ -743,59 +727,18 @@ Definition per_task_rta_DR2
         (tsk_drift2: task -> nat)
         (tsk_cost tsk_period tsk_deadline: task -> time)
         (heq_prior : FP_policy)
-           ts tsk max :=
-  iter_fixpoint_DR2 (total_workload_bound_fp_DR2A
+        (ts: seq task)
+        (tsk: task)
+        (max: time) :=
+  iter_fixpoint_DR2
+    (total_workload_bound_fp_DR2A
         tsk_drift1 
         tsk_drift2
         tsk_cost tsk_period
         heq_prior ts tsk)
-                (max_steps tsk_drift1 tsk_drift2 tsk_cost tsk_deadline tsk)
-                (tsk_cost tsk * tsk_drift1 tsk)
-                (tsk_cost tsk * tsk_drift2 tsk) max. 
-
-
-             
-(*
-Definition task_workload_bound_FP_DR2
-        (max : nat)   
-        (tsk_drift1: task -> nat)
-        (tsk_drift2: task -> nat)
-        (tsk_cost tsk_period : task -> time) (tsk: task) (intv: time)
-        (p: (tsk_drift1 tsk - tsk_drift2 tsk) *
-         (task_workload_bound_FP tsk_cost tsk_period tsk intv) <= max)
-  : sig (fun tt: time * time => ApproxRel max tt) :=
-  let w1 := tsk_drift1 tsk in
-  let w2 := tsk_drift2 tsk in exist _ (w1,w2)
- (approxRel1 max w1 w2 (task_workload_bound_FP tsk_cost tsk_period tsk intv) p).*)
-
-Definition total_workload_bound_fp_DR
-        (tsk_drift: task -> nat)
-        (tsk_cost tsk_period : task -> time)
-        (heq_prior : FP_policy)
-        (ts: seq task)
-        (tsk: task) (intv: time) : time :=
-  \sum_(tsk' <- ts | heq_prior tsk' tsk)
-     (task_workload_bound_FP_DR tsk_drift tsk_cost tsk_period tsk' intv).
-
- Definition total_workload_bound_fp_DR2
-        (max : nat)   
-        (tsk_drift1: task -> nat)
-        (tsk_drift2: task -> nat)
-        (tsk_cost tsk_period : task -> time)
-        (heq_prior : FP_policy)
-        (ts: seq task)
-        (tsk: task) (w: sig (fun tt: time * time => ApproxRel max tt)) :
-   sig (fun tt: time * time => ApproxRel max tt).
-
-(* define resulting max as a sum? *)   
-
-
- (* 
-  let w1 := task_workload_bound_FP_DR tsk_drif1 tsk_cost tsk_period tsk tt in
-  let w2 := task_workload_bound_FP_DR tsk_drif2 tsk_cost tsk_period tsk tt in
-  exist (w1, w2)    
-
-    (div_ceil tt (tsk_period tsk)) * tsk_cost tsk * tsk_drift tsk. 
-*)
+    (max_steps tsk_drift1 tsk_drift2 tsk_cost tsk_deadline tsk)
+    (tsk_cost tsk * tsk_drift1 tsk)
+    (tsk_cost tsk * tsk_drift2 tsk)
+    max. 
 
 End DRIFTPAR.        
