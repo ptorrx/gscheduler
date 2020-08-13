@@ -188,6 +188,13 @@ Variable TaskClock : TaskId -> clock.
 Hypothesis TaskClockHyp : forall i: TaskId,
         in_set i ModelTasks -> in_set (TaskClock i) ModelClocks.
 
+Definition taskDriftBound (tsk: task) : nat :=
+   DriftBound (TaskClock (task_id tsk)).
+
+Definition TaskDrift (i: TaskId) : nat := Drift (TaskClock i).
+
+Definition taskDrift (tsk: task) : nat := TaskDrift (task_id tsk).
+
 Definition JobClock (j: job) : clock := TaskClock (JobTask j).
 
 Definition JobDrift (j: job) : nat := Drift (JobClock j).
@@ -212,6 +219,9 @@ Definition translate_task (tk: task) (c: clock) : task :=
   {| task_id := task_id tk ;
      task_info := rescale_task_info (task_info tk) c
   |}.  
+
+Definition transl_task (tk: task) : task :=
+  translate_task tk (TaskClock (task_id tk)).
 
 Definition rescale_job_info (j: jobInfo) (c: clock) : jobInfo :=
   {| job_arrival := time_drift c (job_arrival j) ;
@@ -563,3 +573,113 @@ Definition abw_preservation (w: absBusyWindow) : Prop :=
 
 End WINDOWS.
 
+
+Require Import prosa.classic.util.all.
+Require Import prosa.classic.model.arrival.basic.task prosa.classic.model.arrival.basic.job prosa.classic.model.priority
+               prosa.classic.model.arrival.basic.task_arrival prosa.classic.model.arrival.basic.arrival_bounds.
+Require Import prosa.classic.model.schedule.uni.schedule prosa.classic.model.schedule.uni.workload.
+From mathcomp Require Import ssreflect ssrbool eqtype ssrnat seq fintype bigop div.
+
+Section DRIFT_BOUNDS.
+
+Definition FP_policy := task -> task -> bool.
+Definition tsk_cost : task -> time := fun tsk => task_cost (task_info tsk).
+Definition tsk_period :
+  task -> time := fun tsk => task_period (task_info tsk).
+Definition tsk_deadline :
+  task -> time := fun tsk => task_deadline (task_info tsk).
+Definition tsk_drift : task -> nat := taskDrift.
+
+(** individual task workload *)
+
+(* original definition from classic/analysis/uni/basic/workload_bound_fp.v *)
+Definition task_workload_bound_FP (tsk: task) (intv: time) : time 
+  := (div_ceil intv (tsk_period tsk)) * tsk_cost tsk. 
+
+(* rescaled ideal case *)
+Definition task_workloadI (tsk: task) (intv: time) : time 
+  := (div_ceil intv (tsk_period tsk * Scale))
+     * tsk_cost tsk * Scale. 
+
+(* drifted case *)
+Definition task_workloadD (tsk: task) (intv: time) : time 
+  := (div_ceil intv (tsk_period tsk * tsk_drift tsk))
+     * tsk_cost tsk * tsk_drift tsk. 
+
+(* general definition *)
+Definition task_workload (tsk: task) (intv: time) (dr: nat) : time 
+  := (div_ceil intv (tsk_period tsk * dr))
+     * tsk_cost tsk * dr. 
+
+
+(** cumulative task workload *)
+
+Variable heq_prior : FP_policy.
+
+(* rescaled ideal case *)
+Definition cumul_workloadI (ts: seq task) (tsk: task)
+                             (intv: time) : time :=
+  \sum_(tsk' <- ts | heq_prior tsk' tsk)
+     (task_workloadI tsk' intv).
+
+(* drifted case *)
+Definition cumul_workloadD (ts: seq task) (tsk: task)
+                             (intv: time) : time :=
+  \sum_(tsk' <- ts | heq_prior tsk' tsk)
+     (task_workloadD tsk' intv).
+
+(* general definition *)
+Definition cumul_workload (ts: seq task) (tsk: task)
+                            (intv: time) (dr: nat) : time :=
+  \sum_(tsk' <- ts | heq_prior tsk' tsk)
+     (task_workload tsk' intv dr).
+
+
+(** response time worst case *)
+
+(* only used as fuel, no need for rescaling *)
+Definition max_steps (tsk: task) :=
+      tsk_deadline tsk - tsk_cost tsk + 1.
+
+(* rescaled ideal case *)
+Definition per_task_rtaI (ts: seq task) (tsk: task) : time :=
+      iter_fixpoint (cumul_workloadI ts tsk)
+                    (max_steps tsk) (tsk_cost tsk * Scale).
+
+(* drifted case *)
+Definition per_task_rtaD (ts: seq task) (tsk: task) : time :=
+      iter_fixpoint (cumul_workloadD ts tsk)
+                    (max_steps tsk) (tsk_cost tsk * tsk_drift tsk).
+
+(* general definition *)
+Definition per_task_rta (ts: seq task) (tsk: task) (dr: nat) : time :=
+      iter_fixpoint (cumul_workload ts tsk dr)
+                    (max_steps tsk) (tsk_cost tsk * dr).
+
+
+(** drift bounds *)
+
+(* individual workload drift bound *)
+Definition task_driftBound (tsk: task) (intvI intvD: time) : nat :=
+ task_workloadI tsk intvI - task_workloadD tsk intvD.
+
+(* cumulative workload drift bound *)
+Definition cumul_driftBound (ts: seq task) (tsk: task) (intvI intvD: time) :
+  nat :=
+  \sum_(tsk' <- ts | heq_prior tsk' tsk) (task_driftBound tsk' intvI intvD).
+
+(* response time drift bound *)
+Definition RT_driftBound (ts: seq task) (tsk: task) : nat :=
+  let intvI := per_task_rtaI ts tsk in
+  let intvD := per_task_rtaD ts tsk in
+  cumul_driftBound ts tsk intvI intvD -
+            (tsk_cost tsk * (Scale - tsk_drift tsk)).
+
+
+Lemma RT_bound (ts: seq task) (tsk: task) :
+  let intvI := per_task_rtaI ts tsk in
+  let intvD := per_task_rtaD ts tsk in
+   intvI - intvD = cumul_driftBound ts tsk intvI intvD. 
+Admitted.
+  
+End DRIFT_BOUNDS.        
