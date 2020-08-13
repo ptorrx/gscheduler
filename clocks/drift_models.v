@@ -619,20 +619,17 @@ Variable heq_prior : FP_policy.
 (* rescaled ideal case *)
 Definition cumul_workloadI (ts: seq task) (tsk: task)
                              (intv: time) : time :=
-  \sum_(tsk' <- ts | heq_prior tsk' tsk)
-     (task_workloadI tsk' intv).
+  \sum_(tsk' <- ts | heq_prior tsk' tsk) (task_workloadI tsk' intv).
 
 (* drifted case *)
 Definition cumul_workloadD (ts: seq task) (tsk: task)
                              (intv: time) : time :=
-  \sum_(tsk' <- ts | heq_prior tsk' tsk)
-     (task_workloadD tsk' intv).
+  \sum_(tsk' <- ts | heq_prior tsk' tsk) (task_workloadD tsk' intv).
 
 (* general definition *)
 Definition cumul_workload (ts: seq task) (tsk: task)
                             (intv: time) (dr: nat) : time :=
-  \sum_(tsk' <- ts | heq_prior tsk' tsk)
-     (task_workload tsk' intv dr).
+  \sum_(tsk' <- ts | heq_prior tsk' tsk) (task_workload tsk' intv dr).
 
 
 (** response time worst case *)
@@ -672,8 +669,8 @@ Definition cumul_driftBound (ts: seq task) (tsk: task) (intvI intvD: time) :
 Definition RT_driftBound (ts: seq task) (tsk: task) : nat :=
   let intvI := per_task_rtaI ts tsk in
   let intvD := per_task_rtaD ts tsk in
-  cumul_driftBound ts tsk intvI intvD -
-            (tsk_cost tsk * (Scale - tsk_drift tsk)).
+  cumul_driftBound ts tsk intvI intvD
+                      + (tsk_cost tsk * (Scale - tsk_drift tsk)). 
 
 
 Lemma RT_bound (ts: seq task) (tsk: task) :
