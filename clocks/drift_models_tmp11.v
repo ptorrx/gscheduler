@@ -674,8 +674,7 @@ Definition RT_driftBound (ts: seq task) (tsk: task) : option nat :=
   match mintvI with
   | Some intvI => match mintvD with
                   | Some intvD =>   
-                      Some (cumul_driftBound ts tsk intvI intvD
-                             + (tsk_cost tsk * (Scale - tsk_drift tsk)))
+                      Some (cumul_driftBound ts tsk intvI intvD)
                   | None => None
                   end
   | None => None
@@ -709,12 +708,44 @@ Lemma RT_bound (ts: seq task) (tsk: task) :
   unfold RT_driftBound.
   unfold RT_driftDiff.
 
+  unfold task_rtaI.
+  unfold task_rtaD.
+  unfold task_rta.
+  generalize (max_steps tsk).
+  intro n.
+  generalize (tsk_drift tsk).
+  intro dr.
+  generalize (tsk_cost tsk).
+  intro cs.
+  
+  
+  induction n; auto.
+
+  simpl.
+
+  remember (iter_fixpoint (cumul_workload ts tsk Scale) n
+                          (tsk_cost tsk * Scale)) as k1.
+  remember (iter_fixpoint (cumul_workload ts tsk dr) n
+                          (tsk_cost tsk * dr)) as k2.
+
+  destruct k1.
+  destruct k2.
+  simpl.
+  
+  
+  
+  
+  
   remember (task_rtaI ts tsk) as k1.
   destruct k1; auto.
 
   remember (task_rtaD ts tsk) as k2.
   destruct k2; auto.
 
+  rewrite <- cumul_bound.
+  unfold cumul_workloadI.
+  unfold cumul_workloadD.
+  
   unfold task_rtaI in *.
   unfold task_rtaD in *.
   unfold task_rta in *.
@@ -803,3 +834,19 @@ Lemma RT_bound (ts: seq task) (tsk: task) :
 Admitted.
   
 End DRIFT_BOUNDS.        
+
+
+(*
+Definition RT_driftBound (ts: seq task) (tsk: task) : option nat :=
+  let mintvI := task_rtaI ts tsk in
+  let mintvD := task_rtaD ts tsk in
+  match mintvI with
+  | Some intvI => match mintvD with
+                  | Some intvD =>   
+                      Some (cumul_driftBound ts tsk intvI intvD
+                             + (tsk_cost tsk * (Scale - tsk_drift tsk)))
+                  | None => None
+                  end
+  | None => None
+  end.            
+*)
