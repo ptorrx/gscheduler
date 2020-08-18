@@ -704,9 +704,104 @@ Admitted.
 
 (******* extended drift diffs ********************************************)
 
-Variable R: time -> nat -> Prop.
+Variable R: task -> time -> nat -> nat -> bool.
 
-Variable tsk_bound : task -> time -> time -> nat.
+Variable tsk_bound : nat -> nat -> nat.
+
+Record TskInf : Type := tinf {
+                            tinf_tsk : task;
+                            tinf_time : time;
+                            tinf_wl1 : nat;
+                            tinf_wl2 : nat;
+                            tinf_R := R tinf_tsk tinf_time tinf_wl1 tinf_wl2;
+                            tinf_res := tsk_bound tinf_wl1 tinf_wl2;
+                                }.
+
+(* single task workload drift diff *)
+Definition task_EdriftDiff (tsk: task) (intvI intvD: time) : TskInf :=
+  let w1 :=  task_WLI tsk intvI in
+  let w2 := task_WLD tsk intvD in
+  tinf tsk intvI w1 w2.
+
+Variable RC: time -> nat -> nat -> bool.
+
+Record CmlInf : Type := cinf {
+                            cinf_time : time;
+                            cinf_res : nat;
+                            cinf_chk : nat; (* meant as bool *)
+                            cinf_RC := RC cinf_time cinf_res cinf_chk;
+                                }.
+
+(* cumulative workload drift bound *)
+Definition cumul_EdriftBound (ts: seq task) (tsk: task) (intvI intvD: time) :
+  CmlInf :=
+  let w1 := fun tsk' => task_EdriftDiff tsk' intvI intvD in
+  let rs := \sum_(tsk' <- ts | heq_prior tsk' tsk) (tinf_res (w1 tsk')) in
+  let ch := \prod_(tsk' <- ts | heq_prior tsk' tsk) (tinf_R (w1 tsk')) in  
+  cinf intvI rs ch.
+
+(* response time drift diff *)
+Definition wcrt_EdriftBound (ts: seq task) (tsk: task) : option CmlInf :=
+  let mintvI := wcrtI ts tsk in
+  let mintvD := wcrtD ts tsk in
+  match mintvI with
+  | Some intvI => match mintvD with
+                  | Some intvD =>   
+                      Some (cumul_EdriftBound ts tsk intvI intvD)
+                  | None => None
+                  end
+  | None => None
+  end.            
+
+Record CmlInf1 : Type := cinf1 {
+                            cinf1_time1 : time;
+                            cinf1_time2 : time;
+                            cinf1_res : nat;
+                            cinf1_chk : nat; (* meant as bool *)
+                            cinf1_RC := RC cinf1_time1 cinf1_res cinf1_chk;
+                                }.
+
+(* cumulative workload drift bound *)
+Definition cumul_EdriftBound1 (ts: seq task) (tsk: task) (ww: CmlInf1) :
+  CmlInf1 :=
+  let intvI := cinf1_time1 ww in
+  let intvD := cinf1_time2 ww in
+  let intvI' := cumul_WLI ts tsk intvI in
+  let intvD' := cumul_WLD ts tsk intvD in
+  let w1 := fun tsk' => task_EdriftDiff tsk' intvI intvD in
+  let rs := \sum_(tsk' <- ts | heq_prior tsk' tsk) (tinf_res (w1 tsk')) in
+  let ch := \prod_(tsk' <- ts | heq_prior tsk' tsk) (tinf_R (w1 tsk')) in  
+  cinf1 intvI' intvD' rs ch.
+
+Variable dummy_eq : forall T: Type, T -> T -> bool.
+
+Fixpoint iter_fixpoint' {T: Type} (f: T -> T) 
+         (n: nat) (x: T) : option T :=
+  match n with
+  | S n' => let x' := f x in
+        if dummy_eq T x x' then Some x
+        else iter_fixpoint' f n' x'  
+  | 0 => None
+  end.    
+
+Definition tsk_return : task -> CmlInf1. 
+Admitted.
+
+Fixpoint wcrt_EdriftBound1 (ts: seq task) (tsk: task) (mm: nat) :
+  option CmlInf1 :=
+    iter_fixpoint' (cumul_EdriftBound1 ts tsk) mm (tsk_return tsk).
+  
+
+(******************************************************************)
+(******************************************************************)
+
+
+(* cumulative workload drift bound *)
+Definition cumul_EdriftBound (ts: seq task) (tsk: task) (intvI intvD: time) :
+  nat :=
+  \sum_(tsk' <- ts | heq_prior tsk' tsk)
+                     (tinf_res (task_EdriftDiff tsk' intvI intvD)).
+
 
 (* single task workload drift diff *)
 Definition task_EdriftDiff (tsk: task) (intvI intvD: time) : Prop :=
