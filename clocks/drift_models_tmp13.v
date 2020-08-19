@@ -701,6 +701,21 @@ Lemma cumul_bound (ts: seq task) (tsk: task) (intvI intvD: time) :
   unfold task_driftDiff.
 Admitted.  
 
+(**************************************************************************)
+
+(* general definition *)
+Definition task_NWL (tsk: task) (dr: nat) (intv: time) : time * nat 
+  := let n := (div_ceil intv (tsk_period tsk * dr)) in
+     (tsk_cost tsk * dr, n). 
+
+(* rescaled ideal case *)
+Definition task_NWLI (tsk: task) (intv: time) : time * nat 
+  := task_NWL tsk Scale intv.
+
+(* drifted case *)
+Definition task_NWLD (tsk: task) (intv: time) : time * nat 
+  := task_NWL tsk (tsk_drift tsk) intv.
+
 
 (******* extended drift diffs ********************************************)
 
@@ -708,16 +723,20 @@ Variable R: task -> time -> nat -> nat -> bool.
 
 Variable tsk_bound : nat -> nat -> nat.
 
+Variable dummy_eq : forall T: Type, T -> T -> bool.
+
 Record TInf : Type := tinf {
                             tinf_tsk : task;
+                            tinf_cnt1 : nat;
+                            tinf_cnt2 : nat;
                             tinf_wl1 : nat;
                             tinf_wl2 : nat;
                             }.
 
 Definition TInf_ret (tsk: task) (intvI intvD: time) : TInf :=
-  let intvI' := task_WLI tsk intvI in
-  let intvD' := task_WLD tsk intvD in
-  tinf tsk intvI' intvD'.
+  let ppI := task_NWLI tsk intvI in
+  let ppD := task_NWLD tsk intvD in
+  tinf tsk (snd ppI) (snd ppD) (fst ppI) (fst ppD).
 
 (* general definition *)
 Definition cml_WL (ts: seq task) (tsk: task)
@@ -734,6 +753,12 @@ Definition ext_diff_list (ww: list TInf) : list (nat * task) :=
 
 Definition ext_diff (ww: list TInf) : nat := 
    \sum_(x <- ext_diff_list ww) (fst x). 
+
+Definition ext_cnt_list (ww: list TInf) : list bool :=
+  map (fun x => dummy_eq nat (tinf_wl1 x) (tinf_wl2 x)) ww.
+
+Definition ext_cnt (ww: list TInf) : nat := 
+   \prod_(x <- ext_cnt_list ww) x. 
 
 Definition cml_WL2 (ts: seq task) (tsk: task)
            (ww: list TInf) : list TInf :=
@@ -757,9 +782,7 @@ Import ListNotations.
 Definition TInf_ret1 (tsk: task) : list TInf :=
   let c := tsk_cost tsk in
   let d := tsk_drift tsk in
-  [tinf tsk (c * Scale) (c * d)].  
-
-Variable dummy_eq : forall T: Type, T -> T -> bool.
+  [tinf tsk 1 1 (c * Scale) (c * d)].  
 
 Definition TInf_cmp (w1 w2: list TInf) : bool :=
   dummy_eq nat (ext_WLI w1) (ext_WLI w2) &&
@@ -796,17 +819,31 @@ Definition wcrt_diff_list (ts: seq task) (tsk: task) :=
 Definition wcrt_diff (ts: seq task) (tsk: task) :=
   ext_diff (wcrt_EL ts tsk).
 
+Definition wcrt_cnt (ts: seq task) (tsk: task) :=
+  ext_cnt (wcrt_EL ts tsk).
+
+Definition less_than (ts: seq task) (f1 f2: task -> nat) : Prop.
+Admitted.
+
+Definition wcrt_diff_cond (ts: seq task) (tsk: task) (dlt: nat) :=
+    forall t: task, wcrt_cnt ts tsk = 1 /\ 
+                    wcrt_diff ts tsk <= dlt /\
+                    forall drf : task -> nat,
+                      less_than drf taskDrift,
+                      
+                      .
+
+
+(******************************************************************)
+(******************************************************************)
+(******************************************************************)
+(******************************************************************)
+
 Definition wcrt_diff_cond (ts: seq task) (tsk: task) (dlt: nat) :=
   { drft_bnd : task -> nat |
-    forall t: task, taskDrift t <= drft_bnd tsk /\
-                    wcrt_diff ts tsk <= dlt }.
-
-
-(******************************************************************)
-(******************************************************************)
-(******************************************************************)
-(******************************************************************)
-
+    forall t: task, wcrt_cnt ts tsk = 1 /\ 
+                    taskDrift t <= drft_bnd tsk /\
+                    wcrt_diff ts tsk = dlt }.
 
 (* cumulative workload drift bound *)
 Definition cumul_EdriftBound1 (ts: seq task) (tsk: task) (ww: TInf) :
