@@ -23,7 +23,7 @@ Module WorkloadBoundFP.
     
     (* Based on the maximum number of jobs of tsk that can execute in the interval, ... *)
     Definition max_jobs := div_ceil delta (task_period tsk).
-
+    
     (* ... we define the following workload bound for the task. *)
     Definition task_workload_bound_FP := max_jobs * task_cost tsk. 
 
@@ -38,7 +38,7 @@ Module WorkloadBoundFP.
 
     (* Assume any FP policy. *)
     Variable higher_eq_priority: FP_policy Task.
-    
+
     (* Consider a task set ts... *)
     Variable ts: list Task.
     
@@ -61,7 +61,7 @@ Module WorkloadBoundFP.
       \sum_(tsk_other <- ts | is_hep_task tsk_other) W tsk_other.
       
   End AllTasks.
-
+  
   (* In this section, we prove some basic lemmas about the workload bound. *)
   Section BasicLemmas.
 

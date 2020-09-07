@@ -33,7 +33,7 @@ Module ResponseTimeIterationFP.
        i.e., the worst-case time complexity of the procedure. *)
     Definition max_steps (tsk: SporadicTask) :=
       task_deadline tsk - task_cost tsk + 1.
-
+    
     (* Next, based on the workload bound for uniprocessor FP scheduling, ... *)
     Let W := total_workload_bound_fp task_cost task_period higher_eq_priority.
     
@@ -390,5 +390,7 @@ Module ResponseTimeIterationFP.
     End AnalysisIsSufficient.
     
   End ProvingCorrectness.
-
+  
 End ResponseTimeIterationFP.
+
+
