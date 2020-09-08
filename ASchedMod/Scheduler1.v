@@ -16,6 +16,7 @@ Record job : Type := {
 
 Definition arrival_seq : Type := time -> job.
 
+(* job extended with mutable info *)
 Record job_data : Type := {
   event : job ;
   release : time ;
