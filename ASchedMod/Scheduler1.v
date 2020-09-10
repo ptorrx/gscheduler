@@ -17,10 +17,11 @@ Record job : Type := {
   id : nat ;
   task : task_type ;
   arrival : instant ;
+  core_orig : nat ;  (* core the job arrives on *)
   }.
 
 (* Prosa-style arrival sequence *)
-Definition arrival_seq : Type := time -> job.
+Definition arrival_seq : Type := time -> option job.
 
 (* job extended with mutable info *)
 Record job_data : Type := {
@@ -28,7 +29,7 @@ Record job_data : Type := {
   release : option instant ;  (* None: not yet released
                                  Some: last release/unblocking *)
   service : duration ; (* service still needed *)
-  core : nat ;
+  core : nat ;         (* core the job is assigned to *) 
   }.
 
 Definition h_queues (C: nat -> Prop) (T: task_type -> Prop) : Type := 
@@ -38,15 +39,18 @@ Definition h_queues (C: nat -> Prop) (T: task_type -> Prop) : Type :=
 Definition job_queue {A: Type} (P: A -> Prop) : Type :=
   forall n: A, P n -> option job_data.
 
-Record SchedState : Type := {
+Record Model : Type := {
   is_core : nat -> Prop ;
   is_task : task_type -> Prop ;
+  is_timer : task_type -> Prop ;
+  }. 
 
+Record SchedState (M : Model) : Type := {
   arrival_queue : list job_data ;
   
-  run_queues : h_queues is_core is_task ;
-  active_queue : job_queue is_core ;
-  start_queue : job_queue is_task ;
+  run_queues : h_queues (is_core M) (is_task M) ;
+  active_queue : job_queue (is_core M) ;
+  start_queue : job_queue (is_task M) ;
   }.
 
 Lemma h_queues_nil (C: nat -> Prop) (T: task_type -> Prop) : h_queues C T.
@@ -62,34 +66,72 @@ Lemma job_queue_nil {A: Type} (P: A -> Prop) : job_queue P.
   exact None.
 Defined.
 
+Definition update_arrival_queue (M: Model) :
+  SchedState M -> job -> SchedState M :=
+fun s j => 
+  {|
+(*  is_core := is_core s ;
+  is_task := is_task s ;
+*)
+  arrival_queue := {| event := j; release := None ;
+                      service := cost (task j) ;
+                     core := core_orig j |} :: arrival_queue M s ;
+  
+  run_queues := run_queues M s ;
+  active_queue := active_queue M s ;
+  start_queue := start_queue M s ;
+  |}.
+
+
+
 (*********************************************************************)
+(*
+Variable Is_core : nat -> Prop.
+Variable Is_task : task_type -> Prop.
+Variable Is_timer : task_type -> Prop.
+ *)
+
+Variable M : Model.
 
 (* TODO (the actual DSL): scheduling step, corresponding to an atomic 
     instruction carried out by the scheduler, given a timer value and 
     an optional arriving job.
  *)
-Definition SchedStep (s: SchedState) (t: time) (e: option job) : SchedState.
+Definition SchedInnerStep (s1 s2: SchedState M) : Prop.
 Admitted.
 
-Variable Is_core : nat -> Prop.
-Variable Is_task : task_type -> Prop.
+Inductive SchedOuterStep : forall
+    (s1 s2: SchedState M) (t: time) (e: option job), Prop :=
+    | NoEvent : forall s1 s2 t, SchedOuterStep s1 s2 t None
+    | NewJob : forall s1 s2 t j,
+        is_task M (task j) ->
+        s2 = update_arrival_queue M s1 j -> 
+        SchedOuterStep s1 s2 t (Some j)
+    | TimerInt : forall s1 s2 t j,
+        is_timer M (task j) ->
+        SchedInnerStep s1 s2 ->
+        SchedOuterStep s1 s2 t (Some j).
 
 Definition InitSchedState := {|
-  is_core := Is_core;
+(*  is_core := Is_core;
   is_task := Is_task;
-
+*)
   arrival_queue := nil ;
   
-  run_queues := h_queues_nil Is_core Is_task ;
+  run_queues := h_queues_nil (is_core M) (is_task M) ;
 
-  active_queue := job_queue_nil Is_core ;
-  start_queue := job_queue_nil Is_task ;  
+  active_queue := job_queue_nil (is_core M) ;
+  start_queue := job_queue_nil (is_task M) ;  
   |}. 
 
 (* the scheduler state at time t, starting from the initial state, given 
    the Prosa-style arrival sequence *)
-Fixpoint SchedRun (aa: arrival_seq) (t: time) : SchedState.
-Admitted.
+Inductive SchedRun (aa: arrival_seq) : time -> SchedState M -> Prop :=
+| ZeroStep : SchedRun aa 0 InitSchedState
+| NextStep : forall n s1 s2, SchedRun aa n s1 ->
+                       let e := aa n in       
+                       SchedOuterStep s1 s2 n e ->
+                       SchedRun aa (S n) s2.
 
 
 (**********************************************************************)
