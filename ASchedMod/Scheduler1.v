@@ -7,7 +7,7 @@ Definition duration : Type := time.
 Record task_type : Type := {
   priority : nat ; (* works as id, each task has a different one *)
   period : duration ;
-  deadline : instant ;
+  rel_deadline : duration ;
   cost : duration ;   (* worst case execution time *)
   slice : option duration ;  (* None: non-preemtible task
                                 Some: smallest non-preemptible slice *)
@@ -38,23 +38,63 @@ Definition h_queues (C: nat -> Prop) (T: task_type -> Prop) : Type :=
 Definition job_queue {A: Type} (P: A -> Prop) : Type :=
   forall n: A, P n -> option job_data.
 
+Record SchedState : Type := {
+  is_core : nat -> Prop ;
+  is_task : task_type -> Prop ;
+
+  arrival_queue : list job_data ;
+  
+  run_queues : h_queues is_core is_task ;
+  active_queue : job_queue is_core ;
+  start_queue : job_queue is_task ;
+  }.
+
+Lemma h_queues_nil (C: nat -> Prop) (T: task_type -> Prop) : h_queues C T.
+  unfold h_queues.
+  intros.
+  eexists nil.
+  eauto.
+Defined.
+
 Lemma job_queue_nil {A: Type} (P: A -> Prop) : job_queue P.
   unfold job_queue.
   intros.
   exact None.
 Defined.
- 
-Record SchedState : Type := {
-  is_core : nat -> Prop ;
-  is_task : task_type -> Prop ;
 
-  run_queues : h_queues is_core is_task ;
-  active_queue : job_queue is_core ;
-  start_queue : job_queue is_task ;
-  }.
- 
+(*********************************************************************)
+
+(* TODO (the actual DSL): scheduling step, corresponding to an atomic 
+    instruction carried out by the scheduler, given a timer value and 
+    an optional arriving job.
+ *)
+Definition SchedStep (s: SchedState) (t: time) (e: option job) : SchedState.
+Admitted.
+
+Variable Is_core : nat -> Prop.
+Variable Is_task : task_type -> Prop.
+
+Definition InitSchedState := {|
+  is_core := Is_core;
+  is_task := Is_task;
+
+  arrival_queue := nil ;
+  
+  run_queues := h_queues_nil Is_core Is_task ;
+
+  active_queue := job_queue_nil Is_core ;
+  start_queue := job_queue_nil Is_task ;  
+  |}. 
+
+(* the scheduler state at time t, starting from the initial state, given 
+   the Prosa-style arrival sequence *)
+Fixpoint SchedRun (aa: arrival_seq) (t: time) : SchedState.
+Admitted.
+
+
 (**********************************************************************)
 
+Section Refinement.
 (* REFINEMENT *)
 (* Require Import MSetGenTree. NOT YET *)
 
@@ -141,34 +181,19 @@ Lemma refinement (C: nat -> Prop) (T: task_type -> Prop) (w: MCRQ_tree C T) :
 Admitted.
 
 
-(*********************************************************************)
-
-(* TODO (the actual DSL): scheduling step, corresponding to an atomic 
-    instruction carried out by the scheduler, given a timer value and 
-    an optional arriving job.
- *)
-Definition SchedStep (s: SchedState) (t: time) (e: option job) : SchedState.
-Admitted.
-
-Variable Is_core : nat -> Prop.
-Variable Is_task : task_type -> Prop.
-
-Definition InitSchedState := {|
+Definition InitSchedState' := {|
   is_core := Is_core;
   is_task := Is_task;
 
+  arrival_queue := nil ;
+    
   run_queues := refinement Is_core Is_task (F_leaf _ _ _ _);
 
   active_queue := job_queue_nil Is_core ;
   start_queue := job_queue_nil Is_task ;  
   |}. 
 
-(* the scheduler state at time t, starting from the initial state, given 
-   the Prosa-style arrival sequence *)
-Fixpoint SchedRun (aa: arrival_seq) (t: time) : SchedState.
-Admitted.
-
-
+End Refinement.
 
 (** weaker version *)
 (*
