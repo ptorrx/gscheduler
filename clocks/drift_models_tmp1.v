@@ -820,11 +820,11 @@ Definition wcrt_EL (df: DT) (ts: seq task) (tsk: task) :
 
 (* The ideal WCRT *)
 Definition wcrt_ELI (df: DT) (ts: seq task) (tsk: task) :=
-  ext_WLI (wcrt_EL df ts tsk).
+  ext_cml_WLI (wcrt_EL df ts tsk).
 
 (* The drifted WCRT *)
 Definition wcrt_ELD (df: DT) (ts: seq task) (tsk: task) :=
-  ext_WLD (wcrt_EL df ts tsk).
+  ext_cml_WLD (wcrt_EL df ts tsk).
 
 (* the differences wrt each task *)
 Definition wcrt_diff_list (df: DT) (ts: seq task) (tsk: task) :=
