@@ -121,6 +121,10 @@ Definition JobTask (j: job) : TaskId := task_id (job_task j).
 (* In a model, we assume we have a given set of tasks identifiers *)
 Variable ModelTasks : set TaskId.
 
+Definition m_tsk : set TaskId -> seq task.
+Admitted.
+Definition model_tasks := m_tsk ModelTasks.
+
 (* sanity condition on jobs wrt tasks *)
 Hypothesis JobTaskHyp : forall j: job,
         in_set (JobTask j) ModelTasks.
@@ -872,6 +876,20 @@ Definition wcrt_diff_cond (df: DT) (ts: seq task) (tsk: task) (dlt: nat) :=
                       drift_less_eq ts df df' /\
                       wcrt_cnt df' ts tsk = 1 ->
                       drift_eq ts df df' \/ wcrt_diff df' ts tsk > dlt.
+
+Definition wcrt_full_cond (df: DT) (ts: seq task) (dlt: nat) := 
+  forall tsk, List.In tsk ts -> wcrt_diff_cond df ts tsk dlt.
+
+
+(* Constrained notion of drift model relation (using the relation
+   above). The definition should reflect on the drift bounds, thus
+   abstractly constraining drifts. *)
+Definition wcrt_diff_cond_embedded_drift_model (dlt: time) :
+      arrival_seq -> schedule PState -> Prop :=
+  fun asq sch => exists asq0 sch0, transl_arr_seq asq0 asq
+             /\ base_model asq0 sch0                
+             /\ base_model asq sch
+             /\ wcrt_full_cond taskDrift model_tasks dlt.
 
 
 (******************************************************************)
