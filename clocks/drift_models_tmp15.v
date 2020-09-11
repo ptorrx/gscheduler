@@ -290,9 +290,13 @@ Definition activsI (tsk: task) (intv: time) : time :=
 Definition activsD (df: DT) (tsk: task) (intv: time) : time :=
   activs tsk (df tsk) intv.
 
-(* preservation of the activations *)
+(* (strong) preservation of the activations *)
 Definition activs_pres (df: DT) (tsk: task) (intvI intvD: time) : Prop :=
   activsI tsk intvI = activsD df tsk intvD. 
+
+(* weak preservation of the activations *)
+Definition wk_activs_pres (df: DT) (tsk: task) (intvI intvD: time) : Prop :=
+  activsI tsk intvI >= activsD df tsk intvD. 
 
 (* task workload - general definition *)
 Definition task_WL (tsk: task) (dr: nat) (intv: time) : time 
@@ -308,21 +312,26 @@ Definition task_WLD (df: DT) (tsk: task) (intv: time) : time
 
 (* WL difference *)
 
+(* general difference between task workloads *)
 Definition task_diff (df: DT) (tsk: task) (intvI intvD: time) : time :=
   task_WLI tsk intvI - task_WLD df tsk intvD.
 
 Definition drifting (dr: nat) (c: time) : time :=
     c * (Ideal - dr).
 
-Definition task_cond_diff (df: DT) (tsk: task) (intv: time) : time :=
+(* difference between task workloads, to be used under 
+   the strong activation preservation condition *)
+Definition cond_task_diff (df: DT) (tsk: task) (intv: time) : time :=
   drifting (df tsk) (activsI tsk intv). 
 
+(* equivalence between the two notions, under the strong activation
+   preservation condition *)
 Lemma task_diff_simpl (df: DT) (tsk: task) (intvI intvD: time) 
   (P: activs_pres df tsk intvI intvD) : 
-  task_diff df tsk intvI intvD = task_cond_diff df tsk intvI.
+  task_diff df tsk intvI intvD = cond_task_diff df tsk intvI.
   intros.
   inversion P; subst.
-  unfold task_cond_diff.
+  unfold cond_task_diff.
   unfold task_diff.
   unfold drifting.
   unfold task_WLI.
