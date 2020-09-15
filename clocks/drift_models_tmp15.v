@@ -278,7 +278,7 @@ Definition tsk_deadline :
 Definition task_workload_bound_FP (tsk: task) (intv: time) : time 
   := (div_ceil intv (tsk_period tsk)) * tsk_cost tsk. 
 
-(****** single task workload ***************************************)
+(****** tak activations ***************************************)
 
 (* number of activations - general definition *)
 Definition activs (tsk: task) (dr: nat) (intv: time) : time :=
@@ -290,78 +290,93 @@ Definition activsI (tsk: task) (intv: time) : time :=
 Definition activsD (df: DT) (tsk: task) (intv: time) : time :=
   activs tsk (df tsk) intv.
 
-(* (strong) preservation of the activations *)
+(**** intereseting conditions **************************************)
+
+(*** strong preservation of the activations *)
 Definition activs_pres (df: DT) (tsk: task) (intvI intvD: time) : Prop :=
   activsI tsk intvI = activsD df tsk intvD. 
 
-(* weak preservation of the activations *)
+(*** weak preservation of the activations *)
 Definition wk_activs_pres (df: DT) (tsk: task) (intvI intvD: time) : Prop :=
   activsI tsk intvI >= activsD df tsk intvD. 
 
-(* task workload - general definition *)
-Definition task_WL (tsk: task) (dr: nat) (intv: time) : time 
-  := (div_ceil intv (tsk_period tsk * dr)) * tsk_cost tsk * dr. 
+(****** single task workload ***************************************)
+
+(* task workload - general definition, allowing mismatch between
+activations and drift *)
+Definition task_WL (tsk: task) (dr1 dr2: nat) (intv: time) : time 
+  := (activs tsk dr1 intv) * (tsk_cost tsk) * dr2. 
 
 (* rescaled ideal case *)
 Definition task_WLI (tsk: task) (intv: time) : time 
-  := task_WL tsk Ideal intv.
+  := task_WL tsk Ideal Ideal intv.
 
 (* drifted case *)
 Definition task_WLD (df: DT) (tsk: task) (intv: time) : time 
-  := task_WL tsk (df tsk) intv.
+  := task_WL tsk (df tsk) (df tsk) intv.
 
-(* WL difference *)
+(* intermediate case: ideal activations, drifted cost *)
+Definition task_WLM (df: DT) (tsk: task) (intv: time) : time 
+  := task_WL tsk Ideal (df tsk) (tsk_cost tsk).   
 
-(* general difference between task workloads *)
-Definition task_diff (df: DT) (tsk: task) (intvI intvD: time) : time :=
-  task_WLI tsk intvI - task_WLD df tsk intvD.
+(***** single task WL difference **************************************)
 
-Definition drifting (dr: nat) (c: time) : time :=
-    c * (Ideal - dr).
+(* general difference between task workloads. 
+   D - I *)
+Definition task_diff_DI (df: DT) (tsk: task) (intvI intvD: time) : time :=
+  task_WLD df tsk intvD - task_WLI tsk intvI.
 
-(* difference between task workloads, to be used under 
-   the strong activation preservation condition *)
-Definition cond_task_diff (df: DT) (tsk: task) (intv: time) : time :=
-  drifting (df tsk) (activsI tsk intv). 
+Definition diff_T (c b a: time) : time :=
+  c * (b - a).
 
-(* equivalence between the two notions, under the strong activation
-   preservation condition *)
-Lemma task_diff_simpl (df: DT) (tsk: task) (intvI intvD: time) 
-  (P: activs_pres df tsk intvI intvD) : 
-  task_diff df tsk intvI intvD = cond_task_diff df tsk intvI.
-  intros.
-  inversion P; subst.
-  unfold cond_task_diff.
-  unfold task_diff.
-  unfold drifting.
-  unfold task_WLI.
-  unfold task_WLD.
-  unfold task_WL.
-  unfold activsD in H0.
-  unfold activs in H0.
-  rewrite <- H0.
-  unfold activsI.
-  unfold activs.
+(* here the difference 'task_WLM - taskWLI' is already factored using diff_T.  
+   M - I *)
+Definition task_diff_MI (df: DT) (tsk: task) (intv: time) : time :=
+  diff_T (activsI tsk intv * tsk_cost tsk) (df tsk) Ideal. 
+
+(* factored form of 'task_WLM - taskWLD'. 
+   M - D *)
+Definition task_diff_MD (df: DT) (tsk: task) (intvI intvD: time) : time :=
+  diff_T (df tsk * tsk_cost tsk) (activsI tsk intvI) (activsD df tsk intvD). 
+
+(* Split the difference between D and I into the part that does not
+   depend on the second interval (task_diff_MI) and the part that
+   does. The latter is 0, if the number of activations in the two
+   intervals are the same.  
+   D - I = (M - I) - (M - D) *)
+Lemma task_diff_lemma (df: DT) (tsk: task) (intvI intvD: time) :
+  task_diff_DI df tsk intvI intvD =
+      task_diff_MI df tsk intvI - task_diff_MD df tsk intvI intvD.
 Admitted.  
- 
+
 (****** cumulative task workload ***************************************)
 
 Variable heq_prior : FP_policy.
 
-(* general definition *)
+(* general definition - allowing mismatch *)
+Definition cumul_WL' (ts: seq task) (tsk: task)
+                           (dr1 dr2: nat) (intv: time)  : time :=
+  \sum_(tsk' <- ts | heq_prior tsk' tsk) (task_WL tsk' dr1 dr2 intv).
+
 Definition cumul_WL (ts: seq task) (tsk: task)
                            (dr: nat) (intv: time)  : time :=
-  \sum_(tsk' <- ts | heq_prior tsk' tsk) (task_WL tsk' dr intv).
-
+  cumul_WL' ts tsk dr dr intv.
+  
 (* rescaled ideal case *)
 Definition cumul_WLI (ts: seq task) (tsk: task)
                              (intv: time) : time :=
   cumul_WL ts tsk Ideal intv.
 
 (* drifted case *)
-Definition cumul_WLD {df: DT} (ts: seq task) (tsk: task)
+Definition cumul_WLD (df: DT) (ts: seq task) (tsk: task)
                             (intv: time) : time :=
   cumul_WL ts tsk (df tsk) intv.
+
+(* intermediate case *)
+Definition cumul_WLM (df: DT) (ts: seq task) (tsk: task)
+                            (intv: time) : time :=
+  cumul_WL' ts tsk (df tsk) Ideal intv.
+
 
 (****** worst case response time ***************************************)
 
@@ -379,92 +394,128 @@ Definition wcrtI (ts: seq task) (tsk: task) : option time :=
   wcrt ts tsk Ideal.  
 
 (* drifted case *)
-Definition wcrtD {df: DT} (ts: seq task) (tsk: task) : option time :=
+Definition wcrtD (df: DT) (ts: seq task) (tsk: task) : option time :=
   wcrt ts tsk (df tsk).  
   
-(******* drift diffs ***************************************************)
+(******* cumulative WL difference ************************************)
 
-(* single task workload drift diff *)
-Definition task_driftDiff {df: DT} (tsk: task) (intvI intvD: time) : nat :=
- task_WLI tsk intvI - @task_WLD df tsk intvD.
-
-(* cumulative workload drift diff *)
-Definition cumul_driftDiff {df: DT} (ts: seq task) (tsk: task)
+(* cumulative workload difference.
+   Sum D - Sum I
+*)
+Definition cumul_WLDI_diff (df: DT) (ts: seq task) (tsk: task)
            (intvI intvD: time) :
-  nat := cumul_WLI ts tsk intvI - @cumul_WLD df ts tsk intvD.
+  nat := cumul_WLD df ts tsk intvD - cumul_WLI ts tsk intvI.
 
-(* response time drift diff *)
-Definition wcrt_driftDiff {df: DT} (ts: seq task) (tsk: task) : option nat :=
+(* Sum M - Sum I *)
+Definition cumul_WLMI_diff (df: DT) (ts: seq task) (tsk: task)
+           (intvI: time) :
+  nat := cumul_WLM df ts tsk intvI - cumul_WLI ts tsk intvI.
+
+(* Sum M - Sum D *)
+Definition cumul_WLMD_diff (df: DT) (ts: seq task) (tsk: task)
+           (intvI intvD: time) :
+  nat := cumul_WLM df ts tsk intvI - cumul_WLD df ts tsk intvD.
+
+(* trivially,  
+   Sum D - Sum I = (Sum M - Sum I) - (Sum M - Sum D).   *)
+Lemma cumul_diff_lemma_1 (df: DT) (ts: seq task) (tsk: task)
+      (intvI intvD: time) :
+  cumul_WLDI_diff df ts tsk intvI intvD =
+      cumul_WLMI_diff df ts tsk intvI - cumul_WLMD_diff df ts tsk intvI intvD.
+Admitted.
+
+(******* cumulative difference *****************************************)
+
+(* cumulative workload drift.
+   Sum (D - I)  *)
+Definition cumul_diff_DI (df: DT) (ts: seq task) (tsk: task)
+           (intvI intvD: time) : nat :=
+  \sum_(tsk' <- ts | heq_prior tsk' tsk) (task_diff_DI df tsk' intvI intvD).
+
+(* Sum (M - I) *)
+Definition cumul_diff_MI (df: DT) (ts: seq task) (tsk: task)
+           (intv: time) : nat :=
+  \sum_(tsk' <- ts | heq_prior tsk' tsk) (task_diff_MI df tsk' intv).
+
+(* Sum (M - D) *)
+Definition cumul_diff_MD (df: DT) (ts: seq task) (tsk: task)
+           (intvI intvD: time) : nat :=
+  \sum_(tsk' <- ts | heq_prior tsk' tsk) (task_diff_MD df tsk' intvI intvD).
+
+(* Notice that 'Sum (M - D)' is 0 when all the activations are preserved.
+   Sum (D - I) = Sum (M - I) - Sum (M - D).   *)
+Lemma cumul_diff_lemma_2 (df: DT) (ts: seq task) (tsk: task)
+      (intvI intvD: time) :
+  cumul_diff_DI df ts tsk intvI intvD =
+  cumul_diff_MI df ts tsk intvI - cumul_diff_MD df ts tsk intvI intvD.
+Admitted.  
+
+(* Sum D - Sum I = Sum (D - I) *)
+Lemma cumul_diff_lemma_3 (df: DT) (ts: seq task) (tsk: task)
+      (intvI intvD: time) :
+  cumul_WLDI_diff df ts tsk intvI intvD =
+  cumul_diff_DI df ts tsk intvI intvD.
+Admitted.  
+
+(***** WCRT drifting divergence *****************************************)
+
+(* response time drift difference.
+   wcrt D - wrct I *)
+Definition wcrtDI_diff (df: DT) (ts: seq task) (tsk: task) : option nat :=
   let mintvI := wcrtI ts tsk in
-  let mintvD := @wcrtD df ts tsk in
+  let mintvD := wcrtD df ts tsk in
   match mintvI with
   | Some intvI => match mintvD with
                   | Some intvD =>   
-                      Some (intvI - intvD)
+                      Some (intvD - intvI)
                   | None => None
                   end
   | None => None
   end.             
 
-(******* drift bounds ***************************************************)
-
-(* cumulative workload drift bound *)
-Definition cumul_driftBound {df: DT} (ts: seq task) (tsk: task)
-           (intvI intvD: time) : nat :=
-  \sum_(tsk' <- ts | heq_prior tsk' tsk) (@task_driftDiff df tsk' intvI intvD).
-
-(* response time drift bound *)
-Definition wcrt_driftBound {df: DT} (ts: seq task) (tsk: task) : option nat :=
+(* response time difference.
+   wrct (D - I) *)
+Definition wcrt_diff_DI (df: DT) (ts: seq task) (tsk: task) :
+          option nat :=
   let mintvI := wcrtI ts tsk in
-  let mintvD := @wcrtD df ts tsk in
+  let mintvD := wcrtD df ts tsk in
   match mintvI with
   | Some intvI => match mintvD with
                   | Some intvD =>   
-                      Some (@cumul_driftBound df ts tsk intvI intvD)
+                      Some (cumul_diff_DI df ts tsk intvI intvD)
                   | None => None
                   end
   | None => None
   end.            
 
-(************************************************************************)
-
-Lemma cumul_bound {df: DT} (ts: seq task) (tsk: task) (intvI intvD: time) :
-  @cumul_driftDiff df ts tsk intvI intvD =
-  @cumul_driftBound df ts tsk intvI intvD.
-  unfold cumul_driftDiff.
-  unfold cumul_WLI.
-  unfold cumul_WLD.
-  unfold cumul_WL.
-  unfold cumul_driftBound.
-  unfold task_driftDiff.
-Admitted.  
-
 (**************************************************************************)
+(************** Lazy analysis ********************************************)
 
-(* general definition *)
-Definition task_NWL (tsk: task) (dr: nat) (intv: time) : time * nat 
-  := let n := (div_ceil intv (tsk_period tsk * dr)) in
-     (tsk_cost tsk * dr, n). 
+(* general definition: returns WL factor and number of activations as
+   a pair *)
+Definition Task_WL (tsk: task) (dr1 dr2: nat) (intv: time) : time * nat 
+  := let n := (div_ceil intv (tsk_period tsk * dr1)) in
+     (dr2, n). 
 
 (* rescaled ideal case *)
-Definition task_NWLI (tsk: task) (intv: time) : time * nat 
-  := task_NWL tsk Ideal intv.
+Definition Task_WLI (tsk: task) (intv: time) : time * nat 
+  := Task_WL tsk Ideal Ideal intv.
 
 (* drifted case *)
-Definition task_NWLD (df: DT) (tsk: task) (intv: time) : time * nat 
-  := task_NWL tsk (df tsk) intv.
+Definition Task_WLD (df: DT) (tsk: task) (intv: time) : time * nat 
+  := Task_WL tsk (df tsk) (df tsk) intv.
 
+(* intermediate case *)
+Definition Task_LM (df: DT) (tsk: task) (intv: time) : time * nat 
+  := Task_WL tsk Ideal (df tsk) intv.
 
-(**************************************************************************)
-(**************************************************************************)
 (******* analysis extended with drift **************************************)
 
 Variable dummy_eq : forall T: Type, T -> T -> bool.
 
-(* Datastructure to store workload information for each task in presence of
-   drifts. 
-   wl1 and wl2 are for storing the workload values, cnt1 and cnt2 the
-   number of activations *)
+(* Datastructure to store workload information for each task in
+   presence of drifts. wl1 and wl2 are the workload factors, cnt1 and
+   cnt2 the number of activations *)
 Record TInf : Type := tinf {
                             tinf_tsk : task;
                             tinf_cnt1 : nat;
@@ -475,32 +526,179 @@ Record TInf : Type := tinf {
 
 (* Lifts two time intervals to a TInf *)
 Definition TInf_ret (df: DT) (tsk: task) (intvI intvD: time) : TInf :=
-  let ppI := task_NWLI tsk intvI in
-  let ppD := task_NWLD df tsk intvD in
+  let ppI := Task_WLI tsk intvI in
+  let ppD := Task_WLD df tsk intvD in
   tinf tsk (snd ppI) (snd ppD) (fst ppI) (fst ppD).
+
+Definition ltask_WLI (w: TInf) : nat := (tsk_cost (tinf_tsk w)) *
+                                         (tinf_wl1 w) * (tinf_cnt1 w).
+
+Definition ltask_WLD (w: TInf) : nat := (tsk_cost (tinf_tsk w)) *
+                                         (tinf_wl2 w) * (tinf_cnt2 w).
+
+Definition ltask_WLM (w: TInf) : nat := (tsk_cost (tinf_tsk w)) *
+                                         (tinf_wl2 w) * (tinf_cnt1 w).
+
+(*
+(* Lifts two time intervals to a TInf *)
+Definition TInf_ret (tsk: task) (dr1 dr2 dr3 dr4: nat)
+           (intvA intvB: time) : TInf :=
+  let ppI := Task_WL tsk dr1 dr2 intvA in
+  let ppD := Task_WL tsk dr3 dr4 intvB in
+  tinf tsk (snd ppI) (snd ppD) (fst ppI) (fst ppD).
+
+Definition TInf_ret_DI (df: DT) (tsk: task) 
+           (intvD intvI: time) : TInf :=
+  TInf_ret tsk (df tsk) (df tsk) Ideal Ideal intvD intvI.
+
+Definition TInf_ret_MI (df: DT) (tsk: task) 
+           (intvI: time) : TInf :=
+  TInf_ret tsk Ideal (df tsk) Ideal Ideal intvI intvI.
+
+Definition TInf_ret_MD (df: DT) (tsk: task) 
+           (intvD intvI: time) : TInf :=
+  TInf_ret tsk Ideal (df tsk) (df tsk) (df tsk) intvI intvD.
+
 
 (* TInf-based general definition of cumulative workload: 
    returns a list of TInf *)
-Definition cml_WL (df: DT) (ts: seq task) (tsk: task)
+Definition cml_WL (ts: seq task) (tsk: task)
+                   (dr1 dr2 dr3 dr4: nat)
+                   (intvA intvB: time) : list TInf :=
+  map (fun tsk' => TInf_ret tsk' dr1 dr2 dr3 dr4 intvA intvB)
+      [seq tsk' <- ts | heq_prior tsk' tsk].
+
+Definition cml_WL_DI (df: DT) (ts: seq task) (tsk: task)
+                   (intvI intvD: time) : list TInf :=
+  cml_WL ts tsk (df tsk) (df tsk) Ideal Ideal intvI intvD.
+
+Definition cml_WL_MI (df: DT) (ts: seq task) (tsk: task)
+                   (intvI: time) : list TInf :=
+  cml_WL ts tsk Ideal (df tsk) Ideal Ideal intvI intvI.
+
+Definition cml_WL_MD (df: DT) (ts: seq task) (tsk: task)
+                   (intvI intvD: time) : list TInf :=
+  cml_WL ts tsk Ideal (df tsk) (df tsk) (df tsk) intvI intvD.
+*)
+
+(* TInf-based general definition of cumulative workload: 
+   returns a list of TInf *)
+Definition lcml_WL (df: DT) (ts: seq task) (tsk: task)
                    (intvI intvD: time) : list TInf :=
   map (fun tsk' => TInf_ret df tsk' intvI intvD)
       [seq tsk' <- ts | heq_prior tsk' tsk].
 
-Definition ext_WLI (w: TInf) : nat := (tinf_wl1 w) * (tinf_cnt1 w).
+Definition lcml_WLI (ww: list TInf) : nat := \sum_(x <- ww) (ltask_WLI x).
 
-Definition ext_WLD (w: TInf) : nat := (tinf_wl2 w) * (tinf_cnt2 w).
+Definition lcml_WLD (ww: list TInf) : nat := \sum_(x <- ww) (ltask_WLD x).
 
-Definition ext_cml_WLI (ww: list TInf) : nat := \sum_(x <- ww) (ext_WLI x).
+Definition lcml_WLM (ww: list TInf) : nat := \sum_(x <- ww) (ltask_WLM x).
 
-Definition ext_cml_WLD (ww: list TInf) : nat := \sum_(x <- ww) (ext_WLD x).
+(* lifting of cml_WL *)
+Definition cml_WL2 (df: DT) (ts: seq task) (tsk: task)
+           (ww: list TInf) : list TInf :=
+  let intvI := lcml_WLI ww in
+  let intvD := lcml_WLD ww in
+  lcml_WL df ts tsk intvI intvD.
+
+(* iterative fixpoint with option types *)
+Fixpoint iter_fixpointC {T: Type} 
+         (cmp: T -> T -> bool)
+         (f: T -> T) 
+         (n: nat) (x: T) : option T :=
+  match n with
+  | S n' => let x' := f x in
+        if cmp x x' then Some x
+        else iter_fixpointC cmp f n' x'  
+  | 0 => None
+  end.    
+
+Import ListNotations.
+
+(* lifts a single TInf to a list *)
+Definition TInf_ret1 (tsk: task) : list TInf :=
+  let c := tsk_cost tsk in
+  let d := tsk_drift tsk in
+  [tinf tsk 1 1 (c * Ideal) (c * d)].  
+
+(* comparison between TInf structures *)
+Definition TInf_cmp (w1 w2: list TInf) : bool :=
+  dummy_eq nat (lcml_WLI w1) (lcml_WLI w2) &&
+  dummy_eq nat (lcml_WLD w1) (lcml_WLD w2). 
+
+(* WCRT based on iter_fixpointC *)
+Definition wcrt_EC (df: DT) (ts: seq task) (tsk: task) (mm: nat) :
+  option (list TInf) :=
+    iter_fixpointC TInf_cmp (cml_WL2 df ts tsk) mm (TInf_ret1 tsk).
+
+(********************************************************************)
+
+(* simpler iterative fixpoint *)
+Fixpoint iter_fixpointL {T: Type}
+         (cmp: list T -> list T -> bool)
+         (f: list T -> list T) 
+         (n: nat) (x: list T) : list T :=
+  match n with
+  | S n' => let x' := f x in
+        if cmp x x' then x
+        else iter_fixpointL cmp f n' x'  
+  | 0 => nil
+  end.    
+
+(* WCRT based on iter_fixpointL *)
+Definition wcrt_EL (df: DT) (ts: seq task) (tsk: task) :
+  list TInf :=
+    iter_fixpointL TInf_cmp (cml_WL2 df ts tsk) (max_steps tsk) (TInf_ret1 tsk).
+
+(* The ideal WCRT *)
+Definition wcrt_ELI (df: DT) (ts: seq task) (tsk: task) :=
+  lcml_WLI (wcrt_EL df ts tsk).
+
+(* The drifted WCRT *)
+Definition wcrt_ELD (df: DT) (ts: seq task) (tsk: task) :=
+  lcml_WLD (wcrt_EL df ts tsk).
+
+(* the differences wrt each task *)
+Definition wcrt_diff_list (df: DT) (ts: seq task) (tsk: task) :=
+  ldiff_list (wcrt_EL df ts tsk).
+
+(* the cumulative difference *)
+Definition wcrt_diff (df: DT) (ts: seq task) (tsk: task) :=
+  ext_diff (wcrt_EL df ts tsk).
+
+(* the number of activations  *)
+Definition wcrt_cnt (df: DT) (ts: seq task) (tsk: task) :=
+  ext_cnt (wcrt_EL df ts tsk).
+
+Require Import ZArith.
+
+Variable subtr' : nat -> nat -> Z.
+Variable abs' : Z -> nat.
+(* absolute value of Z subtraction *)
+Definition abs_subtr (n1 n2: nat) := abs' (subtr' n1 n2). 
+
+Definition abs_LT (n1 n2: nat) : comparison  :=
+  let x1 := abs_subtr Ideal n1 in
+  let x2 := abs_subtr Ideal n2 in
+  Nat.compare x1 x2.
+
+Variable in_task_list : task -> seq task -> Prop.
+
+(***********************************************************************)
+
+
+
+
+
+
 
 (* list of drif-induced difference in task workloads *)
-Definition ext_diff_list (ww: list TInf) : list (nat * task) :=
+Definition ldiff_list (ww: list TInf) : list (nat * task) :=
   map (fun x => (tinf_wl1 x - tinf_wl2 x, tinf_tsk x)) ww.
 
 (* cumulative workload difference *)
-Definition ext_diff (ww: list TInf) : nat := 
-   \sum_(x <- ext_diff_list ww) (fst x). 
+Definition ldiff (ww: list TInf) : nat := 
+   \sum_(x <- ldiff_list ww) (fst x). 
 
 (* preservation of the number of activations for each task *)
 Definition ext_cnt_list (ww: list TInf) : list bool :=
@@ -510,12 +708,6 @@ Definition ext_cnt_list (ww: list TInf) : list bool :=
 Definition ext_cnt (ww: list TInf) : nat := 
    \prod_(x <- ext_cnt_list ww) x. 
 
-(* lifting of cml_WL *)
-Definition cml_WL2 (df: DT) (ts: seq task) (tsk: task)
-           (ww: list TInf) : list TInf :=
-  let intvI := ext_cml_WLI ww in
-  let intvD := ext_cml_WLD ww in
-  cml_WL df ts tsk intvI intvD.
 
 (* iterative fixpoint with option types *)
 Fixpoint iter_fixpointC {T: Type} 
