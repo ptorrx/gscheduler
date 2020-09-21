@@ -30,13 +30,16 @@ Definition arrival_seq : Type := time -> option job.
 (* job extended with mutable info *)
 Record job_data : Type := {
   event : job ;
+  re_arrival : option instant ; (* None: no re-arrival yet,
+                                   Some: either unblocked or
+                                         restarted *)
   release : option instant ;  (* None: not yet released
-                                 Some: last release/unblocking *)
-  service : duration ; (* service still needed *)
-  job_priority : option nat ; 
+                                 Some: last release *)
+  service : duration ;  (* service still needed *)
+  job_priority : option nat ; (* None: fixed task priority *)
+  blocked : bool ;
   core : nat ;         (* core the job is assigned to *) 
   }.
-
 
 Definition eq_dec A : forall n m : A, {n = m} + {n <> m}.
 Admitted.
@@ -48,8 +51,11 @@ Definition h_queues (C: set nat) (T: set task_type) : Type :=
   forall n: nat, ins C n -> forall m: task_type, ins T m ->
     sig (@Forall job_data (fun x => task (event x) = m /\ core x = n)).
 
-Definition job_queue {A: Type} (P: set A) : Type :=
-  forall n: A, ins P n -> option job_data.
+Definition h_array {A: Type} (P: set A) (B: Type) : Type :=
+  forall n: A, ins P n -> B.
+
+Definition job_array {A: Type} (P: set A) : Type :=
+  h_array P (option job_data).
 
 Record Model : Type := {
   cores : set nat ;
@@ -57,13 +63,25 @@ Record Model : Type := {
   intrps : set task_type ;
   }. 
 
+(***************************************************************)
 Record SchedState (M : Model) : Type := {
-  arrival_queue : list job_data ;
+  active_sched : bool ; (* true during the scehduling cycle; 
+                           false otherwise *)
+  arrival_queue : list job ; (* arrivals between two cycles *)
+  internal_queue : list job_data ; (* filtered arrival queue *)
   
-  run_queues : h_queues (cores M) (tasks M) ;
-  active_queue : job_queue (cores M) ;
-  start_queue : job_queue (tasks M) ;
-  }.
+  restart_array : job_array (tasks M) ; (* used to enforce minimum 
+                                         inter-arrival times *)
+  active_jobs : job_array (cores M) ; (* currently running *) 
+
+  ready_queues : h_queues (cores M) (tasks M) ; 
+  block_queues : h_queues (cores M) (tasks M) ; 
+  unblock_queues : h_queues (cores M) (tasks M) ; (* just unblocked, 
+     before rescheduling, which may take place by merging either with 
+     internal_queue or ready_queue *)
+}.
+
+(***************************************************************)
 
 Lemma h_queues_nil (C: set nat) (T: set task_type) : h_queues C T.
   unfold h_queues.
@@ -72,67 +90,174 @@ Lemma h_queues_nil (C: set nat) (T: set task_type) : h_queues C T.
   eauto.
 Defined.
 
-Lemma job_queue_nil {A: Type} (P: set A) : job_queue P.
-  unfold job_queue.
+Lemma job_queue_nil {A: Type} (P: set A) : job_array P.
+  unfold job_array.
+  unfold h_array.
   intros.
   exact None.
 Defined.
 
-Definition update_arrival_queue (M: Model) :
+(*  arrival_queue := {| event := j; release := None ;
+                      service := cost (task j) ;
+                      job_priority := None ;
+                      core := core_orig j |} :: arrival_queue M s ;
+*)
+
+(*********************************************************************)
+
+Variable M : Model.
+
+Definition update_arrival_queue :
   SchedState M -> job -> SchedState M :=
 fun s j => 
   {|
-(*  is_core := is_core s ;
-  is_task := is_task s ;
-*)
-  arrival_queue := {| event := j; release := None ;
-                      service := cost (task j) ;
-                      job_priority := None ;
-                     core := core_orig j |} :: arrival_queue M s ;
+  active_sched := active_sched M s ;
+
+  arrival_queue := j :: arrival_queue M s ;
+  internal_queue := internal_queue M s ;
   
-  run_queues := run_queues M s ;
-  active_queue := active_queue M s ;
-  start_queue := start_queue M s ;
+  restart_array := restart_array M s ;
+  active_jobs := active_jobs M s ;
+
+  ready_queues := ready_queues M s ;
+  block_queues := block_queues M s ;
+  unblock_queues := unblock_queues M s ;
   |}.
 
+(* filter scheduling_queue by the start_queue, put the leftover back in
+  arrival_queue *)
+Definition filter_arrival_queue (aq: list job) 
+           (sa: job_array (tasks M)) : (list job * list job_data).
+Admitted.
 
+Definition start_sched :
+  SchedState M -> SchedState M :=
+  fun s =>
+    let (aq', iq') := filter_arrival_queue
+                        (arrival_queue M s) (restart_array M s) in 
+  {|
+  active_sched := true ;
 
-(*********************************************************************)
-(*
-Variable Is_core : nat -> Prop.
-Variable Is_task : task_type -> Prop.
-Variable Is_timer : task_type -> Prop.
- *)
+  arrival_queue := aq' ;
+  internal_queue := iq' ;  
+  
+  active_jobs := active_jobs M s ;
+  restart_array := restart_array M s ;
+  ready_queues := ready_queues M s ;
+  block_queues := block_queues M s ;
+  unblock_queues := unblock_queues M s ;
+  |}.
 
-Variable M : Model.
+(* updates ready_queues, adding a job, checking block and unblock queues *)  
+Definition add_ready_job (j: job_data)
+           (rq bq uq: h_queues (cores M) (tasks M))
+           : h_queues (cores M) (tasks M).
+Admitted.
+
+(* updates block queue, in presence of a blocking event *)
+Definition block_event_update (j: job_data) 
+           (bq: h_queues (cores M) (tasks M)) :
+                    h_queues (cores M) (tasks M).
+Admitted.
+
+(* updates block queue and unblock queue, in presence of a unblocking
+   event *)
+Definition unblock_event_update (j: job_data) 
+           (bq uq: h_queues (cores M) (tasks M)) : 
+  h_queues (cores M) (tasks M) *
+  h_queues (cores M) (tasks M).
+Admitted.
+
+(* updates ready_queues, canceling a job *)  
+Definition cancel_ready_job (j: job_data)
+           (rq: h_queues (cores M) (tasks M))
+           : h_queues (cores M) (tasks M).
+Admitted.
+
+(* updates block_queues, canceling a job *)  
+Definition cancel_blocked_job (j: job_data)
+           (rq: h_queues (cores M) (tasks M))
+           : h_queues (cores M) (tasks M).
+Admitted.
+
+(* updates unblock_queues, canceling a job *)  
+Definition cancel_unblocked_job (j: job_data)
+           (rq: h_queues (cores M) (tasks M))
+           : h_queues (cores M) (tasks M).
+Admitted.
+
+(******************************************************)
+
+Variable SPolicy : Type.
+
+(* assigns priorities and preemption times to the internal queue,
+   based on a scheduling policy and a preemption one *) 
+Definition assign_priorities (S: SPolicy) (iq: list job_data) :
+  list job_data.
+Admitted.
+
+(* updates the active jobs, removing them from the ready queues,
+   depending on a policy *)
+Definition schedule_jobs (S: SPolicy) (iq: list job_data)
+           (aj: job_array (cores M))
+           (rq: h_queues (cores M) (tasks M)) :
+  job_array (cores M) * h_queues (cores M) (tasks M).
+Admitted.
+
+(**************************************************************)
 
 (* TODO (the actual DSL): scheduling step, corresponding to an atomic 
     instruction carried out by the scheduler, given a timer value and 
     an optional arriving job.
  *)
+Inductive SchedInst : Type := Preempt (j: job_data) | Cancel (j: job_data) 
+                            | Sched (c: nat) (j: job_data) (t: time)
+                            | Seq (i1 i2: SchedInst)
+                            | Multi (f: h_array (cores M) SchedInst).
+
 Definition SchedInnerStep (s1 s2: SchedState M) : Prop.
 Admitted.
 
 Inductive SchedOuterStep : forall
     (s1 s2: SchedState M) (t: time) (e: option job), Prop :=
-    | NoEvent : forall s1 s2 t, SchedOuterStep s1 s2 t None
+    | NoEvent : forall s1 s2 t,
+        SchedInnerStep s1 s2 -> 
+        SchedOuterStep s1 s2 t None
     | NewJob : forall s1 s2 t j,
         ins (tasks M) (task j) ->
-        s2 = update_arrival_queue M s1 j -> 
-        SchedOuterStep s1 s2 t (Some j)
+        SchedInnerStep s1 s2 -> 
+        let s3 := update_arrival_queue s1 j in 
+        SchedOuterStep s1 s3 t (Some j)
     | TimerInt : forall s1 s2 t j,
         ins (intrps M) (task j) ->
-        SchedInnerStep s1 s2 ->
+        let s3 := start_sched s1 in 
+        SchedInnerStep s3 s2 ->           
+        SchedOuterStep s1 s2 t (Some j)
+    | Block : forall s1 s2 t j,
+        ins (intrps M) (task j) ->
+        SchedOuterStep s1 s2 t (Some j)
+    | Unblock : forall s1 s2 t j,
+        ins (intrps M) (task j) ->
+        SchedOuterStep s1 s2 t (Some j)
+    | ECancel : forall s1 s2 t j,
+        ins (intrps M) (task j) ->
         SchedOuterStep s1 s2 t (Some j).
+                       
+
 
 Definition InitSchedState := {|
-  arrival_queue := nil ;
-  
-  run_queues := h_queues_nil (cores M) (tasks M) ;
+  active_sched := false ;
 
-  active_queue := job_queue_nil (cores M) ;
-  start_queue := job_queue_nil (tasks M) ;  
-  |}. 
+  arrival_queue := nil ;
+  internal_queue := nil ; 
+  
+  restart_array := job_queue_nil (tasks M) ;
+  active_jobs := job_queue_nil (cores M) ;
+
+  ready_queues := h_queues_nil (cores M) (tasks M) ;
+  block_queues := h_queues_nil (cores M) (tasks M) ;  
+  unblock_queues := h_queues_nil (cores M) (tasks M) ;  
+ |}. 
 
 (* the scheduler state at time t, starting from the initial state, given 
    the Prosa-style arrival sequence *)
@@ -145,172 +270,3 @@ Inductive SchedRun (aa: arrival_seq) : time -> SchedState M -> Prop :=
 
 
 (**********************************************************************)
-
-Section Refinement.
-(* REFINEMENT *)
-(* Require Import MSetGenTree. NOT YET *)
-
-(* filtered lists.
-   a list of A is filtered by a condition P that depends on an object of 
-  type B and a function that maps A to B *)
-Inductive F_list (A B: Type) (P: (A -> B) -> B -> A -> Prop) 
-                  (f: A -> B) (m: B) :=
-| F_nil
-| F_cons : forall (x: A) (ls: F_list A B P f m),
-                  P f m x -> F_list A B P f m.
-
-(* homogeneous job_data lists.
-   c is the core; the condition requires that all the jobs in the list
-   belong to the same core and to the same task.
-   we can take them to be ordered by arrival (equivalently, by deadline, 
-   since they are all jobs from the same task). 
- *)
-Definition H_list (c: nat) (m: task_type) :=
-  F_list job_data (task_type * nat)
-         (fun f y x => fst (f x) = fst y /\ snd (f x) = snd y)
-         (fun x => (task (event x), core x)) (m, c). 
-
-(* P is a predicate that defines a subset on A (used as filter), 
-   K is a function that produces a type depending on A (typing the nodes),
-   M defines a measure on A *)
-Inductive F_tree (A: Type) (K: A -> Type) (M: A -> nat)
-                  (P: set A) : Type := 
-| F_leaf  
-| F_node : forall (m: A),
-    ins P m -> K m -> 
-    let P1 := fun x => ins P x /\ M x < M m in
-    let P2 := fun x => ins P x /\ M x > M m in
-    forall (t1: F_tree A K M P1) (t2: F_tree A K M P2),
-    F_tree A K M P.    
-
-(* run-queue as tree of lists.
-   F_tree of H_lists of a core (each node depends on a task) *)
-Definition RQ_tree (T: set task_type) (c: nat) : Type :=
-  F_tree task_type (H_list c) task_priority T.
-
-(* multi-core run-queue as tree of run-queues.
-   F_tree of RQ_trees (each node depends on a core) *)
-Definition MCRQ_tree (C: set nat)
-                      (T: set task_type) : Type :=
-  F_tree nat (RQ_tree T) (fun x => x) C.
-
-(* every multi-core run-queue list *)
-Lemma refinement (C: set nat) (T: set task_type) (w: MCRQ_tree C T) :
-  h_queues C T.
-  unfold h_queues.
-  unfold MCRQ_tree in w.
-  
-  induction w.
-  intros.
-  eexists nil; eauto.
-
-  unfold RQ_tree in k.
-
-  induction k.
-  intros n H m0 H0.
-
-  assert (sum (n = m) (sum (n < m) (n > m))) as K1.
-  admit.
-
-  destruct K1.
-  inversion e; subst. clear H1.
-  eexists nil; eauto.
-
-  destruct s.
-  assert (P1 n) as K1.
-  subst P1.
-  simpl.
-  intuition.
-  specialize (IHw1 n K1 m0 H0).
-  exact IHw1.
-
-  assert (P2 n) as K2.
-  subst P2.
-  simpl.
-  intuition.
-  specialize (IHw2 n K2 m0 H0).
-  exact IHw2.
-Admitted.
-
-
-Definition InitSchedState' := {|
-  is_core := Is_core;
-  is_task := Is_task;
-
-  arrival_queue := nil ;
-    
-  run_queues := refinement Is_core Is_task (F_leaf _ _ _ _);
-
-  active_queue := job_queue_nil Is_core ;
-  start_queue := job_queue_nil Is_task ;  
-  |}. 
-
-End Refinement.
-
-(** weaker version *)
-(*
-Inductive F_list (A B: Type) (P: A -> A -> Prop) (f: B -> A) (m: A) :=
-| F_nil
-| F_cons : forall (x: A) (y: B) (ls: F_list A B P f m),
-                  P x (f y) -> F_list A B P f m.
-
-Definition H_list (m: task_type) :=
-  F_list task_type job_data eq (fun x => task (event x)) m. 
-
-Inductive F_tree (A: Type) (P: A -> Prop) (K: A -> Type) : Type := 
-| F_leaf  
-| F_node : forall (t1 t2: F_tree A P K) (m: A),
-                  P m -> K m -> F_tree A P K.    
-
-Definition T_tree (T: task_type -> Prop) (K: task_type -> Type) : Type :=  
- F_tree task_type T K.
-
-Definition C_tree (C: nat -> Prop) (K: nat -> Type) : Type :=
-  F_tree nat C K.
-
-Definition RQ_tree (T: task_type -> Prop) : Type :=
-  T_tree T H_list.
-
-Definition MCRQ_tree (C: nat -> Prop) (T: task_type -> Prop) : Type :=
-  C_tree C (fun _ => RQ_tree T).
-*)
-
-(*
-Inductive F_list (A: Type) (P: A -> Prop) :=
-| F_nil
-| F_cons : forall (x: A) (ls: F_list A P), P x -> F_list A P.
-
-Definition H_list (A B: Type) (f: A -> B) (m: B) :=
-  F_list A (fun x => f x = m). 
-
-Definition T_list (m: task_type) :=
-  H_list job_data task_type (fun x => task (event x)) m. 
-
-Definition T_list' (m: task_type) :=
-  F_list job_data (fun x => task (event x) = m). 
-
-Inductive T_tree' (T: task_type -> Prop) : Type := 
-| T_leaf
-| T_node : forall (t1 t2: T_tree' T) (m: task_type),
-                  T m -> T_list m -> T_tree' T.    
-
-Inductive F_tree (A: Type) (P: A -> Prop)
-                  (K: forall m: A, P m -> Type) : Type := 
-| F_leaf  
-| F_node : forall (t1 t2: F_tree A P K) (m: A) (g: P m),
-                  K m g -> F_tree A P K.    
-
-Definition T_tree (T: task_type -> Prop) : Type :=  
- F_tree task_type T ().
-
-Inductive H_queues (C: nat -> Prop) (T: task_type -> Prop) : Type :=
-| nil
-|     
-
-  
-  forall n: nat, C n -> forall m: task_type, T m ->
-    sig (@Forall job_data (fun x => task (event x) = m)).
-
-Definition job_queue (A: Type) (P: A -> Prop) : Type :=
-  forall n: A, P n -> option job_data.
-*)
