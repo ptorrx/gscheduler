@@ -210,11 +210,115 @@ Admitted.
     instruction carried out by the scheduler, given a timer value and 
     an optional arriving job.
  *)
-Inductive SchedInst : Type := Preempt (j: job_data) | Cancel (j: job_data) 
-                            | Sched (c: nat) (j: job_data) (t: time)
-                            | Seq (i1 i2: SchedInst)
-                            | Multi (f: h_array (cores M) SchedInst).
+Inductive Exp : Type := NewJobI (j: job) (t: time)
+                      | StartSCycle (t: time)
+                      | BlockI (j: job) (t: time)              
+                      | UnblockI (j: job) (t: time)              
+                      | CancelI (j: job) (t: time)              
+                      (**)
+                      | Preempt (j: job_data)  
+                      | Sched (c: nat) (j: job_data) (t: time)
+                      (**)        
+                      | Seq (i1 i2: Exp)
+                      | Multi (f: h_array (cores M) Exp).
 
+Definition ExpS := list Exp.
+
+Variable Timer BlockIV UnblockIV CancelIV : task_type.
+(* Parameter TimerAx : ins (intrps M) Timer. *)
+
+Inductive SchedInnerStep :
+  forall (s1 s2: SchedState M) (es1 es2: ExpS), Prop :=
+| NewJobI_rule : forall s1 s2 es j t,
+    s2 = update_arrival_queue s1 j -> 
+    SchedInnerStep s1 s2 (NewJobI j t :: es) es.
+
+Inductive SchedOuterStep : forall
+    (s1 s2: SchedState M) (t: time) (e: option job), Prop :=
+    | NoEvent : forall s1 s2 t es1 es2,
+        SchedInnerStep s1 s2 es1 es2 -> 
+        SchedOuterStep s1 s2 t None
+    | NewJob : forall s1 s2 t j es,
+        ins (tasks M) (task j) ->
+        SchedInnerStep s1 s2 (NewJobI j t :: es) es -> 
+        SchedOuterStep s1 s2 t (Some j) 
+    | TimerInt : forall s1 s2 t j es,
+        task j = Timer ->
+        SchedInnerStep s1 s2 (StartSCycle t :: es) es ->           
+        SchedOuterStep s1 s2 t (Some j)        
+    | Block : forall s1 s2 t j es,
+        task j = BlockIV ->
+        SchedInnerStep s1 s2 (BlockI j t :: es) es -> 
+        SchedOuterStep s1 s2 t (Some j) 
+    | Unblock : forall s1 s2 t j es,
+        task j = UnblockIV ->
+        SchedInnerStep s1 s2 (UnblockI j t :: es) es -> 
+        SchedOuterStep s1 s2 t (Some j)
+    | ECancel : forall s1 s2 t j es,
+        task j = CancelIV ->
+        SchedInnerStep s1 s2 (CancelI j t :: es) es -> 
+        SchedOuterStep s1 s2 t (Some j).
+
+
+Definition InitSchedState := {|
+  active_sched := false ;
+
+  arrival_queue := nil ;
+  internal_queue := nil ; 
+  
+  restart_array := job_queue_nil (tasks M) ;
+  active_jobs := job_queue_nil (cores M) ;
+
+  ready_queues := h_queues_nil (cores M) (tasks M) ;
+  block_queues := h_queues_nil (cores M) (tasks M) ;  
+  unblock_queues := h_queues_nil (cores M) (tasks M) ;  
+ |}. 
+
+(* the scheduler state at time t, starting from the initial state, given 
+   the Prosa-style arrival sequence *)
+Inductive SchedRun (aa: arrival_seq) : time -> SchedState M -> Prop :=
+| ZeroStep : SchedRun aa 0 InitSchedState
+| NextStep : forall n s1 s2, SchedRun aa n s1 ->
+                       let e := aa n in       
+                       SchedOuterStep s1 s2 n e ->
+                       SchedRun aa (S n) s2.
+
+
+(*
+Inductive SchedOuterStep : forall
+    (s1 s2: SchedState M) (es: ExpS) (t: time) (e: option job), Prop :=
+    | NoEvent : forall s1 s2 t es,
+        SchedInnerStep s1 s2 es -> 
+        SchedOuterStep s1 s2 es t None
+    | NewJob : forall s1 s2 t j es,
+        ins (tasks M) (task j) ->
+        SchedInnerStep s1 s2 (NewJobI j t :: es) -> 
+        SchedOuterStep s1 s2 es t (Some j) 
+    | TimerInt : forall s1 s2 t j es,
+        ins (intrps M) (task j) ->
+        SchedInnerStep s1 s2 (StartSCycle t :: es) ->           
+        SchedOuterStep s1 s2 es t (Some j)        
+    | Block : forall s1 s2 t j es,
+        ins (intrps M) (task j) ->
+        SchedInnerStep s1 s2 (BlockI j t :: es) -> 
+        SchedOuterStep s1 s2 es t (Some j) 
+    | Unblock : forall s1 s2 t j es,
+        ins (intrps M) (task j) ->
+        SchedInnerStep s1 s2 (UnblockI j t :: es) -> 
+        SchedOuterStep s1 s2 es t (Some j)
+    | ECancel : forall s1 s2 t j es,
+        ins (intrps M) (task j) ->
+        SchedInnerStep s1 s2 (CancelI j t :: es) -> 
+        SchedOuterStep s1 s2 es t (Some j).
+*)
+
+(*        let s3 := update_arrival_queue s1 j in  
+        SchedOuterStep s1 s3 es t (Some j).*)
+(*        let s3 := start_sched s1 in 
+        SchedInnerStep s3 s2 ->           
+        SchedOuterStep s1 s2 t (Some j) *)
+
+(*
 Definition SchedInnerStep (s1 s2: SchedState M) : Prop.
 Admitted.
 
@@ -242,31 +346,7 @@ Inductive SchedOuterStep : forall
     | ECancel : forall s1 s2 t j,
         ins (intrps M) (task j) ->
         SchedOuterStep s1 s2 t (Some j).
-                       
-
-
-Definition InitSchedState := {|
-  active_sched := false ;
-
-  arrival_queue := nil ;
-  internal_queue := nil ; 
-  
-  restart_array := job_queue_nil (tasks M) ;
-  active_jobs := job_queue_nil (cores M) ;
-
-  ready_queues := h_queues_nil (cores M) (tasks M) ;
-  block_queues := h_queues_nil (cores M) (tasks M) ;  
-  unblock_queues := h_queues_nil (cores M) (tasks M) ;  
- |}. 
-
-(* the scheduler state at time t, starting from the initial state, given 
-   the Prosa-style arrival sequence *)
-Inductive SchedRun (aa: arrival_seq) : time -> SchedState M -> Prop :=
-| ZeroStep : SchedRun aa 0 InitSchedState
-| NextStep : forall n s1 s2, SchedRun aa n s1 ->
-                       let e := aa n in       
-                       SchedOuterStep s1 s2 n e ->
-                       SchedRun aa (S n) s2.
+*)                       
 
 
 (**********************************************************************)
