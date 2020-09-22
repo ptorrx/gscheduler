@@ -214,13 +214,14 @@ Admitted.
 
 (**************************************************************)
 
-(* TODO (the actual DSL): MORE TO ADD ...  scheduling steps,
-    corresponding to atomic instructions carried out by the scheduler,
-    external instructions (interrupts) processed by the scheduler, and
-    recursive programming constructs (for sequencing and
-    parallelizing). In general, each instruction comes with a timer
-    value and an arriving job (which may an actual job or an
-    interrupt).  *)
+(* TODO (the actual DSL): MORE TO ADD ...
+
+    SYNTAX: scheduling steps, corresponding to atomic instructions
+    carried out by the scheduler, external instructions (interrupts)
+    processed by the scheduler, and recursive programming constructs
+    (for sequencing and parallelizing). In general, each instruction
+    comes with a timer value and an arriving job (which may an actual
+    job or an interrupt).  *)
 Inductive Exp : Type :=
                       (* external instructions *)
                       | NewJobI (j: job) (t: time)
@@ -240,6 +241,7 @@ Definition ExpS := list Exp.
 Variable Timer BlockIV UnblockIV CancelIV : task_type.
 (* Parameter TimerAx : ins (intrps M) Timer. *)
 
+(* SMALL STEP SEMANTICS *)
 Inductive SchedStep :
   forall (s1 s2: SchedState M) (es1 es2: ExpS), Prop :=
 | NewJobI_rule : forall s1 s2 es j t,
@@ -250,6 +252,7 @@ Inductive SchedStep :
     SchedStep s1 s2 (StartSCycle j t :: es) es. 
 (* TODO: all the other cases *)
 
+(* Reflexive-transitive closure *)
 Inductive SchedTrans :  
   forall (s1 s2: SchedState M) (es1 es2: ExpS), Prop :=
 | ST_refl : forall s es, SchedTrans s s es es 
@@ -257,7 +260,8 @@ Inductive SchedTrans :
                        SchedStep s0 s1 es0 es1 ->
                        SchedTrans s1 s2 es1 es2 ->
                        SchedTrans s0 s2 es0 es2.
-                                        
+
+(* Labelled transition system: notion of step, e0 is the policy *)
 Variant OuterStep (e0: Exp) : forall
     (s1 s2: SchedState M) (t: time) (e: option job), Prop :=
     | NoEvent : forall s1 s2 t es1 es2,
@@ -284,7 +288,7 @@ Variant OuterStep (e0: Exp) : forall
         SchedTrans s1 s2 (CancelI j t :: es) es -> 
         OuterStep e0 s1 s2 t (Some j).
 
-
+(* initial scheduler state *)
 Definition InitSchedState := {|
   sched_act := SA false None None ;
 
@@ -300,7 +304,7 @@ Definition InitSchedState := {|
  |}. 
 
 (* the scheduler state at time t, starting from the initial state, given 
-   the Prosa-style arrival sequence *)
+   the Prosa-style arrival sequence (monocore, here) *)
 Inductive OuterRun (e: Exp) (aa: arrival_seq) :
   time -> SchedState M -> Prop :=
 | ZeroStep : OuterRun e aa 0 InitSchedState
