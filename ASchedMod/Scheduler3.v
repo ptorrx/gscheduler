@@ -214,19 +214,24 @@ Admitted.
 
 (**************************************************************)
 
-(* TODO (the actual DSL): scheduling step, corresponding to an atomic 
-    instruction carried out by the scheduler, given a timer value and 
-    an optional arriving job.
- *)
-Inductive Exp : Type := NewJobI (j: job) (t: time)
+(* TODO (the actual DSL): MORE TO ADD ...  scheduling steps,
+    corresponding to atomic instructions carried out by the scheduler,
+    external instructions (interrupts) processed by the scheduler, and
+    recursive programming constructs (for sequencing and
+    parallelizing). In general, each instruction comes with a timer
+    value and an arriving job (which may an actual job or an
+    interrupt).  *)
+Inductive Exp : Type :=
+                      (* external instructions *)
+                      | NewJobI (j: job) (t: time)
                       | StartSCycle (j: job) (t: time)
                       | BlockI (j: job) (t: time)              
                       | UnblockI (j: job) (t: time)              
                       | CancelI (j: job) (t: time)              
-                      (**)
+                      (* internal instructions *)
                       | Preempt (j: job_data)  
                       | Sched (c: nat) (j: job_data) (t: time)
-                      (**)        
+                      (* language constructs *)        
                       | Seq (i1 i2: Exp)
                       | Multi (f: h_array (cores M) Exp).
 
@@ -243,7 +248,8 @@ Inductive SchedStep :
 | NewSCycle_rule : forall s1 s2 es j t, 
     s2 = start_sched s1 t (cost (task j)) -> 
     SchedStep s1 s2 (StartSCycle j t :: es) es. 
-                   
+(* TODO: all the other cases *)
+
 Inductive SchedTrans :  
   forall (s1 s2: SchedState M) (es1 es2: ExpS), Prop :=
 | ST_refl : forall s es, SchedTrans s s es es 
