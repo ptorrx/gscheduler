@@ -78,9 +78,9 @@ Record SchedState (M : Model) : Type := {
   arrival_queue : list job ; (* arrivals between two cycles *)
   internal_queue : list job_data ; (* filtered arrival queue *)
   
-  restart_array : job_array (tasks M) ; (* used to enforce minimum 
+  shape_array : job_array (tasks M) ; (* used to enforce minimum 
                                          inter-arrival times *)
-  active_jobs : job_array (cores M) ; (* currently running *) 
+  running_jobs : job_array (cores M) ; (* currently running *) 
 
   ready_queues : h_queues (cores M) (tasks M) ; 
   block_queues : h_queues (cores M) (tasks M) ; 
@@ -124,8 +124,8 @@ fun s j =>
   arrival_queue := j :: arrival_queue M s ;
   internal_queue := internal_queue M s ;
   
-  restart_array := restart_array M s ;
-  active_jobs := active_jobs M s ;
+  shape_array := shape_array M s ;
+  running_jobs := running_jobs M s ;
 
   ready_queues := ready_queues M s ;
   block_queues := block_queues M s ;
@@ -142,19 +142,24 @@ Definition start_sched :
   SchedState M -> time -> time -> SchedState M :=
   fun s t d =>
     let (aq', iq') := filter_arrival_queue
-                        (arrival_queue M s) (restart_array M s) in 
+                        (arrival_queue M s) (shape_array M s) in 
   {|
   sched_act := SA true (Some t) (Some d) ;
 
   arrival_queue := aq' ;
   internal_queue := iq' ;  
   
-  active_jobs := active_jobs M s ;
-  restart_array := restart_array M s ;
+  shape_array := shape_array M s ;
+  running_jobs := running_jobs M s ;
+  
   ready_queues := ready_queues M s ;
   block_queues := block_queues M s ;
   unblock_queues := unblock_queues M s ;
   |}.
+
+(* job is in the h_queues *)
+Definition inQ (ls: h_queues (cores M) (tasks M)) (j: job_data) : Prop.
+Admitted.
 
 (* updates ready_queues, adding a job, checking block and unblock queues *)  
 Definition add_ready_job (j: job_data)
@@ -204,7 +209,7 @@ Definition assign_priorities (S: SPolicy) (iq: list job_data) :
   list job_data.
 Admitted.
 
-(* updates the active jobs, removing them from the ready queues,
+(* updates the running jobs, removing them from the ready queues,
    depending on a policy *)
 Definition schedule_jobs (S: SPolicy) (iq: list job_data)
            (aj: job_array (cores M))
@@ -224,10 +229,11 @@ Admitted.
     job or an interrupt).  *)
 Inductive Exp : Type :=
                       (* external instructions *)
-                      | NewJobI (j: job) (t: time)
                       | StartSCycle (j: job) (t: time)
+                      | NewJobI (j: job) (t: time)
                       | BlockI (j: job) (t: time)              
                       | UnblockI (j: job) (t: time)              
+                      | EndI (j: job) (t: time)              
                       | CancelI (j: job) (t: time)              
                       (* internal instructions *)
                       | Preempt (j: job_data)  
@@ -238,18 +244,25 @@ Inductive Exp : Type :=
 
 Definition ExpS := list Exp.
 
-Variable Timer BlockIV UnblockIV CancelIV : task_type.
+Variable SchedStart : task_type -> Prop.
+
+Variable BlockIV UnblockIV CancelIV EndIV : task_type.
 (* Parameter TimerAx : ins (intrps M) Timer. *)
 
 (* SMALL STEP SEMANTICS *)
 Inductive SchedStep :
   forall (s1 s2: SchedState M) (es1 es2: ExpS), Prop :=
+| NewSCycle_rule : forall s1 s2 es j t, 
+    s2 = start_sched s1 t (cost (task j)) -> 
+    SchedStep s1 s2 (StartSCycle j t :: es) es
 | NewJobI_rule : forall s1 s2 es j t,
     s2 = update_arrival_queue s1 j ->
     SchedStep s1 s2 (NewJobI j t :: es) es 
-| NewSCycle_rule : forall s1 s2 es j t, 
-    s2 = start_sched s1 t (cost (task j)) -> 
-    SchedStep s1 s2 (StartSCycle j t :: es) es. 
+| BlockI_rule : forall s1 s2 es j t,
+    s2 = update_arrival_queue s1 j ->
+    SchedStep s1 s2 (NewJobI j t :: es) es. 
+
+
 (* TODO: all the other cases *)
 
 (* Reflexive-transitive closure *)
@@ -267,14 +280,14 @@ Variant OuterStep (e0: Exp) : forall
     | NoEvent : forall s1 s2 t es1 es2,
         SchedTrans s1 s2 es1 es2 -> 
         OuterStep e0 s1 s2 t None
+    | NewSCycle : forall s1 s2 t j es1 es2,
+        SchedStart (task j) ->
+        SchedTrans s1 s2 (StartSCycle j t :: e0 :: es1) es2 ->           
+        OuterStep e0 s1 s2 t (Some j)        
     | NewJob : forall s1 s2 t j es,
         ins (tasks M) (task j) ->
         SchedTrans s1 s2 (NewJobI j t :: es) es -> 
         OuterStep e0 s1 s2 t (Some j) 
-    | NewSCycle : forall s1 s2 t j es1 es2,
-        task j = Timer ->
-        SchedTrans s1 s2 (StartSCycle j t :: e0 :: es1) es2 ->           
-        OuterStep e0 s1 s2 t (Some j)        
     | Block : forall s1 s2 t j es,
         task j = BlockIV ->
         SchedTrans s1 s2 (BlockI j t :: es) es -> 
@@ -283,7 +296,11 @@ Variant OuterStep (e0: Exp) : forall
         task j = UnblockIV ->
         SchedTrans s1 s2 (UnblockI j t :: es) es -> 
         OuterStep e0 s1 s2 t (Some j)
-    | ECancel : forall s1 s2 t j es,
+    | EndJob : forall s1 s2 t j es,
+        task j = EndIV ->
+        SchedTrans s1 s2 (EndI j t :: es) es -> 
+        OuterStep e0 s1 s2 t (Some j)
+    | CancelJob : forall s1 s2 t j es,
         task j = CancelIV ->
         SchedTrans s1 s2 (CancelI j t :: es) es -> 
         OuterStep e0 s1 s2 t (Some j).
@@ -295,8 +312,8 @@ Definition InitSchedState := {|
   arrival_queue := nil ;
   internal_queue := nil ; 
   
-  restart_array := job_queue_nil (tasks M) ;
-  active_jobs := job_queue_nil (cores M) ;
+  shape_array := job_queue_nil (tasks M) ;
+  running_jobs := job_queue_nil (cores M) ;
 
   ready_queues := h_queues_nil (cores M) (tasks M) ;
   block_queues := h_queues_nil (cores M) (tasks M) ;  
