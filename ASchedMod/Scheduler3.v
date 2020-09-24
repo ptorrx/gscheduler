@@ -169,36 +169,31 @@ Definition filter_arrival_queue (aq: list job)
 Admitted.
 
 Definition start_sched :
-  SchedState M -> time -> time -> SchedState M :=
-  fun s t d => match s with           
-               | SST _ sa aq iq sh rj rq bq uq => match sa.(active) with
-                                                  | true => s
-                                                  | false =>             
-                                                     let (aq', iq') := filter_arrival_queue aq sh in 
-                                                     let sa' := SAC true (Some t) (Some d) in
-                                                     SST M sa' aq' iq' sh rj rq bq uq
-                                                  end
-               end.                                     
+  SchedState M -> time -> time -> SchedState M := fun s t d => match s with     
+  | SST _ sa aq iq sh rj rq bq uq => match sa.(active) with
+     | true => s
+     | false => let (aq', iq') := filter_arrival_queue aq sh in 
+                let sa' := SAC true (Some t) (Some d) in
+                SST M sa' aq' iq' sh rj rq bq uq
+     end
+  end.                                     
 
 Definition update_arrival_queue :
-  SchedState M -> job -> SchedState M :=
-  fun s j => match s with
-             | SST _ sa aq iq sh rj rq bq uq => let aq' := j :: aq in
-                                                SST M sa aq' iq sh rj rq bq uq end.
+  SchedState M -> job -> SchedState M := fun s j => match s with
+  | SST _ sa aq iq sh rj rq bq uq => let aq' := j :: aq in
+     SST M sa aq' iq sh rj rq bq uq end.
 
 Definition update_block_event :
-  SchedState M -> job -> lock -> SchedState M :=
-  fun s j l => match s with
-             | SST _ sa aq iq sh rj rq bq uq => let bq' := block_event_update j l bq in
-                                                SST M sa aq iq sh rj rq bq' uq end.
+  SchedState M -> job -> lock -> SchedState M := fun s j l => match s with
+  | SST _ sa aq iq sh rj rq bq uq => let bq' := block_event_update j l bq in
+     SST M sa aq iq sh rj rq bq' uq end.
    
 Definition update_unblock_event :
-  SchedState M -> lock -> SchedState M :=
-  fun s l => match s with
-             | SST _ sa aq iq sh rj rq bq uq => let (bq', uq') := unblock_event_update l bq uq in
-                                                SST M sa aq iq sh rj rq bq' uq' end.
+  SchedState M -> lock -> SchedState M := fun s l => match s with
+  | SST _ sa aq iq sh rj rq bq uq =>
+     let (bq', uq') := unblock_event_update l bq uq in
+     SST M sa aq iq sh rj rq bq' uq' end.
    
-
 
 (******************************************************)
 
