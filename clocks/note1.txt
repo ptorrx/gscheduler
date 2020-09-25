@@ -1,0 +1,111 @@
+
+Sustainability does not apply: not in the strong form (contrast
+between costs and periods); problematic also the weak form, since we
+should have proved, for example, that the property holds for the
+decreasing periods, while we decrease the costs (this actually gives
+us an almost trivial case).
+
+--------------------------------------------------------------------
+
+The theorem we have for now, says that if a task k is schedulable in
+the ideal model with WCRT = W, the same task is schedulable in the
+drift model with WCRT^D = W + L, under the hypothesis HypL (concerning
+the value of L) and HypA (concerning the activations). 
+
+Hyp1: WCRT tsk_k = W.
+
+Given: value L >= 0, drifts D.
+
+HypL: C_k * (D_k - 1) + Sum_(i>k) C_i * ceil (W / P_i) * (D_i - 1) = L.
+
+HypA: forall i > k, ceil (W + L / P_i * D_i) = ceil (W / P_i)
+
+Goal: WCRT^D tsk_k = W + L.
+
+Proof:
+
+1. W = C_k + Sum_(i>k) C_i * ceil (W / P_i)   [by def. of WCRT]
+
+2. L = C_k * D_k + Sum_(i>k) C_i * ceil (L / P_i) * D_i - W   [from HypL]
+
+3. L = C_k * D_k + Sum_(i>k) C_i * ceil (W + L / P_i * D_i) * D_i - W
+          [from 2 using HypA]
+
+CVD: WCRT^D tsk_k = W + L   [from 3 and def. of WCRT]
+
+Notice that both HypL and HypA are equalities. Once the drifts are
+given, L is determined by HypL. Morever, it is easy to compute, for
+each task i, values X0 and X1 such that
+
+forall X, X_i0 < X <= X_i1 <->
+                   ceil (W + X / P_i * D_i) = ceil (W / P_i).
+
+Therefore: forall i>k, X_i0 < L <= X_i1.
+
+It seems difficult to prove a similar result if we replace = with a
+weaker relation, e.g. <=, except for the (almost trivial) case, in
+which we can ensure that HypA holds, and moreover that the drifts make
+every cock run at least as fast as the ideal one (i.e. forall i>k, D_i
+c >= 1). Then costs are reduced, the increase in period has no impact
+by HypA, and we can then apply a form of sustainability.
+
+-----------------------------------------------------------------------------
+
+Proof attempt 1
+------------------
+
+Hyp1: WCRT tsk_k = W.
+
+Given: allowance L >= 0, drifts D.
+
+HypA: forall i > k, ceil (W + L / P_i * D_i) <= ceil (W / P_i)  
+
+HypL: C_k * (D_k - 1) + Sum_(i>k) C_i * ceil (W / P_i) * (D_i - 1) <= L.
+
+Goal: WCRT^D tsk_k <= W + L.
+
+Proof:
+
+1. W = C_k + Sum_(i>k) C_i * ceil (W / P_i)   [by def. of WCRT]
+
+2. L >= C_k * D_k + Sum_(i>k) C_i * ceil (A / P_i) * D_i - W   [from HypL]
+
+3. L >= L' = C_k * D_k + Sum_(i>k) C_i * ceil (W + L / P_i * D_i) * D_i - W
+          [from 2 using HypA]
+
+4. ceil (W + L' / P_i * D_i) <= ceil (W + L / P_i * D_i)   [from 3 and HypA] 
+
+Unfortunately, to conclude
+
+   WCRT^D tsk_k = W + L'
+
+we would need
+
+   ceil (W + L' / P_i * D_i) = ceil (W + L / P_i * D_i)
+
+Missing this, we cannot say we have a fixpoint.
+
+--------------------------------------------------------------------------
+
+Proof attempt 2.
+
+We generalize, by not making assumptions on the activations (by
+dropping HypA). Howver, here the condition on L is not elementary.
+
+------------------
+
+Hyp1: WCRT tsk_k = W.
+
+Given: allowance L >= 0, drifts D.
+
+HypL:
+C_k * (D_k - 1) + (Sum_(i>k) C_i * ceil (W / P_i) * (D_i - 1)) -
+(Sum_(i>k) C_i * D_i (ceil (W + L / P_i * D_i) - ceil (W / P_i))) = L. 
+
+Goal: WCRT^D tsk_k = W + L.
+
+Proof:
+
+By HypL and the definition of WCRT.
+
+
