@@ -1,0 +1,470 @@
+Require Import Nat.
+Require Import PeanoNat.
+Require Import List.
+Require Import ListSet. 
+
+Definition time : Type := nat.
+Definition instant : Type := time.
+Definition duration : Type := time.
+
+Definition Core : Type := nat.
+Definition Res_id : Type := nat.
+Definition Job_id : Type := nat.
+Definition Task_id : Type := nat.
+
+Record Resource : Type := {
+  res_id : Res_id ;
+  local : option Core ; (* if none, global *)
+  }.
+
+Record Task : Type := {
+  task_id : Task_id ;
+  task_priority : nat ; 
+  period : duration          (* minimum inter-arrival time *) ;
+  cost : option duration ;   (* worst case execution time, if given *)
+  rel_deadline : option duration ; 
+  slice : option duration ;  (* None: non-preemtible task
+                                Some: smallest non-preemptible slice *)
+  }.
+
+(* Definition lock := task_type. *)
+
+(* job as immutable *)
+Record Event : Type := EV {
+  job_id : Job_id ;
+  task : Task ;
+  arrival : instant ;
+  }.
+
+(* job extended with mutable aspects *)
+Record Job : Type := JO {
+  event : Event ;
+  core : Core ;         (* core the job is assigned to *)
+  job_deadline : option nat ; (* None: task deadline *)
+  job_priority : option nat ; (* None: fixed task priority *)
+  budget : option duration ; (* running time before self-suspension 
+                                after release, if assigned (must be at least 
+                                as great as the slice) *)
+  (* OPTIONAL FIELDS *)
+  held_locks : option (list (Resource * nat)) ; (* held (reentrant) locks, 
+                                                   if known *)
+  slice_resource : option (list Resource) ;
+                          (* resources needed for next slice, if known *) 
+  }.
+
+(* interrupts: QI (quantum intr.) starts the scheduler; 
+   parameter m for maskable interrupts *)
+Variant IntrT := QI
+              | CSI (c: Core) (j: option Job)
+              | JTI (j: Job)
+              | ATI (i: Job_id) (a: Job -> list Job)
+              | DI (r: Resource)
+              | IPI (c: Core) (i: option Job).   
+
+Record Intr := IT {
+                   intr_id : nat ;
+                   intr_type : IntrT ;
+                   isr_cost : duration ;
+                   masked : bool ;
+                   }.
+
+(*
+Inductive Intr := QI (t: duration)
+                | CSI (t: duration) (c: Core) (j: option Job)
+                | JTI (m: bool) (t: duration) (j: Job)
+                | ATI (m: bool) (t: duration) (i: Job_id)
+                      (a: Job -> list Job)
+                | DI (m: bool) (t: duration) (r: Resource)
+                | IPI (m: bool) (t: duration) (c: Core) (i: option Job).   
+*)  
+                                         
+(* Prosa-style arrival sequence *)
+Definition Arrival_seq : Type := time -> list Intr.
+
+(* jobs extended with time and scheduluing info *)
+Record Job_info : Type := JI {
+  job : Job ;                             
+  service : duration ;  (* service still needed *)
+  present : option instant ;  (* shaping-related; 
+                                    None: not yet present
+                                    Some: time it has become present *)
+  readying : option instant ; (* last ready-enqueueing time, if any *)
+  scheduled : option instant ; (* last release time, if running *)
+  
+  unblocking : option instant ;  (* last unblocking time, if unblocked *)
+  blocking : option instant ; (* last blocking time, if blocked *)
+  blocked : option Resource ; (* blocking resource, if blocked *)
+
+  sleeping : option instant ; (* last start spinning time, if waiting *)
+  waking : option Resource ; (* last waking time, if running
+                                (first waking is release) *)  
+  }.
+
+Definition eq_dec A : forall n m : A, {n = m} + {n <> m}.
+Admitted.
+
+Definition in_set A : A -> set A -> bool := set_mem (eq_dec A).
+Definition ins {B} A n : Prop := in_set B n A = true.
+
+Definition h_queues (C: set Core) (T: set Task) : Type := 
+  forall n: nat, ins C n -> forall m: Task, ins T m ->
+             sig (@Forall Job_info (fun x => task (event (job x)) = m
+                  /\ core (job x) = n)).
+
+Definition h_shape (C: set Core) (T: set Task) : Type := 
+  forall n: nat, ins C n -> forall m: Task, ins T m ->
+             sig (fun x => task (event (job x)) = m
+                  /\ core (job x) = n).
+
+Definition h_map {A: Type} (P: set A) (B: Type) : Type :=
+  forall n: A, ins P n -> B.
+
+(*
+Definition job_array {A: Type} (P: set A) : Type :=
+  h_array P (option Job_info).
+*)
+Record Model : Type := {
+  cores : set Core ;
+  tasks : set Task ;
+  resources : set Resource ;
+  }. 
+
+(***************************************************************)
+
+Record SchedCycle : Type := SC {
+  active : bool ;  (* true during the scheduling cycle; 
+                      false otherwise *)
+  cycle_start : option instant ;
+  cycle_cost : option duration ;  (* max duration *)
+}.
+
+Record SchedState (M : Model) : Type := SST {
+  sched_act : SchedCycle ; (* true during the scheduling cycle; 
+                           false otherwise *)
+  arrivals : list Intr ; (* arrivals between two cycles *)
+  
+  present_jobs : list Job_info ; (* filtered arrival queue *)
+  
+  shape : h_shape (cores M) (tasks M) ; (* used to enforce minimum 
+                                         inter-arrival times *)  
+  ready_queues : h_queues (cores M) (tasks M) ;
+
+  running_jobs : h_map (cores M) Job ; (* currently running *) 
+  
+  held_resources : h_map (resources M) Job ;
+(*  
+  block_queues : h_queues (cores M) (tasks M) ; 
+  unblock_queues : h_queues (cores M) (tasks M) ;
+*) (* just unblocked, 
+     before rescheduling, which may take place by merging either with 
+     internal_queue or ready_queue *)
+}.
+
+(***************************************************************)
+
+Lemma h_queues_nil (C: set nat) (T: set task_type) : h_queues C T.
+  unfold h_queues.
+  intros.
+  eexists nil.
+  eauto.
+Defined.
+
+Lemma job_queue_nil {A: Type} (P: set A) : job_array P.
+  unfold job_array.
+  unfold h_array.
+  intros.
+  exact None.
+Defined.
+
+(*  arrival_queue := {| event := j; release := None ;
+                      service := cost (task j) ;
+                      job_priority := None ;
+                      core := core_orig j |} :: arrival_queue M s ;
+*)
+
+(*********************************************************************)
+
+Variable M : Model.
+
+(* job is in the h_queues *)
+Definition inQ (ls: h_queues (cores M) (tasks M)) (j: job_data) : bool.
+Admitted.
+
+(* updates ready_queues, adding a job, checking block and unblock queues *)  
+Definition add_ready_job (j: job_data)
+           (rq bq uq: h_queues (cores M) (tasks M))
+           : h_queues (cores M) (tasks M).
+Admitted.
+
+(* updates block queue, in presence of a blocking event *)
+Definition block_event_update (j: job) (l: lock) 
+           (bq: h_queues (cores M) (tasks M)) :
+                    h_queues (cores M) (tasks M).
+Admitted.
+
+(* updates block queue and unblock queue, in presence of a unblocking
+   event *)
+Definition unblock_event_update (l: lock) 
+           (bq: h_queues (cores M) (tasks M)) (uq: h_queues (cores M) (tasks M)) : 
+  h_queues (cores M) (tasks M) *
+  h_queues (cores M) (tasks M).
+Admitted.
+
+(* updates ready_queues, canceling a job *)  
+Definition cancel_ready_job (j: job_data)
+           (rq: h_queues (cores M) (tasks M))
+           : h_queues (cores M) (tasks M).
+Admitted.
+
+(* updates block_queues, canceling a job *)  
+Definition cancel_blocked_job (j: job_data)
+           (bq: h_queues (cores M) (locks M))
+           : h_queues (cores M) (tasks M).
+Admitted.
+
+(* updates unblock_queues, canceling a job *)  
+Definition cancel_unblocked_job (j: job_data)
+           (rq: h_queues (cores M) (tasks M))
+           : h_queues (cores M) (tasks M).
+Admitted.
+
+(*****************************************************)
+
+(* filter scheduling_queue by the start_queue, put the leftover back in
+  arrival_queue *)
+Definition filter_arrival_queue (aq: list job) 
+           (sa: job_array (tasks M)) : (list job * list job_data).
+Admitted.
+
+Definition start_sched :
+  SchedState M -> time -> time -> SchedState M := fun s t d => match s with     
+  | SST _ sa aq iq sh rj rq bq uq => match sa.(active) with
+     | true => s
+     | false => let (aq', iq') := filter_arrival_queue aq sh in 
+                let sa' := SAC true (Some t) (Some d) in
+                SST M sa' aq' iq' sh rj rq bq uq
+     end
+  end.                                     
+
+Definition update_arrival_queue :
+  SchedState M -> job -> SchedState M := fun s j => match s with
+  | SST _ sa aq iq sh rj rq bq uq => let aq' := j :: aq in
+     SST M sa aq' iq sh rj rq bq uq end.
+
+Definition update_block_event :
+  SchedState M -> job -> lock -> SchedState M := fun s j l => match s with
+  | SST _ sa aq iq sh rj rq bq uq => let bq' := block_event_update j l bq in
+     SST M sa aq iq sh rj rq bq' uq end.
+   
+Definition update_unblock_event :
+  SchedState M -> lock -> SchedState M := fun s l => match s with
+  | SST _ sa aq iq sh rj rq bq uq =>
+     let (bq', uq') := unblock_event_update l bq uq in
+     SST M sa aq iq sh rj rq bq' uq' end.
+   
+
+(******************************************************)
+
+Variable SPolicy : Type.
+
+(* assigns priorities and preemption times to the internal queue,
+   based on a scheduling policy and a preemption one *) 
+Definition assign_priorities (S: SPolicy) (iq: list job_data) :
+  list job_data.
+Admitted.
+
+(* updates the running jobs, removing them from the ready queues,
+   depending on a policy *)
+Definition schedule_jobs (S: SPolicy) (iq: list job_data)
+           (aj: job_array (cores M))
+           (rq: h_queues (cores M) (tasks M)) :
+  job_array (cores M) * h_queues (cores M) (tasks M).
+Admitted.
+
+(**************************************************************)
+
+(* TODO (the actual DSL): MORE TO ADD ...
+
+    SYNTAX: scheduling steps, corresponding to atomic instructions
+    carried out by the scheduler, external instructions (interrupts)
+    processed by the scheduler, and recursive programming constructs
+    (for sequencing and parallelizing). In general, each instruction
+    comes with a timer value and an arriving job (which may an actual
+    job or an interrupt).  *)
+Inductive Exp : Type :=
+                      (* external instructions *)
+                      | StartSCycle (j: job) (t: time)
+                      | NewJobI (j: job) (t: time)
+                      | BlockI (j: job) (l: lock) (t: time)              
+                      | UnblockI (l: lock) (t: time)              
+                      | EndI (j: job) (t: time)              
+                      | CancelI (j: job) (t: time)              
+                      (* internal instructions *)
+                      | Preempt (j: job_data)  
+                      | Sched (c: nat) (j: job_data) (t: time)
+                      (* language constructs *)        
+                      | Seq (i1 i2: Exp)
+                      | Multi (f: h_array (cores M) Exp).
+
+Definition ExpS := list Exp.
+
+Variable SchedStart : task_type -> Prop.
+
+Variable BlockIV : job -> lock -> task_type.
+
+Variable UnblockIV : lock -> task_type.
+
+Variable CancelIV EndIV : task_type.
+(* Parameter TimerAx : ins (intrps M) Timer. *)
+
+(* SMALL STEP SEMANTICS *)
+Inductive SchedStep :
+  forall (s1 s2: SchedState M) (es1 es2: ExpS), Prop :=
+| NewSCycle_rule : forall s1 s2 es j t, 
+    s2 = start_sched s1 t (cost (task j)) -> 
+    SchedStep s1 s2 (StartSCycle j t :: es) es
+| NewJobI_rule : forall s1 s2 es j t,
+    s2 = update_arrival_queue s1 j ->
+    SchedStep s1 s2 (NewJobI j t :: es) es 
+| BlockI_rule : forall s1 s2 es j l t,
+    s2 = update_block_event s1 j l ->
+    SchedStep s1 s2 (BlockI j l t :: es) es 
+| UnblockI_rule : forall s1 s2 es l t,
+    s2 = update_unblock_event s1 l ->
+    SchedStep s1 s2 (UnblockI l t :: es) es. 
+
+
+(* TODO: all the other cases *)
+
+(* Reflexive-transitive closure *)
+Inductive SchedTrans :  
+  forall (s1 s2: SchedState M) (es1 es2: ExpS), Prop :=
+| ST_refl : forall s es, SchedTrans s s es es 
+| ST_trans : forall s0 s1 s2 es0 es1 es2,
+                       SchedStep s0 s1 es0 es1 ->
+                       SchedTrans s1 s2 es1 es2 ->
+                       SchedTrans s0 s2 es0 es2.
+
+(* Labelled transition system: notion of step, e0 is the policy *)
+Variant OuterStep (e0: Exp) : forall
+    (s1 s2: SchedState M) (t: time) (e: option job), Prop :=
+    | NoEvent : forall s1 s2 t es1 es2,
+        SchedTrans s1 s2 es1 es2 -> 
+        OuterStep e0 s1 s2 t None
+    | NewSCycle : forall s1 s2 t j es1 es2,
+        SchedStart (task j) ->
+        SchedTrans s1 s2 (StartSCycle j t :: e0 :: es1) es2 ->           
+        OuterStep e0 s1 s2 t (Some j)        
+    | NewJob : forall s1 s2 t j es,
+        ins (tasks M) (task j) ->
+        SchedTrans s1 s2 (NewJobI j t :: es) es -> 
+        OuterStep e0 s1 s2 t (Some j) 
+    | Block : forall s1 s2 t j j' l es,
+        task j = BlockIV j' l ->
+        SchedTrans s1 s2 (BlockI j' l t :: es) es -> 
+        OuterStep e0 s1 s2 t (Some j) 
+    | Unblock : forall s1 s2 t j l es,
+        task j = UnblockIV l ->
+        SchedTrans s1 s2 (UnblockI l t :: es) es -> 
+        OuterStep e0 s1 s2 t (Some j)
+    | EndJob : forall s1 s2 t j es,
+        task j = EndIV ->
+        SchedTrans s1 s2 (EndI j t :: es) es -> 
+        OuterStep e0 s1 s2 t (Some j)
+    | CancelJob : forall s1 s2 t j es,
+        task j = CancelIV ->
+        SchedTrans s1 s2 (CancelI j t :: es) es -> 
+        OuterStep e0 s1 s2 t (Some j).
+
+(* initial scheduler state *)
+Definition InitSchedState := {|
+  sched_act := SAC false None None ;
+
+  arrival_queue := nil ;
+  internal_queue := nil ; 
+  
+  shape_array := job_queue_nil (tasks M) ;
+  running_jobs := job_queue_nil (cores M) ;
+
+  ready_queues := h_queues_nil (cores M) (tasks M) ;
+  block_queues := h_queues_nil (cores M) (tasks M) ;  
+  unblock_queues := h_queues_nil (cores M) (tasks M) ;  
+ |}. 
+
+(* the scheduler state at time t, starting from the initial state, given 
+   the Prosa-style arrival sequence (monocore, here) *)
+Inductive OuterRun (e: Exp) (aa: arrival_seq) :
+  time -> SchedState M -> Prop :=
+| ZeroStep : OuterRun e aa 0 InitSchedState
+| NextStep : forall n s1 s2, OuterRun e aa n s1 ->
+                       let j := aa n in       
+                       OuterStep e s1 s2 n j ->
+                       OuterRun e aa (S n) s2.
+
+
+(*
+Inductive SchedOuterStep : forall
+    (s1 s2: SchedState M) (es: ExpS) (t: time) (e: option job), Prop :=
+    | NoEvent : forall s1 s2 t es,
+        SchedInnerStep s1 s2 es -> 
+        SchedOuterStep s1 s2 es t None
+    | NewJob : forall s1 s2 t j es,
+        ins (tasks M) (task j) ->
+        SchedInnerStep s1 s2 (NewJobI j t :: es) -> 
+        SchedOuterStep s1 s2 es t (Some j) 
+    | TimerInt : forall s1 s2 t j es,
+        ins (intrps M) (task j) ->
+        SchedInnerStep s1 s2 (StartSCycle t :: es) ->           
+        SchedOuterStep s1 s2 es t (Some j)        
+    | Block : forall s1 s2 t j es,
+        ins (intrps M) (task j) ->
+        SchedInnerStep s1 s2 (BlockI j t :: es) -> 
+        SchedOuterStep s1 s2 es t (Some j) 
+    | Unblock : forall s1 s2 t j es,
+        ins (intrps M) (task j) ->
+        SchedInnerStep s1 s2 (UnblockI j t :: es) -> 
+        SchedOuterStep s1 s2 es t (Some j)
+    | ECancel : forall s1 s2 t j es,
+        ins (intrps M) (task j) ->
+        SchedInnerStep s1 s2 (CancelI j t :: es) -> 
+        SchedOuterStep s1 s2 es t (Some j).
+*)
+
+(*        let s3 := update_arrival_queue s1 j in  
+        SchedOuterStep s1 s3 es t (Some j).*)
+(*        let s3 := start_sched s1 in 
+        SchedInnerStep s3 s2 ->           
+        SchedOuterStep s1 s2 t (Some j) *)
+
+(*
+Definition SchedInnerStep (s1 s2: SchedState M) : Prop.
+Admitted.
+
+Inductive SchedOuterStep : forall
+    (s1 s2: SchedState M) (t: time) (e: option job), Prop :=
+    | NoEvent : forall s1 s2 t,
+        SchedInnerStep s1 s2 -> 
+        SchedOuterStep s1 s2 t None
+    | NewJob : forall s1 s2 t j,
+        ins (tasks M) (task j) ->
+        SchedInnerStep s1 s2 -> 
+        let s3 := update_arrival_queue s1 j in 
+        SchedOuterStep s1 s3 t (Some j)
+    | TimerInt : forall s1 s2 t j,
+        ins (intrps M) (task j) ->
+        let s3 := start_sched s1 in 
+        SchedInnerStep s3 s2 ->           
+        SchedOuterStep s1 s2 t (Some j)
+    | Block : forall s1 s2 t j,
+        ins (intrps M) (task j) ->
+        SchedOuterStep s1 s2 t (Some j)
+    | Unblock : forall s1 s2 t j,
+        ins (intrps M) (task j) ->
+        SchedOuterStep s1 s2 t (Some j)
+    | ECancel : forall s1 s2 t j,
+        ins (intrps M) (task j) ->
+        SchedOuterStep s1 s2 t (Some j).
+*)                       
+
+
+(**********************************************************************)
