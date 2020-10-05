@@ -19,33 +19,35 @@ Record Resource : Type := {
 
 Record Task : Type := {
   task_id : Task_id ;
-  task_priority : nat ; 
   period : duration          (* minimum inter-arrival time *) ;
+  task_core : nat ;
+  task_deadline : option duration ; 
   task_cost : option duration ;   (* worst case execution time, if given *)
-  rel_deadline : option duration ; 
   slice : option duration ;  (* None: non-preemtible task
                                 Some: smallest non-preemptible slice *)
+  task_priority : nat ; 
   }.
 
 (* Definition lock := task_type. *)
 
-(* job as immutable *)
+(* job as immutable data *)
 Record Event : Type := EV {
   job_id : Job_id ;
   task : Task ;
   arrival : instant ;
   }.
 
-(* job extended with mutable aspects *)
+(* job extended with mutable data *)
 Record Job : Type := JO {
   event : Event ;
-  core : Core ;         (* core the job is assigned to *)
+  job_core : Core ;         (* core the job is assigned to *)
   job_deadline : option nat ; (* None: task deadline *)  
   job_cost : option nat ;    
-  job_priority : option nat ; (* None: fixed priority *)   
   job_budget : option duration ; (* running time before self-suspension 
                                 after release, if assigned (must be at least 
                                 as great as the slice) *)
+  job_priority : option nat ; (* None: fixed priority *)
+  
   (* OPTIONAL FIELDS *)
   held_locks : option (list (Resource * nat)) ; (* held (reentrant) locks, 
                                                    if known *)
@@ -82,55 +84,98 @@ Inductive Intr := QI (t: duration)
 (* Prosa-style arrival sequence *)
 Definition Arrival_seq : Type := time -> list Intr.
 
-(* jobs extended with time and scheduluing info.
+(* jobs extended with dynamic and scheduluing info.
    'priority' will be set according to the policy.
     Fixed priority: priority = task_priority
-    FIFO: priority = present
-    RR: priority = readying, with rem_budget > 0
-    EDF: priority = present + job_deadline  
-    LLF: priority = current_time 
+    FIFO: priority = ready_arrival
+    RR: priority = r_enqueued (with rem_budget > 0)
+    RR (alternative): priority = max (r_queueing, unblocked)
+    EDF: priority = absolut_deadline  
+    LLF: priority = laxity 
  *)
 Record Job_info : Type := JI {
+  (* INHERITED INFO (from task and job records) *)                            
   job : Job ;
-  priority : nat ;
+  core : nat ;                            
   deadline : instant ; (* relative, either task- or job-related *)
-  act_arrival : instant ;  (* arrival for the scheduler *) 
   cost : nat ;         (* either task- or job-related *)
   budget : nat ;       (* either job_budget or slice *) 
 
-  request_arrival := arrival (event job) ;
-  absolute_deadline : nat := request_arrival + deadline ;
-  jitter := act_arrival - request_arrival ;
+  job_request_arrival := arrival (event job) ; (* arrival as from 
+                                                  arrival sequence *)
 
-  present : option instant ;  (* shaping-related; 
-                                    None: not yet present
-                                    Some: time it has become present *)
-  shaping_delay : option duration := match present with
-                   | Some n => Some (n - act_arrival)
+  (* MAIN POLICY INFO: determined by the scheduling policy *)
+  priority : nat ;
+
+  (* PERSISTENT TIME INFO: set/computed by the time-manager at 
+                           scheduling cycle start *)
+  sync_arrival : instant ;  (* arrival sync. with scheduling cycle *) 
+
+  absolute_deadline : nat := job_request_arrival + deadline ;
+  jitter := sync_arrival - job_request_arrival ; (* primary jitter, 
+                                                    quantum-related *)
+
+  (* SHAPING INFO: set/computed by the shaper *)
+  ready_arrival : option instant ;  (* job arrival for the scheduler; 
+                                    None: not ready yet
+                                    Some: time it has first become ready *)
+  shape_delay : option duration := match ready_arrival with
+                   | Some n => Some (n - sync_arrival)
                    | None => None end;
   
-  (* dynamic *)  
+  (* DYNAMIC TIME INFO: maintained by the time-manager *)  
   current_time : instant ;     
   rec_service : duration ; 
 
-  service := cost - rec_service ;
+  due_service := cost - rec_service ;
   latency := absolute_deadline - current_time ;
-  laxity := latency - service ;
+  laxity := latency - due_service ;
 
-  (* scheduling info *)
-  readying : option instant ; (* last ready-enqueueing time, if any *)
-  scheduled : option instant ; (* last release time, if running *)
+  (* SCHEDULING INFO: maintained by the scheduler  *)
+  r_queuing : option instant ; (* last ready-enqueueing time, if any *)
+  release : option instant ; (* last release time, if running *)
+
+  rem_budget : nat := match release with
+                      | Some n => n + budget - current_time
+                      | None => 0 end ;
   
-  unblocking : option instant ;  (* last unblocking time, if unblocked *)
-  blocking : option instant ; (* last blocking time, if blocked *)
-  blocked : option Resource ; (* blocking resource, if blocked *)
+  (* BLOCKING INFO: maintained by the lock-manager, 
+     according to a locking protocol *)
+  blocked : option (time * Resource) ; (* blocking time and resource, 
+                                         if blocked *)
+  suspension : option bool ; (* whether suspension is needed or 
+                                waiting suffices, after blocking *)
 
-  sleeping : option instant ; (* last start spinning time, if waiting *)
-  waking : option Resource ; (* last waking time, if running
-                                (first waking is release) *)
+  unblocking : option instant ;  (* last unblocking time, if unblocked 
+                                   (first unblocking is release) *)
 
-  rem_budget : nat := budget - match scheduled with
-                               | Some n => n | None => 0 end ;
+  (* last time the job has become ready, if it is still *)
+  ready_job : option time := match blocked with
+                             | Some _ => None
+                             | None => match release with
+                                       | Some _ => None
+                                       | None =>
+                                         match (r_queuing, unblocking) with
+                                         | (Some m, Some n) => Some (max m n)
+                                         | (Some m, None) => Some m
+                                         | (None, _) => None
+                                         end end end ;
+  
+  (* last spinning start time, if waiting *)
+  waiting : option (instant * Resource) := match suspension with
+                              | None => None
+                              | Some true => None
+                              | Some false => blocked
+                              end ;
+  
+  (* last waking time, if running (first waking is release) *)
+  waking : option instant := match blocked with
+                             | Some _ => None
+                             | None => match suspension with
+                                       | None => None  
+                                       | Some true => None
+                                       | Some false => unblocking
+                                       end end ;
   }.
 
 Definition eq_dec A : forall n m : A, {n = m} + {n <> m}.
@@ -142,12 +187,12 @@ Definition ins {B} A n : Prop := in_set B n A = true.
 Definition h_queues (C: set Core) (T: set Task) : Type := 
   forall n: nat, ins C n -> forall m: Task, ins T m ->
              sig (@Forall Job_info (fun x => task (event (job x)) = m
-                  /\ core (job x) = n)).
+                  /\ core x = n)).
 
 Definition h_shape (C: set Core) (T: set Task) : Type := 
   forall n: nat, ins C n -> forall m: Task, ins T m ->
              sig (fun x => task (event (job x)) = m
-                  /\ core (job x) = n).
+                  /\ core x = n).
 
 Definition h_map {A: Type} (P: set A) (B: Type) : Type :=
   forall n: A, ins P n -> B.
