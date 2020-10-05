@@ -21,7 +21,7 @@ Record Task : Type := {
   task_id : Task_id ;
   task_priority : nat ; 
   period : duration          (* minimum inter-arrival time *) ;
-  cost : option duration ;   (* worst case execution time, if given *)
+  task_cost : option duration ;   (* worst case execution time, if given *)
   rel_deadline : option duration ; 
   slice : option duration ;  (* None: non-preemtible task
                                 Some: smallest non-preemptible slice *)
@@ -40,9 +40,10 @@ Record Event : Type := EV {
 Record Job : Type := JO {
   event : Event ;
   core : Core ;         (* core the job is assigned to *)
-  job_deadline : option nat ; (* None: task deadline *)
-  job_priority : option nat ; (* None: fixed task priority *)
-  budget : option duration ; (* running time before self-suspension 
+  job_deadline : option nat ; (* None: task deadline *)  
+  job_cost : option nat ;    
+  job_priority : option nat ; (* None: fixed priority *)   
+  job_budget : option duration ; (* running time before self-suspension 
                                 after release, if assigned (must be at least 
                                 as great as the slice) *)
   (* OPTIONAL FIELDS *)
@@ -81,13 +82,42 @@ Inductive Intr := QI (t: duration)
 (* Prosa-style arrival sequence *)
 Definition Arrival_seq : Type := time -> list Intr.
 
-(* jobs extended with time and scheduluing info *)
+(* jobs extended with time and scheduluing info.
+   'priority' will be set according to the policy.
+    Fixed priority: priority = task_priority
+    FIFO: priority = present
+    RR: priority = readying, with rem_budget > 0
+    EDF: priority = present + job_deadline  
+    LLF: priority = current_time 
+ *)
 Record Job_info : Type := JI {
-  job : Job ;                             
-  service : duration ;  (* service still needed *)
+  job : Job ;
+  priority : nat ;
+  deadline : instant ; (* relative, either task- or job-related *)
+  act_arrival : instant ;  (* arrival for the scheduler *) 
+  cost : nat ;         (* either task- or job-related *)
+  budget : nat ;       (* either job_budget or slice *) 
+
+  request_arrival := arrival (event job) ;
+  absolute_deadline : nat := request_arrival + deadline ;
+  jitter := act_arrival - request_arrival ;
+
   present : option instant ;  (* shaping-related; 
                                     None: not yet present
                                     Some: time it has become present *)
+  shaping_delay : option duration := match present with
+                   | Some n => Some (n - act_arrival)
+                   | None => None end;
+  
+  (* dynamic *)  
+  current_time : instant ;     
+  rec_service : duration ; 
+
+  service := cost - rec_service ;
+  latency := absolute_deadline - current_time ;
+  laxity := latency - service ;
+
+  (* scheduling info *)
   readying : option instant ; (* last ready-enqueueing time, if any *)
   scheduled : option instant ; (* last release time, if running *)
   
@@ -97,7 +127,10 @@ Record Job_info : Type := JI {
 
   sleeping : option instant ; (* last start spinning time, if waiting *)
   waking : option Resource ; (* last waking time, if running
-                                (first waking is release) *)  
+                                (first waking is release) *)
+
+  rem_budget : nat := budget - match scheduled with
+                               | Some n => n | None => 0 end ;
   }.
 
 Definition eq_dec A : forall n m : A, {n = m} + {n <> m}.
