@@ -47,22 +47,16 @@ Record Job : Type := JO {
                                 after release, if assigned (must be at least 
                                 as great as the slice) *)
   job_priority : option nat ; (* None: fixed priority *)
-  
-  (* OPTIONAL FIELDS *)
-  held_locks : option (list (Resource * nat)) ; (* held (reentrant) locks, 
-                                                   if known *)
-  slice_resource : option (list Resource) ;
-                          (* resources needed for next slice, if known *) 
   }.
 
 (* interrupts: QI (quantum intr.) starts the scheduler; 
    parameter m for maskable interrupts *)
-Variant IntrT := QI
+Inductive IntrT := QI
               | CSI (c: Core) (j: option Job)
               | JTI (j: Job)
               | ATI (i: Job_id) (a: Job -> list Job)
               | DI (r: Resource)
-              | IPI (c: Core) (i: option Job).   
+              | IPI (c: Core) (ls: list IntrT).   
 
 Record Intr := IT {
                    intr_id : nat ;
@@ -71,16 +65,46 @@ Record Intr := IT {
                    masked : bool ;
                    }.
 
-(*
-Inductive Intr := QI (t: duration)
-                | CSI (t: duration) (c: Core) (j: option Job)
-                | JTI (m: bool) (t: duration) (j: Job)
-                | ATI (m: bool) (t: duration) (i: Job_id)
-                      (a: Job -> list Job)
-                | DI (m: bool) (t: duration) (r: Resource)
-                | IPI (m: bool) (t: duration) (c: Core) (i: option Job).   
-*)  
-                                         
+Variant JobState := ARRIVED | DELAYED | PRESENT | BLOCKED | NEEDY | RESUMED
+                    | READY | SPINNING | RUNNING | SUSPENDING | PREEMPTING 
+                    | ENDED | ABORTED.
+
+Import ListNotations.
+
+(* not yet on the r-queues:
+   ARRIVED: just arrived ;
+   DELAYED: arrived, but delayed by the shaper ;
+   PRESENT: arrived for the scheduler (scheduling cycle start) 
+*) 
+Definition PreEnqueuingStates := [ARRIVED; DELAYED; PRESENT].
+
+(* on the r-queues:
+   BLOCKED: it has been blocked while running 
+   NEEDY: it has not been blocked, but some resources it needs to run
+          are locked 
+   RESUMED: it has been unblocked, but still waits for the scheduler 
+            to wake up
+   READY: ready to execute if scheduled
+*)
+Definition EnqueuingStates := [BLOCKED; NEEDY; RESUMED; READY].
+
+(* active on the currently executing list: 
+   SPINNING: busy-waiting (spinning) for a resource 
+   RUNNING: receiving service
+   SUSPENDING: waiting for the scheduler to preempt it 
+               as it is blocked
+   PREEMPTING: waiting for the scheduler to preempt it 
+               without being blocked
+*)
+Definition ActiveStates := [SPINNING; RUNNING; SUSPENDING; PREEMPTING].
+
+(* no more active, on the executing list *)
+(* ENDED: need no more service, waiting for the scheduler to delete it
+   ABORTED: will receive no more service, 
+            waiting for the scheduler to delete it 
+*)
+Definition PostActiveStates := [ENDED; ABORTED].
+
 (* Prosa-style arrival sequence *)
 Definition Arrival_seq : Type := time -> list Intr.
 
@@ -90,7 +114,7 @@ Definition Arrival_seq : Type := time -> list Intr.
     FIFO: priority = ready_arrival
     RR: priority = r_enqueued (with rem_budget > 0)
     RR (alternative): priority = max (r_queueing, unblocked)
-    EDF: priority = absolut_deadline  
+    EDF: priority = abs_deadline  
     LLF: priority = laxity 
  *)
 Record Job_info : Type := JI {
@@ -111,7 +135,7 @@ Record Job_info : Type := JI {
                            scheduling cycle start *)
   sync_arrival : instant ;  (* arrival sync. with scheduling cycle *) 
 
-  absolute_deadline : nat := job_request_arrival + deadline ;
+  abs_deadline : nat := job_request_arrival + deadline ;
   jitter := sync_arrival - job_request_arrival ; (* primary jitter, 
                                                     quantum-related *)
 
@@ -128,12 +152,14 @@ Record Job_info : Type := JI {
   rec_service : duration ; 
 
   due_service := cost - rec_service ;
-  latency := absolute_deadline - current_time ;
+  latency := abs_deadline - current_time ;
   laxity := latency - due_service ;
 
   (* SCHEDULING INFO: maintained by the scheduler  *)
+  job_state : JobState;
+  
   r_queuing : option instant ; (* last ready-enqueueing time, if any *)
-  release : option instant ; (* last release time, if running *)
+  release : option instant ; (* last release time, if any *)
 
   rem_budget : nat := match release with
                       | Some n => n + budget - current_time
@@ -141,42 +167,32 @@ Record Job_info : Type := JI {
   
   (* BLOCKING INFO: maintained by the lock-manager, 
      according to a locking protocol *)
-  blocked : option (time * Resource) ; (* blocking time and resource, 
-                                         if blocked *)
+  
+  (* last blocking time and resource, if any *)
+  blocked : option (time * Resource) ; 
   suspension : option bool ; (* whether suspension is needed or 
-                                waiting suffices, after blocking *)
+                                waiting suffices, with the last blocking *)
 
-  unblocking : option instant ;  (* last unblocking time, if unblocked 
-                                   (first unblocking is release) *)
+  (* last unblocking time, if any *)
+  unblocking : option instant ;  
+  
+  (* last time the job has become ready, if any *)
+  last_ready : option time ;
+  
+  (* last not-running start time, if any *)
+  waiting : option (instant * Resource) ;
+  
+  (* last waking time, if running any *)
+  waking : option instant ;
 
-  (* last time the job has become ready, if it is still *)
-  ready_job : option time := match blocked with
-                             | Some _ => None
-                             | None => match release with
-                                       | Some _ => None
-                                       | None =>
-                                         match (r_queuing, unblocking) with
-                                         | (Some m, Some n) => Some (max m n)
-                                         | (Some m, None) => Some m
-                                         | (None, _) => None
-                                         end end end ;
-  
-  (* last spinning start time, if waiting *)
-  waiting : option (instant * Resource) := match suspension with
-                              | None => None
-                              | Some true => None
-                              | Some false => blocked
-                              end ;
-  
-  (* last waking time, if running (first waking is release) *)
-  waking : option instant := match blocked with
-                             | Some _ => None
-                             | None => match suspension with
-                                       | None => None  
-                                       | Some true => None
-                                       | Some false => unblocking
-                                       end end ;
+  (* ADVANCED INFO *)
+  (* held (reentrant) locks, if known *)  
+  held_locks : option (list (Resource * nat)) ;
+
+  (* resources needed for next slice, if known *)  
+  slice_resource : option (list Resource) ;                       
   }.
+
 
 Definition eq_dec A : forall n m : A, {n = m} + {n <> m}.
 Admitted.
@@ -219,7 +235,11 @@ Record SchedCycle : Type := SC {
 Record SchedState (M : Model) : Type := SST {
   sched_act : SchedCycle ; (* true during the scheduling cycle; 
                            false otherwise *)
-  arrivals : list Intr ; (* arrivals between two cycles *)
+  masked_arrivals : list Intr ; (* arrivals between two cycles *)
+
+  unmasked_arrivals : list Intr ; (* arrivals that need immediate service *)
+
+  delayed_jobs : list Job_info ; 
   
   present_jobs : list Job_info ; (* filtered arrival queue *)
   
@@ -227,32 +247,83 @@ Record SchedState (M : Model) : Type := SST {
                                          inter-arrival times *)  
   ready_queues : h_queues (cores M) (tasks M) ;
 
-  running_jobs : h_map (cores M) Job ; (* currently running *) 
+  currently_running_jobs : h_map (cores M) Job ; (* currently running *) 
   
   held_resources : h_map (resources M) Job ;
+ }. 
+
 (*  
   block_queues : h_queues (cores M) (tasks M) ; 
   unblock_queues : h_queues (cores M) (tasks M) ;
 *) (* just unblocked, 
      before rescheduling, which may take place by merging either with 
      internal_queue or ready_queue *)
-}.
+(*
+  ready_job : option time := match blocked with
+                             | Some _ => None
+                             | None => match release with
+                                       | Some _ => None
+                                       | None =>
+                                         match (r_queuing, unblocking) with
+                                         | (Some m, Some n) => Some (max m n)
+                                         | (Some m, None) => Some m
+                                         | (None, _) => None
+                                         end end end ;
+  
+  (* last spinning start time, if waiting *)
+  waiting : option (instant * Resource) := match suspension with
+                              | None => None
+                              | Some true => None
+                              | Some false => blocked
+                              end ;
+  
+  (* last waking time, if running (first waking is release) *)
+  waking : option instant := match released with
+                             | None => None
+                             | Some _ => match blocked with
+                                       | None => None  
+                                       | Some true => None
+                                       | Some false => unblocking
+                                       end end ;
+
+
+  waking : option instant := match blocked with
+                             | Some _ => None
+                             | None => match suspension with
+                                       | None => None  
+                                       | Some true => None
+                                       | Some false => unblocking
+                                       end end ;
+  }.
+*)
+
+(*
+Inductive Intr := QI (t: duration)
+                | CSI (t: duration) (c: Core) (j: option Job)
+                | JTI (m: bool) (t: duration) (j: Job)
+                | ATI (m: bool) (t: duration) (i: Job_id)
+                      (a: Job -> list Job)
+                | DI (m: bool) (t: duration) (r: Resource)
+                | IPI (m: bool) (t: duration) (c: Core) (i: option Job).   
+*)  
 
 (***************************************************************)
 
-Lemma h_queues_nil (C: set nat) (T: set task_type) : h_queues C T.
+Lemma h_queues_nil (C: set nat) (T: set Task) : h_queues C T.
   unfold h_queues.
   intros.
   eexists nil.
   eauto.
 Defined.
 
+(*
 Lemma job_queue_nil {A: Type} (P: set A) : job_array P.
   unfold job_array.
   unfold h_array.
   intros.
   exact None.
 Defined.
+*)
 
 (*  arrival_queue := {| event := j; release := None ;
                       service := cost (task j) ;
