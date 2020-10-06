@@ -65,8 +65,10 @@ Record Intr := IT {
                    masked : bool ;
                    }.
 
-Variant JobState := ARRIVED | DELAYED | PRESENT | BLOCKED | NEEDY | RESUMED
-                    | READY | SPINNING | RUNNING | SUSPENDING | PREEMPTING 
+Variant JobState := ARRIVED | DELAYED | PRESENT
+                    | READY | RUNNING 
+                    | PREEMPTING | SPINNING | SUSPENDING 
+                    | BLOCKED | RESUMING | NEEDY 
                     | ENDED | ABORTED.
 
 Import ListNotations.
@@ -86,7 +88,7 @@ Definition PreEnqueuingStates := [ARRIVED; DELAYED; PRESENT].
             to wake up
    READY: ready to execute if scheduled
 *)
-Definition EnqueuingStates := [BLOCKED; NEEDY; RESUMED; READY].
+Definition EnqueuingStates := [BLOCKED; NEEDY; RESUMING; READY].
 
 (* active on the currently executing list: 
    SPINNING: busy-waiting (spinning) for a resource 
@@ -108,12 +110,19 @@ Definition PostActiveStates := [ENDED; ABORTED].
 (* Prosa-style arrival sequence *)
 Definition Arrival_seq : Type := time -> list Intr.
 
+Variable CurrentTime : instant.     
+
+Record Model : Type := {
+  cores : set Core ;
+  tasks : set Task ;
+  resources : set Resource ;
+  }. 
+
 (* jobs extended with dynamic and scheduluing info.
    'priority' will be set according to the policy.
     Fixed priority: priority = task_priority
     FIFO: priority = ready_arrival
-    RR: priority = r_enqueued (with rem_budget > 0)
-    RR (alternative): priority = max (r_queueing, unblocked)
+    RR: priority = last_enqueuing 
     EDF: priority = abs_deadline  
     LLF: priority = laxity 
  *)
@@ -148,21 +157,20 @@ Record Job_info : Type := JI {
                    | None => None end;
   
   (* DYNAMIC TIME INFO: maintained by the time-manager *)  
-  current_time : instant ;     
   rec_service : duration ; 
 
   due_service := cost - rec_service ;
-  latency := abs_deadline - current_time ;
+  latency := abs_deadline - CurrentTime ;
   laxity := latency - due_service ;
 
   (* SCHEDULING INFO: maintained by the scheduler  *)
   job_state : JobState;
   
-  r_queuing : option instant ; (* last ready-enqueueing time, if any *)
+  last_enqueuing : option instant ; (* last ready-enqueueing time, if any *)
   release : option instant ; (* last release time, if any *)
 
   rem_budget : nat := match release with
-                      | Some n => n + budget - current_time
+                      | Some n => n + budget - CurrentTime
                       | None => 0 end ;
   
   (* BLOCKING INFO: maintained by the lock-manager, 
@@ -180,7 +188,7 @@ Record Job_info : Type := JI {
   last_ready : option time ;
   
   (* last not-running start time, if any *)
-  waiting : option (instant * Resource) ;
+  waiting : option instant ;
   
   (* last waking time, if running any *)
   waking : option instant ;
@@ -189,7 +197,7 @@ Record Job_info : Type := JI {
   (* held (reentrant) locks, if known *)  
   held_locks : option (list (Resource * nat)) ;
 
-  (* resources needed for next slice, if known *)  
+  (* resources needed for next budget execution, if known *)  
   slice_resource : option (list Resource) ;                       
   }.
 
@@ -213,23 +221,13 @@ Definition h_shape (C: set Core) (T: set Task) : Type :=
 Definition h_map {A: Type} (P: set A) (B: Type) : Type :=
   forall n: A, ins P n -> B.
 
-(*
-Definition job_array {A: Type} (P: set A) : Type :=
-  h_array P (option Job_info).
-*)
-Record Model : Type := {
-  cores : set Core ;
-  tasks : set Task ;
-  resources : set Resource ;
-  }. 
-
 (***************************************************************)
 
 Record SchedCycle : Type := SC {
   active : bool ;  (* true during the scheduling cycle; 
                       false otherwise *)
-  cycle_start : option instant ;
-  cycle_cost : option duration ;  (* max duration *)
+  cycle_start : option instant ;  (* last cycle start *)
+  cycle_cost : option duration ;  (* max cycle duration *)
 }.
 
 Record SchedState (M : Model) : Type := SST {
@@ -239,18 +237,28 @@ Record SchedState (M : Model) : Type := SST {
 
   unmasked_arrivals : list Intr ; (* arrivals that need immediate service *)
 
-  delayed_jobs : list Job_info ; 
-  
-  present_jobs : list Job_info ; (* filtered arrival queue *)
-  
   shape : h_shape (cores M) (tasks M) ; (* used to enforce minimum 
-                                         inter-arrival times *)  
-  ready_queues : h_queues (cores M) (tasks M) ;
+                                         inter-arrival times *)
 
-  currently_running_jobs : h_map (cores M) Job ; (* currently running *) 
+  delayed_jobs : list Job_info ; (* delayed to next cycle (by the shaper) *)
   
-  held_resources : h_map (resources M) Job ;
+  present_jobs : list Job_info ; (* active jobs at cycle start *)
+    
+  ready_queues : h_queues (cores M) (tasks M) ; (* ready etc. *)
+  
+  currently_executing : h_map (cores M) Job ; (* currently running etc. *) 
+  
+  held_resources : h_map (resources M) Job ;  (* locked resources *)
  }. 
+
+(***************************************************************)
+
+Lemma h_queues_nil (C: set nat) (T: set Task) : h_queues C T.
+  unfold h_queues.
+  intros.
+  eexists nil.
+  eauto.
+Defined.
 
 (*  
   block_queues : h_queues (cores M) (tasks M) ; 
@@ -306,15 +314,10 @@ Inductive Intr := QI (t: duration)
                 | DI (m: bool) (t: duration) (r: Resource)
                 | IPI (m: bool) (t: duration) (c: Core) (i: option Job).   
 *)  
-
-(***************************************************************)
-
-Lemma h_queues_nil (C: set nat) (T: set Task) : h_queues C T.
-  unfold h_queues.
-  intros.
-  eexists nil.
-  eauto.
-Defined.
+(*
+Definition job_array {A: Type} (P: set A) : Type :=
+  h_array P (option Job_info).
+*)
 
 (*
 Lemma job_queue_nil {A: Type} (P: set A) : job_array P.
