@@ -32,23 +32,28 @@ Record Task : Type := {
 
 (* Definition lock := task_type. *)
 
-(* job as immutable data *)
+(* job as temporal event and task activation *)
 Record Event : Type := EV {
   job_id : Job_id ;
-  task : Task ;
   arrival : instant ;
+  task_ref : Task_id ;                         
   }.
 
-(* job extended with mutable data *)
-Record Job : Type := JO {
+(* job as event extended with mutable data *)
+Record Job : Type := JD {
   event : Event ;
   job_core : Core ;         (* core the job is assigned to *)
-  job_deadline : option nat ; (* None: task deadline *)  
+  job_deadline : option nat ; 
   job_cost : option nat ;    
   job_budget : option duration ; (* running time before self-suspension 
-                                after release, if assigned (must be at least 
-                                as great as the slice) *)
-  job_priority : option nat ; (* None: fixed priority *)
+                                after release, if assigned *)
+  job_priority : option nat ; 
+  }.
+
+(* task activation request as job and associated task *)
+Record TAct : Type := TA {
+  jobA : Job ;
+  taskA : Task ;
   }.
 
 (** INTERRUPTS AND ARRIVAL SEQUENCES *)
@@ -56,9 +61,9 @@ Record Job : Type := JO {
 (* interrupts: QI (quantum intr.) starts the scheduler; 
    Boolean parameter says whether the interrupt is maskable *)
 Inductive IntrT : bool -> Type := QI : IntrT false
-              | CSI (c: Core) (j: option Job) : IntrT false
-              | JTI: forall m (j: Job), IntrT m
-              | ATI: forall m (i: Job_id) (a: Job -> list Job), IntrT m
+              | CSI (c: Core) (j: option TAct) : IntrT false
+              | JTI: forall m (j: TAct), IntrT m
+              | ATI: forall m (i: Job_id) (a: TAct -> list TAct), IntrT m
               | DI: forall m (r: Resource), IntrT m
               | IPI: forall m (c: Core) (ls: list (IntrT false)), IntrT m.   
 
@@ -72,16 +77,19 @@ Record Intr := IT {
 (* Prosa-style arrival sequence *)
 Definition Arrival_seq : Type := time -> list Intr.
 
+(** TASK STATES *)
+
+Variant TaskState := SchedTsk | UnschedTsk.
 
 (** JOB STATES *)
 
-Variant Incoming := MASKED | UNMASKED.
+Variant Incoming := MASKABLE | UNMASKABLE.
 
-Variant Arrived := DELAYED | ACTIVE | WAITING.
+Variant Arrived := DELAYED | PRESENT.
 
-Variant Ready := SCHEDULED | UNBLOCKED.
+Variant Active := READY | SCHEDULED | UNBLOCKED | WAITING.
 
-Variant Running := EXECUTING | STOPPED.
+Variant Running := NORMAL | YIELDING | INHERITING | BOOSTED.
 
 Variant Blocked := SPINNING | SUSPENDING | ENQUEUED.
 
@@ -89,7 +97,7 @@ Variant Ended := COMPLETED | ABORTED.
 
 Variant JobState := INCOMING (x: Incoming)
                   | ARRIVED (x: Arrived)
-                  | READY (x: Ready)
+                  | ACTIVE (x: Active)
                   | RUNNING (x: Running)
                   | BLOCKED (x: Blocked)
                   | ENDED (x: Ended).
@@ -97,18 +105,19 @@ Variant JobState := INCOMING (x: Incoming)
 Import ListNotations.
 
 (* cycle initial job states *)
-Definition CInitial : list JobState := [INCOMING UNMASKED; ARRIVED DELAYED;
-                                        ARRIVED ACTIVE].
+Definition CInitial : list JobState := [INCOMING UNMASKABLE; ARRIVED DELAYED;
+                                        ARRIVED PRESENT].
 
 (* ready-queues job states *)
-Definition REnqueued : list JobState := [ARRIVED WAITING; READY SCHEDULED;
-                         READY UNBLOCKED; BLOCKED ENQUEUED].
+Definition REnqueued : list JobState := [ACTIVE READY;
+                                        ACTIVE SCHEDULED; ACTIVE UNBLOCKED;
+                                        ACTIVE WAITING; BLOCKED ENQUEUED].
 
 (* run-list job states *)
-Definition REnlisted : list JobState := [RUNNING EXECUTING; RUNNING STOPPED;
+Definition REnlisted : list JobState := [RUNNING NORMAL; RUNNING YIELDING;
+                                        RUNNING INHERITING; RUNNING BOOSTED;
                                         BLOCKED SPINNING; BLOCKED SUSPENDING;
                                         ENDED COMPLETED; ENDED ABORTED].
-
 
 (*
 Variant JobState := ARRIVED | DELAYED | PRESENT
@@ -166,29 +175,36 @@ Record Model : Type := {
   resources : set Resource ;
   }. 
 
+(* TASK INFO 
 
+Record Task_info : Type := TI {
+   taskI : Task ;
+   taskI_state : TaskState ;
+   }.
+*)
 (** JOB INFO *)
 
 (* jobs extended with dynamic and scheduluing info.
    'priority' will be set according to the policy.
-    FP: priority = task_priority
-    RM: priority = period taskI
-    DM: priority = task_deadline taskI
-    FIFO: priority = ready_arrival
-    RR: priority = last_enqueuing 
-    EDF: priority = abs_deadline  
-    LLF: priority = laxity 
-    TDME: priority = task_scheduling
+    FP: priority = task_priority, present_arrival
+    RM: priority = period taskI, present_arrival
+    DM: priority = task_deadline taskI, present_arrival
+    TDME: priority = task_state, present_arrival 
+    FIFO: priority = none, present_arrival
+    RR: priority = none, last_enqueuing 
+    EDF: priority = none, abs_deadline  
+    LLF: priority = none, laxity 
  *)
 Record Job_info : Type := JI {
   (* INHERITED INFO (from task and job records) *)                            
   job : Job ;
+  task : Task ;
+  
   core : nat ;                            
   deadline : instant ; (* relative, either task- or job-related *)
   cost : nat ;         (* either task- or job-related *)
-  budget : nat ;       (* either job_budget or slice *) 
-
-  taskI := task (event job) ;
+  budget : nat ;       (* either job_budget or slice *)
+  
   incoming_arrival := arrival (event job) ; (* arrival as from 
                                                arrival sequence *)
 
@@ -221,8 +237,8 @@ Record Job_info : Type := JI {
 
   (* SCHEDULING INFO: maintained by the scheduler  *)
   job_state : JobState ;
-  task_scheduling : bool ;  
-  
+  task_state : TaskState ;
+   
   last_enqueuing : option instant ; (* last ready-enqueueing time, if any *)
   release : option instant ; (* last release time, if any *)
 
@@ -268,12 +284,12 @@ Definition ins {B} A n : Prop := in_set B n A = true.
 
 Definition h_queues (C: set Core) (T: set Task) : Type := 
   forall n: nat, ins C n -> forall m: Task, ins T m ->
-             sig (@Forall Job_info (fun x => task (event (job x)) = m
+             sig (@Forall Job_info (fun x => task x = m
                   /\ core x = n)).
 
 Definition h_shape (C: set Core) (T: set Task) : Type := 
   forall n: nat, ins C n -> forall m: Task, ins T m ->
-             sig (fun x => task (event (job x)) = m
+             sig (fun x => task x = m
                   /\ core x = n).
 
 Definition h_map {A: Type} (P: set A) (B: Type) : Type :=
