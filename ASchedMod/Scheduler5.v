@@ -48,10 +48,11 @@ Record Job : Type := JD {
   job_budget : option duration ; (* running time before self-suspension 
                                 after release, if assigned *)
   job_priority : option nat ; 
+  basic_jitter : duration ;
   }.
 
 (* task activation request as job and associated task *)
-Record TAct : Type := TA {
+Record TAct : Type := TA {                        
   jobA : Job ;
   taskA : Task ;
   }.
@@ -82,87 +83,56 @@ Definition Arrival_seq : Type := time -> list Intr.
 Variant TaskState := SchedTsk | UnschedTsk.
 
 (** JOB STATES *)
+(* Incoming is only for Job, all the others for Job_info *)
 
-Variant Incoming := MASKABLE | UNMASKABLE.
+Variant Enq := RE | CE.
 
-Variant Arrived := DELAYED | PRESENT.
+Variant Arrived := DELAYED | PRESENT | UNMASKED.
 
-Variant Active := READY | SCHEDULED | UNBLOCKED | WAITING.
+Variant Active : Enq -> Type :=
+  | READY : Active RE
+  | SCHEDULED : Active RE
+  | NEW : Active RE
+  | UNBLOCKED : Active RE
+  | WAITING : Active RE
+  | YIELDING : Active CE.
+(* Variant Active := READY | SCHEDULED | NEW | UNBLOCKED | WAITING | YIELDING.
+*)
 
-Variant Running := NORMAL | YIELDING | INHERITING | BOOSTED.
+Variant Running := NORMAL | LOWEST | NONPREEMPT | INHERITING | BOOSTED.
 
-Variant Blocked := SPINNING | SUSPENDING | ENQUEUED.
+Variant Blocked : Enq -> Type :=
+  | SPINNING : Blocked CE
+  | SUSPENDING : Blocked CE
+  | PREEMPTED : Blocked RE.                                                
+(* Variant Blocked := SPINNING | SUSPENDING | PREEMPTED. *)
 
 Variant Ended := COMPLETED | ABORTED.
 
-Variant JobState := INCOMING (x: Incoming)
-                  | ARRIVED (x: Arrived)
-                  | ACTIVE (x: Active)
+Variant JobState := ARRIVED (x: Arrived)
+                  | ACTIVE (y: Enq) (x: Active y)
                   | RUNNING (x: Running)
-                  | BLOCKED (x: Blocked)
+                  | BLOCKED (y: Enq) (x: Blocked y)
                   | ENDED (x: Ended).
 
 Import ListNotations.
 
-(* cycle initial job states *)
-Definition CInitial : list JobState := [INCOMING UNMASKABLE; ARRIVED DELAYED;
-                                        ARRIVED PRESENT].
+(* active-queue job states (ACTIVE and BLOCKED) *)
+Definition REnqueuedL : list JobState := [ACTIVE RE READY;
+                                         ACTIVE RE SCHEDULED;
+                                         ACTIVE RE UNBLOCKED;
+                                         ACTIVE RE NEW; 
+                                         ACTIVE RE WAITING;
+                                         BLOCKED RE PREEMPTED].
 
-(* ready-queues job states *)
-Definition REnqueued : list JobState := [ACTIVE READY;
-                                        ACTIVE SCHEDULED; ACTIVE UNBLOCKED;
-                                        ACTIVE WAITING; BLOCKED ENQUEUED].
-
-(* run-list job states *)
-Definition REnlisted : list JobState := [RUNNING NORMAL; RUNNING YIELDING;
+(* currently executing-queue job states (RUNNING, BLOCKED and ENDED) *)
+Definition CEnqueuedL : list JobState := [RUNNING NORMAL; 
                                         RUNNING INHERITING; RUNNING BOOSTED;
-                                        BLOCKED SPINNING; BLOCKED SUSPENDING;
+                                        RUNNING NONPREEMPT;
+                                        ACTIVE CE YIELDING;
+                                        BLOCKED CE SPINNING;
+                                        BLOCKED CE SUSPENDING;
                                         ENDED COMPLETED; ENDED ABORTED].
-
-(*
-Variant JobState := ARRIVED | DELAYED | PRESENT
-                    | READY | RUNNING 
-                    | PREEMPTING | SPINNING | SUSPENDING 
-                    | BLOCKED | RESUMING | NEEDY 
-                    | ENDED | ABORTED.
-*)
-(*
-Import ListNotations.
-
-(* not yet on the r-queues:
-   ARRIVED: just arrived ;
-   DELAYED: arrived, but delayed by the shaper ;
-   PRESENT: arrived for the scheduler (scheduling cycle start) 
-*) 
-Definition PreEnqueuingStates := [ARRIVED; DELAYED; PRESENT].
-
-(* on the r-queues:
-   BLOCKED: it has been blocked while running 
-   NEEDY: it has not been blocked, but some resources it needs to run
-          are locked 
-   RESUMED: it has been unblocked, but still waits for the scheduler 
-            to wake up
-   READY: ready to execute if scheduled
-*)
-Definition EnqueuingStates := [BLOCKED; NEEDY; RESUMING; READY].
-
-(* active on the currently executing list: 
-   SPINNING: busy-waiting (spinning) for a resource 
-   RUNNING: receiving service
-   SUSPENDING: waiting for the scheduler to preempt it 
-               as it is blocked
-   PREEMPTING: waiting for the scheduler to preempt it 
-               without being blocked
-*)
-Definition ActiveStates := [SPINNING; RUNNING; SUSPENDING; PREEMPTING].
-
-(* no more active, on the executing list *)
-(* ENDED: need no more service, waiting for the scheduler to delete it
-   ABORTED: will receive no more service, 
-            waiting for the scheduler to delete it 
-*)
-Definition PostActiveStates := [ENDED; ABORTED].
-*)
 
 
 (** MODEL *)
@@ -175,13 +145,7 @@ Record Model : Type := {
   resources : set Resource ;
   }. 
 
-(* TASK INFO 
 
-Record Task_info : Type := TI {
-   taskI : Task ;
-   taskI_state : TaskState ;
-   }.
-*)
 (** JOB INFO *)
 
 (* jobs extended with dynamic and scheduluing info.
@@ -189,66 +153,120 @@ Record Task_info : Type := TI {
     FP: priority = task_priority, present_arrival
     RM: priority = period taskI, present_arrival
     DM: priority = task_deadline taskI, present_arrival
-    TDME: priority = task_state, present_arrival 
+    TDMA: priority = task_state, present_arrival 
     FIFO: priority = none, present_arrival
-    RR: priority = none, last_enqueuing 
+    RR: priority = none, last_enqueued 
     EDF: priority = none, abs_deadline  
     LLF: priority = none, laxity 
  *)
 Record Job_info : Type := JI {
-  (* INHERITED INFO (from task and job records) *)                            
-  job : Job ;
+(** INHERITED INFO *)
   task : Task ;
+  job : Job ;
   
+  (* inherited from task and job records *)  
   core : nat ;                            
   deadline : instant ; (* relative, either task- or job-related *)
   cost : nat ;         (* either task- or job-related *)
   budget : nat ;       (* either job_budget or slice *)
+
+  (* incoming arrival time, inherited from the arrival sequence *)
+  incoming_arrival := arrival (event job) ; 
+
+(** SCHEDULE INFO: computer by the schedule manager *)
+  (* scheduling policy: task and job priority, either statically
+     inherited or dynamically set by the scheduler *)
+  priority_info : nat * nat ; 
   
-  incoming_arrival := arrival (event job) ; (* arrival as from 
-                                               arrival sequence *)
+(** PTM: PERSISTENT TIME INFO: computed by the time manager at 
+       each scheduling quantum (main scheduling routine, MSR) *)
+  SC_time : instant ; (* the schedulig cycle start time *)
 
-  (* MAIN POLICY INFO: determined by the scheduling policy *)
-  priority : nat ;
+(** DTM: DYNAMIC TIME INFO: computed by the time manager throughout
+           a quantum (short scheduling routine, SSR) *)
+  SE_time : instant ; (* last time unit for the scheduler time manager *)  
 
-  (* PERSISTENT TIME INFO: set/computed by the time-manager at 
-                           each scheduling cycle *)
-  sync_arrival : instant ;  (* arrival sync. with scheduling cycle 
-                               (the job becomes ARRIVED) *) 
+(** TIME FRAME INFO: PTM or DTM, by the time manager *)   
+  (* the current frame is a start cycle one iff SC_time >= SE_time *) 
+  cycle_start_frame : bool := match (compare SC_time SE_time) with
+                        | Lt => false
+                        | _ => true end ;
 
-  abs_deadline : nat := incoming_arrival + deadline ;
-  jitter := sync_arrival - incoming_arrival ; (* primary jitter, 
-                                                 quantum-related *)
-
-  (* SHAPING INFO: set/computed by the shaper *)
-  present_arrival : option instant ;  (* job arrival for the scheduler; 
-                                    None: not ready yet
-                                    Some: time it has first become ready *)
-  shape_delay : option duration := match present_arrival with
-                   | Some n => Some (n - sync_arrival)
-                   | None => None end;
+   (* frame current time *)
+   CurTime : instant := max SC_time SE_time ;
   
-  (* DYNAMIC TIME INFO: maintained by the time-manager *)  
-  rec_service : duration ; 
-
-  due_service := cost - rec_service ;
-  latency := abs_deadline - CurrentTime ;
-  laxity := latency - due_service ;
-
-  (* SCHEDULING INFO: maintained by the scheduler  *)
-  job_state : JobState ;
-  task_state : TaskState ;
+(** ARRIVAL INFO (PTM/DTM), by the arrival manager *)  
+  (* should historically agree with job_state *)
+  arrived_job_state : option Arrived ;
    
-  last_enqueuing : option instant ; (* last ready-enqueueing time, if any *)
-  release : option instant ; (* last release time, if any *)
+  (* job becomes ARRIVED.
+         (PTM) PRESENT and DELAYED: arrival sync. with main scheduling cycle 
+         (DTM) UNMASKED: incoming arrival + event jitter *) 
+  sync_arrival : instant := match arrived_job_state with
+    | None => 0   (* dummy: until the job isn't ARRIVED, no job_info *)
+    | Some UNMASKED => min SC_time (incoming_arrival + basic_jitter job)
+    | Some _ => SC_time end ;    
 
-  rem_budget : nat := match release with
-                      | Some n => n + budget - CurrentTime
+  abs_deadline : nat := sync_arrival + deadline ;
+  jitter := sync_arrival - incoming_arrival ; (* quantum or event related *)
+
+(** SHAPE INFO (PTM): computed by the shape manager *)
+  (* job PRESENT for the scheduler *)
+  present_arrival : option instant := match arrived_job_state with
+         | None => None
+         | Some DELAYED => None
+         | Some _ => Some sync_arrival end ;    
+
+  (* 0 if the job hasn't been delayed *)
+  shape_delay : duration := match present_arrival with
+                   | Some n => n - sync_arrival
+                   | None => 0 end;
+
+(** TASK/JOB GENERAL STATE INFO (PTM/DTM), by the job manager *)  
+  (* current task and job state, according to scheduler *)  
+  task_state : TaskState ;   (* PTM *)
+  job_state : JobState ;     (* PTM/DTM *)
+  
+(** SERVICE INFO (PTM/DTM): computed by the service manager *)
+  (* computation of the received service *)
+  receiving_service : bool := match job_state with
+                              | RUNNING _ => true
+                              | _ => false end ;                   
+  last_running_start : instant ; (* PTM/DTM *)
+  rec_service : duration ;       (* PTM/DTM *)
+
+  (** priority for LLF, computed at MSR (PTM) *)
+  due_service := cost - rec_service ;
+  latency := abs_deadline - SC_time ;
+  laxity := latency - due_service ;
+  
+(** BUDGET INFO (PTM/DTM): computed by the budget manager *)
+  (* last release time, if any (PTM/DTM) *)
+  released : option instant := match job_state with
+                        | RUNNING _ => Some last_running_start
+                        | _ => None end ;                 
+
+  (* computation of the remaining budget (PTM/DTM) *)
+  rem_budget : nat := match released with
+                      | Some n => n + budget - CurTime 
                       | None => 0 end ;
+
+(** ENQUEUING INFO (PTM/DTM): computed by the queue manager *)
+  (* last ready-enqueueing time (PTM/DTM) *)
+  active_enqueued : bool := match job_state with
+                            | ACTIVE RE _ => true
+                            | BLOCKED RE _ => true                   
+                            | _ => false end ;                   
+  last_renqueuing_start : instant ; (* PTM/DTM *)
   
-  (* BLOCKING INFO: maintained by the lock-manager, 
-     according to a locking protocol *)
+  (* priority for RR, last ready-enqueuing time, if any (PTM/DTM) *)
+  last_requeued : option instant := match job_state with
+                        | ACTIVE RE _ => Some last_renqueuing_start
+                        | BLOCKED RE _ => Some last_renqueuing_start 
+                        | _ => None end ;                 
   
+(** BLOCKING INFO (PTM/DTM): computed by the lock-manager, according
+     to a locking protocol *)
   (* last blocking time and resource, if any *)
   blocked : option (time * Resource) ; 
   suspension : option bool ; (* whether suspension is needed or 
@@ -335,6 +353,51 @@ Lemma h_queues_nil (C: set nat) (T: set Task) : h_queues C T.
   eexists nil.
   eauto.
 Defined.
+
+(*
+Variant JobState := ARRIVED | DELAYED | PRESENT
+                    | READY | RUNNING 
+                    | PREEMPTING | SPINNING | SUSPENDING 
+                    | BLOCKED | RESUMING | NEEDY 
+                    | ENDED | ABORTED.
+*)
+(*
+Import ListNotations.
+
+(* not yet on the r-queues:
+   ARRIVED: just arrived ;
+   DELAYED: arrived, but delayed by the shaper ;
+   PRESENT: arrived for the scheduler (scheduling cycle start) 
+*) 
+Definition PreEnqueuingStates := [ARRIVED; DELAYED; PRESENT].
+
+(* on the r-queues:
+   BLOCKED: it has been blocked while running 
+   NEEDY: it has not been blocked, but some resources it needs to run
+          are locked 
+   RESUMED: it has been unblocked, but still waits for the scheduler 
+            to wake up
+   READY: ready to execute if scheduled
+*)
+Definition EnqueuingStates := [BLOCKED; NEEDY; RESUMING; READY].
+
+(* active on the currently executing list: 
+   SPINNING: busy-waiting (spinning) for a resource 
+   RUNNING: receiving service
+   SUSPENDING: waiting for the scheduler to preempt it 
+               as it is blocked
+   PREEMPTING: waiting for the scheduler to preempt it 
+               without being blocked
+*)
+Definition ActiveStates := [SPINNING; RUNNING; SUSPENDING; PREEMPTING].
+
+(* no more active, on the executing list *)
+(* ENDED: need no more service, waiting for the scheduler to delete it
+   ABORTED: will receive no more service, 
+            waiting for the scheduler to delete it 
+*)
+Definition PostActiveStates := [ENDED; ABORTED].
+*)
 
 (*  
   block_queues : h_queues (cores M) (tasks M) ; 
