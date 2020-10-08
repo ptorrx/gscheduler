@@ -134,6 +134,17 @@ Definition CEnqueuedL : list JobState := [RUNNING NORMAL;
                                         BLOCKED CE SUSPENDING;
                                         ENDED COMPLETED; ENDED ABORTED].
 
+(* Variant Evn := A | I.
+
+SchedAction := ARRIVED DELAYED; ARRIVED PRESENT; ACTIVE READY; ACTIVE
+               SCHEDULED; ACTIVE NEW; RUNNING _; BLOCKED PREEMPTED.
+
+IntAction := ARRIVED UNMASKED; ACTIVE YIELDING; BLOCKED SPINNING;
+              BLOCKED SUSPENDING; ENDED COMPLETED.
+
+ExtAction := ACTIVE WAITING; ACTIVE UNBLOCKED; ENDED ABORTED.
+
+*)
 
 (** MODEL *)
 
@@ -235,9 +246,9 @@ Record Job_info : Type := JI {
   last_running_start : instant ; (* PTM/DTM *)
   rec_service : duration ;       (* PTM/DTM *)
 
-  (** priority for LLF, computed at MSR (PTM) *)
+  (* priority for LLF, computed at MSR (PTM); in general PTM/DTM *)
   due_service := cost - rec_service ;
-  latency := abs_deadline - SC_time ;
+  latency := abs_deadline - CurTime ;
   laxity := latency - due_service ;
   
 (** BUDGET INFO (PTM/DTM): computed by the budget manager *)
@@ -252,7 +263,6 @@ Record Job_info : Type := JI {
                       | None => 0 end ;
 
 (** ENQUEUING INFO (PTM/DTM): computed by the queue manager *)
-  (* last ready-enqueueing time (PTM/DTM) *)
   active_enqueued : bool := match job_state with
                             | ACTIVE RE _ => true
                             | BLOCKED RE _ => true                   
@@ -268,7 +278,12 @@ Record Job_info : Type := JI {
 (** BLOCKING INFO (PTM/DTM): computed by the lock-manager, according
      to a locking protocol *)
   (* last blocking time and resource, if any *)
-  blocked : option (time * Resource) ; 
+  blocked : bool := match job_state with
+                    | BLOCKED _ _ => true
+                    | _ => false end ;                   
+  last_blocked_time : instant ; (* PTM/DTM *) 
+
+  blocked' : option (time * Resource) ; 
   suspension : option bool ; (* whether suspension is needed or 
                                 waiting suffices, with the last blocking *)
 
