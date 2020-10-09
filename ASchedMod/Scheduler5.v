@@ -19,6 +19,19 @@ Record Resource : Type := {
   local : option Core ; (* if none, global *)
   }.
 
+Record Locking (r: Resource) : Type := {
+  lock_owner : Job_id ;
+  owner_core : Core ;
+  locking_start : instant ; (* locking start time *)
+  max_locking : duration ; (* max cost of the critical section *)
+  }.
+
+Record Resource_info : Type := {
+  resource : Resource ;
+  locking : option (Locking resource) ; 
+  blocking : list (Job_id * Core * instant) ; (* incl. blocking start time *) 
+  }.
+
 Record Task : Type := {
   task_id : Task_id ;
   period : duration          (* minimum inter-arrival time *) ;
@@ -91,21 +104,17 @@ Variant Arrived := DELAYED | PRESENT | UNMASKED.
 
 Variant Active : Enq -> Type :=
   | READY : Active RE
-  | SCHEDULED : Active RE
-  | NEW : Active RE
-  | UNBLOCKED : Active RE
+  | RESUMING : Active RE
   | WAITING : Active RE
-  | YIELDING : Active CE.
-(* Variant Active := READY | SCHEDULED | NEW | UNBLOCKED | WAITING | YIELDING.
-*)
+  | YIELDING : Active CE
+  | SWITCH : Active CE.
 
-Variant Running := NORMAL | LOWEST | NONPREEMPT | INHERITING | BOOSTED.
+Variant Running := NORMAL | NONPREEMPT | INHERITING | BOOSTED.
 
 Variant Blocked : Enq -> Type :=
   | SPINNING : Blocked CE
   | SUSPENDING : Blocked CE
   | PREEMPTED : Blocked RE.                                                
-(* Variant Blocked := SPINNING | SUSPENDING | PREEMPTED. *)
 
 Variant Ended := COMPLETED | ABORTED.
 
@@ -119,31 +128,35 @@ Import ListNotations.
 
 (* active-queue job states (ACTIVE and BLOCKED) *)
 Definition REnqueuedL : list JobState := [ACTIVE RE READY;
-                                         ACTIVE RE SCHEDULED;
-                                         ACTIVE RE UNBLOCKED;
-                                         ACTIVE RE NEW; 
+                                         ACTIVE RE RESUMING; 
                                          ACTIVE RE WAITING;
                                          BLOCKED RE PREEMPTED].
 
 (* currently executing-queue job states (RUNNING, BLOCKED and ENDED) *)
-Definition CEnqueuedL : list JobState := [RUNNING NORMAL; 
-                                        RUNNING INHERITING; RUNNING BOOSTED;
-                                        RUNNING NONPREEMPT;
-                                        ACTIVE CE YIELDING;
-                                        BLOCKED CE SPINNING;
-                                        BLOCKED CE SUSPENDING;
-                                        ENDED COMPLETED; ENDED ABORTED].
+Definition CEnqueuedL : list JobState := [RUNNING NORMAL; RUNNING NONPREEMPT;
+                                         RUNNING INHERITING; RUNNING BOOSTED;
+                                         BLOCKED CE SPINNING;
+                                         ACTIVE CE SWITCH; 
+                                         ACTIVE CE YIELDING; 
+                                         BLOCKED CE SUSPENDING;
+                                         ENDED COMPLETED; ENDED ABORTED].
 
-(* Variant Evn := A | I.
+(* 
+Variant Evn := A | I.
 
-SchedAction := ARRIVED DELAYED; ARRIVED PRESENT; ACTIVE READY; ACTIVE
-               SCHEDULED; ACTIVE NEW; RUNNING _; BLOCKED PREEMPTED.
+Definition SchedAction := [ARRIVED DELAYED; ARRIVED PRESENT; ACTIVE READY; 
+                ACTIVE SWITCH; RUNNING _; BLOCKED PREEMPTED].
 
-IntAction := ARRIVED UNMASKED; ACTIVE YIELDING; BLOCKED SPINNING;
-              BLOCKED SUSPENDING; ENDED COMPLETED.
+Definition IntAction := [ARRIVED UNMASKED; ACTIVE YIELDING; BLOCKED SPINNING;
+              ENDED COMPLETED].
 
-ExtAction := ACTIVE WAITING; ACTIVE UNBLOCKED; ENDED ABORTED.
+Definition ExtAction := [ACTIVE WAITING; ACTIVE RESUMING; 
+              BLOCKED SUSPENDING; ENDED ABORTED].
 
+(* ---------------------------------------------------------- *)
+
+Definition Jitter := [ACTIVE CE YIELDING; BLOCKED CE SUSPENDING; 
+                      ACTIVE CE SWITCH; ENDED COMPLETED; ENDED ABORTED]
 *)
 
 (** MODEL *)
@@ -155,7 +168,6 @@ Record Model : Type := {
   tasks : set Task ;
   resources : set Resource ;
   }. 
-
 
 (** JOB INFO *)
 
@@ -275,36 +287,23 @@ Record Job_info : Type := JI {
                         | BLOCKED RE _ => Some last_renqueuing_start 
                         | _ => None end ;                 
   
-(** BLOCKING INFO (PTM/DTM): computed by the lock-manager, according
-     to a locking protocol *)
-  (* last blocking time and resource, if any *)
+(** BLOCKING INFO (PTM/DTM): computed by the lock-manager *)
   blocked : bool := match job_state with
                     | BLOCKED _ _ => true
                     | _ => false end ;                   
   last_blocked_time : instant ; (* PTM/DTM *) 
 
-  blocked' : option (time * Resource) ; 
-  suspension : option bool ; (* whether suspension is needed or 
-                                waiting suffices, with the last blocking *)
+  blocking_resource : option Resource_info ;
 
-  (* last unblocking time, if any *)
-  unblocking : option instant ;  
-  
-  (* last time the job has become ready, if any *)
-  last_ready : option time ;
-  
-  (* last not-running start time, if any *)
-  waiting : option instant ;
-  
-  (* last waking time, if running any *)
-  waking : option instant ;
+  (* determined by the locking policy: whether suspension is needed or
+     waiting suffices, with the last blocking *)
+  suspension : option bool ; 
 
-  (* ADVANCED INFO: mantained by the lock-manager *)
   (* held (reentrant) locks, if known *)  
   held_locks : option (list (Resource * nat)) ;
 
   (* resources needed for next budget execution, if known *)  
-  slice_resource : option (list Resource) ;                       
+  next_needed_resources : option (list Resource) ;                       
   }.
 
 (*****************************************************************)
