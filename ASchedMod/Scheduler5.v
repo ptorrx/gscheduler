@@ -158,6 +158,13 @@ Definition ExtAction := [ACTIVE WAITING; ACTIVE RESUMING;
 Definition Jitter := [ACTIVE CE YIELDING; BLOCKED CE SUSPENDING; 
                       ACTIVE CE SWITCH; ENDED COMPLETED; ENDED ABORTED]
 *)
+(*
+scheduler actions
+
+Start | Add j | Delay j | Schedule (I/N) j | Preempt j | Suspend (A/B) j | 
+ Resume j | Cancel j | Reorder (A/C) | End  
+
+*)
 
 (** MODEL *)
 
@@ -249,6 +256,8 @@ Record Job_info : Type := JI {
   (* current task and job state, according to scheduler *)  
   task_state : TaskState ;   (* PTM *)
   job_state : JobState ;     (* PTM/DTM *)
+  task_state_trace : list task_state ;
+  job_state_trace : list job_state ;
   
 (** SERVICE INFO (PTM/DTM): computed by the service manager *)
   (* computation of the received service *)
