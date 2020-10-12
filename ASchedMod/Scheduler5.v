@@ -141,6 +141,7 @@ Definition CEnqueuedL : list JobState := [RUNNING NORMAL; RUNNING NONPREEMPT;
                                          BLOCKED CE SUSPENDING;
                                          ENDED COMPLETED; ENDED ABORTED].
 
+
 (* 
 Variant Evn := A | I.
 
@@ -159,10 +160,15 @@ Definition Jitter := [ACTIVE CE YIELDING; BLOCKED CE SUSPENDING;
                       ACTIVE CE SWITCH; ENDED COMPLETED; ENDED ABORTED]
 *)
 (*
+signals
+
+Arrived j | Locked r | Unlocked r | Yield j | Abort j 
+
 scheduler actions
 
-Start | Add j | Delay j | Schedule (I/N) j | Preempt j | Suspend (A/B) j | 
- Resume j | Cancel j | Reorder (A/C) | End  
+Start | Handle s | Add j | Delay j | Schedule (I/N) j | Preempt j | 
+Suspend (A/B) j |  Resume j | Cancel j | Reorder (A/C) | Reschedule | 
+Migrate j c | End  
 
 *)
 
