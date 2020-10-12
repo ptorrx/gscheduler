@@ -174,7 +174,6 @@ model/schedule/priority_driven.v
       backlogged sched j t ->
       scheduled_at sched j_hp t ->
       hep_job_at t j_hp j.
-
       
 behaviour/schedule.v
 
@@ -186,7 +185,6 @@ behaviour/schedule.v
     platform at the specific time (e.g., which job is presently scheduled). *)
 
   Definition schedule (PState : Type) := instant -> PState.
-
   
 behaviour/arrival_sequence.v
   
@@ -204,6 +202,9 @@ behaviour/arrival_sequence.v
 
 \end{frame}
 
+\begin{frame}{Scheduler specification}
+  
+\end{frame}
 
 
 
