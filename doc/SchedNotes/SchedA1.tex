@@ -207,15 +207,24 @@
 
 \end{frame}
 
-\begin{frame}[fragile]{\sf Types of architectures }
+\begin{frame}{Scheduler state}
+
+\begin{center}
+\includegraphics[height=14em]{schedmod1}
+\end{center}
+
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Architectures }
   
   \begin{itemize}
-  \item speed
+  \item CPU speed
     \begin{itemize}
     \item fixed speed
     \item variable speed   
     \end{itemize}  
-  \item cores
+  \item CPU cores
     \begin{itemize}
     \item mono-core  
     \item partitioned: each core has its ready-queue
@@ -226,23 +235,8 @@
 
 \end{frame}
 
-\begin{frame}[fragile]{\sf Types of scheduling policies }
- 
-  \begin{itemize}
-  \item T (task-based), \\
-  J (job-based)
-  \item 
-  FS (fully static, fixed priority), \\
-  TD (time-driven, no priority), \\
-  ED (event-driven), \\
-  DF (fully dynamic, event-and-time-driven)
-  \item P (preemptive), \\
-  NP (non-preemptive)
-  \end{itemize}   
 
-\end{frame}
-
-\begin{frame}[fragile]{\sf Examples of scheduling policies }
+\begin{frame}[fragile]{\sf Scheduling policies }
   
   \begin{itemize}
     \item FCFS: first-come first-served (J, ED, NP)
@@ -252,8 +246,19 @@
     \item EDF: earliest deadline first (J, ED, usually P)
     \item LLF: least laxity first (J, FD, usually P)  
    \end{itemize}   
-      
+
+  \small
+  
+  \begin{itemize}
+  \item[**] T (task-based), J (job-based)
+  \item[**] 
+  FS (fully static, fixed priority), TD (time-driven, no priority), \\
+  ED (event-driven), FD (fully dynamic, event-and-time-driven)
+  \item[**] P (preemptive), NP (non-preemptive)
+  \end{itemize}   
+  
 \end{frame}
+
 
 
 
