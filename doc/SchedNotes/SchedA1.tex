@@ -131,9 +131,10 @@
 
 %\tikzcdset{every label/.append style = {font = \small}}
 
-\title{\sf Specifying CPU schedulers}
+\title{\sf From schedulability analysis to the specification of CPU
+  schedulers}
 
-\author{\sf \Large Pascal Fradet, Sophie Quinton, \underline Paolo Torrini}
+\author{\sf \Large Pascal Fradet, Sophie Quinton, \underline{Paolo Torrini}}
 
 \institute{\sf \large INRIA-Alpes Grenoble \\
   \quad \\ }
@@ -150,8 +151,120 @@
 %\tableofcontents
 %\end{frame}
 
-\begin{frame}{\sf Scheduling in Prosa }
+\begin{frame}[fragile]{\sf Schedulability analysis and scheduling }
 
+  \begin{itemize}
+  \item \purple{Schedulability analysis}: given an arrival sequence A
+    and a scheduling policy P, is A schedulable under P?
+  \item Prosa model:
+  \begin{enumerate}
+    \item \purple{scheduling policy} $P$ specified as relation
+    \item \purple{abstract relation} $M$ between arrival sequences and
+      schedules, satisfying $P$
+  \end{enumerate}
+  \item New problem: ideally, we would like to \purple{formally
+    develop schedulers} that satisfy a given Prosa analsys by
+    construction.
+  \item Main steps:  
+    \begin{enumerate}
+    \item refine $M$ to the \purple{abstract design specification} $D$
+      of a scheduler, parametric in $P$
+    \item for a given $P$, refine $D$ to a \purple{model
+      implementation}.
+    \end{enumerate}  
+  \end{itemize}
+
+\end{frame}
+
+
+\begin{frame}{CPU scheduling example (FPP)}
+
+\begin{center}
+\includegraphics[height=14em]{sched2}
+\end{center}
+
+\end{frame}
+
+\begin{frame}[fragile]{\sf Scheduling in Prosa }
+
+\begin{lstlisting}[escapeinside=!?]  
+  Definition time := nat.
+  Variable Job: Type.
+  Variable ProcessorState: Type.
+  Variable: is_scheduled: ProcessorState -> bool.
+  Variable: receiving_service: ProcessorState -> nat.
+  
+  Definition arrival_sequence := time -> seq Job.
+  
+  Definition schedule := time -> ProcessorState.
+
+  Definition TimedJobRel := time -> Job -> Job -> Prop.
+  Variable job_priority_leq : TimedJobRel.
+
+  Definition AbsModelRel := arrival_sequence -> schedule -> Prop.
+  Variable ScheduleRespectJobPrior : AbsModelRel. 
+\end{lstlisting}
+
+\end{frame}
+
+\begin{frame}[fragile]{\sf Types of architectures }
+  
+  \begin{itemize}
+  \item speed
+    \begin{itemize}
+    \item fixed speed
+    \item variable speed   
+    \end{itemize}  
+  \item cores
+    \begin{itemize}
+    \item mono-core  
+    \item partitioned: each core has its ready-queue
+    \item global: a single ready-queue
+    \item clustered   
+    \end{itemize}
+  \end{itemize}   
+
+\end{frame}
+
+\begin{frame}[fragile]{\sf Types of scheduling policies }
+ 
+  \begin{itemize}
+  \item T (task-based), \\
+  J (job-based)
+  \item 
+  FS (fully static, fixed priority), \\
+  TD (time-driven, no priority), \\
+  ED (event-driven), \\
+  DF (fully dynamic, event-and-time-driven)
+  \item P (preemptive), \\
+  NP (non-preemptive)
+  \end{itemize}   
+
+\end{frame}
+
+\begin{frame}[fragile]{\sf Examples of scheduling policies }
+  
+  \begin{itemize}
+    \item FCFS: first-come first-served (J, ED, NP)
+    \item FP: fixed task priorities (T, FS, P/NP)
+    \item TDMA: cyclic task execution (T, TD, P)
+    \item RR (Round Robin): cyclic job execution (J, TD, P)
+    \item EDF: earliest deadline first (J, ED, usually P)
+    \item LLF: least laxity first (J, FD, usually P)  
+   \end{itemize}   
+      
+\end{frame}
+
+
+
+\end{document}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{frame}[fragile]{\sf Scheduling in Prosa }
+
+\begin{lstlisting}[escapeinside=!?]
 model/schedule/priority_driven.v
 
   (** Given any job arrival sequence... *)
@@ -199,19 +312,9 @@ behaviour/arrival_sequence.v
   Definition arrival_sequence := instant -> seq Job.
 
   End ArrivalSequence.
+\end{lstlisting}
 
 \end{frame}
-
-\begin{frame}{Scheduler specification}
-  
-\end{frame}
-
-
-
-\end{document}
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
 
 \begin{frame}
