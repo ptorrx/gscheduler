@@ -131,15 +131,14 @@
 
 %\tikzcdset{every label/.append style = {font = \small}}
 
-\title{\sf From schedulability analysis to the specification of CPU
-  schedulers}
+\title{\sf From schedulability analysis \\ to verified CPU schedulers}
 
 \author{\sf \Large Pascal Fradet, Sophie Quinton, \underline{Paolo Torrini}}
 
 \institute{\sf \large INRIA-Alpes Grenoble \\
   \quad \\ }
 
-\date{\sf \large INRIA, 15.10.2020 }
+\date{\sf \large Journee INRIA Assist. de Preuve, 15.10.2020 }
 
 \begin{document}
 
@@ -163,13 +162,13 @@
       schedules, satisfying $P$
   \end{enumerate}
   \item New problem: ideally, we would like to \purple{formally
-    develop schedulers} that satisfy a given Prosa analsys by
+    develop schedulers} that satisfy a given Prosa analysis by
     construction.
   \item Main steps:  
     \begin{enumerate}
     \item refine $M$ to the \purple{abstract design specification} $D$
       of a scheduler, parametric in $P$
-    \item for a given $P$, refine $D$ to a \purple{model
+    \item for a given $P$, refine $D$ to a \purple{model-adequate
       implementation}.
     \end{enumerate}  
   \end{itemize}
@@ -177,10 +176,19 @@
 \end{frame}
 
 
+\begin{frame}[fragile]{\sf Formal development}
+
+\begin{center}
+\includegraphics[height=19em]{plan1}
+\end{center}
+  
+\end{frame}
+
+
 \begin{frame}{CPU scheduling example (FPP)}
 
 \begin{center}
-\includegraphics[height=14em]{sched2}
+\includegraphics[height=18em]{sched2}
 \end{center}
 
 \end{frame}
@@ -191,6 +199,7 @@
 \begin{lstlisting}[escapeinside=!?]  
   Definition time := nat.
   Variable Job: Type.
+
   Variable ProcessorState: Type.
   Variable: is_scheduled: ProcessorState -> bool.
   Variable: receiving_service: ProcessorState -> nat.
@@ -199,11 +208,12 @@
   
   Definition schedule := time -> ProcessorState.
 
-  Definition TimedJobRel := time -> Job -> Job -> Prop.
-  Variable job_priority_leq : TimedJobRel.
+  Definition PriorityRel := time -> Job -> Job -> Prop.
 
-  Definition AbsModelRel := arrival_sequence -> schedule -> Prop.
-  Variable ScheduleRespectJobPrior : AbsModelRel. 
+  Definition AbsModelRel (P: PriorityRel) :=
+                  arrival_sequence -> schedule -> Prop.
+  Variable P: PriorityRel.
+  Definition ScheduleRespectsP : AbsModelRel P := ... 
 \end{lstlisting}
 
 \end{frame}
@@ -211,7 +221,7 @@
 \begin{frame}{Scheduler state}
 
 \begin{center}
-\includegraphics[height=14em]{schedmod1}
+\includegraphics[height=18em]{schedmod1}
 \end{center}
 
 \end{frame}
@@ -219,13 +229,6 @@
 
 \begin{frame}[fragile]{\sf Architectures }
   
-CPU speed:
-    \begin{itemize}
-    \item fixed speed
-    \item variable speed   
-    \end{itemize}  
-
-\quad \\
 
 CPU cores: 
     \begin{itemize}
@@ -237,6 +240,14 @@ CPU cores:
       queue
     \end{itemize}
 
+\quad \\
+
+CPU speed:
+    \begin{itemize}
+    \item fixed speed
+    \item variable speed   
+    \end{itemize}  
+    
 \end{frame}
 
 
@@ -246,7 +257,8 @@ CPU cores:
   \begin{itemize}
   \item event based: scheduler activated by each event
   \item quantum based: scheduler activated at regular intervals
-  \item mixed: short (triggered by events), long (by a timer)
+  \item mixed/neutral: time slices, activations triggered either by
+    schedule-related events or by a timer
   \end{itemize}
 
 \quad \\
@@ -275,8 +287,9 @@ CPU cores:
 
 \qquad \\
 
- Some events (naked events) can affect the processor state regardless
- of scheduler activation -- e.g. blocking
+Non-deterministic aspect (we want to allow): \\ \qquad unhandled
+events can affect the processor state regardless \\ \qquad of
+scheduler activation -- e.g. blocking
   
 \end{frame}
 
@@ -284,11 +297,15 @@ CPU cores:
 \begin{frame}{Activation slice trace}
 
 \small 
-  Prosa model 'sliced' by scheduler activations:
+Prosa model 'sliced' by scheduler activations:
+
+\quad \\
   
 \begin{center}
-\includegraphics[height=9em]{simul}
+\includegraphics[height=11em]{simul}
 \end{center}
+
+\quad \\
 
 \small The scheduler state is affected by jobs arrived in the previous
 slice. \\ \small Unhandled events can affect the processor states in
@@ -309,8 +326,15 @@ Record SchedState (M : Model) : Type := ST {
   locked_by : resources M -> option Job' ;
   blocking : resources M -> queue Job' ;  
  }.     
+
+Definition SchedTrace := Time -> SchedState.
 \end{lstlisting}  
-   
+
+\quad \\
+
+More structured representation of a trace: \\ \qquad using inductive or
+coinductive types.
+
 \end{frame}
 
 \begin{frame}{\sf Model parameters}
@@ -329,8 +353,8 @@ Main policies:
   \item blocked: suspend vs spin
   \item blocking: in place vs centralized critical sections  
   \end{itemize}    
-\item SP + LP : determines priority of blocking jobs \\
-  (e.g. priority inheritance, boosting)
+\item LP+ : can change priority of blocking jobs \\ (to avoid
+  transitive interference)
   \end{itemize}    
 
 \end{frame}
@@ -363,23 +387,23 @@ Main policies:
 
 
 
-\begin{frame}[fragile]{\sf Conclusions }
+\begin{frame}[fragile]{\sf Conclusions and further work }
   
   \begin{itemize}
-  \item (\emph{in progress}) abstract scheduler specification
+  \item \emph{in progress}: \\ abstract scheduler specification
     \begin{itemize}
     \item neutral w.r.t activation model
-    \item parametrised by architecture (AR), SP and LP
+    \item parameterized by architecture, SP and LP
     \item interface with the (more abstract) Prosa
       model: \\ \quad \\ Scheduler Input/Output $\sim$ Prosa Arrival
       Seq./Schedule
       
   \quad \\
-  \item agreement wrt. AR SP LP btw. scheduler model and Prosa,
-    starting from monocore
+  \item agreement btw. abstract scheduler and Prosa model, \\ starting
+    from monocore
    \end{itemize} 
-  \item (\emph{further on}) refinement to idealised implementations of
-    concrete schedulers
+  \item \emph{further on}: \\ refinement to implementations of concrete
+    schedulers
 \end{itemize}  
    
 \end{frame}
