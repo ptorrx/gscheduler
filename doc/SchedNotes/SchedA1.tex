@@ -215,23 +215,82 @@
 
 \end{frame}
 
+\begin{frame}{\sf Actions and events}
+
+  Scheduler actions:
+  \begin{itemize}
+  \item ready-enqueue jobs, schedule, preempt
+  \item (re)compute priorities, reorder queue(s)
+  \end{itemize}
+
+\qquad \\
+  
+  Scheduling-relevant events:
+  \begin{itemize}
+  \item job arrival, completion, self-suspension
+  \item resource locking (-$>$ blocking), unlocking (-$>$ unblocking)
+  \end{itemize}
+  
+\end{frame}
+
+\begin{frame}{\sf Activations}
+
+  Different models of scheduler activation:
+  \begin{itemize}
+  \item event based: scheduler activated by each event
+  \item quantum based: scheduler activated at regular intervals
+  \item mixed: short (triggered by events), long (by a timer)
+  \end{itemize}
+
+\quad \\
+  
+  W.r.t. response time analysis: \\ \qquad different ways to account
+  for scheduling overheads \\ \qquad (e.g. jitter, context switching)
+  
+\end{frame}
 
 \begin{frame}[fragile]{\sf Architectures }
   
-  \begin{itemize}
-  \item CPU speed
+CPU speed:
     \begin{itemize}
     \item fixed speed
     \item variable speed   
     \end{itemize}  
-  \item CPU cores
+
+\quad \\
+
+CPU cores: 
     \begin{itemize}
     \item mono-core  
-    \item partitioned: each core has its ready-queue
-    \item global: a single ready-queue
-    \item clustered   
+    \item partitioned: each core has its ready-queue, no job migration
+    \item global: a single ready-queue, jobs can migrate freely 
+    \item clustered: cores grouped in clusters, a ready-queue for each cluster
+    \item task-level migration: each arriving job is assigned a ready
+      queue
     \end{itemize}
-  \end{itemize}   
+
+\end{frame}
+
+
+\begin{frame}{\sf Model parameters}
+
+Main model parameters: Task, Job, Resource
+
+\qquad \\
+
+Main policies:
+\begin{itemize}
+\item SP (scheduling policy) : determines job priorities
+\item LP (locking protocol) : \\
+  determines behaviour of blocked and
+  blocking jobs
+  \begin{itemize}
+  \item blocked: suspend vs spin
+  \item blocking: in place vs centralized critical sections  
+  \end{itemize}    
+\item SP + LP : determines priority of blocking jobs \\
+  (e.g. priority inheritance, boosting)
+  \end{itemize}    
 
 \end{frame}
 
@@ -247,6 +306,8 @@
     \item LLF: least laxity first (J, FD, usually P)  
    \end{itemize}   
 
+  \quad \\
+  
   \small
   
   \begin{itemize}
@@ -258,8 +319,6 @@
   \end{itemize}   
   
 \end{frame}
-
-
 
 
 \end{document}
