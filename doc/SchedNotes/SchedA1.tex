@@ -185,6 +185,7 @@
 
 \end{frame}
 
+
 \begin{frame}[fragile]{\sf Scheduling in Prosa }
 
 \begin{lstlisting}[escapeinside=!?]  
@@ -215,39 +216,6 @@
 
 \end{frame}
 
-\begin{frame}{\sf Actions and events}
-
-  Scheduler actions:
-  \begin{itemize}
-  \item ready-enqueue jobs, schedule, preempt
-  \item (re)compute priorities, reorder queue(s)
-  \end{itemize}
-
-\qquad \\
-  
-  Scheduling-relevant events:
-  \begin{itemize}
-  \item job arrival, completion, self-suspension
-  \item resource locking (-$>$ blocking), unlocking (-$>$ unblocking)
-  \end{itemize}
-  
-\end{frame}
-
-\begin{frame}{\sf Activations}
-
-  Different models of scheduler activation:
-  \begin{itemize}
-  \item event based: scheduler activated by each event
-  \item quantum based: scheduler activated at regular intervals
-  \item mixed: short (triggered by events), long (by a timer)
-  \end{itemize}
-
-\quad \\
-  
-  W.r.t. response time analysis: \\ \qquad different ways to account
-  for scheduling overheads \\ \qquad (e.g. jitter, context switching)
-  
-\end{frame}
 
 \begin{frame}[fragile]{\sf Architectures }
   
@@ -271,6 +239,79 @@ CPU cores:
 
 \end{frame}
 
+
+\begin{frame}{\sf Activations}
+
+  Different models of scheduler activation:
+  \begin{itemize}
+  \item event based: scheduler activated by each event
+  \item quantum based: scheduler activated at regular intervals
+  \item mixed: short (triggered by events), long (by a timer)
+  \end{itemize}
+
+\quad \\
+  
+  W.r.t. response time analysis: \\ \qquad different ways to account
+  for scheduling overheads \\ \qquad (e.g. jitter, context switching)
+  
+\end{frame}
+
+
+\begin{frame}{\sf Actions and events}
+
+  Scheduler actions:
+  \begin{itemize}
+  \item ready-enqueue jobs, schedule, preempt
+  \item (re)compute priorities, reorder queue(s)
+  \end{itemize}
+
+\qquad \\
+  
+  Scheduling-relevant events:
+  \begin{itemize}
+  \item job arrival, completion, self-suspension, deadline
+  \item resource locking (-$>$ blocking), unlocking (-$>$ unblocking)
+  \end{itemize}
+
+\qquad \\
+
+ Some events (naked events) can affect the processor state regardless
+ of scheduler activation -- e.g. blocking
+  
+\end{frame}
+
+
+\begin{frame}{Activation slice trace}
+
+\small 
+  Prosa model 'sliced' by scheduler activations:
+  
+\begin{center}
+\includegraphics[height=9em]{simul}
+\end{center}
+
+\small The scheduler state is affected by jobs arrived in the previous
+slice. \\ \small Unhandled events can affect the processor states in
+the same slice.
+
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Scheduler states }
+  
+\begin{lstlisting}[escapeinside=!?]
+Definition Job' := Job * Priority.
+  
+Record SchedState (M : Model) : Type := ST { 
+  arrivals : queue Job ;     
+  ready_queues : cores M -> tasks M -> queue Job' ; 
+  currently_executing : cores M -> Job' ;  
+  locked_by : resources M -> option Job' ;
+  blocking : resources M -> queue Job' ;  
+ }.     
+\end{lstlisting}  
+   
+\end{frame}
 
 \begin{frame}{\sf Model parameters}
 
@@ -319,6 +360,7 @@ Main policies:
   \end{itemize}   
   
 \end{frame}
+
 
 
 \begin{frame}[fragile]{\sf Conclusions }
