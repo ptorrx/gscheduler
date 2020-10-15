@@ -133,12 +133,13 @@
 
 \title{\sf From schedulability analysis \\ to verified CPU schedulers}
 
-\author{\sf \Large Pascal Fradet, Sophie Quinton, \underline{Paolo Torrini}}
+\author{\sf \Large Paolo Torrini \\
+  \large joint work with Sophie Quinton and Pascal Fradet}
 
 \institute{\sf \large INRIA-Alpes Grenoble \\
   \quad \\ }
 
-\date{\sf \large Journee INRIA Assist. de Preuve, 15.10.2020 }
+\date{\sf \small Journees INRIA Assist. de Preuve, 15.10.2020 }
 
 \begin{document}
 
@@ -168,7 +169,7 @@
     \begin{enumerate}
     \item refine $M$ to the \purple{abstract design specification} $D$
       of a scheduler, parametric in $P$
-    \item for a given $P$, refine $D$ to a \purple{model-adequate
+    \item for a given $P$, refine $D$ to a \purple{correct
       implementation}.
     \end{enumerate}  
   \end{itemize}
@@ -176,7 +177,7 @@
 \end{frame}
 
 
-\begin{frame}[fragile]{\sf Formal development}
+\begin{frame}[fragile]{\sf Formal development in Coq}
 
 \begin{center}
 \includegraphics[height=19em]{plan1}
@@ -320,14 +321,14 @@ the same slice.
 Definition Job' := Job * Priority.
   
 Record SchedState (M : Model) : Type := ST { 
-  arrivals : queue Job ;     
-  ready_queues : cores M -> tasks M -> queue Job' ; 
+  arrivals : list Job ;     
+  ready_queues : cores M -> tasks M -> list Job' ; 
   currently_executing : cores M -> Job' ;  
   locked_by : resources M -> option Job' ;
-  blocking : resources M -> queue Job' ;  
+  blocking : resources M -> list Job' ;  
  }.     
 
-Definition SchedTrace := Time -> SchedState.
+Definition SchedTrace := time -> SchedState.
 \end{lstlisting}  
 
 \quad \\
@@ -339,7 +340,7 @@ coinductive types.
 
 \begin{frame}{\sf Model parameters}
 
-Main model parameters: Task, Job, Resource
+Main model parameters: task, job, resource, architecture
 
 \qquad \\
 
@@ -404,6 +405,11 @@ Main policies:
    \end{itemize} 
   \item \emph{further on}: \\ refinement to implementations of concrete
     schedulers
+
+    \quad \\
+
+    \qquad \large \purple{\texttt{https://rt-proofs.inria.fr/}}
+    
 \end{itemize}  
    
 \end{frame}
