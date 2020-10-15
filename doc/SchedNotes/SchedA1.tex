@@ -195,7 +195,7 @@
 \end{frame}
 
 
-\begin{frame}[fragile]{\sf Scheduling in Prosa }
+\begin{frame}[fragile]{\sf Prosa scheduling model }
 
 \begin{lstlisting}[escapeinside=!?]  
   Definition time := nat.
@@ -219,7 +219,7 @@
 
 \end{frame}
 
-\begin{frame}{Scheduler state}
+\begin{frame}{Adding the scheduler state}
 
 \begin{center}
 \includegraphics[height=18em]{schedmod1}
@@ -295,7 +295,7 @@ scheduler activation -- e.g. blocking
 \end{frame}
 
 
-\begin{frame}{Activation slice trace}
+\begin{frame}{Activation trace model}
 
 \small 
 Prosa model 'sliced' by scheduler activations:
@@ -405,12 +405,20 @@ Main policies:
    \end{itemize} 
   \item \emph{further on}: \\ refinement to implementations of concrete
     schedulers
+  \end{itemize}
+  
+\end{frame}
 
-    \quad \\
 
-    \qquad \large \purple{\texttt{https://rt-proofs.inria.fr/}}
+
+\begin{frame}[fragile]{\sf RT-Proofs Project}
+
+  \qquad In general, Prosa and applications: \\
+
+  \quad \\
+
+    \qquad \huge \purple{\texttt{https://rt-proofs.inria.fr/}}
     
-\end{itemize}  
    
 \end{frame}
 
