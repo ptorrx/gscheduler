@@ -34,7 +34,7 @@ Record Resource_info : Type := {
 
 Record Task : Type := {
   task_id : Task_id ;
-  period : duration          (* minimum inter-arrival time *) ;
+  period : duration ;         (* minimum inter-arrival time *) 
   task_core : nat ;
   task_deadline : option duration ; 
   task_cost : option duration ;   (* worst case execution time, if given *)
@@ -195,6 +195,23 @@ Record Model : Type := {
     EDF: priority = none, abs_deadline  
     LLF: priority = none, laxity 
  *)
+
+(*
+From mathcomp Require Import ssreflect ssrbool eqtype ssrnat seq fintype bigop.
+
+  Variable ProcessorState: Type.
+  
+  Definition arrival_sequence := time -> seq Job.
+  
+  Definition schedule := time -> ProcessorState.
+
+  Definition TimedJobRel := time -> Job -> Job -> Prop.
+  Variable job_priority_rel : TimedJobRel.
+
+  Definition ModelRel := arrival_sequence -> schedule -> Prop.
+  Variable ScheduleRespectJobPrior : ModelRel. 
+*)
+
 Record Job_info : Type := JI {
 (** INHERITED INFO *)
   task : Task ;
