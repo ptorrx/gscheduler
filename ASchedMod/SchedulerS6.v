@@ -233,7 +233,7 @@ Record Job_info : Type := JI {
   
 (** PTM: PERSISTENT TIME INFO: computed by the time manager at 
        each scheduling quantum (main scheduling routine, MSR) *)
-  SC_time : instant ; (* the schedulig cycle start time *)
+  CurTime : instant ; (* the schedulig cycle start time *)
 
 (** DTM: DYNAMIC TIME INFO: computed by the time manager throughout
            a quantum (short scheduling routine, SSR) *)
@@ -242,50 +242,68 @@ Record Job_info : Type := JI {
 
 (** TIME FRAME INFO: PTM or DTM, by the time manager *)   
   (* the current frame is a start cycle one iff SC_time >= SE_time *) 
-  cycle_start_frame : bool := match (compare SC_time SE_time) with
+(*  cycle_start_frame : bool := match (compare SC_time SE_time) with
                         | Lt => false
                         | _ => true end ;
-
+*)
    (* frame current time *)
 (*   CurTime : instant := max SC_time SE_time ; *)
   
 (** ARRIVAL INFO (PTM/DTM), by the arrival manager *)  
   (* should historically agree with job_state *)
-  arrived_job_state : option Arrived ;
+(*  just_arrived : bool ; *)
    
   (* job becomes ARRIVED.
          (PTM) PRESENT and DELAYED: arrival sync. with main scheduling cycle 
          (DTM) UNMASKED: incoming arrival + event jitter *) 
-  sync_arrival : instant := match arrived_job_state with
-    | None => 0   (* dummy: until the job isn't ARRIVED, no job_info *)
-    | Some _ => SC_time end ;    
-
+  sync_arrival : instant ;
+(*
+  := match just_arrived with
+    | false => 0   (* dummy: until the job isn't ARRIVED, no job_info *)
+    | true => CurTime end ;    
+*)
   abs_deadline : nat := sync_arrival + deadline ;
   jitter := sync_arrival - incoming_arrival ; (* quantum or event related *)
 
+  being_delayed : bool ;
+  
 (** SHAPE INFO (PTM): computed by the shape manager *)
   (* job PRESENT for the scheduler *)
-  present_arrival : option instant := match arrived_job_state with
-         | None => None
-         | Some DELAYED => None
-         | Some _ => Some sync_arrival end ;    
+  present_arrival : option instant := match being_delayed with
+         | true => None
+         | false => Some sync_arrival end ;    
 
   (* 0 if the job hasn't been delayed *)
   shape_delay : duration := match present_arrival with
                    | Some n => n - sync_arrival
                    | None => 0 end;
 
+(************)
+
+  last_ready_enqueued : option instant ;
+
+  active_enqueued_since : option instant ;
+  
+  run_enqueued_since : option instant ;
+
+  blocked_since : option instant ;
+
+  ended : bool ;  
+   
+(*  
 (** TASK/JOB GENERAL STATE INFO (PTM/DTM), by the job manager *)  
   (* current task and job state, according to scheduler *)  
   task_state : TaskState ;   (* PTM *)
   job_state : JobState ;     (* PTM/DTM *)
-  
+*)  
+
 (** SERVICE INFO (PTM/DTM): computed by the service manager *)
   (* computation of the received service *)
-  receiving_service : bool := match job_state with
-                              | RUNNING _ => true
-                              | _ => false end ;                   
-  last_running_start : instant ; (* PTM/DTM *)
+  receiving_service : bool :=
+    match (run_enqueued_since, blocked_since) with
+    | (Some _, None) => true
+    | _ => false end ;
+  
   rec_service : duration ;       (* PTM/DTM *)
 
   (* priority for LLF, computed at MSR (PTM); in general PTM/DTM *)
@@ -294,45 +312,20 @@ Record Job_info : Type := JI {
   laxity := latency - due_service ;
   
 (** BUDGET INFO (PTM/DTM): computed by the budget manager *)
-  (* last release time, if any (PTM/DTM) *)
-  released : option instant := match job_state with
-                        | RUNNING _ => Some last_running_start
-                        | _ => None end ;                 
-
   (* computation of the remaining budget (PTM/DTM) *)
-  rem_budget : nat := match released with
+  rem_budget : nat := match run_enqueued_since with
                       | Some n => n + budget - CurTime 
                       | None => 0 end ;
 
-(** ENQUEUING INFO (PTM/DTM): computed by the queue manager *)
-  active_enqueued : bool := match job_state with
-                            | ACTIVE RE _ => true
-                            | BLOCKED RE _ => true                   
-                            | _ => false end ;                   
-  last_renqueuing_start : instant ; (* PTM/DTM *)
-  
-  (* priority for RR, last ready-enqueuing time, if any (PTM/DTM) *)
-  last_requeued : option instant := match job_state with
-                        | ACTIVE RE _ => Some last_renqueuing_start
-                        | BLOCKED RE _ => Some last_renqueuing_start 
-                        | _ => None end ;                 
-  
-(** BLOCKING INFO (PTM/DTM): computed by the lock-manager *)
-  blocked : bool := match job_state with
-                    | BLOCKED _ _ => true
-                    | _ => false end ;                   
-  last_blocked_time : instant ; (* PTM/DTM *) 
-
-  blocking_resource : option Resource_info ;
-
-  (* determined by the locking policy: whether suspension is needed or
+(*  (* determined by the locking policy: whether suspension is needed or
      waiting suffices, with the last blocking *)
   suspension : option bool ; 
+*)
 
   (* held (reentrant) locks, if known *)  
   held_locks : option (list (Resource * nat)) ;
 
-  (* resources needed for next budget execution, if known *)  
+  (* resources needed for next execution slice, if known *)  
   next_needed_resources : option (list Resource) ;                       
   }.
 
