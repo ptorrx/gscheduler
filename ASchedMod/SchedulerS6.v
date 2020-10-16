@@ -7,6 +7,343 @@ Definition time : Type := nat.
 Definition instant : Type := time.
 Definition duration : Type := time.
 
+Definition core_id := nat.
+Definition res_id := nat.
+Definition task_id := nat.
+Definition job_id := nat.
+
+Record Core : Type := {
+  speed : time -> nat ;
+  }.
+
+Record Resource : Type := {
+  local : option (list core_id) ; (* if none, global *)
+  blocking_res : bool ;
+  long_section : bool ;
+  }.
+
+Record Locking : Type := {
+  lock_owner : job_id ;
+  locking_start : instant ; (* locking start time *)
+  max_locking : duration ; (* max cost of the critical section *)
+  }.
+
+Record Task : Type := {
+  period : duration ;         (* minimum inter-arrival time *) 
+  task_core : core_id ;
+  
+  task_deadline : duration ; 
+  task_cost : duration ;   (* worst case execution time, if given *)
+  task_budget : duration ; (* running time before suspension,
+                              if preemptible *)
+  task_slice : option duration ;  (* None: non-preemtible task
+                                Some: smallest non-preemptible slice.
+                                  has to be smaller than budget *)
+  task_priority : nat ; 
+  }.
+
+Record JobS : Type := JS {
+  job_task : task_id ;                         
+  
+  job_deadline : option nat ;   (* relative *)
+  job_cost : option nat ;    
+  job_budget : option duration ; (* running time before self-suspension *)
+  job_slice : option duration ;  (* None: non-preemtible task
+                                Some: smallest non-preemptible slice *)
+  job_priority : option nat ; 
+  }.
+
+(* job as temporal event and task activation *)
+Record JobInc : Type := JI {
+  inc_id : job_id ;
+  inc_jobS : JobS ;                            
+  }.
+
+(* interrupts: QI (quantum intr.) starts the scheduler; 
+   Boolean parameter says whether the interrupt is maskable *)
+Inductive Event : Type := QI : forall (t: instant), Event
+              | ZI : forall (t: instant), Event                  
+              | JA : forall (t: instant) (c: core_id) (j: JobInc), Event
+              | JT : forall (j: job_id) (c: core_id) (js: list JobInc), Event
+              | LR : forall (r: res_id) (js: list job_id), Event
+              | UR : forall (r: res_id), Event.   
+
+(* job as temporal event and task activation *)
+Record Job : Type := J {
+  job_arrival_time : instant ;
+  job_arrival_core : core_id ;
+  jobS : JobS ;                            
+  }.
+
+
+(****************************************************************)
+
+Record Model : Type := {
+  cores : list (core_id * Core) ;
+  tasks : list (task_id * option Task) ;
+  resources : list (res_id * option Resource) ;
+  }. 
+
+Record Job_static_info (M: Model) : Type := JSI {
+(** INHERITED INFO *)
+  job : Job ;
+
+  (* incoming arrival time, inherited from the arrival sequence *)
+  incoming_arrival := job_arrival_time job ; 
+  incoming_core := job_arrival_core job ; 
+
+  (* inherited from task and job records *)  
+  deadline : instant ; (* relative, either task- or job-related *)
+  cost : nat ;         (* either task- or job-related *)
+  budget : nat ;       (* either ... *)
+  slice : option nat ;       (* either ... *)
+
+(***********************************************)
+  
+(** ARRIVAL INFO, by the arrival manager *)  
+  (* job arrival sync. with scheduling cycle *) 
+  sync_arrival : instant ;
+  
+  abs_deadline : nat := sync_arrival + deadline ;
+  jitter := sync_arrival - incoming_arrival ; (* quantum or event related *)
+
+(** SHAPE INFO (PTM): computed by the shape manager *)
+  present_arrival : option instant ;    
+
+  (* 0 if the job hasn't been delayed *)
+  shape_delay : option duration := match present_arrival with
+                   | Some n => Some (n - sync_arrival)
+                   | None => None end;
+  }.
+
+
+Record Job_mutable_info (M: Model) : Type := JMI {
+  static_info : Job_static_info M ;
+
+  job_core : core_id ;                            
+
+(** SCHEDULER INFO: computer by the schedule manager *)
+  (* scheduling policy: task and job priority, either statically
+     inherited or dynamically set by the scheduler *)
+  priority_info : nat * nat ; 
+
+(** enqueuing info *)
+  
+  last_ready_enqueued : option instant ;
+
+  active_enqueued_since : option instant ;
+  
+  run_enqueued_since : option instant ;
+
+  blocked_since : option instant ;
+
+  ended : bool ;  
+  
+(** SERVICE INFO (PTM/DTM): computed by the service manager *)
+  (* computation of the received service *)
+  receiving_service : bool :=
+    match (run_enqueued_since, blocked_since) with
+    | (Some _, None) => true
+    | _ => false end ;
+  
+  rec_service : duration ;      
+
+  due_service := cost M static_info - rec_service ;
+  
+(** additional locking information *)
+  (* held (reentrant) locks, if known *)  
+  held_locks : option (list (Resource * nat)) ;
+
+  (* resources needed for next execution slice, if known *)  
+  next_needed_resources : option (list Resource) ;                       
+  }.
+
+
+Record Job_info (M: Model) : Type := JFI {
+  mutable_info : Job_mutable_info M ;
+
+  CurTime : instant ;
+  
+  (* priority for LLF, computed at MSR (PTM); in general PTM/DTM *)
+  latency := abs_deadline M (static_info M mutable_info) - CurTime ;
+  laxity := latency - due_service M mutable_info ;
+  
+(** BUDGET INFO (PTM/DTM): computed by the budget manager *)
+  (* computation of the remaining budget (PTM/DTM) *)
+  rem_budget : nat := match run_enqueued_since M mutable_info with
+          | Some n => n + budget M (static_info M mutable_info) - CurTime 
+          | None => 0 end ;
+  }.
+
+(*********************************************************************)
+
+Definition job_info_task_id (M: Model) (j: Job_info M) : task_id :=
+  job_task (jobS (job M (static_info M (mutable_info M j)))).
+
+Definition job_info_core_id (M: Model) (j: Job_info M) : core_id :=
+  job_core M (mutable_info M j).
+
+
+Definition h_queues (f1: job_id -> option core_id)
+                     (f2: job_id -> option task_id) : Type := 
+  forall (n: core_id) (k: task_id), 
+             sig (@Forall job_id (fun x => f1 x = Some n /\ f2 x = Some k)).
+
+Definition h_shape (f1: job_id -> option core_id)
+                    (f2: job_id -> option task_id) : Type := 
+  forall (n: core_id) (k: task_id), 
+             option (sig (fun x => f1 x = Some n /\ f2 x = Some k)).
+
+(*
+Definition h_map {A: Type} (P: set A) (B: Type) : Type :=
+  forall n: A, ins P n -> B.
+*)
+
+Record SFrame (M: Model) : Type := {
+  CurrentTime : instant ;
+
+  arrivals : list (job_id * Job_static_info M) ;
+
+  job_env : job_id -> option (Job_info M) ;
+
+  Job_id_task_id : 
+      job_id -> option task_id := fun j => match (job_env j) with
+            | None => None
+            | Some ji => Some (job_info_task_id M ji) end ;
+
+  Job_id_core_id : 
+      job_id -> option core_id := fun j => match (job_env j) with
+            | None => None
+            | Some ji => Some (job_info_core_id M ji) end ;
+  
+  shape : h_shape Job_id_task_id Job_id_core_id ; 
+  
+  delayed : list (job_id * Job_static_info M) ; 
+
+  active_queues : h_queues Job_id_task_id Job_id_core_id ; 
+  
+  currently_executing : core_id -> option job_id ;  
+  
+  locked_by : res_id -> option Locking ;
+
+  blocking : res_id -> list job_id ; 
+
+  }.
+
+
+
+
+
+
+
+
+
+
+Record Job_info_all (CurTime : instant) : Type := JIN {
+(** INHERITED INFO *)
+  job : Job ;
+
+  (* incoming arrival time, inherited from the arrival sequence *)
+  incoming_arrival := job_arrival_time job ; 
+  incoming_core := job_arrival_core job ; 
+
+  (* inherited from task and job records *)  
+  deadline : instant ; (* relative, either task- or job-related *)
+  cost : nat ;         (* either task- or job-related *)
+  slice : nat ;       (* either ... *)
+  budget : nat ;       (* either ... *)
+
+(*******************)
+
+(** SCHEDULER INFO: computer by the schedule manager *)
+  (* scheduling policy: task and job priority, either statically
+     inherited or dynamically set by the scheduler *)
+  priority_info : nat * nat ; 
+
+  core : core_id ;                            
+  
+(** ARRIVAL INFO, by the arrival manager *)  
+  (* job arrival sync. with scheduling cycle *) 
+  sync_arrival : instant ;
+  
+  abs_deadline : nat := sync_arrival + deadline ;
+  jitter := sync_arrival - incoming_arrival ; (* quantum or event related *)
+
+(** SHAPE INFO (PTM): computed by the shape manager *)
+  being_delayed : bool ;
+  
+  present_arrival : option instant := match being_delayed with
+         | true => None
+         | false => Some sync_arrival end ;    
+
+  (* 0 if the job hasn't been delayed *)
+  shape_delay : option duration := match present_arrival with
+                   | Some n => Some (n - sync_arrival)
+                   | None => None end;
+
+(*******************)
+
+  last_ready_enqueued : option instant ;
+
+  active_enqueued_since : option instant ;
+  
+  run_enqueued_since : option instant ;
+
+  blocked_since : option instant ;
+
+  ended : bool ;  
+   
+(** SERVICE INFO (PTM/DTM): computed by the service manager *)
+  (* computation of the received service *)
+  receiving_service : bool :=
+    match (run_enqueued_since, blocked_since) with
+    | (Some _, None) => true
+    | _ => false end ;
+  
+  rec_service : duration ;      
+
+  (* priority for LLF, computed at MSR (PTM); in general PTM/DTM *)
+  due_service := cost - rec_service ;
+  latency := abs_deadline - CurTime ;
+  laxity := latency - due_service ;
+  
+(** BUDGET INFO (PTM/DTM): computed by the budget manager *)
+  (* computation of the remaining budget (PTM/DTM) *)
+  rem_budget : nat := match run_enqueued_since with
+                      | Some n => n + budget - CurTime 
+                      | None => 0 end ;
+
+  (* held (reentrant) locks, if known *)  
+  held_locks : option (list (Resource * nat)) ;
+
+  (* resources needed for next execution slice, if known *)  
+  next_needed_resources : option (list Resource) ;                       
+  }.
+
+(*********************************************************************)
+
+Record Model : Type := {
+  cores : core_id -> option Core ;
+  resources : res_id -> option Resource ;
+  tasks : task_id -> option Task ;
+  }. 
+
+Record SFrame (M: Model) : Type := {
+  CurrentTime : instant ;
+  jobs : job_id -> Job ;
+  }.
+
+
+
+
+
+
+
+
+(****************************************************************************)
+(****************************************************************************)
+(****************************************************************************)
+
 Definition Core : Type := nat.
 Definition Res_id : Type := nat.
 Definition Job_id : Type := nat.
@@ -19,17 +356,10 @@ Record Resource : Type := {
   local : option Core ; (* if none, global *)
   }.
 
-Record Locking (r: Resource) : Type := {
+Record Locking : Type := {
   lock_owner : Job_id ;
-  owner_core : Core ;
   locking_start : instant ; (* locking start time *)
   max_locking : duration ; (* max cost of the critical section *)
-  }.
-
-Record Resource_info : Type := {
-  resource : Resource ;
-  locking : option (Locking resource) ; 
-  blocking : list (Job_id * Core * instant) ; (* incl. blocking start time *) 
   }.
 
 Record Task : Type := {
@@ -42,8 +372,6 @@ Record Task : Type := {
                                 Some: smallest non-preemptible slice *)
   task_priority : nat ; 
   }.
-
-(* Definition lock := task_type. *)
 
 (* job as temporal event and task activation *)
 Record Event : Type := EV {
@@ -354,32 +682,37 @@ Definition h_map {A: Type} (P: set A) (B: Type) : Type :=
 
 (** SCHEDULER STATE *)
 
+(*
 Record SchedCycle : Type := SC {
   active : bool ;  (* true during the scheduling cycle; 
                       false otherwise *)
   cycle_start : option instant ;  (* last cycle start *)
   cycle_cost : option duration ;  (* max cycle duration *)
 }.
+*)
 
 Record SchedState (M : Model) : Type := SST {
-  sched_act : SchedCycle ; (* true during the scheduling cycle; 
+(*  sched_act : SchedCycle ; (* true during the scheduling cycle; 
                            false otherwise *)
-  masked_arrivals : list Intr ; (* arrivals between two cycles *)
+*)
+  act_time : instant ;  (* last cycle start *)
+  act_cost : duration ;  (* max cycle duration *)
 
-  unmasked_arrivals : list Intr ; (* arrivals that need immediate service *)
+  arrivals : list Intr ; (* arrivals that need immediate service *)
 
   shape : h_shape (cores M) (tasks M) ; (* used to enforce minimum 
                                          inter-arrival times *)
-
   delayed_jobs : list Job_info ; (* delayed to next cycle (by the shaper) *)
   
   present_jobs : list Job_info ; (* active jobs at cycle start *)
     
   ready_queues : h_queues (cores M) (tasks M) ; (* ready etc. *)
   
-  currently_executing : h_map (cores M) Job ; (* currently running etc. *) 
+  currently_executing : h_map (cores M) Job_id ; (* currently running etc. *) 
   
-  held_resources : h_map (resources M) Job ;  (* locked resources *)
+  locked_by : h_map (resources M) (option Locking) ;  (* locked resources *)
+
+  blocking : h_map (resources M) (list Job_id) ; 
  }. 
 
 (***************************************************************)
