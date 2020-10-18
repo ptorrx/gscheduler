@@ -39,7 +39,7 @@ Record Task : Type := {
   task_slice : option duration ;  (* None: non-preemtible task
                                 Some: smallest non-preemptible slice.
                                   has to be smaller than budget *)
-  task_priority : nat ; 
+(*  task_priority : nat ; *)
   }.
 
 Record JobS : Type := JS {
@@ -50,7 +50,7 @@ Record JobS : Type := JS {
   job_budget : option duration ; (* running time before self-suspension *)
   job_slice : option duration ;  (* None: non-preemtible task
                                 Some: smallest non-preemptible slice *)
-  job_priority : option nat ; 
+(*  job_priority : option nat ; *)
   }.
 
 (* job as temporal event and task activation *)
@@ -75,6 +75,8 @@ Record Job : Type := J {
   jobS : JobS ;                            
   }.
 
+(* Prosa-style arrival sequence *)
+Definition Arrival_seq : Type := time -> list Job.
 
 (****************************************************************)
 
@@ -125,7 +127,9 @@ Record Job_mutable_info (M: Model) : Type := JMI {
 (** SCHEDULER INFO: computer by the schedule manager *)
   (* scheduling policy: task and job priority, either statically
      inherited or dynamically set by the scheduler *)
-  priority_info : nat * nat ; 
+  task_priority : option nat ; 
+
+  job_priority_info : option nat ; 
 
 (** enqueuing info *)
   
@@ -198,7 +202,7 @@ Definition h_shape (f1: job_id -> option core_id)
 Definition h_map {A: Type} (P: set A) (B: Type) : Type :=
   forall n: A, ins P n -> B.
 *)
-
+(*
 Record SFrame (M: Model) : Type := {
   CurrentTime : instant ;
 
@@ -229,14 +233,105 @@ Record SFrame (M: Model) : Type := {
   blocking : res_id -> list job_id ; 
 
   }.
+ *)
+
+Record SchedState (M: Model) : Type := SST {
+  SchedTime : instant ;
+
+  arrivals : list (job_id * Job_static_info M) ;
+
+  job_env : job_id -> option (Job_info M) ;
+
+  Job_id_task_id : 
+      job_id -> option task_id := fun j => match (job_env j) with
+            | None => None
+            | Some ji => Some (job_info_task_id M ji) end ;
+
+  Job_id_core_id : 
+      job_id -> option core_id := fun j => match (job_env j) with
+            | None => None
+            | Some ji => Some (job_info_core_id M ji) end ;
+  
+  shape : h_shape Job_id_task_id Job_id_core_id ; 
+  
+  delayed : list (job_id * Job_static_info M) ; 
+
+  active_queues : h_queues Job_id_task_id Job_id_core_id ; 
+  
+  currently_executing : core_id -> option job_id ;  
+  
+  locked_by : res_id -> option Locking ;
+
+  blocking : res_id -> list job_id ; 
+
+  }.
+
+Record ModelFrame (M: Model) : Type := MF {
+  ModelTime : instant ;
+
+  job_arrivals : list (job_id * Job_static_info M) ;
+
+  res_int_arrivals : list (job_id * Job_static_info M) ;
+
+  sched_state : SchedState M ;
+
+  }.
+
+
+(*********************************************************)
+
+Variables jobs_in res_int_in : forall M: Model,
+  list Job -> list (job_id * Job_static_info M).
+Variable QI_in no_QI_in : list Job -> Prop.
+
+Variable SchedCycle : forall M: Model,
+    ModelFrame M -> ModelFrame M -> Prop.
+
+Variant OuterStep (M: Model) (arv: Arrival_seq) : forall
+    (b: bool) (s1 s2: ModelFrame M), Prop :=
+  | NoAct : forall s1 s2 t ls ls1 ls2,
+        t = ModelTime M s1 ->
+        arv t = ls -> 
+        no_QI_in ls ->
+        ls1 = jobs_in M ls ->
+        ls2 = res_int_in M ls -> 
+        s2 = MF M (t + 1) (ls1 ++ job_arrivals M s1)
+                (ls2 ++ res_int_arrivals M s1)
+                (sched_state M s1) ->  
+        OuterStep M arv false s1 s2
+  | NewAct : forall s1 s2 t ls ls1 ls2,
+        t = ModelTime M s1 ->
+        arv t = ls -> 
+        QI_in ls ->
+        ls1 = jobs_in M ls ->
+        ls2 = res_int_in M ls -> 
+        s2 = MF M (t + 1) (ls1 ++ job_arrivals M s1)
+                (ls2 ++ res_int_arrivals M s1)
+                (sched_state M s1) ->
+        OuterStep M arv true s1 s2.
+
+(* Reflexive-transitive closure *)
+Inductive OuterTrans (M: Model) (arv: Arrival_seq) :  
+  bool -> forall (s1 s2: ModelFrame M), Prop :=
+| ST_refl : forall b s, OuterTrans M arv b s s  
+| ST_trans : forall b1 b2 s0 s1 s2,
+                       OuterTrans M arv b1 s0 s1 ->
+                       OuterStep M arv b2 s1 s2 ->
+                       OuterTrans M arv b2 s0 s2.
+
+Variant BigStep (M: Model) (arv: Arrival_seq) : forall
+    (s1 s2: ModelFrame M), Prop :=
+ | OStep : forall s1 s2 s3,
+       ModelTime M s1 = SchedTime M (sched_state M s1) -> 
+       OuterTrans M arv true s1 s2 ->
+       SchedCycle M s2 s3 ->
+       BigStep M arv s1 s3.
 
 
 
-
-
-
-
-
+(*******************************************************************
+****************************************************************
+*******************************************************************)
 
 
 Record Job_info_all (CurTime : instant) : Type := JIN {
