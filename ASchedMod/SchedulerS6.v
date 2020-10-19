@@ -36,7 +36,7 @@ Record Task : Type := {
   task_cost : duration ;   (* worst case execution time, if given *)
   task_budget : duration ; (* running time before suspension,
                               if preemptible *)
-  task_slice : option duration ;  (* None: non-preemtible task
+  task_np_slice : option duration ;  (* None: non-preemtible task
                                 Some: smallest non-preemptible slice.
                                   has to be smaller than budget *)
 (*  task_priority : nat ; *)
@@ -48,7 +48,7 @@ Record JobS : Type := JS {
   job_deadline : option nat ;   (* relative *)
   job_cost : option nat ;    
   job_budget : option duration ; (* running time before self-suspension *)
-  job_slice : option duration ;  (* None: non-preemtible task
+  job_np_slice : option duration ;  (* None: non-preemtible task
                                 Some: smallest non-preemptible slice *)
 (*  job_priority : option nat ; *)
   }.
@@ -98,7 +98,7 @@ Record Job_static_info (M: Model) : Type := JSI {
   deadline : instant ; (* relative, either task- or job-related *)
   cost : nat ;         (* either task- or job-related *)
   budget : nat ;       (* either ... *)
-  slice : option nat ;       (* either ... *)
+  np_slice : option nat ;       (* either ... *)
 
 (***********************************************)
   
@@ -198,50 +198,12 @@ Definition h_shape (f1: job_id -> option core_id)
   forall (n: core_id) (k: task_id), 
              option (sig (fun x => f1 x = Some n /\ f2 x = Some k)).
 
-(*
-Definition h_map {A: Type} (P: set A) (B: Type) : Type :=
-  forall n: A, ins P n -> B.
-*)
-(*
-Record SFrame (M: Model) : Type := {
-  CurrentTime : instant ;
-
-  arrivals : list (job_id * Job_static_info M) ;
-
-  job_env : job_id -> option (Job_info M) ;
-
-  Job_id_task_id : 
-      job_id -> option task_id := fun j => match (job_env j) with
-            | None => None
-            | Some ji => Some (job_info_task_id M ji) end ;
-
-  Job_id_core_id : 
-      job_id -> option core_id := fun j => match (job_env j) with
-            | None => None
-            | Some ji => Some (job_info_core_id M ji) end ;
-  
-  shape : h_shape Job_id_task_id Job_id_core_id ; 
-  
-  delayed : list (job_id * Job_static_info M) ; 
-
-  active_queues : h_queues Job_id_task_id Job_id_core_id ; 
-  
-  currently_executing : core_id -> option job_id ;  
-  
-  locked_by : res_id -> option Locking ;
-
-  blocking : res_id -> list job_id ; 
-
-  }.
- *)
+(**************************************************************************)
 
 Record SchedState (M: Model) : Type := SST {
-  SchedTime : instant ;
-
-  arrivals : list (job_id * Job_static_info M) ;
 
   job_env : job_id -> option (Job_info M) ;
-
+  
   Job_id_task_id : 
       job_id -> option task_id := fun j => match (job_env j) with
             | None => None
@@ -251,15 +213,21 @@ Record SchedState (M: Model) : Type := SST {
       job_id -> option core_id := fun j => match (job_env j) with
             | None => None
             | Some ji => Some (job_info_core_id M ji) end ;
-  
-  shape : h_shape Job_id_task_id Job_id_core_id ; 
-  
-  delayed : list (job_id * Job_static_info M) ; 
 
+  (* Timer *)
+  SchedTime : instant ;
+
+  (* Arrival manager *)
+  shape : h_shape Job_id_task_id Job_id_core_id ; 
+
+  arrivals : list (list (job_id * Job_static_info M)) ;
+
+  (* Scheduling manager *) 
   active_queues : h_queues Job_id_task_id Job_id_core_id ; 
   
   currently_executing : core_id -> option job_id ;  
-  
+
+  (* Lock manager *)
   locked_by : res_id -> option Locking ;
 
   blocking : res_id -> list job_id ; 
@@ -267,25 +235,216 @@ Record SchedState (M: Model) : Type := SST {
   }.
 
 Record ModelFrame (M: Model) : Type := MF {
+  (* Prosa time *)                                         
   ModelTime : instant ;
 
-  job_arrivals : list (job_id * Job_static_info M) ;
+  (* for the scheduling manager *)
+  job_arrivals : list (time * list (job_id * Job_static_info M)) ;
 
-  res_int_arrivals : list (job_id * Job_static_info M) ;
+  (* for the lock manager *)
+  res_int_arrivals : list (time * list (job_id * Job_static_info M)) ;
 
+  (* scheduler state *)
   sched_state : SchedState M ;
 
   }.
 
 
+Variable InitModelFrame : forall M: Model, SchedState M -> ModelFrame M.
+
 (*********************************************************)
 
+Import ListNotations.
+
+
 Variables jobs_in res_int_in : forall M: Model,
-  list Job -> list (job_id * Job_static_info M).
+  time -> list Job -> (time * list (job_id * Job_static_info M)).
 Variable QI_in no_QI_in : list Job -> Prop.
 
 Variable SchedCycle : forall M: Model,
     ModelFrame M -> ModelFrame M -> Prop.
+
+Variant STag := Start | Inner | Final.
+
+Variant SysStep (M: Model) (arv: Arrival_seq) : forall
+    (g: STag) (s1 s2: ModelFrame M), Prop :=
+  | StartStep : forall s1 s2 t ls ls1 ls2,
+      t = ModelTime M s1 ->
+      t = SchedTime M (sched_state M s1) ->
+      ls1 = jobs_in M t ls ->
+      ls2 = res_int_in M t ls -> 
+      s2 = MF M (t + 1) [ls1] [ls2] (sched_state M s1) ->  
+      SysStep M arv Start s1 s2
+  | InnerStep : forall s1 s2 t ls ls1 ls2,
+      t = ModelTime M s1 ->
+      t > SchedTime M (sched_state M s1) ->
+      arv t = ls -> 
+      no_QI_in ls ->
+      ls1 = jobs_in M t ls ->
+      ls2 = res_int_in M t ls -> 
+      s2 = MF M (t + 1) (ls1 :: job_arrivals M s1)
+                (ls2 :: res_int_arrivals M s1)
+                (sched_state M s1) ->  
+      SysStep M arv Inner s1 s2
+  | FinalStep : forall s1 s2 s3 t ls ls1 ls2,
+      t = ModelTime M s1 ->
+      t > SchedTime M (sched_state M s1) ->
+      arv t = ls -> 
+      QI_in ls ->
+      ls1 = jobs_in M t ls ->
+      ls2 = res_int_in M t ls -> 
+      s2 = MF M (t + 1) (ls1 :: job_arrivals M s1)
+                (ls2 :: res_int_arrivals M s1)
+                (sched_state M s1) ->  
+      SchedCycle M s2 s3 ->
+      SysStep M arv Final s1 s2.
+
+
+(* Reflexive-transitive closure *)
+Inductive BuildSlice (M: Model) (arv: Arrival_seq) :  
+     STag -> forall (s1 s2: ModelFrame M), Prop :=
+| StartTrans : forall s1 s2,
+                       SysStep M arv Start s1 s2 ->
+                       BuildSlice M arv Start s1 s2  
+| InnerTrans : forall s0 s1 s2 b,
+                       b = Start \/ b = Inner ->
+                       BuildSlice M arv b s0 s1 ->
+                       SysStep M arv Inner s1 s2 ->
+                       BuildSlice M arv Inner s0 s2
+| FinalTrans : forall s0 s1 s2 b,
+                       b = Start \/ b = Inner ->
+                       BuildSlice M arv b s0 s1 ->
+                       SysStep M arv Final s1 s2 ->
+                       BuildSlice M arv Final s0 s2.
+                                     
+Record Slice (M: Model) (arv: Arrival_seq) : Type := SL {
+  slice_start : ModelFrame M ;
+  slice_end : ModelFrame M ;
+  slice : BuildSlice M arv Final slice_start slice_end ;
+}.
+ 
+Inductive SliceSeq (M: Model) (arv: Arrival_seq) :  
+  list (Slice M arv) -> Prop :=
+| SliceSeqNil : SliceSeq M arv nil
+| SliceSeqCons : forall sl1 sl2 sls s,
+    SliceSeq M arv (sl1 :: sls) ->
+    s = slice_end M arv sl1 ->
+    s = slice_start M arv sl2 ->
+    SliceSeq M arv (sl2 :: sl1 :: sls).
+
+
+Definition ProcessorState (t: time) : Type :=
+  core_id -> option job_id.
+
+Definition DetSched (M: Model)   
+  (s: SchedState M) : list (time * list (job_id * Job_static_info M))
+  -> forall t: time, t >= SchedTime M s -> ProcessorState t.
+Admitted.
+
+Definition DetSchedule (M: Model) (arv: Arrival_seq)   
+           (f: ModelFrame M) :
+  forall t: time, t >= SchedTime M (sched_state M f) ->
+                  ProcessorState t := 
+  let ls := res_int_arrivals M f in 
+  let scs := sched_state M f in
+  DetSched M scs ls.    
+
+Definition last_act_time (M: Model) (arv: Arrival_seq) : time -> time. 
+Admitted.
+
+(*
+t+1: unblocked t -> block t' -> blocked t, blocked (t + 1)
+t+1: blocked t -> unblock t' < block t'' -> blocked t, blocked (t + 1)
+t+1: blocked t -> unblock t' -> blocked t, unblocked (t + 1)
+t+1: unblocked t -> block t' <= unblock t'' -> blocked t, unblocked (t + 1)
+*)
+
+Definition first_assign_priority (M: Model)
+           (j: Job_static_info M) (t: time) : Job_info M.
+Admitted.
+
+Definition active_enqueued_update_priority (M: Model)
+           (j: Job_info M) (t: time) : Job_info M.
+Admitted.
+
+Definition running_enqueued_update_priority (M: Model)
+           (j: Job_info M) (t: time) : Job_info M.
+Admitted.
+
+Definition reassign_priority (M: Model)
+           (j: Job_info M) (t: time) : Job_info M.
+Admitted.
+
+Definition SchedCycleI (M: Model) (s: SchedState M) :
+  SchedState M -> SchedState M.
+  
+  
+  
+
+(****************************************************************************)
+(****************************************************************************)
+(****************************************************************************)
+(****************************************************************************)
+(****************************************************************************)
+(****************************************************************************)
+
+
+
+
+Inductive OuterRun (M: Model) (arv: Arrival_seq) :
+  ModelFrame M -> Prop :=
+| ZeroStep : forall s: SchedState M,
+    OuterRun M arv (InitModelFrame M s)
+| NextStep : forall s1 s2 t ls ls1 ls2,
+    OuterRun M arv s1 ->
+    t = ModelTime M s1 + 1 ->
+    arv t = ls -> 
+    no_QI_in ls ->
+    ls1 = jobs_in M ls ->
+    ls2 = res_int_in M ls -> 
+    s2 = MF M t (ls1 ++ job_arrivals M s1)
+                (ls2 ++ res_int_arrivals M s1)
+                (sched_state M s1) ->  
+    OuterRun M arv s2.
+
+
+
+Variant IntraStep (M: Model) (arv: Arrival_seq) : forall
+    (b: bool) (s1 s2: ModelFrame M), Prop :=
+  | NoAct : forall s s0 t ls ls1 ls2,
+        t = ModelTime M s ->
+        arv t = ls -> 
+        no_QI_in ls ->
+        ls1 = jobs_in M ls ->
+        ls2 = res_int_in M ls -> 
+        s2 = MF M (t + 1) (ls1 ++ job_arrivals M s1)
+                (ls2 ++ res_int_arrivals M s1)
+                (sched_state M s1) ->  
+        OuterStep M arv false s1 s2
+
+
+  | NoAct : forall s1 s2 t ls ls1 ls2,
+        t = ModelTime M s1 ->
+        arv t = ls -> 
+        no_QI_in ls ->
+        ls1 = jobs_in M ls ->
+        ls2 = res_int_in M ls -> 
+        s2 = MF M (t + 1) (ls1 ++ job_arrivals M s1)
+                (ls2 ++ res_int_arrivals M s1)
+                (sched_state M s1) ->  
+        OuterStep M arv false s1 s2
+  | NewAct : forall s1 s2 t ls ls1 ls2,
+        t = ModelTime M s1 ->
+        arv t = ls -> 
+        QI_in ls ->
+        ls1 = jobs_in M ls ->
+        ls2 = res_int_in M ls -> 
+        s2 = MF M (t + 1) (ls1 ++ job_arrivals M s1)
+                (ls2 ++ res_int_arrivals M s1)
+                (sched_state M s1) ->
+        OuterStep M arv true s1 s2.
+
+
 
 Variant OuterStep (M: Model) (arv: Arrival_seq) : forall
     (b: bool) (s1 s2: ModelFrame M), Prop :=
