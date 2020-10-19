@@ -62,11 +62,16 @@ Record JobInc : Type := JI {
 (* interrupts: QI (quantum intr.) starts the scheduler; 
    Boolean parameter says whether the interrupt is maskable *)
 Inductive Event : Type := QI : forall (t: instant), Event
-              | ZI : forall (t: instant), Event                  
               | JA : forall (t: instant) (c: core_id) (j: JobInc), Event
-              | JT : forall (j: job_id) (c: core_id) (js: list JobInc), Event
-              | LR : forall (r: res_id) (js: list job_id), Event
-              | UR : forall (r: res_id), Event.   
+              | LR : forall (r: res_id) (j: job_id), Event
+              | UL : forall (r: res_id) (j: job_id), Event.
+(*        | ZI : forall (t: instant), Event              
+          | RA : forall (t: instant) (r: Resource), Event
+          | JA : forall (t: instant) (c: core_id) (j: JobInc), Event
+          | JT : forall (j: job_id) (c: core_id) (js: list JobInc), Event 
+          | LR : forall (r: res_id) (js: list job_id), Event
+          | UR : forall (r: res_id), Event.   
+*)
 
 (* job as temporal event and task activation *)
 Record Job : Type := J {
@@ -143,7 +148,7 @@ Record Job_mutable_info (M: Model) : Type := JMI {
 
   ended : bool ;  
   
-(** SERVICE INFO (PTM/DTM): computed by the service manager *)
+(** SERVICE INFO (DTM): computed by the service manager *)
   (* computation of the received service *)
   receiving_service : bool :=
     match (run_enqueued_since, blocked_since) with
@@ -168,7 +173,7 @@ Record Job_info (M: Model) : Type := JFI {
 
   CurTime : instant ;
   
-  (* priority for LLF, computed at MSR (PTM); in general PTM/DTM *)
+  (* priority for LLF (DTM) *)
   latency := abs_deadline M (static_info M mutable_info) - CurTime ;
   laxity := latency - due_service M mutable_info ;
   
@@ -187,19 +192,21 @@ Definition job_info_task_id (M: Model) (j: Job_info M) : task_id :=
 Definition job_info_core_id (M: Model) (j: Job_info M) : core_id :=
   job_core M (mutable_info M j).
 
-
+(* maps each core c and task t to a list of jobs which have 
+   task t and core c (f1 f2 are used to access an environment) *)
 Definition h_queues (f1: job_id -> option core_id)
                      (f2: job_id -> option task_id) : Type := 
   forall (n: core_id) (k: task_id), 
              sig (@Forall job_id (fun x => f1 x = Some n /\ f2 x = Some k)).
 
+(* maps each core c and task t to a job which has task t and core c *)
 Definition h_shape (f1: job_id -> option core_id)
                     (f2: job_id -> option task_id) : Type := 
   forall (n: core_id) (k: task_id), 
              option (sig (fun x => f1 x = Some n /\ f2 x = Some k)).
 
 (**************************************************************************)
-
+(*
 Record SchedState (M: Model) : Type := SST {
 
   job_env : job_id -> option (Job_info M) ;
@@ -220,7 +227,7 @@ Record SchedState (M: Model) : Type := SST {
   (* Arrival manager *)
   shape : h_shape Job_id_task_id Job_id_core_id ; 
 
-  arrivals : list (list (job_id * Job_static_info M)) ;
+(*  arrivals : list (list (job_id * Job_static_info M)) ; *)
 
   (* Scheduling manager *) 
   active_queues : h_queues Job_id_task_id Job_id_core_id ; 
@@ -233,22 +240,61 @@ Record SchedState (M: Model) : Type := SST {
   blocking : res_id -> list job_id ; 
 
   }.
+*)
+
+Definition env_type (M: Model) := job_id -> option (Job_info M).
+  
+Definition shp_type := core_id -> task_id -> option job_id.
+
+Definition aqs_type := core_id -> task_id -> list job_id.
+
+Definition cex_type := core_id -> option job_id.
+
+Definition lckb_type := res_id -> option Locking.
+
+Definition blck_type := res_id -> list job_id.
+  
+Record SchedState (M: Model) : Type := SST {
+
+  job_env : env_type M ;
+  
+  (* Timer *)
+  SchedTime : instant ;
+
+  (* Arrival manager *)
+  shape : shp_type ; 
+
+(*  arrivals : list (list (job_id * Job_static_info M)) ; *)
+
+  (* Scheduling manager *) 
+  active_queues : aqs_type ; 
+  
+  currently_executing : cex_type ;  
+
+  (* Lock manager *)
+  locked_by : lckb_type ;
+
+  blocking : blck_type ; 
+
+  }.
+
+Definition arv_type (M: Model) :=
+  list (time * list (job_id * Job_static_info M)).
 
 Record ModelFrame (M: Model) : Type := MF {
   (* Prosa time *)                                         
   ModelTime : instant ;
 
   (* for the scheduling manager *)
-  job_arrivals : list (time * list (job_id * Job_static_info M)) ;
+  job_arrivals : arv_type M ;
 
   (* for the lock manager *)
-  res_int_arrivals : list (time * list (job_id * Job_static_info M)) ;
+  res_int_arrivals : arv_type M ;
 
   (* scheduler state *)
   sched_state : SchedState M ;
 
   }.
-
 
 Variable InitModelFrame : forall M: Model, SchedState M -> ModelFrame M.
 
@@ -256,13 +302,71 @@ Variable InitModelFrame : forall M: Model, SchedState M -> ModelFrame M.
 
 Import ListNotations.
 
+Definition AM_update_shape (M: Model) (env: env_type M)
+                             (shp: shp_type) (arv: arv_type M) : shp_type.
+Admitted.
+
+Definition AM_new_arrivals (M: Model)
+           (shp: shp_type) (arv: arv_type M) : arv_type M.
+Admitted.
+  
+Definition AM_reshape_env (M: Model) (env: env_type M)
+           (arv: arv_type M) : env_type M.
+Admitted.
+  
+Definition LM_update_locks (M: Model) (lckb: lckb_type)
+           (blck: blck_type) (arv: arv_type M) : lckb_type.
+Admitted.
+                                    
+Definition LM_update_blocking (M: Model) (blck: blck_type)
+           (lckb: lckb_type) (arv: arv_type M) : blck_type.
+Admitted.
+  
+Definition SM_update_priorities (M: Model)
+           (env: env_type M) (aqs: aqs_type) (cex: cex_type)
+           (arv: arv_type M) (lckb: lckb_type) (blck: blck_type) :
+  env_type M.
+Admitted.
+
+Definition SM_update_queues (M: Model)
+           (env: env_type M) (aqs: aqs_type) (cex: cex_type) :
+  (aqs_type * cex_type).
+Admitted.
+
+
+Definition SchedStateUpdate (M: Model) (s: ModelFrame M) : ModelFrame M :=
+  let t := ModelTime M s in
+  let lsJ := job_arrivals M s in
+  let lsR := res_int_arrivals M s in
+  let scs := sched_state M s in
+  let env0 := job_env M scs in 
+  let sh0 := shape M scs in
+  let lckb0 := locked_by M scs in
+  let blck0 := blocking M scs in
+  let aqs0 := active_queues M scs in
+  let cex0 := currently_executing M scs in
+  (**)
+  let sh1 := AM_update_shape M env0 sh0 lsJ in
+  let arv1 := AM_new_arrivals M sh1 lsJ in
+  let env1 := AM_reshape_env M env0 arv1 in
+  (**)
+  let lckb1 := LM_update_locks M lckb0 blck0 lsR in
+  let blck1 := LM_update_blocking M blck0 lckb1 lsR in
+  (**)
+  let env2 := SM_update_priorities M env1 aqs0 cex0 arv1 lckb1 blck1 in
+  let (aqs1, cex1) := SM_update_queues M env1 aqs0 cex0 in 
+  
+  MF M t nil nil (SST M env1 t sh1 aqs1 cex1 lckb1 blck1). 
+     
 
 Variables jobs_in res_int_in : forall M: Model,
   time -> list Job -> (time * list (job_id * Job_static_info M)).
 Variable QI_in no_QI_in : list Job -> Prop.
 
+(*
 Variable SchedCycle : forall M: Model,
     ModelFrame M -> ModelFrame M -> Prop.
+*)
 
 Variant STag := Start | Inner | Final.
 
@@ -296,8 +400,8 @@ Variant SysStep (M: Model) (arv: Arrival_seq) : forall
       s2 = MF M (t + 1) (ls1 :: job_arrivals M s1)
                 (ls2 :: res_int_arrivals M s1)
                 (sched_state M s1) ->  
-      SchedCycle M s2 s3 ->
-      SysStep M arv Final s1 s2.
+      s3 = SchedStateUpdate M s2 ->
+      SysStep M arv Final s1 s3.
 
 
 (* Reflexive-transitive closure *)
@@ -336,9 +440,8 @@ Inductive SliceSeq (M: Model) (arv: Arrival_seq) :
 Definition ProcessorState (t: time) : Type :=
   core_id -> option job_id.
 
-Definition DetSched (M: Model)   
-  (s: SchedState M) : list (time * list (job_id * Job_static_info M))
-  -> forall t: time, t >= SchedTime M s -> ProcessorState t.
+Definition DetSched (M: Model) (s: SchedState M) : arv_type M ->
+              forall t: time, t >= SchedTime M s -> ProcessorState t.
 Admitted.
 
 Definition DetSchedule (M: Model) (arv: Arrival_seq)   
@@ -349,15 +452,15 @@ Definition DetSchedule (M: Model) (arv: Arrival_seq)
   let scs := sched_state M f in
   DetSched M scs ls.    
 
-Definition last_act_time (M: Model) (arv: Arrival_seq) : time -> time. 
-Admitted.
-
 (*
 t+1: unblocked t -> block t' -> blocked t, blocked (t + 1)
 t+1: blocked t -> unblock t' < block t'' -> blocked t, blocked (t + 1)
 t+1: blocked t -> unblock t' -> blocked t, unblocked (t + 1)
 t+1: unblocked t -> block t' <= unblock t'' -> blocked t, unblocked (t + 1)
 *)
+
+Definition last_act_time (M: Model) (arv: Arrival_seq) : time -> time. 
+Admitted.
 
 Definition first_assign_priority (M: Model)
            (j: Job_static_info M) (t: time) : Job_info M.
