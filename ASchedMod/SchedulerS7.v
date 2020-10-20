@@ -187,61 +187,6 @@ Record Job_info (M: Model) : Type := JFI {
 
 (*********************************************************************)
 
-Definition job_info_task_id (M: Model) (j: Job_info M) : task_id :=
-  job_task (jobS (job M (static_info M (mutable_info M j)))).
-
-Definition job_info_core_id (M: Model) (j: Job_info M) : core_id :=
-  job_core M (mutable_info M j).
-
-(* maps each core c and task t to a list of jobs which have 
-   task t and core c (f1 f2 are used to access an environment) *)
-Definition h_queues (f1: job_id -> option core_id)
-                     (f2: job_id -> option task_id) : Type := 
-  forall (n: core_id) (k: task_id), 
-             sig (@Forall job_id (fun x => f1 x = Some n /\ f2 x = Some k)).
-
-(* maps each core c and task t to a job which has task t and core c *)
-Definition h_shape (f1: job_id -> option core_id)
-                    (f2: job_id -> option task_id) : Type := 
-  forall (n: core_id) (k: task_id), 
-             option (sig (fun x => f1 x = Some n /\ f2 x = Some k)).
-
-(**************************************************************************)
-(*
-Record SchedState (M: Model) : Type := SST {
-
-  job_env : job_id -> option (Job_info M) ;
-  
-  Job_id_task_id : 
-      job_id -> option task_id := fun j => match (job_env j) with
-            | None => None
-            | Some ji => Some (job_info_task_id M ji) end ;
-
-  Job_id_core_id : 
-      job_id -> option core_id := fun j => match (job_env j) with
-            | None => None
-            | Some ji => Some (job_info_core_id M ji) end ;
-
-  (* Timer *)
-  SchedTime : instant ;
-
-  (* Arrival manager *)
-  shape : h_shape Job_id_task_id Job_id_core_id ; 
-
-(*  arrivals : list (list (job_id * Job_static_info M)) ; *)
-
-  (* Scheduling manager *) 
-  active_queues : h_queues Job_id_task_id Job_id_core_id ; 
-  
-  currently_executing : core_id -> option job_id ;  
-
-  (* Lock manager *)
-  locked_by : res_id -> option Locking ;
-
-  blocking : res_id -> list job_id ; 
-
-  }.
-*)
 
 Definition env_type (M: Model) := job_id -> option (Job_info M).
   
@@ -296,8 +241,6 @@ Record ModelFrame (M: Model) : Type := MF {
   sched_state : SchedState M ;
 
   }.
-
-Variable InitModelFrame : forall M: Model, SchedState M -> ModelFrame M.
 
 (*********************************************************)
 
@@ -360,7 +303,6 @@ Definition SchedStateUpdate (M: Model) (s: ModelFrame M) : SchedState M :=
   SST M env1 t sh1 aqs1 cex1 lckb1 blck1. 
 (*  MF M t nil nil (SST M env1 t sh1 aqs1 cex1 lckb1 blck1). *)
      
-
 Variables jobs_in res_int_in : forall M: Model,
   time -> list Job -> (time * list (job_id * Job_static_info M)).
 Variable QI_in no_QI_in : list Job -> Prop.
@@ -371,7 +313,6 @@ Variable SchedCycle : forall M: Model,
 *)
 
 Variant STag := Start | Inner | Final.
-
 
 Inductive BuildSlice (M: Model) (arv: Arrival_seq) : forall
     (g: STag) (scs: SchedState M)
@@ -425,6 +366,147 @@ Record Slice (M: Model) (arv: Arrival_seq) : Type := SL {
   slice_end : ModelFrame M ;
   slice : CompleteSlice M arv slice_start slice_end ;
 }.
+
+Inductive SliceSeq (M: Model) (arv: Arrival_seq) :  
+  list (Slice M arv) -> Prop :=
+| SliceSeqNil : SliceSeq M arv nil
+| SliceSeqCons : forall sl1 sl2 sls s,
+    SliceSeq M arv (sl1 :: sls) ->
+    s = slice_end M arv sl1 ->
+    s = slice_start M arv sl2 ->
+    SliceSeq M arv (sl2 :: sl1 :: sls).
+
+
+
+CoInductive CoSliceTrace (M: Model) (arv: Arrival_seq) :
+   forall (s0 s1: ModelFrame M), Prop :=  
+| CoSliceTraceCons : forall s0 s1 s2,
+    CoSliceTrace M arv s0 s1 ->
+    CompleteSlice M arv s1 s2 ->
+    CoSliceTrace M arv s0 s2.
+
+Variable InitModelFrame : forall M: Model, ModelFrame M.
+
+CoInductive SliceTrace (M: Model) (arv: Arrival_seq) :
+  forall (s0 s1: ModelFrame M), Prop :=
+| SliceTraceNil : SliceTrace M arv (InitModelFrame M) (InitModelFrame M)   
+| SliceTraceCons : forall s0 s1 s2,
+    CoSliceTrace M arv s0 s1 ->
+    CompleteSlice M arv s1 s2 ->
+    SliceTrace M arv s0 s2.
+
+
+Definition ProcessorState (t: time) : Type :=
+  core_id -> option (job_id * nat).
+
+Definition DetSched (M: Model) (s: SchedState M) : arv_type M ->
+              forall t: time, t >= SchedTime M s -> ProcessorState t.
+Admitted.
+
+Definition DetSchedule (M: Model) (arv: Arrival_seq)   
+           (f: ModelFrame M) :
+  forall t: time, t >= SchedTime M (sched_state M f) ->
+                  ProcessorState t := 
+  let ls := res_int_arrivals M f in 
+  let scs := sched_state M f in
+  DetSched M scs ls.    
+
+(*
+t+1: unblocked t -> block t' -> blocked t, blocked (t + 1)
+t+1: blocked t -> unblock t' < block t'' -> blocked t, blocked (t + 1)
+t+1: blocked t -> unblock t' -> blocked t, unblocked (t + 1)
+t+1: unblocked t -> block t' <= unblock t'' -> blocked t, unblocked (t + 1)
+*)
+
+
+Definition first_assign_priority (M: Model)
+           (j: Job_static_info M) (t: time) : Job_info M.
+Admitted.
+
+Definition active_enqueued_update_priority (M: Model)
+           (j: Job_info M) (t: time) : Job_info M.
+Admitted.
+
+Definition running_enqueued_update_priority (M: Model)
+           (j: Job_info M) (t: time) : Job_info M.
+Admitted.
+
+Definition reassign_priority (M: Model)
+           (j: Job_info M) (t: time) : Job_info M.
+Admitted.
+
+  
+
+(****************************************************************************)
+(****************************************************************************)
+
+Definition job_info_task_id (M: Model) (j: Job_info M) : task_id :=
+  job_task (jobS (job M (static_info M (mutable_info M j)))).
+
+Definition job_info_core_id (M: Model) (j: Job_info M) : core_id :=
+  job_core M (mutable_info M j).
+
+(* maps each core c and task t to a list of jobs which have 
+   task t and core c (f1 f2 are used to access an environment) *)
+Definition h_queues (f1: job_id -> option core_id)
+                     (f2: job_id -> option task_id) : Type := 
+  forall (n: core_id) (k: task_id), 
+             sig (@Forall job_id (fun x => f1 x = Some n /\ f2 x = Some k)).
+
+(* maps each core c and task t to a job which has task t and core c *)
+Definition h_shape (f1: job_id -> option core_id)
+                    (f2: job_id -> option task_id) : Type := 
+  forall (n: core_id) (k: task_id), 
+             option (sig (fun x => f1 x = Some n /\ f2 x = Some k)).
+
+(**************************************************************************)
+(*
+Record SchedState (M: Model) : Type := SST {
+
+  job_env : job_id -> option (Job_info M) ;
+  
+  Job_id_task_id : 
+      job_id -> option task_id := fun j => match (job_env j) with
+            | None => None
+            | Some ji => Some (job_info_task_id M ji) end ;
+
+  Job_id_core_id : 
+      job_id -> option core_id := fun j => match (job_env j) with
+            | None => None
+            | Some ji => Some (job_info_core_id M ji) end ;
+
+  (* Timer *)
+  SchedTime : instant ;
+
+  (* Arrival manager *)
+  shape : h_shape Job_id_task_id Job_id_core_id ; 
+
+(*  arrivals : list (list (job_id * Job_static_info M)) ; *)
+
+  (* Scheduling manager *) 
+  active_queues : h_queues Job_id_task_id Job_id_core_id ; 
+  
+  currently_executing : core_id -> option job_id ;  
+
+  (* Lock manager *)
+  locked_by : res_id -> option Locking ;
+
+  blocking : res_id -> list job_id ; 
+
+  }.
+*)
+  
+Definition last_act_time (M: Model) (arv: Arrival_seq) : time -> time. 
+Admitted.
+
+(****************************************************************************)
+(****************************************************************************)
+(****************************************************************************)
+(****************************************************************************)
+(****************************************************************************)
+(****************************************************************************)
+
+
 
 (*
 Inductive BuildSlice (M: Model) (arv: Arrival_seq) : forall
@@ -534,74 +616,7 @@ Record Slice (M: Model) (arv: Arrival_seq) : Type := SL {
   slice_end : ModelFrame M ;
   slice : BuildSlice M arv Final slice_start slice_end ;
 }.
-*)
-
-
-Inductive SliceSeq (M: Model) (arv: Arrival_seq) :  
-  list (Slice M arv) -> Prop :=
-| SliceSeqNil : SliceSeq M arv nil
-| SliceSeqCons : forall sl1 sl2 sls s,
-    SliceSeq M arv (sl1 :: sls) ->
-    s = slice_end M arv sl1 ->
-    s = slice_start M arv sl2 ->
-    SliceSeq M arv (sl2 :: sl1 :: sls).
-
-
-Definition ProcessorState (t: time) : Type :=
-  core_id -> option (job_id * nat).
-
-Definition DetSched (M: Model) (s: SchedState M) : arv_type M ->
-              forall t: time, t >= SchedTime M s -> ProcessorState t.
-Admitted.
-
-Definition DetSchedule (M: Model) (arv: Arrival_seq)   
-           (f: ModelFrame M) :
-  forall t: time, t >= SchedTime M (sched_state M f) ->
-                  ProcessorState t := 
-  let ls := res_int_arrivals M f in 
-  let scs := sched_state M f in
-  DetSched M scs ls.    
-
-(*
-t+1: unblocked t -> block t' -> blocked t, blocked (t + 1)
-t+1: blocked t -> unblock t' < block t'' -> blocked t, blocked (t + 1)
-t+1: blocked t -> unblock t' -> blocked t, unblocked (t + 1)
-t+1: unblocked t -> block t' <= unblock t'' -> blocked t, unblocked (t + 1)
-*)
-
-Definition last_act_time (M: Model) (arv: Arrival_seq) : time -> time. 
-Admitted.
-
-Definition first_assign_priority (M: Model)
-           (j: Job_static_info M) (t: time) : Job_info M.
-Admitted.
-
-Definition active_enqueued_update_priority (M: Model)
-           (j: Job_info M) (t: time) : Job_info M.
-Admitted.
-
-Definition running_enqueued_update_priority (M: Model)
-           (j: Job_info M) (t: time) : Job_info M.
-Admitted.
-
-Definition reassign_priority (M: Model)
-           (j: Job_info M) (t: time) : Job_info M.
-Admitted.
-
-Definition SchedCycleI (M: Model) (s: SchedState M) :
-  SchedState M -> SchedState M.
-  
-  
-  
-
-(****************************************************************************)
-(****************************************************************************)
-(****************************************************************************)
-(****************************************************************************)
-(****************************************************************************)
-(****************************************************************************)
-
-
+ *)
 
 
 Inductive OuterRun (M: Model) (arv: Arrival_seq) :
