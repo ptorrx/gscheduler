@@ -367,15 +367,25 @@ Record Slice (M: Model) (arv: Arrival_seq) : Type := SL {
   slice : CompleteSlice M arv slice_start slice_end ;
 }.
 
+Inductive RevSliceSeq (M: Model) (arv: Arrival_seq) :  
+  list (Slice M arv) -> Prop :=
+| RevSliceSeqNil : RevSliceSeq M arv nil
+| RevSliceSeqCons : forall sl1 sl2 sls s,
+    RevSliceSeq M arv (sl1 :: sls) ->
+    s = slice_end M arv sl1 ->
+    s = slice_start M arv sl2 ->
+    RevSliceSeq M arv (sl2 :: sl1 :: sls).
+
 Inductive SliceSeq (M: Model) (arv: Arrival_seq) :  
   list (Slice M arv) -> Prop :=
 | SliceSeqNil : SliceSeq M arv nil
-| SliceSeqCons : forall sl1 sl2 sls s,
-    SliceSeq M arv (sl1 :: sls) ->
+| SliceSeqCons : forall sl1 sl2 sls0 sls1 sls2 s,
+    SliceSeq M arv sls1 ->
+    sls1 = sls0 ++ [sl1] ->
+    sls2 = sls1 ++ [sl2] ->
     s = slice_end M arv sl1 ->
     s = slice_start M arv sl2 ->
-    SliceSeq M arv (sl2 :: sl1 :: sls).
-
+    SliceSeq M arv sls2.
 
 
 CoInductive CoSliceTrace (M: Model) (arv: Arrival_seq) :
