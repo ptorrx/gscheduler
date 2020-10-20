@@ -335,8 +335,8 @@ Definition SM_update_queues (M: Model)
 Admitted.
 
 
-Definition SchedStateUpdate (M: Model) (s: ModelFrame M) : ModelFrame M :=
-  let t := ModelTime M s in
+Definition SchedStateUpdate (M: Model) (s: ModelFrame M) : SchedState M :=
+  let t := ModelTime M s + 1 in
   let lsJ := job_arrivals M s in
   let lsR := res_int_arrivals M s in
   let scs := sched_state M s in
@@ -357,7 +357,8 @@ Definition SchedStateUpdate (M: Model) (s: ModelFrame M) : ModelFrame M :=
   let env2 := SM_update_priorities M env1 aqs0 cex0 arv1 lckb1 blck1 in
   let (aqs1, cex1) := SM_update_queues M env1 aqs0 cex0 in 
   
-  MF M t nil nil (SST M env1 t sh1 aqs1 cex1 lckb1 blck1). 
+  SST M env1 t sh1 aqs1 cex1 lckb1 blck1. 
+(*  MF M t nil nil (SST M env1 t sh1 aqs1 cex1 lckb1 blck1). *)
      
 
 Variables jobs_in res_int_in : forall M: Model,
@@ -372,7 +373,61 @@ Variable SchedCycle : forall M: Model,
 Variant STag := Start | Inner | Final.
 
 
-Inductive SysSlice (M: Model) (arv: Arrival_seq) : forall
+Inductive BuildSlice (M: Model) (arv: Arrival_seq) : forall
+    (g: STag) (scs: SchedState M)
+    (s1 s2: SchedState M -> ModelFrame M), Prop :=
+  | StartState : forall scs s1 s2 t ls ls1 ls2,
+      t = ModelTime M (s1 scs) ->
+      t = SchedTime M scs ->
+      ls1 = jobs_in M t ls ->
+      ls2 = res_int_in M t ls -> 
+      s2 = MF M (t + 1) [ls1] [ls2] scs ->  
+      BuildSlice M arv Start scs s1 s1
+  | InnerState : forall scs s0 s1 s2 t ls ls1 ls2 g,
+      t = ModelTime M (s1 scs) ->
+      t > SchedTime M scs ->
+      arv t = ls -> 
+      no_QI_in ls ->
+      ls1 = jobs_in M t ls ->
+      ls2 = res_int_in M t ls ->
+      g = Start \/ g = Inner ->
+      BuildSlice M arv g scs s0 s1 ->
+      s2 = (fun scs' => MF M (t + 1) (ls1 :: job_arrivals M (s1 scs'))
+                (ls2 :: res_int_arrivals M (s1 scs'))
+                scs') ->  
+      BuildSlice M arv Inner scs s0 s2
+  | FinalState : forall scs s0 s1 s2 t ls ls1 ls2 g,
+      t = ModelTime M (s1 scs) ->
+      t > SchedTime M scs ->
+      arv t = ls -> 
+      QI_in ls ->
+      ls1 = jobs_in M t ls ->
+      ls2 = res_int_in M t ls -> 
+      g = Start \/ g = Inner ->
+      BuildSlice M arv g scs s0 s1 ->
+      s2 = (fun scs' => MF M (t + 1) (ls1 :: job_arrivals M (s1 scs'))
+                (ls2 :: res_int_arrivals M (s1 scs'))
+                scs') ->  
+(*      s3 = SchedStateUpdate M s2 -> *)
+      BuildSlice M arv Final scs s0 s2.
+
+Variant CompleteSlice (M: Model) (arv: Arrival_seq) :   
+  forall (s0 s2: ModelFrame M), Prop :=
+  Build : forall scs0 scs1 s0 s1 (s2: ModelFrame M) t,
+    BuildSlice M arv Final scs0 s0 s1 ->
+    t = ModelTime M (s1 scs0) + 1 ->
+    scs1 = SchedStateUpdate M (s1 scs0) ->
+    let s2 := MF M t nil nil scs1 in
+    CompleteSlice M arv (s0 scs0) s2.
+
+Record Slice (M: Model) (arv: Arrival_seq) : Type := SL {
+  slice_start : ModelFrame M ;
+  slice_end : ModelFrame M ;
+  slice : CompleteSlice M arv slice_start slice_end ;
+}.
+
+(*
+Inductive BuildSlice (M: Model) (arv: Arrival_seq) : forall
     (g: STag) (s1 s2: ModelFrame M), Prop :=
   | StartState : forall scs s1 s2 t ls ls1 ls2,
       t = ModelTime M s1 ->
@@ -380,7 +435,7 @@ Inductive SysSlice (M: Model) (arv: Arrival_seq) : forall
       ls1 = jobs_in M t ls ->
       ls2 = res_int_in M t ls -> 
       s2 = MF M (t + 1) [ls1] [ls2] scs ->  
-      SysSlice M arv Start s1 s1
+      BuildSlice M arv Start s1 s1
   | InnerState : forall s0 s1 s2 t ls ls1 ls2 g,
       t = ModelTime M s1 ->
       t > SchedTime M (sched_state M s1) ->
@@ -389,11 +444,11 @@ Inductive SysSlice (M: Model) (arv: Arrival_seq) : forall
       ls1 = jobs_in M t ls ->
       ls2 = res_int_in M t ls ->
       g = Start \/ g = Inner ->
-      SysSlice M arv g s0 s1 ->
+      BuildSlice M arv g s0 s1 ->
       s2 = MF M (t + 1) (ls1 :: job_arrivals M s1)
                 (ls2 :: res_int_arrivals M s1)
                 (sched_state M s1) ->  
-      SysSlice M arv Inner s0 s2
+      BuildSlice M arv Inner s0 s2
   | FinalState : forall s0 s1 s2 t ls ls1 ls2 g,
       t = ModelTime M s1 ->
       t > SchedTime M (sched_state M s1) ->
@@ -402,26 +457,26 @@ Inductive SysSlice (M: Model) (arv: Arrival_seq) : forall
       ls1 = jobs_in M t ls ->
       ls2 = res_int_in M t ls -> 
       g = Start \/ g = Inner ->
-      SysSlice M arv g s0 s1 ->
+      BuildSlice M arv g s0 s1 ->
       s2 = MF M (t + 1) (ls1 :: job_arrivals M s1)
                 (ls2 :: res_int_arrivals M s1)
                 (sched_state M s1) ->  
 (*      s3 = SchedStateUpdate M s2 -> *)
-      SysSlice M arv Final s0 s2.
+      BuildSlice M arv Final s0 s2.
 
-Variant BuildSlice (M: Model) (arv: Arrival_seq) :   
+Variant CompleteSlice (M: Model) (arv: Arrival_seq) :   
   forall (s0 s2: ModelFrame M), Prop :=
   Build : forall (s0 s1 s2: ModelFrame M),
-    SysSlice M arv Final s0 s1 ->
+    BuildSlice M arv Final s0 s1 ->
     s2 = SchedStateUpdate M s1 ->
-    BuildSlice M arv s0 s2.
+    CompleteSlice M arv s0 s2.
 
 Record Slice (M: Model) (arv: Arrival_seq) : Type := SL {
   slice_start : ModelFrame M ;
   slice_end : ModelFrame M ;
-  slice : BuildSlice M arv slice_start slice_end ;
+  slice : CompleteSlice M arv slice_start slice_end ;
 }.
-
+*)
 (*
 Variant SysStep (M: Model) (arv: Arrival_seq) : forall
     (g: STag) (s1 s2: ModelFrame M), Prop :=
