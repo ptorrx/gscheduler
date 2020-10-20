@@ -22,10 +22,10 @@ Record Resource : Type := {
   long_section : bool ;
   }.
 
-Record Locking : Type := {
-  lock_owner : job_id ;
-  locking_start : instant ; (* locking start time *)
-  max_locking : duration ; (* max cost of the critical section *)
+Record LockReq : Type := {
+  requesting : job_id ;
+  requested : res_id ;
+  request_time : instant ; (* locking start time *)
   }.
 
 Record Task : Type := {
@@ -36,10 +36,10 @@ Record Task : Type := {
   task_cost : duration ;   (* worst case execution time, if given *)
   task_budget : duration ; (* running time before suspension,
                               if preemptible *)
-  task_np_slice : option duration ;  (* None: non-preemtible task
-                                Some: smallest non-preemptible slice.
-                                  has to be smaller than budget *)
-(*  task_priority : nat ; *)
+
+  task_np_slices : list (time * time) ;
+
+  task_cr_secs : list (list res_id * time * time) ;
   }.
 
 Record JobS : Type := JS {
@@ -48,10 +48,11 @@ Record JobS : Type := JS {
   job_deadline : option nat ;   (* relative *)
   job_cost : option nat ;    
   job_budget : option duration ; (* running time before self-suspension *)
-  job_np_slice : option duration ;  (* None: non-preemtible task
-                                Some: smallest non-preemptible slice *)
-(*  job_priority : option nat ; *)
-  }.
+
+  job_np_slices : list (time * time) ;
+
+  job_cr_secs : list (list res_id * time * time) ;
+}.
 
 (* job as temporal event and task activation *)
 Record JobInc : Type := JI {
@@ -161,11 +162,9 @@ Record Job_mutable_info (M: Model) : Type := JMI {
   due_service := cost M static_info - rec_service ;
   
 (** additional locking information *)
-  (* held (reentrant) locks, if known *)  
-  held_locks : option (list (Resource * nat)) ;
+  (* derived from lckb *)  
+  held_locks : list res_id ;
 
-  (* resources needed for next execution slice, if known *)  
-  next_needed_resources : option (list Resource) ;                       
   }.
 
 
@@ -196,9 +195,9 @@ Definition aqs_type := core_id -> task_id -> list job_id.
 
 Definition cex_type := core_id -> option job_id.
 
-Definition lckb_type := res_id -> option Locking.
+Definition lckb_type := res_id -> option (job_id * list time).
 
-Definition blck_type := res_id -> list job_id.
+Definition blck_type := res_id -> list (job_id * time).
   
 Record SchedState (M: Model) : Type := SST {
 
@@ -218,9 +217,9 @@ Record SchedState (M: Model) : Type := SST {
   currently_executing : cex_type ;  
 
   (* Lock manager *)
-  locked_by : lckb_type ;
+  locking_reqs : blck_type ; 
 
-  blocking : blck_type ; 
+  locked_res : lckb_type ;
 
   }.
 
@@ -258,12 +257,12 @@ Definition AM_reshape_env (M: Model) (env: env_type M)
            (arv: arv_type M) : env_type M.
 Admitted.
   
-Definition LM_update_locks (M: Model) (lckb: lckb_type)
-           (blck: blck_type) (arv: arv_type M) : lckb_type.
+Definition LM_update_lock_reqs (M: Model) (blck: blck_type)
+           (lckb: lckb_type) (arv: arv_type M) : blck_type.
 Admitted.
                                     
-Definition LM_update_blocking (M: Model) (blck: blck_type)
-           (lckb: lckb_type) (arv: arv_type M) : blck_type.
+Definition LM_update_locks (M: Model) (blck: blck_type)
+           (lckb: lckb_type) (arv: arv_type M) : lckb_type.
 Admitted.
   
 Definition SM_update_priorities (M: Model)
@@ -285,8 +284,8 @@ Definition SchedStateUpdate (M: Model) (s: ModelFrame M) : SchedState M :=
   let scs := sched_state M s in
   let env0 := job_env M scs in 
   let sh0 := shape M scs in
-  let lckb0 := locked_by M scs in
-  let blck0 := blocking M scs in
+  let blck0 := locking_reqs M scs in
+  let lckb0 := locked_res M scs in
   let aqs0 := active_queues M scs in
   let cex0 := currently_executing M scs in
   (**)
@@ -294,13 +293,13 @@ Definition SchedStateUpdate (M: Model) (s: ModelFrame M) : SchedState M :=
   let arv1 := AM_new_arrivals M sh1 lsJ in
   let env1 := AM_reshape_env M env0 arv1 in
   (**)
-  let lckb1 := LM_update_locks M lckb0 blck0 lsR in
-  let blck1 := LM_update_blocking M blck0 lckb1 lsR in
+  let blck1 := LM_update_lock_reqs M blck0 lckb0 lsR in
+  let lckb1 := LM_update_locks M blck1 lckb0 lsR in
   (**)
   let env2 := SM_update_priorities M env1 aqs0 cex0 arv1 lckb1 blck1 in
   let (aqs1, cex1) := SM_update_queues M env1 aqs0 cex0 in 
   
-  SST M env1 t sh1 aqs1 cex1 lckb1 blck1. 
+  SST M env1 t sh1 aqs1 cex1 blck1 lckb1. 
 (*  MF M t nil nil (SST M env1 t sh1 aqs1 cex1 lckb1 blck1). *)
      
 Variables jobs_in res_int_in : forall M: Model,
