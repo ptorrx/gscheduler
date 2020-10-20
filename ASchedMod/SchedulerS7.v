@@ -63,8 +63,8 @@ Record JobInc : Type := JI {
    Boolean parameter says whether the interrupt is maskable *)
 Inductive Event : Type := QI : forall (t: instant), Event
               | JA : forall (t: instant) (c: core_id) (j: JobInc), Event
-              | LR : forall (r: res_id) (j: job_id), Event
-              | UL : forall (r: res_id) (j: job_id), Event
+              | LR : forall (r: res_id) (j: option job_id), Event
+              | UL : forall (r: res_id) (j: option job_id), Event
               | IS : forall (j: job_id) (js: list (time * Event)), Event. 
 (*        | ZI : forall (t: instant), Event              
           | RA : forall (t: instant) (r: Resource), Event
@@ -405,21 +405,34 @@ CoInductive SliceTrace (M: Model) (arv: Arrival_seq) :
     CompleteSlice M arv s1 s2 ->
     SliceTrace M arv s0 s2.
 
+Definition ProcessorExecState (t: time) : Type :=
+  core_id -> option job_id.
 
+Definition ServiceState (t: time) : Type :=
+  job_id -> nat.
+
+(* brings together ProcessorExecState and serviceState *)
 Definition ProcessorState (t: time) : Type :=
   core_id -> option (job_id * nat).
 
 Definition DetSched (M: Model) (s: SchedState M) : arv_type M ->
-              forall t: time, t >= SchedTime M s -> ProcessorState t.
+              forall t: time, t >= SchedTime M s -> ProcessorExecState t.
 Admitted.
 
-Definition DetSchedule (M: Model) (arv: Arrival_seq)   
-           (f: ModelFrame M) :
+Definition DetSchedule (M: Model) (f: ModelFrame M) :
   forall t: time, t >= SchedTime M (sched_state M f) ->
-                  ProcessorState t := 
+                  ProcessorExecState t := 
   let ls := res_int_arrivals M f in 
   let scs := sched_state M f in
   DetSched M scs ls.    
+
+(*
+Definition DeriveService (M: Model) (res_arv: Arrival_seq) :
+  forall t: time, ServiceState t. 
+Admitted.
+
+Definition DeriveProcessorState (M: Model) (res_arv: Arrival_seq) :
+*)  
 
 (*
 t+1: unblocked t -> block t' -> blocked t, blocked (t + 1)
