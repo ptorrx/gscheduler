@@ -189,7 +189,8 @@ Record Job_info (M: Model) : Type := JFI {
 
 Definition env_type (M: Model) := job_id -> option (Job_info M).
   
-Definition shp_type := core_id -> task_id -> option job_id.
+Definition shp_type := core_id -> task_id ->
+                       option (job_id * time * duration).
 
 Definition aqs_type := core_id -> task_id -> list job_id.
 
@@ -223,7 +224,10 @@ Record SchedState (M: Model) : Type := SST {
 
   }.
 
-Definition arv_type (M: Model) :=
+Definition arv_type (M: Model) : Type :=
+  (time * list (job_id * Job_static_info M)).
+
+Definition arvs_type (M: Model) :=
   list (time * list (job_id * Job_static_info M)).
 
 Record ModelFrame (M: Model) : Type := MF {
@@ -231,10 +235,10 @@ Record ModelFrame (M: Model) : Type := MF {
   ModelTime : instant ;
 
   (* for the scheduling manager *)
-  job_arrivals : arv_type M ;
+  job_arrivals : arvs_type M ;
 
   (* for the lock manager *)
-  res_int_arrivals : arv_type M ;
+  res_int_arrivals : arvs_type M ;
 
   (* scheduler state *)
   sched_state : SchedState M ;
@@ -245,29 +249,56 @@ Record ModelFrame (M: Model) : Type := MF {
 
 Import ListNotations.
 
+Definition ordered_arrivals (M: Model) (arv: arvs_type M)
+           (c: core_id) (t: task_id) :
+              list ((time * job_id) * Job_static_info M).
+
+Definition shape_checked (x: time * job_id) (y: job_id * (time * duration)) :
+  (bool * (job_id * (time * duration))) :=
+    let t1 := fst x in
+    let t0 := fst (snd y) in
+    let d := snd (snd y) in
+    match (compare t1 (t0 + d)) with
+    | Lt => (false, y)
+    | _ => (true, (snd x, (t1, d)))
+    end.         
+(*
+Definition update_shape_entry (M: Model) (env: env_type M)  
+           (shp: shp_type) (arv: arvs_type M)
+           (c: core_id) (t: task_id) : shp_type.
+   let ls := ordered_arrivals M arv c t) in
+       match ls with
+       | nil => shp
+       | x :: xs => let y := shp c t in
+                    let z = shape_checked (fst x) y in 
+                    update_shape shp c t z
+       end.                       
+*)                  
+(**)
+  
 Definition AM_update_shape (M: Model) (env: env_type M)
-                             (shp: shp_type) (arv: arv_type M) : shp_type.
+           (shp: shp_type) (arv: arvs_type M) : shp_type.
 Admitted.
 
 Definition AM_new_arrivals (M: Model)
-           (shp: shp_type) (arv: arv_type M) : arv_type M.
+           (shp: shp_type) (arv: arvs_type M) : arvs_type M.
 Admitted.
   
 Definition AM_reshape_env (M: Model) (env: env_type M)
-           (arv: arv_type M) : env_type M.
+           (arv: arvs_type M) : env_type M.
 Admitted.
   
 Definition LM_update_lock_reqs (M: Model) (blck: blck_type)
-           (lckb: lckb_type) (arv: arv_type M) : blck_type.
+           (lckb: lckb_type) (arv: arvs_type M) : blck_type.
 Admitted.
                                     
 Definition LM_update_locks (M: Model) (blck: blck_type)
-           (lckb: lckb_type) (arv: arv_type M) : lckb_type.
+           (lckb: lckb_type) (arv: arvs_type M) : lckb_type.
 Admitted.
   
 Definition SM_update_priorities (M: Model)
            (env: env_type M) (aqs: aqs_type) (cex: cex_type)
-           (arv: arv_type M) (lckb: lckb_type) (blck: blck_type) :
+           (arv: arvs_type M) (lckb: lckb_type) (blck: blck_type) :
   env_type M.
 Admitted.
 
@@ -414,7 +445,7 @@ Definition ServiceState (t: time) : Type :=
 Definition ProcessorState (t: time) : Type :=
   core_id -> option (job_id * nat).
 
-Definition DetSched (M: Model) (s: SchedState M) : arv_type M ->
+Definition DetSched (M: Model) (s: SchedState M) : arvs_type M ->
               forall t: time, t >= SchedTime M s -> ProcessorExecState t.
 Admitted.
 
