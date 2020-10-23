@@ -252,6 +252,7 @@ Import ListNotations.
 Definition ordered_arrivals (M: Model) (arv: arvs_type M)
            (c: core_id) (t: task_id) :
               list ((time * job_id) * Job_static_info M).
+Admitted.
 
 Definition shape_checked (x: time * job_id) (y: job_id * (time * duration)) :
   (bool * (job_id * (time * duration))) :=
