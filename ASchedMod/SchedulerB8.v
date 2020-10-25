@@ -87,20 +87,6 @@ Definition Arrival_seq : Type := time -> list Job.
 
 (****************************************************************)
 
-Record Model : Type := {
-  cores : core_id -> option Core ;
-  tasks : task_id -> option Task ;
-  resources : res_id -> option Resource ;
-  }. 
-
-(*
-Record Model : Type := {
-  cores : list (core_id * Core) ;
-  tasks : list (task_id * Task) ;
-  resources : list (res_id * Resource) ;
-  }. 
-*)
-
 Record Job_static_info : Type := JSI {
 (** INHERITED INFO *)
   job : Job ;
@@ -251,6 +237,25 @@ Inductive includeEnv {V: Type} (m1 m2: Envr V) : Prop :=
                                  (findE m1 x = findE m2 x)) -> 
                    includeEnv m1 m2.
 
+(***********************************************************************)
+
+Record Model : Type := {
+  core_env : Envr Core ;
+  task_env : Envr Task ;
+  resource_env : Envr Resource ;
+
+  cores : core_id -> option Core := findE core_env ;
+  tasks : task_id -> option Task := findE task_env ;
+  resources : res_id -> option Resource := findE resource_env ;
+  }. 
+
+(*
+Record Model : Type := {
+  cores : list (core_id * Core) ;
+  tasks : list (task_id * Task) ;
+  resources : list (res_id * Resource) ;
+  }. 
+ *)
 
 (************************************************************************)
 
@@ -283,13 +288,15 @@ Definition arvs_type :=
 
 Record SchedState : Type := SST {
 
-  task_env : TEnv ;
+(*  task_env : TEnv ; *)
                                            
   job_env : JEnv ;
   
   (* Timer *)
   SchedTime : instant ;
 
+  Counter : nat ; 
+  
   (* Scheduling manager *)
   active_task_queues : taqs_type ;
   
@@ -379,6 +386,12 @@ Definition in_dom {T1 T2} (x: T1) (f: T1 -> option T2) : bool :=
 
 Definition InD {T} (x: nat) (f: nat -> option T) : Prop :=
   @in_dom nat T x f = true.
+
+(*
+Definition tdma_asgnm tsk := 
+  let n := Counter mod (length Tag_list) in
+  if (tdma_asgnm tsk = n) then 0 else 1.
+*)
 
 Definition TDMA_task_policy (M: Model)
            (f: nat -> nat -> nat) (g: nat -> nat -> nat) :
