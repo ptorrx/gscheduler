@@ -309,8 +309,9 @@ Since of course
   A^{\rho}_j \ = \ \lceil R_i + \delta / P_j * \rho_j \rceil
 \end{gather}  
 
-holds, the expression (1) can be regarded as a fixed-point definition
-of $\delta$, which does not depend on $R^{\rho}_i$.
+holds, the expression in Eq. \ref{cond1} can be regarded as a
+fixed-point definition of $\delta$, which does not depend on
+$R^{\rho}_i$.
 
 We can still slightly improve on this. It can be useful to define a
 modified workload function that we denote $M^{\rho}_i$ (middle-way
@@ -339,33 +340,35 @@ and therefore, again by elementary transformations and simplifications
 \end{array}
 \end{gather}
 
-which again, by (2), can be regarded as a fixed-point definition of
-$\delta$, and which can be immediately simplified to (4)
+which again, by Eq. \ref{cond2}, can be regarded as a fixed-point
+definition of $\delta$, and which can be immediately simplified to the
+following, whenever $A_j = A^{\rho}_j$
 
-$$ \delta \ = \ C_i * (\rho_i \ - \ 1) \ + \ \Sigma_{j < i} A_j * C_j
+\begin{gather} \label{cond4}
+\delta \ = \ C_i * (\rho_i \ - \ 1) \ + \ \Sigma_{j < i} A_j * C_j
 * (\rho_j \ - \ 1) 
-$$
+\end{gather}
 
-whenever $A_j = A^{\rho}_j$.
 
 This simple observation can actually be computationally useful, when
 we consider $\delta$ to be sufficiently small. In fact, assuming $ |
 \delta | \leq \Delta$ where $\Delta$ is given, finding a solution for
-either (1) or (3) (if there is) simply involves iterating through all
-the values between $- \Delta$ and $\Delta$. Computing $\delta$ in this
-way suffices to give the value of $R^{\rho}_i$, and it can be less
-expensive than computing $R^{\rho}_i$ by direct application of WCRT
-analysis, particularly when the system is complex.
+either Eq. \ref{cond1} or Eq. \ref{cond3} (if there is) simply
+involves iterating through all the values between $- \Delta$ and
+$\Delta$. Computing $\delta$ in this way suffices to give the value of
+$R^{\rho}_i$, and it can be less expensive than computing $R^{\rho}_i$
+by direct application of WCRT analysis, particularly when the system
+is complex.
 
 Definition: Given a plain model $M$ and drifts $\rho$, we say that the
 drift model $(M, \rho)$ is D-sustainable, for a given value $\Delta
-\geq 0$, when equation (1) has at least a solution, with $ | \rho |
+\geq 0$, when Eq. \ref{cond1} has at least a solution, with $ | \delta |
 \leq \Delta$.
 
-By naming equation (1) $\mathsf{wcrt\_drift} \ M \ \rho \ \delta$,
+By naming Eq. \ref{cond1} $\mathsf{wcrt\_drift} \ M \ \rho \ \delta$,
 the definition above can be written
 
-$$ \exists d, \ \mathsf{wcrt\_drift} \ M \ \rho \ d \quad \& \quad | d
+$$ \exists d. \ \mathsf{wcrt\_drift} \ M \ \rho \ d \quad \& \quad | d
 | \leq \Delta $$
 
 which of course can also be abstracted to a predicate on drifts that
