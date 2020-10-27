@@ -2,6 +2,7 @@
 %\documentclass[sigplan,nonacm]{article}
 \documentclass{article}
 
+\usepackage{mathtools} % subsumes amsmath
 
 \usepackage{booktabs} % For formal tables
 \usepackage{comment}
@@ -291,15 +292,22 @@ and
 $$ R^{\rho}_i \ t \ = \ C_i * \rho_i \ + \ \Sigma_{j < i}
 \ A^{\rho}_j * C_j * \rho_j $$
 
-By elementary transformation, we can see that the following holds (1)
+By elementary transformation, we can see that the following holds 
 
-$$ \delta \ = \ C_i * (\rho_i \ - \ 1) \ + \
-  \Sigma_{j < i} (A^{\rho}_j * \rho_j \ - \ A_j) * C_j  
-$$
+\begin{gather} \label{cond1}
+\delta \ = \ C_i * (\rho_i \ - \ 1) \ + \ \Sigma_{j < i} (A^{\rho}_j *
+\rho_j \ - \ A_j) * C_j
+\end{gather}
 
-Since of course (2)
+%$$ \delta \ = \ C_i * (\rho_i \ - \ 1) \ + \
+%  \Sigma_{j < i} (A^{\rho}_j * \rho_j \ - \ A_j) * C_j  
+%$$
 
-$$ A^{\rho}_j \ = \ \lceil R_i + \delta / P_j * \rho_j \rceil $$
+Since of course 
+
+\begin{gather} \label{cond2}
+  A^{\rho}_j \ = \ \lceil R_i + \delta / P_j * \rho_j \rceil
+\end{gather}  
 
 holds, the expression (1) can be regarded as a fixed-point definition
 of $\delta$, which does not depend on $R^{\rho}_i$.
@@ -322,11 +330,14 @@ therefore
 $$ \delta \ = \ R^{\rho}_i \ - \ M^{\rho}_i \ - (R_i \ - \ M^{\rho}_i) $$
 
 and therefore, again by elementary transformations and simplifications
-(3)
 
-$$ \delta \ = \ C_i * (\rho_i \ - \ 1) \ + \ \Sigma_{j < i} A_j * C_j
-* (\rho_j \ - \ 1) \ + \ \Sigma_{j < i} A_j * \rho_j * (A^{\rho}_j \ - \ A_j)
-$$
+\begin{gather} \label{cond3}
+\begin{array}{ll}  
+\delta \ = \ C_i * (\rho_i \ - \ 1) \ + \\ \qquad \qquad \Sigma_{j <
+  i} A_j * C_j * (\rho_j \ - \ 1) \ + \ \Sigma_{j < i} A_j * \rho_j *
+(A^{\rho}_j \ - \ A_j)
+\end{array}
+\end{gather}
 
 which again, by (2), can be regarded as a fixed-point definition of
 $\delta$, and which can be immediately simplified to (4)
