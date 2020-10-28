@@ -237,6 +237,20 @@ Inductive includeEnv {V: Type} (m1 m2: Envr V) : Prop :=
                                  (findE m1 x = findE m2 x)) -> 
                    includeEnv m1 m2.
 
+Definition env_OK_prop {V: Type} (m: Envr V) : Prop :=
+  let ls := map fst m in
+  NoDup ls.
+
+(* Check list_eq_dec. *)
+Definition env_OK {V: Type} (m: Envr V) : bool :=
+  let ls := map fst m in
+  let ms := nodup Nat.eq_dec ls in
+  match (list_eq_dec Nat.eq_dec ls ms) with
+  | left _ => true
+  | right _ => false
+  end.             
+
+
 (***********************************************************************)
 
 Record Model : Type := {
@@ -295,7 +309,9 @@ Record SchedState : Type := SST {
   (* Timer *)
   SchedTime : instant ;
 
-  Counter : nat ; 
+  Counter : nat ;
+
+  TaskBudget : nat ; 
   
   (* Scheduling manager *)
   active_task_queues : taqs_type ;
@@ -329,17 +345,42 @@ Record ModelFrame (M: Model) : Type := MF {
 
 (*********************************************************)
 
+Variant Res (T: Type) := OK (t: T) | Error (s: option nat). 
+
+Definition retR {T: Type} : T -> Res T := fun x => OK T x.
+
+Definition bindR {T1 T2: Type} : Res T1 -> (T1 -> Res T2) -> Res T2 :=
+  fun x f => match x with
+             | OK _ y => f y
+             | Error _ z => Error T2 z
+             end.                     
+
+Definition liftR {T1 T2 T3: Type} (f: T1 -> T2 -> T3)
+           (a: Res T1) (b: Res T2) : Res T3 :=
+  match (a, b) with
+  | (OK _ x, OK _ y) => OK T3 (f x y)
+  | _ => Error T3 None
+  end.             
+
+Fixpoint mapR {A B : Type} (f: A -> Res B) (ls: list A) : Res (list B) := 
+  match ls with
+  | nil => OK (list B) nil
+  | x :: xs => liftR cons (f x) (mapR f xs)
+  end.                   
+  
 Import ListNotations.
 
 (* Arrival manager *)
 
-Definition init_job_entry (t: time)
+Definition init_job_entry (t: time) 
            (x: job_id * Job_static_info) : job_id * Job_info :=
   let jsi := snd x in
   let c := incoming_core jsi in 
   let jmi := JMI jsi c None None None None false 0 nil in 
   (fst x, JFI jmi None t). 
 
+(* updates the job environment with the new arrivals;
+   still need to be checked that there are no id conflicts *)
 Definition AM_upate_env (t: time) (env: JEnv)
            (arvs: arvs_type) : JEnv :=
   let arvs1 := concat (map snd arvs) in
@@ -393,6 +434,36 @@ Definition tdma_asgnm tsk :=
   if (tdma_asgnm tsk = n) then 0 else 1.
 *)
 
+Definition TDMA_task_policy' (M: Model)
+           (f: nat -> nat -> nat) (g: nat -> nat -> nat) :
+  TaskSPolicy M TDMA :=
+  let f1 := strict_asgnm M nat f in
+  let g1 := strict_asgnm M nat g in
+  let k :=
+      forall c, InD c (cores M) -> forall t1 t2, f t1 = f t2 -> t1 = t2 in
+  TSP M TDMA f1 g1 (Some k).
+
+Definition TDMA_aux (f: core_id -> list task_id) 
+  (c: core_id) (k: task_id) : nat :=
+  let ls := f c in
+  match ls with
+  | nil => 1
+  | x :: xs => match (Nat.eqb x k) with
+               | true => 0
+               | _ => 1
+               end
+  end.               
+
+Definition TDMA_task_policy (M: Model)
+           (f: core_id -> list task_id) 
+           (g: nat -> nat -> nat) :
+  TaskSPolicy M TDMA :=
+  let f1 := strict_asgnm M nat (TDMA_aux f) in
+  let g1 := strict_asgnm M nat g in
+  TSP M TDMA f1 g1 None.
+
+
+(*
 Definition TDMA_task_policy (M: Model)
            (f: nat -> nat -> nat) (g: nat -> nat -> nat) :
   TaskSPolicy M TDMA :=
@@ -401,6 +472,8 @@ Definition TDMA_task_policy (M: Model)
   let k :=
       forall c, InD c (cores M) -> forall t1 t2, f t1 = f t2 -> t1 = t2 in
   TSP M TDMA f1 g1 (Some k).
+*)
+
 
 (* Definition SM_update_task_priorities (t: time) (tenv: TEnv) *) 
 
