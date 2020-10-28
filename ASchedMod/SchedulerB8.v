@@ -98,8 +98,10 @@ Record Job_static_info : Type := JSI {
   (* inherited from task and job records *)  
   deadline : instant ; (* relative, either task- or job-related *)
   cost : nat ;         (* either task- or job-related *)
-  budget : nat ;       (* either ... *)
-  np_slice : option nat ;       (* either ... *)
+
+  np_slices : list (time * time) ;
+
+  cr_secs : list (list res_id * time * time) ;
 
 (***********************************************)
   
@@ -156,6 +158,8 @@ Record Job_info : Type := JFI {
      inherited or dynamically set by the scheduler *)
   job_priority_info : option nat ; 
 
+  budget : option nat ;  
+  
   CurTime : instant ;
   
   (* priority for LLF (DTM) *)
@@ -164,20 +168,19 @@ Record Job_info : Type := JFI {
   
 (** BUDGET INFO (PTM/DTM): computed by the budget manager *)
   (* computation of the remaining budget (PTM/DTM) *)
-  rem_budget : nat := match run_enqueued_since mutable_info with
-          | Some n => n + budget (static_info mutable_info) - CurTime 
-          | None => 0 end ;
+  rem_budget : option nat :=
+    match (run_enqueued_since mutable_info, budget) with
+          | (Some n, Some x) => Some (n + x - CurTime) 
+          | _ => None end ;
   }.
 
 
 Record Task_mutable_info : Type := TMI {
   basic_task : Task ;
                                
-  task_core : core_id ;
+  task_core : option core_id ;
 
-  task_budget : nat ;   
-  
-  run_enqueued_task_since : option instant ;
+  run_enqueued_task_since : core_id -> option instant ;
 }.
 
 
@@ -186,11 +189,15 @@ Record Task_info : Type := TFI {
 
   TaskCurTime : instant ;                               
 
-  task_priority : option nat ; 
+  task_priority : core_id -> option nat ; 
   
-  task_rem_budget : nat := match run_enqueued_task_since task_mutable_info with
-          | Some n => n + task_budget (task_mutable_info) - TaskCurTime 
-          | None => 0 end ;
+  task_budget : core_id -> option nat ;   
+  
+  task_rem_budget : core_id -> option nat := fun c => 
+       match (run_enqueued_task_since task_mutable_info c,
+              task_budget c) with
+          | (Some n, Some x) => Some (n + x - TaskCurTime) 
+          | _ => None end ;
   }.
 
 (*********************************************************************)
@@ -377,7 +384,7 @@ Definition init_job_entry (t: time)
   let jsi := snd x in
   let c := incoming_core jsi in 
   let jmi := JMI jsi c None None None None false 0 nil in 
-  (fst x, JFI jmi None t). 
+  (fst x, JFI jmi None None t). 
 
 (* updates the job environment with the new arrivals;
    still need to be checked that there are no id conflicts *)
@@ -507,8 +514,7 @@ Definition RR_job_policy (M: Model) (env: JEnv) :
                             | None => None
                             end in
   let g := fun j: job_id => match findE env j with
-                    | Some ji =>
-                          Some (budget (static_info (mutable_info ji)))
+                    | Some ji => budget ji
                     | None => None
                     end in
   JSP M env RR f g None.                            
@@ -530,6 +536,37 @@ Definition LLF_job_policy (M: Model) (env: JEnv) :
                     | None => None
                     end in
   JSP M env LLF f (fun x => None) None.                            
+
+Definition SchedPolicy (M: Model) (env: JEnv) (TP: TPolicy) (JP: JPolicy) :=
+  (option (TaskPolicy M TP) * (JobPolicy M env JP))%type.
+
+Definition SM_update_task_priority (M: Model) (env: TEnv)
+           (TP: TPolicy) (w: TaskPolicy M TP) (k: task_id) :
+  option Task_info :=
+  let ki := findE env k in
+  match ki with
+  | Some kj =>
+    Some (TFI (task_mutable_info kj)
+              (TaskCurTime kj)
+              (fun c => task_priority_asgnm M TP w c k)
+              (fun c => task_budget_asgnm M TP w c k)) 
+  | None => None
+  end.            
+
+Definition SM_update_job_priority (M: Model) (env: JEnv)
+           (JP: JPolicy) (w: JobPolicy M env JP) (k: job_id) :
+  option Job_info :=
+  let ki := findE env k in
+  match ki with
+  | Some kj =>
+    Some (JFI (mutable_info kj)
+              (job_priority_asgnm M env JP w k)
+              (job_budget_asgnm M env JP w k)
+              (CurTime kj))
+  | None => None
+  end.            
+
+
 
 
 
