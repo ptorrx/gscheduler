@@ -389,7 +389,9 @@ Definition AM_upate_env (t: time) (env: JEnv)
 
 (* Scheduling manager *)
 
-Variant SPolicy := TDMA | FP | FCFS | RR | EDF | LLF. 
+Variant TPolicy := TDMA | FP.
+
+Variant JPolicy := FCFS | RR | EDF | LLF. 
 
 Definition strict_asgnm (M: Model) (T: Type) (f: nat -> nat -> T) :
   core_id -> task_id -> option T :=
@@ -412,11 +414,11 @@ Definition strict_core_asgnm (M: Model) (T: Type) (f: nat -> T) :
              | _ => None
              end.         
 
-Record TaskSPolicy (M: Model) (SP: SPolicy) := TSP {
+Record TaskPolicy (M: Model) (TP: TPolicy) := TSP {
        task_priority_asgnm : core_id -> task_id -> option nat ;
        task_budget_asgnm : core_id -> task_id -> option nat ;
 
-       condition : option Prop ;
+       task_condition : option Prop ;
 }.       
 
 Definition in_dom {T1 T2} (x: T1) (f: T1 -> option T2) : bool :=
@@ -433,15 +435,16 @@ Definition tdma_asgnm tsk :=
   let n := Counter mod (length Tag_list) in
   if (tdma_asgnm tsk = n) then 0 else 1.
 *)
-
+(*
 Definition TDMA_task_policy' (M: Model)
            (f: nat -> nat -> nat) (g: nat -> nat -> nat) :
-  TaskSPolicy M TDMA :=
+  TaskPolicy M TDMA :=
   let f1 := strict_asgnm M nat f in
   let g1 := strict_asgnm M nat g in
   let k :=
       forall c, InD c (cores M) -> forall t1 t2, f t1 = f t2 -> t1 = t2 in
   TSP M TDMA f1 g1 (Some k).
+*)
 
 Definition TDMA_aux (f: core_id -> list task_id) 
   (c: core_id) (k: task_id) : nat :=
@@ -457,11 +460,17 @@ Definition TDMA_aux (f: core_id -> list task_id)
 Definition TDMA_task_policy (M: Model)
            (f: core_id -> list task_id) 
            (g: nat -> nat -> nat) :
-  TaskSPolicy M TDMA :=
+  TaskPolicy M TDMA :=
   let f1 := strict_asgnm M nat (TDMA_aux f) in
   let g1 := strict_asgnm M nat g in
   TSP M TDMA f1 g1 None.
 
+Definition FP_task_policy (M: Model)
+           (f: nat -> nat -> nat) :
+  TaskPolicy M FP :=
+  let f1 := strict_asgnm M nat f in
+  let g := fun _ _ => None in
+  TSP M FP f1 g None.
 
 (*
 Definition TDMA_task_policy (M: Model)
@@ -473,6 +482,55 @@ Definition TDMA_task_policy (M: Model)
       forall c, InD c (cores M) -> forall t1 t2, f t1 = f t2 -> t1 = t2 in
   TSP M TDMA f1 g1 (Some k).
 *)
+
+Record JobPolicy (M: Model) (env: JEnv) (JP: JPolicy) := JSP {
+       job_priority_asgnm : job_id -> option nat ;
+       job_budget_asgnm : job_id -> option nat ;
+
+       job_condition : option Prop ;
+}.       
+
+Definition FCFS_job_policy (M: Model) (env: JEnv) :
+  JobPolicy M env FCFS :=
+  let f := fun j: job_id => match findE env j with
+                            | Some ji =>
+                                last_ready_enqueued (mutable_info ji)
+                            | None => None
+                            end in
+  JSP M env FCFS f (fun x => None) None.                            
+
+Definition RR_job_policy (M: Model) (env: JEnv) :
+  JobPolicy M env RR :=
+  let f := fun j: job_id => match findE env j with
+                            | Some ji =>
+                                last_ready_enqueued (mutable_info ji)
+                            | None => None
+                            end in
+  let g := fun j: job_id => match findE env j with
+                    | Some ji =>
+                          Some (budget (static_info (mutable_info ji)))
+                    | None => None
+                    end in
+  JSP M env RR f g None.                            
+
+Definition EDF_job_policy (M: Model) (env: JEnv) :
+  JobPolicy M env EDF :=
+  let f := fun j: job_id => match findE env j with
+                    | Some ji =>
+                          Some (abs_deadline (static_info (mutable_info ji)))
+                    | None => None
+                    end in
+  JSP M env EDF f (fun x => None) None.                            
+
+Definition LLF_job_policy (M: Model) (env: JEnv) :
+  JobPolicy M env LLF :=
+  let f := fun j: job_id => match findE env j with
+                    | Some ji =>
+                          Some (laxity ji)
+                    | None => None
+                    end in
+  JSP M env LLF f (fun x => None) None.                            
+
 
 
 (* Definition SM_update_task_priorities (t: time) (tenv: TEnv) *) 
