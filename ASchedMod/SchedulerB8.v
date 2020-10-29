@@ -51,7 +51,7 @@ Record UJob : Type := UJ {
 
   job_cr_secs : list (list res_id * time * time) ;
 
-  job_budget : option duration ; (* running time before self-suspension *)  
+  jself_budget : option duration ; (* running time before self-suspension *)  
 }.
 
 (* job as temporal event and task activation *)
@@ -158,7 +158,11 @@ Record Job_info : Type := JFI {
      inherited or dynamically set by the scheduler *)
   job_priority_info : option nat ; 
 
-  budget : option nat ;  
+  task_priority_info : option nat ; 
+  
+  job_info_budget : option nat ;  
+
+  task_info_budget : option nat ;
   
   CurTime : instant ;
   
@@ -169,7 +173,7 @@ Record Job_info : Type := JFI {
 (** BUDGET INFO (PTM/DTM): computed by the budget manager *)
   (* computation of the remaining budget (PTM/DTM) *)
   rem_budget : option nat :=
-    match (run_enqueued_since mutable_info, budget) with
+    match (run_enqueued_since mutable_info, job_info_budget) with
           | (Some n, Some x) => Some (n + x - CurTime) 
           | _ => None end ;
   }.
@@ -384,7 +388,7 @@ Definition init_job_entry (t: time)
   let jsi := snd x in
   let c := incoming_core jsi in 
   let jmi := JMI jsi c None None None None false 0 nil in 
-  (fst x, JFI jmi None None t). 
+  (fst x, JFI jmi None None None None t). 
 
 (* updates the job environment with the new arrivals;
    still need to be checked that there are no id conflicts *)
@@ -514,7 +518,7 @@ Definition RR_job_policy (M: Model) (env: JEnv) :
                             | None => None
                             end in
   let g := fun j: job_id => match findE env j with
-                    | Some ji => budget ji
+                    | Some ji => job_info_budget ji
                     | None => None
                     end in
   JSP M env RR f g None.                            
@@ -561,12 +565,32 @@ Definition SM_update_job_priority (M: Model) (env: JEnv)
   | Some kj =>
     Some (JFI (mutable_info kj)
               (job_priority_asgnm M env JP w k)
+              (task_priority_info kj)
               (job_budget_asgnm M env JP w k)
+              (job_info_budget kj)
               (CurTime kj))
   | None => None
   end.            
 
-
+Definition SM_update_job_priority_with_task (M: Model)
+           (tenv: TEnv) (env: JEnv)
+           (j: job_id) :
+  option Job_info := match (findE env j) with
+  | Some ji =>
+    let k := job_task (ujob (job (static_info (mutable_info ji)))) in
+    let c := job_core (mutable_info ji) in
+    match (findE tenv k) with
+    | Some ki =>   
+      let p := task_priority ki c in
+      let b := task_budget ki c in
+      Some (JFI (mutable_info ji)
+                (job_priority_info ji)
+                p
+                (job_info_budget ji)
+                b
+                (CurTime ji))
+    | None => None end
+  | None => None end.
 
 
 
@@ -592,16 +616,16 @@ Admitted.
 *)
 
 Definition LM_update_lock_reqs (M: Model) (blck: blck_type)
-           (lckb: lckb_type) (arv: arvs_type M) : blck_type.
+           (lckb: lckb_type) (arv: arvs_type) : blck_type.
 Admitted.
                                     
 Definition LM_update_locks (M: Model) (blck: blck_type)
-           (lckb: lckb_type) (arv: arvs_type M) : lckb_type.
+           (lckb: lckb_type) (arv: arvs_type) : lckb_type.
 Admitted.
   
+(***********************************************************************)
 
-
-Definition SchedStateUpdate (M: Model) (s: ModelFrame M) : SchedState M :=
+Definition SchedStateUpdate (M: Model) (s: ModelFrame M) : SchedState :=
   let t := ModelTime M s + 1 in
   let lsJ := job_arrivals M s in
   let lsR := res_int_arrivals M s in
