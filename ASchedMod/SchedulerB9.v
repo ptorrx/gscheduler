@@ -197,8 +197,6 @@ Record Job_arrival_info : Type := JAI {
 Record Job_mutable_info : Type := JMI {
   arrival_info : Job_arrival_info ;
 
-  current_job_core : core_id ;                            
-
 (** enqueuing info *)
   
   last_ready_enqueued : option instant ;
@@ -232,7 +230,9 @@ Record Job_mutable_info : Type := JMI {
 Record Job_info : Type := JFI {
   mutable_info : Job_mutable_info ;
 
-(** SCHEDULER INFO: computer by the schedule manager *)
+  current_job_core : core_id ;                            
+
+  (** SCHEDULER INFO: computer by the schedule manager *)
   (* scheduling policy: task and job priority, either statically
      inherited or dynamically set by the scheduler *)
   job_priority_info : option nat ; 
@@ -393,23 +393,73 @@ Definition in_dom {T1 T2} (x: T1) (f: T1 -> option T2) : bool :=
 Definition InD {T} (x: nat) (f: nat -> option T) : Prop :=
   @in_dom nat T x f = true.
 
+Definition job_info_task_id (ji: Job_info) : task_id := 
+           xj_task (xjob (job (arrival_info (mutable_info ji)))).
+
 
 (******** Arrival manager *)
 
 Definition init_job_entry (t: time) 
            (x: job_id * Job_arrival_info) : job_id * Job_info :=
   let jsi := snd x in
-  let c := incoming_core jsi in 
-  let jmi := JMI jsi c None None None None false 0 nil in 
-  (fst x, JFI jmi None None None None t). 
+  let c := incoming_core jsi in
+  let jmi := JMI jsi None None None None false 0 nil in 
+  (fst x, JFI jmi c None None None None t). 
 
 (* updates the job environment with the new arrivals;
    still need to be checked that there are no id conflicts *)
-Definition AM_upate_env (t: time) (env: JEnv)
+Definition AM_update_env (t: time) (env: JEnv)
            (arvs: arvs_type) : JEnv :=
   let arvs1 := concat (map snd arvs) in
   let arvs2 := map (init_job_entry t) arvs1 in
   arvs2 ++ env.
+
+Definition update_last_ready_enqueued (mi: Job_mutable_info) (t: time) :
+  Job_mutable_info :=
+  match mi with JMI x1 x2 x3 x4 x x6 x7 x8 =>
+                JMI x1 (Some t) x3 x4 x x6 x7 x8 end.
+
+Definition update_mutable_info (ji: Job_info) (mi: Job_mutable_info) :
+  Job_info :=
+  match ji with JFI x1 x2 x3 x4 x5 x6 x7 =>
+                JFI mi x2 x3 x4 x5 x6 x7 end.
+
+Definition add_queue_entry qs c1 k1 j1 : jaqs_type := fun c k =>
+             match qs c k with
+             | js => match (Nat.eq_dec c c1, Nat.eq_dec k k1) with
+                         | (left _, left _) => j1 :: js
+                         | _ => js
+                         end 
+             end.               
+
+Definition AM_update_active_queue_entry (t: time) (env: JEnv)
+           (j: job_id) (qs: jaqs_type) : JEnv * jaqs_type :=   
+  let ji0 := findE env j in
+  match ji0 with
+  | Some x => let k := job_info_task_id x in
+              let c := current_job_core x in
+              let mi0 := mutable_info x in
+              let mi1 := update_last_ready_enqueued mi0 t in
+              let ji1 := update_mutable_info x mi1 in
+              let env1 := updateE env j ji1 in 
+              let qs1 := add_queue_entry qs c k j in
+              (env1, qs1)
+  | None => (env, qs)
+  end.            
+    
+Definition AM_update_active_queue_entryA (t: time) 
+           (j: job_id) (pr: JEnv * jaqs_type) : JEnv * jaqs_type :=
+  AM_update_active_queue_entry t (fst pr) j (snd pr).
+
+Check fold_right.
+Print arvs_type.
+
+Definition AM_update_active_queues (t: time) (env: JEnv)
+           (arvs: arvs_type) (qs: jaqs_type) : JEnv * jaqs_type :=  
+  let js := map fst (concat (map snd arvs)) in
+  fold_right (AM_update_active_queue_entryA t) (env, qs) js. 
+  
+  
 
 (*********** Scheduling manager *)
 
@@ -532,6 +582,7 @@ Definition SM_update_job_info_job_priority (M: Model) (env: JEnv)
   match ki with
   | Some kj =>
     Some (JFI (mutable_info kj)
+              (current_job_core kj)
               (job_priority_asgnm M env JP w k)
               (task_priority_info kj)
               (job_budget_asgnm M env JP w k)
@@ -541,17 +592,17 @@ Definition SM_update_job_info_job_priority (M: Model) (env: JEnv)
   end.            
 
 Definition SM_update_job_info_task_priority (M: Model)
-           (tenv: TEnv) (env: JEnv)
-           (j: job_id) :
+           (tenv: TEnv) (env: JEnv) (j: job_id) :
   option Job_info := match (findE env j) with
   | Some ji =>
-    let k := xj_task (xjob (job (arrival_info (mutable_info ji)))) in
-    let c := current_job_core (mutable_info ji) in
+    let k := job_info_task_id ji in
+    let c := current_job_core ji in
     match (findE tenv k) with
     | Some ki =>   
       let p := task_priority ki c in
       let b := task_budget ki c in
       Some (JFI (mutable_info ji)
+                (current_job_core ji)
                 (job_priority_info ji)
                 p
                 (job_info_budget ji)
@@ -595,29 +646,31 @@ Admitted.
 
 Definition SchedStateUpdate (M: Model) (s: ModelFrame M) : SchedState :=
   let t := ModelTime M s + 1 in
-  let lsJ := job_arrivals M s in
+  let arvs := job_arrivals M s in
   let lsR := res_int_arrivals M s in
   let scs := sched_state M s in
-  let env0 := job_env M scs in 
-  let blck0 := locking_reqs M scs in
-  let lckb0 := locked_res M scs in
-  let aqs0 := active_queues M scs in
-  let cex0 := currently_executing M scs in
+  let env0 := job_env scs in 
+  let blck0 := locking_reqs scs in
+  let lckb0 := locked_res scs in
+  let taqs0 := active_task_queues scs in
+  let aqs0 := active_job_queues scs in
+  let cex0 := currently_executing scs in
   (**)
-  let env1 := AM_update_env M env0 arv1 in
+  let env1 := AM_update_env t env0 arvs in
+  let (env2, aqs1) := AM_update_active_queues t env0 arvs aqs0 in
   (**)
   let blck1 := LM_update_lock_reqs M blck0 lckb0 lsR in
   let lckb1 := LM_update_locks M blck1 lckb0 lsR in
   (**)
-  let env2 := SM_update_priorities M env1 aqs0 cex0 arv1 lckb1 blck1 in
-  let (aqs1, cex1) := SM_update_queues M env1 aqs0 cex0 in 
+  let env3 := SM_update_priorities env2 aqs1 cex0 arvs lckb1 blck1 in
+  let (aqs2, cex1) := SM_update_queues M env3 aqs1 cex0 in 
   
-  SST M env1 t sh1 aqs1 cex1 blck1 lckb1. 
+  SST env3 t 0 0 taqs0 aqs2 cex1 blck1 lckb1. 
 (*  MF M t nil nil (SST M env1 t sh1 aqs1 cex1 lckb1 blck1). *)
      
 Variables jobs_in res_int_in : forall M: Model,
-  time -> list Job -> (time * list (job_id * Job_static_info M)).
-Variable QI_in no_QI_in : list Job -> Prop.
+  time -> list IJob -> (time * list (job_id * Job_arrival_info)).
+Variable QI_in no_QI_in : list IJob -> Prop.
 
 (*
 Variable SchedCycle : forall M: Model,
