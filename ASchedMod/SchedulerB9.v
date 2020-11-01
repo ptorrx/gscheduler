@@ -12,198 +12,7 @@ Definition res_id := nat.
 Definition task_id := nat.
 Definition job_id := nat.
 
-(************************************************************************)
-(*** BASIC MODEL COMPONENTS *)
-
-Record Core : Type := {
-  speed : time -> nat ;
-  }.
-
-Record Resource : Type := {
-  local : option (list core_id) ; (* if none, global *)
-  blocking_res : bool ;
-  long_section : bool ;
-  }.
-
-Record Task : Type := {
-  period : duration ;         (* minimum inter-arrival time *) 
-  
-  task_deadline : duration ; 
-  task_cost : duration ;   (* worst case execution time, if given *)
-
-  task_np_slices : list (time * time) ;
-
-  task_cr_secs : list (list res_id * time * time) ;
-  }.
-
-Record UJob : Type := UJ {
-  job_task : task_id ;                         
-  
-  job_deadline : option nat ;   (* relative *)
-  job_cost : option nat ;    
-
-  job_np_slices : list (time * time) ;
-
-  job_cr_secs : list (list res_id * time * time) ;
-
-  jself_budget : option duration ; (* running time before self-suspension *)  
-}.
-
 (***********************************************************************)
-(*** ARRIVAL SEQUENCE COMPONENTS *)
-
-(* job as temporal event and task activation *)
-Record IdJob : Type := IJ {
-  ij_id : job_id ;
-  ij_ujob : UJob ;                            
-  }.
-
-(* interrupts: QI (quantum intr.) starts the scheduler; 
-   Boolean parameter says whether the interrupt is maskable *)
-Inductive Event : Type := QI : forall (t: instant), Event
-              | JA : forall (t: instant) (c: core_id) (j: IdJob), Event
-              | LR : forall (r: res_id) (j: option job_id), Event
-              | UL : forall (r: res_id) (j: option job_id), Event
-              | IS : forall (j: job_id) (js: list (time * Event)), Event. 
-(*        | ZI : forall (t: instant), Event              
-          | RA : forall (t: instant) (r: Resource), Event
-          | JA : forall (t: instant) (c: core_id) (j: JobInc), Event
-          | JT : forall (j: job_id) (c: core_id) (js: list JobInc), Event 
-          | LR : forall (r: res_id) (js: list job_id), Event
-          | UR : forall (r: res_id), Event.   
-*)
-
-(* job as temporal event and task activation *)
-Record Job : Type := J {
-  job_arrival_time : instant ;
-  job_arrival_core : core_id ;
-  ujob : UJob ;                            
-  }.
-
-(* Prosa-style arrival sequence *)
-Definition Arrival_seq : Type := time -> list Job.
-
-(****************************************************************)
-
-Record Job_static_info : Type := JSI {
-(** INHERITED INFO *)
-  job : Job ;
-
-  (* incoming arrival time, inherited from the arrival sequence *)
-  incoming_arrival := job_arrival_time job ; 
-  incoming_core := job_arrival_core job ; 
-
-  (* inherited from task and job records *)  
-  deadline : instant ; (* relative, either task- or job-related *)
-  cost : nat ;         (* either task- or job-related *)
-
-  np_slices : list (time * time) ;
-
-  cr_secs : list (list res_id * time * time) ;
-
-(***********************************************)
-  
-(** ARRIVAL INFO, by the arrival manager *)  
-  (* job arrival sync. with scheduling cycle *) 
-  sync_arrival : instant ;
-  
-  abs_deadline : nat := sync_arrival + deadline ;
-  jitter := sync_arrival - incoming_arrival ; (* quantum or event related *)
-
-  }.
-
-
-Record Job_mutable_info : Type := JMI {
-  static_info : Job_static_info ;
-
-  job_core : core_id ;                            
-
-(** enqueuing info *)
-  
-  last_ready_enqueued : option instant ;
-
-  active_enqueued_since : option instant ;
-  
-  run_enqueued_since : option instant ;
-
-  blocked_since : option instant ;
-
-  ended : bool ;  
-  
-(** SERVICE INFO (DTM): computed by the service manager *)
-  (* computation of the received service *)
-  receiving_service : bool :=
-    match (run_enqueued_since, blocked_since) with
-    | (Some _, None) => true
-    | _ => false end ;
-  
-  rec_service : duration ;      
-
-  due_service := cost static_info - rec_service ;
-  
-(** additional locking information *)
-  (* derived from lckb *)  
-  held_locks : list res_id ;
-
-  }.
-
-
-Record Job_info : Type := JFI {
-  mutable_info : Job_mutable_info ;
-
-(** SCHEDULER INFO: computer by the schedule manager *)
-  (* scheduling policy: task and job priority, either statically
-     inherited or dynamically set by the scheduler *)
-  job_priority_info : option nat ; 
-
-  task_priority_info : option nat ; 
-  
-  job_info_budget : option nat ;  
-
-  task_info_budget : option nat ;
-  
-  CurTime : instant ;
-  
-  (* priority for LLF (DTM) *)
-  latency := abs_deadline (static_info mutable_info) - CurTime ;
-  laxity := latency - due_service mutable_info ;
-  
-(** BUDGET INFO (PTM/DTM): computed by the budget manager *)
-  (* computation of the remaining budget (PTM/DTM) *)
-  rem_budget : option nat :=
-    match (run_enqueued_since mutable_info, job_info_budget) with
-          | (Some n, Some x) => Some (n + x - CurTime) 
-          | _ => None end ;
-  }.
-
-
-Record Task_mutable_info : Type := TMI {
-  basic_task : Task ;
-                               
-  task_core : option core_id ;
-
-  run_enqueued_task_since : core_id -> option instant ;
-}.
-
-
-Record Task_info : Type := TFI {
-  task_mutable_info : Task_mutable_info ;
-
-  TaskCurTime : instant ;                               
-
-  task_priority : core_id -> option nat ; 
-  
-  task_budget : core_id -> option nat ;   
-  
-  task_rem_budget : core_id -> option nat := fun c => 
-       match (run_enqueued_task_since task_mutable_info c,
-              task_budget c) with
-          | (Some n, Some x) => Some (n + x - TaskCurTime) 
-          | _ => None end ;
-  }.
-
-(*********************************************************************)
-
 (** Environment type *)
 
 Definition Envr (V: Type) : Type := list (nat * V).
@@ -246,10 +55,6 @@ Inductive includeEnv {V: Type} (m1 m2: Envr V) : Prop :=
                                  (findE m1 x = findE m2 x)) -> 
                    includeEnv m1 m2.
 
-Definition env_OK_prop {V: Type} (m: Envr V) : Prop :=
-  let ls := map fst m in
-  NoDup ls.
-
 (* Check list_eq_dec. *)
 Definition env_OK {V: Type} (m: Envr V) : bool :=
   let ls := map fst m in
@@ -259,8 +64,225 @@ Definition env_OK {V: Type} (m: Envr V) : bool :=
   | right _ => false
   end.             
 
+Definition env_OK_prop {V: Type} (m: Envr V) : Prop :=
+  let ls := map fst m in
+  NoDup ls.
+
+(*********************************************************)
+
+Variant Res (T: Type) := OK (t: T) | Error (s: option nat). 
+
+Definition retR {T: Type} : T -> Res T := fun x => OK T x.
+
+Definition bindR {T1 T2: Type} : Res T1 -> (T1 -> Res T2) -> Res T2 :=
+  fun x f => match x with
+             | OK _ y => f y
+             | Error _ z => Error T2 z
+             end.                     
+
+Definition liftR {T1 T2 T3: Type} (f: T1 -> T2 -> T3)
+           (a: Res T1) (b: Res T2) : Res T3 :=
+  match (a, b) with
+  | (OK _ x, OK _ y) => OK T3 (f x y)
+  | _ => Error T3 None
+  end.             
+
+Fixpoint mapR {A B : Type} (f: A -> Res B) (ls: list A) : Res (list B) := 
+  match ls with
+  | nil => OK (list B) nil
+  | x :: xs => liftR cons (f x) (mapR f xs)
+  end.                   
+
+
+(************************************************************************)
+(*** BASIC MODEL COMPONENTS *)
+
+Record Core : Type := {
+  speed : time -> nat ;
+  }.
+
+Record Resource : Type := {
+  local : option (list core_id) ; (* if none, global *)
+  blocking_res : bool ;
+  long_section : bool ;
+  }.
+
+Record Task : Type := {
+  period : duration ;         (* minimum inter-arrival time *) 
+  
+  task_deadline : duration ; 
+  task_cost : duration ;   (* worst case execution time, if given *)
+
+  task_np_slices : list (time * time) ;
+
+  task_cr_secs : list (list res_id * time * time) ;
+  }.
+
+(* 'external' definition of job (external w.r.t the scheduler)
+   without arrival info *)
+Record XJob : Type := XJ {
+  xj_task : task_id ;                         
+  
+  xj_deadline : option nat ;   (* relative *)
+  xj_cost : option nat ;    
+
+  xj_np_slices : list (time * time) ;
+
+  xj_cr_secs : list (list res_id * time * time) ;
+
+  xj_max_budget : option duration ; (* run time before self-suspension *)  
+}.
+
 
 (***********************************************************************)
+(*** ARRIVAL SEQUENCE COMPONENTS *)
+
+(* job with id *)
+Record IJob : Type := IJ {
+  ij_id : job_id ;
+  ij_xjob : XJob ;                            
+  }.
+
+(* locking events: LR- job locks resource, UL- job unlocks resource *)
+Variant LEvent : Type := 
+              | LR : forall (r: res_id) (j: option job_id), LEvent
+              | UL : forall (r: res_id) (j: option job_id), LEvent.
+
+(* events: QI- starts the scheduler at time; JA- job arrival on core at time; 
+   LE- timed locking events for job *)
+Variant Event : Type := QI : forall (t: instant), Event
+              | JA : forall (t: instant) (c: core_id) (j: IJob), Event
+              | LE : forall (j: job_id) (js: list (time * LEvent)), Event. 
+
+(* job including arrival info *)
+Record TJob : Type := TJ {
+  arrival_time : instant ;
+  arrival_core : core_id ;
+  xjob : XJob ;                            
+  }.
+
+(* Prosa-style arrival sequence *)
+Definition Arrival_seq : Type := time -> list TJob.
+
+(*************************************************)
+
+Record Job_arrival_info : Type := JAI {
+(** INHERITED INFO *)
+  job : TJob ;
+
+  (* incoming arrival time, inherited from the arrival sequence *)
+  incoming_time := arrival_time job ; 
+  incoming_core := arrival_core job ; 
+
+  (* inherited from task and job records *)  
+  deadline : instant ; (* relative, either task- or job-related *)
+  cost : nat ;         (* either task- or job-related *)
+
+  np_slices : list (time * time) ;
+
+  cr_secs : list (list res_id * time * time) ;
+
+(***********************************************)
+  
+(** ARRIVAL INFO, by the arrival manager *)  
+  (* job arrival sync. with scheduling cycle *) 
+  sync_arrival : instant ;
+  
+  abs_deadline : nat := sync_arrival + deadline ;
+  jitter := sync_arrival - incoming_time ; (* quantum or event related *)
+
+  }.
+
+
+Record Job_mutable_info : Type := JMI {
+  arrival_info : Job_arrival_info ;
+
+  current_job_core : core_id ;                            
+
+(** enqueuing info *)
+  
+  last_ready_enqueued : option instant ;
+
+  active_enqueued_since : option instant ;
+  
+  run_enqueued_since : option instant ;
+
+  blocked_since : option instant ;
+
+  ended : bool ;  
+  
+(** SERVICE INFO (DTM): computed by the service manager *)
+  (* computation of the received service *)
+  receiving_service : bool :=
+    match (run_enqueued_since, blocked_since) with
+    | (Some _, None) => true
+    | _ => false end ;
+  
+  rec_service : duration ;      
+
+  due_service := cost arrival_info - rec_service ;
+  
+(** additional locking information *)
+  (* derived from lckb *)  
+  held_locks : list res_id ;
+
+  }.
+
+
+Record Job_info : Type := JFI {
+  mutable_info : Job_mutable_info ;
+
+(** SCHEDULER INFO: computer by the schedule manager *)
+  (* scheduling policy: task and job priority, either statically
+     inherited or dynamically set by the scheduler *)
+  job_priority_info : option nat ; 
+
+  task_priority_info : option nat ; 
+  
+  job_info_budget : option nat ;  
+
+  task_info_budget : option nat ;
+
+(** Timer info *)
+  CurTime : instant ;
+  
+  (* priority for LLF (DTM) *)
+  latency := abs_deadline (arrival_info mutable_info) - CurTime ;
+  laxity := latency - due_service mutable_info ;
+  
+(** BUDGET INFO (PTM/DTM): computed by the budget manager *)
+  (* computation of the remaining budget (PTM/DTM) *)
+  rem_budget : option nat :=
+    match (run_enqueued_since mutable_info, job_info_budget) with
+          | (Some n, Some x) => Some (n + x - CurTime) 
+          | _ => None end ;
+  }.
+
+
+Record Task_info : Type := TFI {
+  basic_task : Task ;
+
+  current_task_core : option core_id ;
+  
+(** Scheduling manager *)
+  task_priority : core_id -> option nat ; 
+  
+  task_budget : core_id -> option nat ;   
+
+(** Time manager *)
+  TaskCurTime : instant ;                               
+  
+  run_enqueued_task_since : core_id -> option instant ;
+
+  task_rem_budget : core_id -> option nat := fun c => 
+       match (run_enqueued_task_since c,
+              task_budget c) with
+          | (Some n, Some x) => Some (n + x - TaskCurTime) 
+          | _ => None end ;
+  }.
+
+
+(*********************************************************************)
 
 Record Model : Type := {
   core_env : Envr Core ;
@@ -272,24 +294,10 @@ Record Model : Type := {
   resources : res_id -> option Resource := findE resource_env ;
   }. 
 
-(*
-Record Model : Type := {
-  cores : list (core_id * Core) ;
-  tasks : list (task_id * Task) ;
-  resources : list (res_id * Resource) ;
-  }. 
- *)
-
-(************************************************************************)
-
 Definition TEnv : Type := Envr Task_info.
 
 Definition JEnv : Type := Envr Job_info.
   
-(* Definition shp_type := core_id -> task_id ->
-                       option (job_id * time * duration).
-*)
-
 Definition taqs_type := core_id -> list task_id.
 
 Definition jaqs_type := core_id -> task_id -> list job_id.
@@ -301,13 +309,10 @@ Definition lckb_type := res_id -> option (job_id * list time).
 Definition blck_type := res_id -> list (job_id * time).
 
 Definition arv_type : Type :=
-  (time * list (job_id * Job_static_info)).
+  (time * list (job_id * Job_arrival_info)).
 
 Definition arvs_type :=
-  list (time * list (job_id * Job_static_info)).
-(*  list (time * list (job_id * Job_static_info)). *)
-
-
+  list (time * list (job_id * Job_arrival_info)).
 
 Record SchedState : Type := SST {
 
@@ -352,55 +357,11 @@ Record ModelFrame (M: Model) : Type := MF {
 
   }.
 
-(*********************************************************)
+(****************************************************************)
 
-Variant Res (T: Type) := OK (t: T) | Error (s: option nat). 
-
-Definition retR {T: Type} : T -> Res T := fun x => OK T x.
-
-Definition bindR {T1 T2: Type} : Res T1 -> (T1 -> Res T2) -> Res T2 :=
-  fun x f => match x with
-             | OK _ y => f y
-             | Error _ z => Error T2 z
-             end.                     
-
-Definition liftR {T1 T2 T3: Type} (f: T1 -> T2 -> T3)
-           (a: Res T1) (b: Res T2) : Res T3 :=
-  match (a, b) with
-  | (OK _ x, OK _ y) => OK T3 (f x y)
-  | _ => Error T3 None
-  end.             
-
-Fixpoint mapR {A B : Type} (f: A -> Res B) (ls: list A) : Res (list B) := 
-  match ls with
-  | nil => OK (list B) nil
-  | x :: xs => liftR cons (f x) (mapR f xs)
-  end.                   
-  
 Import ListNotations.
 
-(* Arrival manager *)
-
-Definition init_job_entry (t: time) 
-           (x: job_id * Job_static_info) : job_id * Job_info :=
-  let jsi := snd x in
-  let c := incoming_core jsi in 
-  let jmi := JMI jsi c None None None None false 0 nil in 
-  (fst x, JFI jmi None None None None t). 
-
-(* updates the job environment with the new arrivals;
-   still need to be checked that there are no id conflicts *)
-Definition AM_upate_env (t: time) (env: JEnv)
-           (arvs: arvs_type) : JEnv :=
-  let arvs1 := concat (map snd arvs) in
-  let arvs2 := map (init_job_entry t) arvs1 in
-  arvs2 ++ env.
-
-(* Scheduling manager *)
-
-Variant TPolicy := TDMA | FP.
-
-Variant JPolicy := FCFS | RR | EDF | LLF. 
+(*** Auxiliary functions *)
 
 Definition strict_asgnm (M: Model) (T: Type) (f: nat -> nat -> T) :
   core_id -> task_id -> option T :=
@@ -423,13 +384,6 @@ Definition strict_core_asgnm (M: Model) (T: Type) (f: nat -> T) :
              | _ => None
              end.         
 
-Record TaskPolicy (M: Model) (TP: TPolicy) := TSP {
-       task_priority_asgnm : core_id -> task_id -> option nat ;
-       task_budget_asgnm : core_id -> task_id -> option nat ;
-
-       task_condition : option Prop ;
-}.       
-
 Definition in_dom {T1 T2} (x: T1) (f: T1 -> option T2) : bool :=
   match (f x) with
   | Some _ => true
@@ -439,21 +393,50 @@ Definition in_dom {T1 T2} (x: T1) (f: T1 -> option T2) : bool :=
 Definition InD {T} (x: nat) (f: nat -> option T) : Prop :=
   @in_dom nat T x f = true.
 
-(*
-Definition tdma_asgnm tsk := 
-  let n := Counter mod (length Tag_list) in
-  if (tdma_asgnm tsk = n) then 0 else 1.
-*)
-(*
-Definition TDMA_task_policy' (M: Model)
-           (f: nat -> nat -> nat) (g: nat -> nat -> nat) :
-  TaskPolicy M TDMA :=
-  let f1 := strict_asgnm M nat f in
-  let g1 := strict_asgnm M nat g in
-  let k :=
-      forall c, InD c (cores M) -> forall t1 t2, f t1 = f t2 -> t1 = t2 in
-  TSP M TDMA f1 g1 (Some k).
-*)
+
+(******** Arrival manager *)
+
+Definition init_job_entry (t: time) 
+           (x: job_id * Job_arrival_info) : job_id * Job_info :=
+  let jsi := snd x in
+  let c := incoming_core jsi in 
+  let jmi := JMI jsi c None None None None false 0 nil in 
+  (fst x, JFI jmi None None None None t). 
+
+(* updates the job environment with the new arrivals;
+   still need to be checked that there are no id conflicts *)
+Definition AM_upate_env (t: time) (env: JEnv)
+           (arvs: arvs_type) : JEnv :=
+  let arvs1 := concat (map snd arvs) in
+  let arvs2 := map (init_job_entry t) arvs1 in
+  arvs2 ++ env.
+
+(*********** Scheduling manager *)
+
+Variant TPolicy := TDMA | FP.
+
+Variant JPolicy := FCFS | RR | EDF | LLF. 
+
+Record TaskPolicy (M: Model) (TP: TPolicy) := TSP {
+       task_priority_asgnm : core_id -> task_id -> option nat ;
+       task_budget_asgnm : core_id -> task_id -> option nat ;
+
+       task_condition : option Prop ;
+}.       
+
+Record JobPolicy (M: Model) (env: JEnv) (JP: JPolicy) := JSP {
+       job_priority_asgnm : job_id -> option nat ;
+       job_budget_asgnm : job_id -> option nat ;
+
+       job_condition : option Prop ;
+}.       
+
+Definition SchedPolicy (M: Model) (env: JEnv)
+           (TP: TPolicy) (JP: JPolicy) :=
+  (option (TaskPolicy M TP) * (JobPolicy M env JP))%type.
+
+
+(*** task scheduling *)
 
 Definition TDMA_aux (f: core_id -> list task_id) 
   (c: core_id) (k: task_id) : nat :=
@@ -481,23 +464,8 @@ Definition FP_task_policy (M: Model)
   let g := fun _ _ => None in
   TSP M FP f1 g None.
 
-(*
-Definition TDMA_task_policy (M: Model)
-           (f: nat -> nat -> nat) (g: nat -> nat -> nat) :
-  TaskSPolicy M TDMA :=
-  let f1 := strict_asgnm M nat f in
-  let g1 := strict_asgnm M nat g in
-  let k :=
-      forall c, InD c (cores M) -> forall t1 t2, f t1 = f t2 -> t1 = t2 in
-  TSP M TDMA f1 g1 (Some k).
-*)
 
-Record JobPolicy (M: Model) (env: JEnv) (JP: JPolicy) := JSP {
-       job_priority_asgnm : job_id -> option nat ;
-       job_budget_asgnm : job_id -> option nat ;
-
-       job_condition : option Prop ;
-}.       
+(***** job scheduling *)
 
 Definition FCFS_job_policy (M: Model) (env: JEnv) :
   JobPolicy M env FCFS :=
@@ -525,7 +493,7 @@ Definition EDF_job_policy (M: Model) (env: JEnv) :
   JobPolicy M env EDF :=
   let f := fun j: job_id => match findE env j with
                     | Some ji =>
-                          Some (abs_deadline (static_info (mutable_info ji)))
+                          Some (abs_deadline (arrival_info (mutable_info ji)))
                     | None => None
                     end in
   JSP M env EDF f (fun x => None) None.                            
@@ -539,23 +507,25 @@ Definition LLF_job_policy (M: Model) (env: JEnv) :
                     end in
   JSP M env LLF f (fun x => None) None.                            
 
-Definition SchedPolicy (M: Model) (env: JEnv) (TP: TPolicy) (JP: JPolicy) :=
-  (option (TaskPolicy M TP) * (JobPolicy M env JP))%type.
 
-Definition SM_update_task_priority (M: Model) (env: TEnv)
+(**** pointwise priority info update *)
+
+Definition SM_update_task_info_priority (M: Model) (env: TEnv)
            (TP: TPolicy) (w: TaskPolicy M TP) (k: task_id) :
   option Task_info :=
   let ki := findE env k in
   match ki with
   | Some kj =>
-    Some (TFI (task_mutable_info kj)
-              (TaskCurTime kj)
+    Some (TFI (basic_task kj)
+              (current_task_core kj)     
               (fun c => task_priority_asgnm M TP w c k)
-              (fun c => task_budget_asgnm M TP w c k)) 
+              (fun c => task_budget_asgnm M TP w c k)
+              (TaskCurTime kj)
+              (run_enqueued_task_since kj)) 
   | None => None
   end.            
 
-Definition SM_update_job_priority (M: Model) (env: JEnv)
+Definition SM_update_job_info_job_priority (M: Model) (env: JEnv)
            (JP: JPolicy) (w: JobPolicy M env JP) (k: job_id) :
   option Job_info :=
   let ki := findE env k in
@@ -570,13 +540,13 @@ Definition SM_update_job_priority (M: Model) (env: JEnv)
   | None => None
   end.            
 
-Definition SM_update_job_priority_with_task (M: Model)
+Definition SM_update_job_info_task_priority (M: Model)
            (tenv: TEnv) (env: JEnv)
            (j: job_id) :
   option Job_info := match (findE env j) with
   | Some ji =>
-    let k := job_task (ujob (job (static_info (mutable_info ji)))) in
-    let c := job_core (mutable_info ji) in
+    let k := xj_task (xjob (job (arrival_info (mutable_info ji)))) in
+    let c := current_job_core (mutable_info ji) in
     match (findE tenv k) with
     | Some ki =>   
       let p := task_priority ki c in
