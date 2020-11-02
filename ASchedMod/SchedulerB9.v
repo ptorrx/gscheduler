@@ -162,7 +162,7 @@ Record TJob : Type := TJ {
   }.
 
 (* Prosa-style arrival sequence *)
-Definition Arrival_seq : Type := time -> list TJob.
+Definition Arrival_seq : Type := time -> list Event.
 
 (*************************************************)
 
@@ -314,6 +314,9 @@ Definition arv_type : Type :=
 Definition arvs_type :=
   list (time * list (job_id * Job_arrival_info)).
 
+Definition larvs_type :=
+  list (time * list LEvent).
+
 Record SchedState : Type := SST {
 
 (*  task_env : TEnv ; *)
@@ -350,7 +353,7 @@ Record ModelFrame (M: Model) : Type := MF {
   job_arrivals : arvs_type ;
 
   (* for the lock manager *)
-  res_int_arrivals : arvs_type ;
+  res_int_arrivals : larvs_type ;
 
   (* scheduler state *)
   sched_state : SchedState ;
@@ -635,11 +638,11 @@ Admitted.
 *)
 
 Definition LM_update_lock_reqs (M: Model) (blck: blck_type)
-           (lckb: lckb_type) (arv: arvs_type) : blck_type.
+           (lckb: lckb_type) (arv: larvs_type) : blck_type.
 Admitted.
                                     
 Definition LM_update_locks (M: Model) (blck: blck_type)
-           (lckb: lckb_type) (arv: arvs_type) : lckb_type.
+           (lckb: lckb_type) (arv: larvs_type) : lckb_type.
 Admitted.
   
 (***********************************************************************)
@@ -668,9 +671,11 @@ Definition SchedStateUpdate (M: Model) (s: ModelFrame M) : SchedState :=
   SST env3 t 0 0 taqs0 aqs2 cex1 blck1 lckb1. 
 (*  MF M t nil nil (SST M env1 t sh1 aqs1 cex1 lckb1 blck1). *)
      
-Variables jobs_in res_int_in : forall M: Model,
-  time -> list IJob -> (time * list (job_id * Job_arrival_info)).
-Variable QI_in no_QI_in : list IJob -> Prop.
+Variables jobs_in : forall M: Model,
+  time -> list Event -> (time * list (job_id * Job_arrival_info)).
+Variables res_int_in : forall M: Model,
+  time -> list Event -> (time * list LEvent).
+Variable QI_in no_QI_in : list Event -> Prop.
 
 (*
 Variable SchedCycle : forall M: Model,
@@ -680,18 +685,18 @@ Variable SchedCycle : forall M: Model,
 Variant STag := Start | Inner | Final.
 
 Inductive BuildSlice (M: Model) (arv: Arrival_seq) : forall
-    (g: STag) (scs: SchedState M)
-    (s1 s2: SchedState M -> ModelFrame M), Prop :=
+    (g: STag) (scs: SchedState)
+    (s1 s2: SchedState -> ModelFrame M), Prop :=
   | StartState : forall scs s1 s2 t ls ls1 ls2,
       t = ModelTime M (s1 scs) ->
-      t = SchedTime M scs ->
+      t = SchedTime scs ->
       ls1 = jobs_in M t ls ->
       ls2 = res_int_in M t ls -> 
       s2 = MF M (t + 1) [ls1] [ls2] scs ->  
       BuildSlice M arv Start scs s1 s1
   | InnerState : forall scs s0 s1 s2 t ls ls1 ls2 g,
       t = ModelTime M (s1 scs) ->
-      t > SchedTime M scs ->
+      t > SchedTime scs ->
       arv t = ls -> 
       no_QI_in ls ->
       ls1 = jobs_in M t ls ->
@@ -704,7 +709,7 @@ Inductive BuildSlice (M: Model) (arv: Arrival_seq) : forall
       BuildSlice M arv Inner scs s0 s2
   | FinalState : forall scs s0 s1 s2 t ls ls1 ls2 g,
       t = ModelTime M (s1 scs) ->
-      t > SchedTime M scs ->
+      t > SchedTime scs ->
       arv t = ls -> 
       QI_in ls ->
       ls1 = jobs_in M t ls ->
@@ -780,16 +785,16 @@ Definition ServiceState (t: time) : Type :=
 Definition ProcessorState (t: time) : Type :=
   core_id -> option (job_id * nat).
 
-Definition DetSched (M: Model) (s: SchedState M) : arvs_type M ->
-              forall t: time, t >= SchedTime M s -> ProcessorExecState t.
+Definition DetSched (s: SchedState) : larvs_type ->
+              forall t: time, t >= SchedTime s -> ProcessorExecState t.
 Admitted.
 
 Definition DetSchedule (M: Model) (f: ModelFrame M) :
-  forall t: time, t >= SchedTime M (sched_state M f) ->
+  forall t: time, t >= SchedTime (sched_state M f) ->
                   ProcessorExecState t := 
   let ls := res_int_arrivals M f in 
   let scs := sched_state M f in
-  DetSched M scs ls.    
+  DetSched scs ls.    
 
 (*
 Definition DeriveService (M: Model) (res_arv: Arrival_seq) :
@@ -806,7 +811,7 @@ t+1: blocked t -> unblock t' -> blocked t, unblocked (t + 1)
 t+1: unblocked t -> block t' <= unblock t'' -> blocked t, unblocked (t + 1)
 *)
 
-
+(*
 Definition first_assign_priority (M: Model)
            (j: Job_static_info M) (t: time) : Job_info M.
 Admitted.
@@ -823,7 +828,7 @@ Definition reassign_priority (M: Model)
            (j: Job_info M) (t: time) : Job_info M.
 Admitted.
 
-  
+*)  
 
 (****************************************************************************)
 (****************************************************************************)
