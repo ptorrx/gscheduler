@@ -158,7 +158,7 @@
     and a scheduling policy P, is A schedulable under P?
   \item Prosa model:
   \begin{enumerate}
-    \item \purple{scheduling policy} $P$ specified as relation
+    \item \purple{scheduling policy} $P$ (at least) specified as a relation
     \item \purple{abstract relation} $M$ between arrival sequences and
       schedules, satisfying $P$
   \end{enumerate}
@@ -193,8 +193,8 @@
   Variable Job: Type.        (* ...: eqType. *)
 
   Variable ProcState: Type.    (* Class ... *)
-  Variable: is_scheduled: Job -> ProcState -> Core -> bool.
-  Variable: receiving_service: Job -> ProcState -> nat.
+  Variable: is_scheduled: ProcState -> Job -> Core -> bool.
+  Variable: receiving_service: ProcState -> Job -> nat.
   
   Definition arrival_seq := time -> list Job. (* ... seq Job. *)
   
@@ -230,16 +230,16 @@
 \end{frame}
 
 
-\begin{frame}[fragile]{\sf Model parameter: architecture and queuing policies}
+\begin{frame}[fragile]{\sf Model parameter: architecture policies}
   
 
 CPU cores:
     \begin{itemize}
     \item mono-core
-    \item multi-core: different queuing policies  
+    \item multi-core: different policies  
       \begin{itemize}       
-    \item partitioned: each core has its ready-queue, no job migration
     \item global: a single ready-queue, jobs can migrate freely 
+    \item partitioned: each core has its ready-queue, no job migration
     \item clustered: cores grouped in clusters, a ready-queue for each cluster
     \item task-level migration: each arriving job is assigned a ready
       queue
@@ -256,7 +256,7 @@ CPU speed:
     
 \end{frame}
 
-\begin{frame}[fragile]{\sf Model parameter: scheduling policy }
+\begin{frame}[fragile]{\sf Model parameter: scheduling policies }
   
   \begin{itemize}
     \item FP: fixed task priorities (T, S, P/NP)
@@ -281,9 +281,9 @@ CPU speed:
 \end{frame}
 
 
-\begin{frame}{\sf Model parameter: locking protocol}
+\begin{frame}{\sf Model parameter: locking protocols}
 
-Locking manager : \\ determines the behaviour of the scheduler
+Lock manager : \\ determines the behaviour of the scheduler
 in presence of critical sections, i.e. of resources that can be locked
 by some jobs and block some others.
   
@@ -293,18 +293,18 @@ by some jobs and block some others.
 \item policies for blocked jobs: 
   \begin{itemize}
   \item suspension (move the job back to the waiting queue)
-  \item spinning (leaves the job on the processor)
+  \item spinning (leave the job on the processor)
   \end{itemize}  
 \item policies for execution of critical sections:
   \begin{itemize}
   \item in place
-  \item centralized critical 
+  \item centralized critical sections
   \end{itemize}    
 \item scheduling policies to avoid priority inversions and transitive
   interference
   \begin{itemize}
-  \item make critical sections non-preemptive
   \item increase the priority of the critical job
+  \item make critical sections non-preemptive
   \end{itemize}    
 \end{itemize}    
 
@@ -317,7 +317,7 @@ by some jobs and block some others.
   \begin{itemize}
   \item quantum based: scheduler activated at regular intervals
   \item event based: scheduler activated by each relevant event
-  \item our neutral approach: time slices, activations triggered
+  \item neutral approach (ours): time slices, activations triggered
     either by schedule-related events or by a timer
   \end{itemize}
 
@@ -364,11 +364,10 @@ next one.
 
   Scheduler actions:
   \begin{itemize}
-  \item ready-enqueue jobs (arrival manager)
-  \item (re)compute priorities, budget, received service (with time
-    manager)
+  \item ready-enqueue jobs, (re)compute priorities 
+  \item compute remaining budget, received service (timed)
   \item schedule, preempt
-  \item manage locking information (locking manager)
+  \item manage lock information, assign resources (lock manager)
   \end{itemize}
   
 \end{frame}
@@ -391,7 +390,7 @@ Record SchedState : Type := SST {
   active_job_queues : core_id -> task_id -> list job_id ; 
   currently_executing : core_id -> option job_id ;  
 
-  (* Locking manager *)
+  (* Lock manager *)
   locking_reqs : res_id -> list (job_id * time) ; 
   locked_res : res_id -> option (job_id * list time) ;
   }.
@@ -446,23 +445,23 @@ Record job_info : Type := JI { arrival_info : job ;
 
 \begin{frame}[fragile]{\sf Scheduler state update }
 
-Policies: QP (queuing), SP (scheduling), LP (locking). 
+Policies: AP (architecture), SP (scheduling), LP (locking).
   
 \quad
 
 \begin{lstlisting}[escapeinside=!?]
-Definition SchedStateUpdate QP SP LP :
+Definition SchedStateUpdate AP SP LP :
                       ModelFrame -> ModelFrame :=
   AM_update_task_env >>
   AM_update_job_env >>
-  AM_update_active_queues QP >>
+  AM_update_active_queues AP >>
   (**)
   LM_update_lock_reqs >>
   LM_update_locks LP >>
   (**)
-  SM_update_task_priorities QP SP LP >>
-  SM_update_job_priorities QP SP LP >>
-  SM_schedule QP LP   
+  SM_update_task_priorities AP SP LP >>
+  SM_update_job_priorities AP SP LP >>
+  SM_schedule AP LP   
 \end{lstlisting}  
 
 \end{frame}
