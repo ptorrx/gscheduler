@@ -83,6 +83,13 @@ Definition unoption {V: Type} (ls: list (option V)) : list V :=
   @fold_right (list V) (option V)
   (fun x k => match x with | Some y => y :: k | _ => k end) nil ls. 
 
+Definition opt_bind_env {V1 V2: Type} (env: Envr V1)
+           (f: V1 -> option V2) : job_id -> (option V2) :=
+  fun (j: nat) => match (findE env j) with
+                   | Some ji => f ji
+                   | None => None
+                   end. 
+ 
 (*********************************************************)
 
 Variant Res (T: Type) := OK (t: T) | Error (s: option nat). 
@@ -488,73 +495,118 @@ Definition AM_update_active_job_queues (arvs: arvs_type) :
 
   
 
-(*********** Scheduling manager *)
+(*********** Queueing manager (computes priorities) *)
 
-Variant TPolicy := TDMA | FP.
+Variant TPolicy := TDMA (bdg: core_id -> task_id -> option duration)
+                   | FP (prt: core_id -> task_id -> option nat).
 
-Variant JPolicy := FCFS | RR | EDF | LLF. 
+Variant JPolicy := FCFS | EDF
+                   | LLF | RR (bdg: core_id -> task_id -> option duration). 
 
-Record TaskPolicy (M: Model) (TP: TPolicy) := TSP {
+Record TaskPolicy (TP: TPolicy) := TSP {
        task_priority_asgnm : core_id -> task_id -> option nat ;
        task_budget_asgnm : core_id -> task_id -> option nat ;
 
        task_condition : option Prop ;
 }.       
 
-Record JobPolicy (M: Model) (env: JEnv) (JP: JPolicy) := JSP {
+Record JobPolicy (JP: JPolicy) := JSP {
        job_priority_asgnm : job_id -> option nat ;
        job_budget_asgnm : job_id -> option nat ;
 
        job_condition : option Prop ;
 }.       
 
-Definition SchedPolicy (M: Model) (env: JEnv)
+Definition SchedPolicy 
            (TP: TPolicy) (JP: JPolicy) :=
-  (option (TaskPolicy M TP) * (JobPolicy M env JP))%type.
+  (option (TaskPolicy TP) * (JobPolicy JP))%type.
 
 
 (*** task scheduling *)
 
-Definition TDMA_aux (f: core_id -> list task_id) 
-  (c: core_id) (k: task_id) : nat :=
+Definition TDMA_priority (f: core_id -> list task_id) 
+  (c: core_id) (k: task_id) : option nat :=
   let ls := f c in
   match ls with
-  | nil => 1
+  | nil => None
   | x :: xs => match (Nat.eqb x k) with
-               | true => 0
-               | _ => 1
+               | true => Some 0
+               | _ => Some 1
                end
   end.               
 
-Definition TDMA_task_policy (M: Model)
-           (tenv: core_id -> list task_id) 
-           (g: nat -> nat -> nat) :
-  TaskPolicy M TDMA :=
-  let f1 := strict_asgnm M nat (TDMA_aux tenv) in
-  let g1 := strict_asgnm M nat g in
-  TSP M TDMA f1 g1 None.
+Definition TDMA_task_policy (sst : SchedState)
+                   (bdg: core_id -> task_id -> option duration) :
+  TaskPolicy (TDMA bdg) :=
+  let f := TDMA_priority (active_task_queues sst) in
+  TSP (TDMA bdg) f bdg None.
 
-Definition FP_task_policy (M: Model)
-           (f: nat -> nat -> nat) :
-  TaskPolicy M FP :=
-  let f1 := strict_asgnm M nat f in
-  let g := fun _ _ => None in
-  TSP M FP f1 g None.
+Definition FP_task_policy (prt: core_id -> task_id -> option nat) :
+  TaskPolicy (FP prt) :=
+  let g := fun _ _ => None in TSP (FP prt) prt g None.
 
+Definition QM_determine_task_policy (sst : SchedState) (TP: TPolicy) :
+  TaskPolicy TP :=
+  match TP with
+  | TDMA bdg => TDMA_task_policy sst bdg
+  | FP prt => FP_task_policy prt
+  end.                           
 
 (***** job scheduling *)
 
-Definition FCFS_job_policy (M: Model) (env: JEnv) :
-  JobPolicy M env FCFS :=
+Definition IQM_job_policy (env: JEnv)
+           (prt: Job_info -> option nat)
+           (bdg: Job_info -> option duration) :
+     job_id -> option nat * option duration := fun j => 
+  let f := opt_bind_env env prt in
+  let g := opt_bind_env env bdg in
+  (f j, g j).                            
+    
+  
+Definition FCFS_job_policy (env: JEnv) :
+  JobPolicy FCFS env :=
+  let f := fun j: job_id => match findE env j with
+                            | Some ji =>
+                                last_ready_enqueued ji
+                            | None => None
+                            end in
+  JSP FCFS env f (fun x => None) None.                            
+
+Definition EDF_job_policy (env: JEnv) :
+  JobPolicy EDF env :=
+  let f := fun j: job_id => match findE env j with
+                    | Some ji =>
+                          Some (abs_deadline ji)
+                    | None => None
+                    end in
+  JSP EDF env f (fun x => None) None.                            
+
+Definition LLF_job_policy (env: JEnv) :
+  JobPolicy LLF env :=
+  let f := fun j: job_id => match findE env j with
+                    | Some ji =>
+                          Some (laxity ji)
+                    | None => None
+                    end in
+  JSP LLF env f (fun x => None) None.                            
+
+Definition RR_job_policy (env: JEnv) :
+  JobPolicy RR env :=
   let f := fun j: job_id => match findE env j with
                             | Some ji =>
                                 last_ready_enqueued (mutable_info ji)
                             | None => None
                             end in
-  JSP M env FCFS f (fun x => None) None.                            
+  let g := fun j: job_id => match findE env j with
+                    | Some ji => job_info_budget ji
+                    | None => None
+                    end in
+  JSP M env RR f g None.                            
 
-Definition RR_job_policy (M: Model) (env: JEnv) :
-  JobPolicy M env RR :=
+
+
+Definition RR_job_policy (env: JEnv) :
+  JobPolicy RR env :=
   let f := fun j: job_id => match findE env j with
                             | Some ji =>
                                 last_ready_enqueued (mutable_info ji)
