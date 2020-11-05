@@ -130,6 +130,7 @@ Record XJob : Type := XJ {
 
   xj_cr_secs : list (list res_id * time * time) ;
 
+  (* Needed? *)
   xj_max_budget : option duration ; (* run time before self-suspension *)  
 }.
 
@@ -503,10 +504,10 @@ Definition TDMA_aux (f: core_id -> list task_id)
   end.               
 
 Definition TDMA_task_policy (M: Model)
-           (f: core_id -> list task_id) 
+           (tenv: core_id -> list task_id) 
            (g: nat -> nat -> nat) :
   TaskPolicy M TDMA :=
-  let f1 := strict_asgnm M nat (TDMA_aux f) in
+  let f1 := strict_asgnm M nat (TDMA_aux tenv) in
   let g1 := strict_asgnm M nat g in
   TSP M TDMA f1 g1 None.
 
@@ -760,14 +761,14 @@ Inductive SliceSeq (M: Model) (arv: Arrival_seq) :
 
 CoInductive CoSliceTrace (M: Model) (arv: Arrival_seq) :
    forall (s0 s1: ModelFrame M), Prop :=  
-| CoSliceTraceCons : forall s0 s1 s2,
+  CoSliceTraceCons : forall s0 s1 s2,
     CoSliceTrace M arv s0 s1 ->
     CompleteSlice M arv s1 s2 ->
     CoSliceTrace M arv s0 s2.
 
 Variable InitModelFrame : forall M: Model, ModelFrame M.
 
-CoInductive SliceTrace (M: Model) (arv: Arrival_seq) :
+Inductive SliceTrace (M: Model) (arv: Arrival_seq) :
   forall (s0 s1: ModelFrame M), Prop :=
 | SliceTraceNil : SliceTrace M arv (InitModelFrame M) (InitModelFrame M)   
 | SliceTraceCons : forall s0 s1 s2,
