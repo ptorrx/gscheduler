@@ -73,6 +73,10 @@ Definition mapE {V1 V2: Type} (f: V1 -> V2) (m: Envr V1) : Envr V2 :=
   let f1 := fun x : nat * V1 => (fst x, f (snd x)) in   
   map f1 m. 
 
+Definition mapE2 {V1 V2: Type} (f: nat -> V1 -> V2) (m: Envr V1) : Envr V2 :=
+  let f1 := fun x : nat * V1 => (fst x, f (fst x) (snd x)) in   
+  map f1 m. 
+
 Definition unoptionE {V: Type} (ls: Envr (option V)) : Envr V :=
   @fold_right (Envr V) (nat * option V)
   (fun x k => match x with | (i, Some y) => (i, y) :: k | _ => k end) nil ls. 
@@ -728,22 +732,39 @@ Definition FP_task_policy (prt: task_id -> core_id -> option nat) :
   TaskPolicy (FP prt) :=
   let g := fun _ _ => None in TSP (FP prt) prt g None.
 
-
-Definition IMODEL_determine_task_policy (sst : SchedState) (TP: TPolicy) :
+(* IMODEL only for scheduler initialisation *) 
+Definition IMODEL_set_TaskPolicy (sst : SchedState) (TP: TPolicy) :
   TaskPolicy TP :=
   match TP with
   | TDMA bdg => TDMA_task_policy sst bdg
   | FP prt => FP_task_policy prt
   end.                           
 
-Definition IMODEL_update_task_info_priority
+Definition init_task_info_priority
            (TP: TPolicy) (w: TaskPolicy TP)
            (tid: task_id) (tinf: Task_info) : Task_info := 
   match tinf with 
   TFI x1 x2 x3 x4 x5 => TFI x1 x2 (task_priority_asgnm TP w tid)  
                             (task_budget_asgnm TP w tid)
-                            x5 end.
-                            
+                            (task_budget_asgnm TP w tid) end.
+
+Definition IMODEL_init_task_info_priority
+           (TP: TPolicy) (w: TaskPolicy TP)
+           (env: TEnv) : TEnv :=
+    mapE2 (init_task_info_priority TP w) env. 
+
+Definition MODEL_init_task_info_priority (TP: TPolicy) :
+  SchedState -> SchedState := fun sst =>
+        let tp := IMODEL_set_TaskPolicy sst TP in
+        let f := IMODEL_init_task_info_priority TP tp in
+      match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST (f x1) x2 x3 x4 x5 x6 x7 x8 x9 end.    
+
+
+
+(**************)
+
 Definition SM_update_task_info_priority (M: Model) (env: TEnv)
            (TP: TPolicy) (w: TaskPolicy M TP) (k: task_id) :
   option Task_info :=
