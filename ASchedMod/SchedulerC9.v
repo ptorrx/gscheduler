@@ -688,7 +688,7 @@ Variant TPolicy := TDMA (bdg: task_id -> core_id -> option duration)
                    | FP (prt: task_id -> core_id -> option nat).
 
 Variant JPolicy := FCFS | EDF
-                   | LLF | RR (bdg: core_id -> task_id -> option duration). 
+                   | LLF | RR (bdg: task_id -> core_id -> option duration). 
 
 Record TaskPolicy (TP: TPolicy) := TSP {
        task_priority_asgnm : task_id -> core_id -> option nat ;
@@ -740,6 +740,7 @@ Definition IMODEL_set_TaskPolicy (sst : SchedState) (TP: TPolicy) :
   | FP prt => FP_task_policy prt
   end.                           
 
+(* with FP, TDMA and RR *)
 Definition init_task_info_priority
            (TP: TPolicy) (w: TaskPolicy TP)
            (tid: task_id) (tinf: Task_info) : Task_info := 
@@ -761,10 +762,8 @@ Definition MODEL_init_task_info_priority (TP: TPolicy) :
              | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
                SST (f x1) x2 x3 x4 x5 x6 x7 x8 x9 end.    
 
-
-
-(**************)
-
+(**************************************************************)
+(*
 Definition SM_update_task_info_priority (M: Model) (env: TEnv)
            (TP: TPolicy) (w: TaskPolicy M TP) (k: task_id) :
   option Task_info :=
@@ -779,7 +778,7 @@ Definition SM_update_task_info_priority (M: Model) (env: TEnv)
               (run_enqueued_task_since kj)) 
   | None => None
   end.            
-
+*)
 
 
 (***** job scheduling *)
@@ -792,49 +791,38 @@ Definition IQM_job_policy (env: JEnv)
   let g := opt_bind_env env bdg in
   (f j, g j).                            
     
+Definition generic_job_policy (env: JEnv) (ff: Job_info -> option nat) :
+  job_id -> option nat :=
+     fun j: job_id => match findE env j with
+                      | Some ji => ff ji
+                      | None => None
+                      end.                            
   
 Definition FCFS_job_policy (env: JEnv) :
-  JobPolicy FCFS env :=
-  let f := fun j: job_id => match findE env j with
-                            | Some ji =>
-                                last_ready_enqueued ji
-                            | None => None
-                            end in
-  JSP FCFS env f (fun x => None) None.                            
+  JobPolicy FCFS :=
+  let f := generic_job_policy env last_ready_enqueued in
+  JSP FCFS f (fun x => None) None.                            
 
 Definition EDF_job_policy (env: JEnv) :
-  JobPolicy EDF env :=
-  let f := fun j: job_id => match findE env j with
-                    | Some ji =>
-                          Some (abs_deadline ji)
-                    | None => None
-                    end in
-  JSP EDF env f (fun x => None) None.                            
+  JobPolicy EDF := 
+  let f := generic_job_policy env (fun x => Some (abs_deadline x)) in
+  JSP EDF f (fun x => None) None.                            
 
 Definition LLF_job_policy (env: JEnv) :
-  JobPolicy LLF env :=
-  let f := fun j: job_id => match findE env j with
-                    | Some ji =>
-                          Some (laxity ji)
-                    | None => None
-                    end in
-  JSP LLF env f (fun x => None) None.                            
+  JobPolicy LLF :=
+  let f := generic_job_policy env (fun x => Some (laxity x)) in
+  JSP LLF f (fun x => None) None.                            
 
-Definition RR_job_policy (env: JEnv) :
-  JobPolicy RR env :=
-  let f := fun j: job_id => match findE env j with
-                            | Some ji =>
-                                last_ready_enqueued (mutable_info ji)
-                            | None => None
-                            end in
-  let g := fun j: job_id => match findE env j with
-                    | Some ji => job_info_budget ji
-                    | None => None
-                    end in
-  JSP M env RR f g None.                            
+(* no agrement btw task policy and job one? *)
+Definition RR_job_policy (env: JEnv)
+           (bdg: task_id -> core_id -> option duration) :
+  JobPolicy (RR bdg) :=
+  let f := generic_job_policy env last_ready_enqueued in
+  let g := generic_job_policy env job_info_budget in
+  JSP (RR bdg) f g None.                            
 
 
-
+(*
 Definition RR_job_policy (env: JEnv) :
   JobPolicy RR env :=
   let f := fun j: job_id => match findE env j with
@@ -865,7 +853,7 @@ Definition LLF_job_policy (M: Model) (env: JEnv) :
                     | None => None
                     end in
   JSP M env LLF f (fun x => None) None.                            
-
+*)
 
 (**** pointwise priority info update *)
 
