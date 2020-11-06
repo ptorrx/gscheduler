@@ -69,8 +69,6 @@ Definition env_OK_prop {V: Type} (m: Envr V) : Prop :=
   let ls := map fst m in
   NoDup ls.
 
-Check fold_right.
-
 Definition mapE {V1 V2: Type} (f: V1 -> V2) (m: Envr V1) : Envr V2 :=
   let f1 := fun x : nat * V1 => (fst x, f (snd x)) in   
   map f1 m. 
@@ -89,7 +87,13 @@ Definition opt_bind_env {V1 V2: Type} (env: Envr V1)
                    | Some ji => f ji
                    | None => None
                    end. 
- 
+
+Definition map_updateE {V: Type} (g: Envr V) (z: nat) (f: V -> V) :
+  Envr V := match findE g z with
+            | Some x => updateE g z (f x)
+            | None => g end.               
+
+
 (*********************************************************)
 
 Variant Res (T: Type) := OK (t: T) | Error (s: option nat). 
@@ -414,19 +418,143 @@ Definition AM_update_tenv : SchedState -> SchedState :=
 
 (** Initial active task queues update *)
 
-Definition IAM_update_active_task_queues (t: time) (env: TEnv)
+Check list_eq_dec.
+Print list_eq_dec.
+
+Lemma lift_eq_Some {A: Type} (x y: A) : x = y -> Some x = Some y.
+  intro H. rewrite H. reflexivity.
+Defined.
+  
+Definition lift_eq {A: Type}
+     : (forall x y : A, {x = y} + {x <> y}) -> 
+       forall m m' : A, {Some m = Some m'} + {Some m <> Some m'}.
+  intros. specialize (X m m'). destruct X.
+  left. eapply lift_eq_Some; auto.
+  right. injection. auto.
+Defined.  
+
+Lemma option_eq_dec {A: Type}
+     : (forall x y : A, {x = y} + {x <> y}) ->
+       forall m m' : option A, {m = m'} + {m <> m'}.
+  intros.
+  destruct m.
+  destruct m'.
+  eapply lift_eq; eauto.
+  right; discriminate.
+  destruct m'.
+  right; discriminate.
+  left; auto.
+Defined.  
+(*  
+Lemma lift_neq1 {A: Type} (x: A) : Some x <> None.
+  discriminate.
+Defined.
+
+Lemma lift_neq2 {A: Type} (x: A) : None <> Some x.
+  discriminate.
+Defined.
+
+  fun fq m m' => match (m, m') return {_ = _} + {_ <> _} with
+                 | (Some z, Some z') => lift_eq fq z z' 
+                 | (None, None) => left eq_refl
+                 | (Some x, None) => right (lift_neq1 x)
+                 | (None, Some x) => right (lift_neq2 x) 
+
+Definition option_eq_dec {A: Type}
+     : (forall x y : A, {x = y} + {x <> y}) ->
+       forall m m' : option A, {m = m'} + {m <> m'} :=
+  fun fq m m' => match (m, m') return {_ = _} + {_ <> _} with
+                 | (Some z, Some z') => lift_eq fq z z' 
+                 | (None, None) => left eq_refl
+                 | (Some x, None) => right (lift_neq1 x)
+                 | (None, Some x) => right (lift_neq2 x)                        
+                 end.             
+*)
+
+
+Definition update_rem_task_budget (w: Task_info) : Task_info :=
+  match w with TFI x1 x2 x3 x4 x5 =>
+               TFI x1 x2 x3 x4
+                   (fun c => match (option_eq_dec Nat.eq_dec (Some c) x2) with
+                             | left _ => x4 c
+                             | right _ => x5 c end) end.
+    
+Definition IAM_update_active_task_queues_aux (env: TEnv)
+           (qs: taqs_type) : core_id -> option (task_id * Task_info) *
+                                        list task_id := fun c => 
+  let ls := qs c in 
+  match ls with
+  | nil => (None, nil)
+  | x :: xs => match (findE env x) with
+               | Some y => match (task_rem_budget y c) with
+                           | (Some 0) => match xs with
+                              | nil =>
+                               (Some (x, update_rem_task_budget y), [x])
+                              | z :: zs =>
+                                (Some (z, update_rem_task_budget y),
+                                 ls ++ [x])
+                                   end                              
+                           | (Some _) => (None, ls)
+                           | None => (None, xs) end
+               | None => (None, nil) end
+  end.               
+
+
+Definition IAM_update_active_task_queues_aux' (env: TEnv)
+           (qs: taqs_type) : core_id -> TEnv * list task_id := fun c => 
+  let ls := qs c in 
+  match ls with
+  | nil => (env, nil)
+  | x :: xs => match (findE env x) with
+               | Some y => match (task_rem_budget y c) with
+                           | (Some 0) => match xs with
+                              | nil =>
+                               (map_updateE env x update_rem_task_budget, [x])
+                              | z :: zs =>
+                                (map_updateE env z update_rem_task_budget,
+                                 ls ++ [x])
+                                   end                              
+                           | (Some _) => (env, ls)
+                           | None => (env, xs) end
+               | None => (env, nil) end
+  end.               
+(*
+Definition IAM_update_task_rem_budget (env: TEnv)
+           (qs: taqs_type) : TEnv := fun c => 
+  let ls := qs c in 
+  match ls with
+  | nil => (env, nil)
+  | x :: xs => match (findE env x) with
+               | Some y => match (task_rem_budget y c) with
+                           | (Some 0) => match xs with
+                              | nil =>
+                               (map_updateE env x update_rem_task_budget, [x])
+                              | z :: zs =>
+                                (map_updateE env z update_rem_task_budget,
+                                 ls ++ [x])
+                                   end                              
+                           | (Some _) => (env, ls)
+                           | None => (env, xs) end
+               | None => (env, nil) end
+  end.               
+*)
+
+Definition IAM_update_active_task_queues (env: TEnv)
            (qs: taqs_type) : taqs_type := fun c => 
   let ls := qs c in 
   match ls with
   | nil => nil
   | x :: xs => match (findE env x) with
                | Some y => match (task_rem_budget y c) with
-                           | (Some 0) => xs ++ [x]
+                           | (Some 0) => xs ++ [x]                             
                            | (Some _) => ls
                            | None => xs end
                | None => nil end
   end.               
-  
+
+Definition IAM_update_active_task_queues_aux (env: TEnv)
+           (qs: taqs_type) : core_id -> TEnv * list task_id := 
+
 Definition AM_update_active_task_queues : SchedState -> SchedState :=
   fun sst =>match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
@@ -470,7 +598,7 @@ Definition add_queue_entry qs c1 k1 j1 : jaqs_type := fun c k =>
                          end 
              end.               
 
-Definition IAM_update_active_job_queue_entry (t: time) (env: JEnv)
+Definition IAM_update_active_job_queue_entry (env: JEnv)
            (j: job_id) (qs: jaqs_type) : jaqs_type :=   
   let ji0 := findE env j in
   match ji0 with
@@ -481,31 +609,31 @@ Definition IAM_update_active_job_queue_entry (t: time) (env: JEnv)
   | None => qs
   end.            
 
-Definition IAM_update_active_job_queues (t: time) (env: JEnv)
+Definition IAM_update_active_job_queues (env: JEnv)
            (qs: jaqs_type) (arvs: arvs_type) : jaqs_type :=  
   let js := map fst (concat (map snd arvs)) in
-  fold_right (IAM_update_active_job_queue_entry t env) qs js. 
-  
+  fold_right (IAM_update_active_job_queue_entry env) qs js. 
+
 Definition AM_update_active_job_queues (arvs: arvs_type) :
              SchedState -> SchedState :=
   fun sst => match sst with
        | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-         SST x1 x2 x3 x4 x5 (IAM_update_active_job_queues x3 x2 x6 arvs)
+         SST x1 x2 x3 x4 x5 (IAM_update_active_job_queues x2 x6 arvs)
              x7 x8 x9 end. 
 
   
 
 (*********** Queueing manager (computes priorities) *)
 
-Variant TPolicy := TDMA (bdg: core_id -> task_id -> option duration)
-                   | FP (prt: core_id -> task_id -> option nat).
+Variant TPolicy := TDMA (bdg: task_id -> core_id -> option duration)
+                   | FP (prt: task_id -> core_id -> option nat).
 
 Variant JPolicy := FCFS | EDF
                    | LLF | RR (bdg: core_id -> task_id -> option duration). 
 
 Record TaskPolicy (TP: TPolicy) := TSP {
-       task_priority_asgnm : core_id -> task_id -> option nat ;
-       task_budget_asgnm : core_id -> task_id -> option nat ;
+       task_priority_asgnm : task_id -> core_id -> option nat ;
+       task_budget_asgnm : task_id -> core_id -> option nat ;
 
        task_condition : option Prop ;
 }.       
@@ -525,7 +653,7 @@ Definition SchedPolicy
 (*** task scheduling *)
 
 Definition TDMA_priority (f: core_id -> list task_id) 
-  (c: core_id) (k: task_id) : option nat :=
+  (k: task_id) (c: core_id) : option nat :=
   let ls := f c in
   match ls with
   | nil => None
@@ -536,21 +664,47 @@ Definition TDMA_priority (f: core_id -> list task_id)
   end.               
 
 Definition TDMA_task_policy (sst : SchedState)
-                   (bdg: core_id -> task_id -> option duration) :
+                   (bdg: task_id -> core_id -> option duration) :
   TaskPolicy (TDMA bdg) :=
   let f := TDMA_priority (active_task_queues sst) in
   TSP (TDMA bdg) f bdg None.
 
-Definition FP_task_policy (prt: core_id -> task_id -> option nat) :
+Definition FP_task_policy (prt: task_id -> core_id -> option nat) :
   TaskPolicy (FP prt) :=
   let g := fun _ _ => None in TSP (FP prt) prt g None.
 
-Definition QM_determine_task_policy (sst : SchedState) (TP: TPolicy) :
+
+Definition IMODEL_determine_task_policy (sst : SchedState) (TP: TPolicy) :
   TaskPolicy TP :=
   match TP with
   | TDMA bdg => TDMA_task_policy sst bdg
   | FP prt => FP_task_policy prt
   end.                           
+
+Definition IMODEL_update_task_info_priority
+           (TP: TPolicy) (w: TaskPolicy TP)
+           (tid: task_id) (tinf: Task_info) : Task_info := 
+  match tinf with 
+  TFI x1 x2 x3 x4 x5 => TFI x1 x2 (task_priority_asgnm TP w tid)  
+                            (task_budget_asgnm TP w tid)
+                            x5 end.
+                            
+Definition SM_update_task_info_priority (M: Model) (env: TEnv)
+           (TP: TPolicy) (w: TaskPolicy M TP) (k: task_id) :
+  option Task_info :=
+  let ki := findE env k in
+  match ki with
+  | Some kj =>
+    Some (TFI (basic_task kj)
+              (current_task_core kj)     
+              (fun c => task_priority_asgnm M TP w c k)
+              (fun c => task_budget_asgnm M TP w c k)
+              (TaskCurTime kj)
+              (run_enqueued_task_since kj)) 
+  | None => None
+  end.            
+
+
 
 (***** job scheduling *)
 
