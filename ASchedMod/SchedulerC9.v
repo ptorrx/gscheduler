@@ -479,7 +479,7 @@ Definition update_rem_task_budget (w: Task_info) : Task_info :=
                              | left _ => x4 c
                              | right _ => x5 c end) end.
     
-Definition IAM_update_active_task_queues_aux (env: TEnv)
+Definition IAM_update_active_task_queues_plus (env: TEnv)
            (qs: taqs_type) : core_id -> option (task_id * Task_info) *
                                         list task_id := fun c => 
   let ls := qs c in 
@@ -499,7 +499,21 @@ Definition IAM_update_active_task_queues_aux (env: TEnv)
                | None => (None, nil) end
   end.               
 
+Definition reset_task_rem_budget_aux (env: TEnv)
+           (qs: taqs_type) : core_id -> option (task_id * Task_info) :=
+  fun c => fst (IAM_update_active_task_queues_plus env qs c).
 
+Definition IAM_reset_task_rem_budget (env: TEnv)
+           (qs: taqs_type) : TEnv :=
+  let f := reset_task_rem_budget_aux env qs in
+  let g := fun x => match (current_task_core x) with
+                    | Some c => match (f c) with
+                                | Some w => snd w
+                                | None => x end
+                    | None => x end in             
+  mapE g env.  
+  
+(*
 Definition IAM_update_active_task_queues_aux' (env: TEnv)
            (qs: taqs_type) : core_id -> TEnv * list task_id := fun c => 
   let ls := qs c in 
@@ -518,6 +532,7 @@ Definition IAM_update_active_task_queues_aux' (env: TEnv)
                            | None => (env, xs) end
                | None => (env, nil) end
   end.               
+*)
 (*
 Definition IAM_update_task_rem_budget (env: TEnv)
            (qs: taqs_type) : TEnv := fun c => 
@@ -552,15 +567,24 @@ Definition IAM_update_active_task_queues (env: TEnv)
                | None => nil end
   end.               
 
+(*
 Definition IAM_update_active_task_queues_aux (env: TEnv)
            (qs: taqs_type) : core_id -> TEnv * list task_id := 
+ *)
 
 Definition AM_update_active_task_queues : SchedState -> SchedState :=
   fun sst =>match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
                SST x1 x2 x3 x4
-                   (IAM_update_active_task_queues x3 x1 x5) x6 x7 x8 x9 end. 
+                   (IAM_update_active_task_queues x1 x5) x6 x7 x8 x9 end. 
  
+Definition AM_reset_task_budget : SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST (IAM_reset_task_rem_budget x1 x5)
+                   x2 x3 x4 x5 x6 x7 x8 x9 end. 
+
+
 
 (** Initial job environment update (add new arrivals) *)
 
@@ -621,6 +645,10 @@ Definition AM_update_active_job_queues (arvs: arvs_type) :
          SST x1 x2 x3 x4 x5 (IAM_update_active_job_queues x2 x6 arvs)
              x7 x8 x9 end. 
 
+Definition AM_update_tenv : SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST (IAM_update_tenv x4 x1) x2 x3 x4 x5 x6 x7 x8 x9 end. 
   
 
 (*********** Queueing manager (computes priorities) *)
