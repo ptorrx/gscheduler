@@ -562,24 +562,23 @@ Definition AM_job_seq (arvs: arvs_type) : SchedState -> SchedState :=
 
 (*********** Queueing manager (computes priorities) *)
 
-Variant TPolicy := TDMA (bdg: task_id -> core_id -> option duration)
-                   | FP (prt: task_id -> core_id -> option nat).
+Variant TPSpec := TDMA (bdg: task_id -> core_id -> option duration)
+                | FP (prt: task_id -> core_id -> option nat)
+                | NoTP.
 
-Variant JPolicy := FCFS | EDF
+Variant JPSpec := FCFS | EDF
                    | LLF | RR (bdg: task_id -> core_id -> option duration). 
 
-Record TaskPolicy (TP: TPolicy) := TSP {
+Variant PSpec := TP (tp: TPSpec) | JP (jp: JPSpec).
+  
+Record TaskPolicy := TSP {
        task_priority_asgnm : task_id -> core_id -> option nat ;
        task_budget_asgnm : task_id -> core_id -> option nat ;
-
-       task_condition : option Prop ;
 }.       
 
-Record JobPolicy (JP: JPolicy) := JSP {
+Record JobPolicy := JSP {
        job_priority_asgnm : job_id -> option nat ;
        job_budget_asgnm : job_id -> option nat ;
-
-       job_condition : option Prop ;
 }.       
 
 
@@ -598,46 +597,68 @@ Definition TDMA_priority (f: core_id -> list task_id)
                end
   end.               
 
-Definition TDMA_task_policy (sst : SchedState)
-                   (bdg: task_id -> core_id -> option duration) :
-  TaskPolicy (TDMA bdg) :=
+Definition TDMA_budget (tenv: TEnv) 
+  (k: task_id) : core_id -> option duration :=
+  let mti := findE tenv k in
+  match mti with
+  | None => fun c => None
+  | Some ti => task_rem_budget ti end.            
+
+Definition FP_priority (tenv: TEnv) 
+  (k: task_id) : core_id -> option nat :=
+  let mti := findE tenv k in
+  match mti with
+  | None => fun c => None
+  | Some ti => task_priority ti end.            
+
+Definition No2Map : task_id -> core_id -> option nat := fun _ _ => None.
+
+Definition NoMap : job_id -> option nat := fun _ => None.
+
+Definition TDMA_policy (sst : SchedState) :
+  TaskPolicy :=
   let f := TDMA_priority (active_task_queues sst) in
-  TSP (TDMA bdg) f bdg None.
+  let g := TDMA_budget (task_env sst) in 
+  TSP f g.
 
-Definition FP_task_policy (prt: task_id -> core_id -> option nat) :
-  TaskPolicy (FP prt) :=
-  let g := fun _ _ => None in TSP (FP prt) prt g None.
+Definition FP_policy (sst : SchedState) :
+  TaskPolicy :=
+  let f := FP_priority (task_env sst) in
+  TSP f No2Map.
 
+Definition NoTaskPolicy : TaskPolicy := TSP No2Map No2Map.
 
 (***** INIT phase *********)
 
-(* with FP, TDMA and RR *)
-Definition init_task_info_priority
-           (TP: TPolicy) (w: TaskPolicy TP)
+(* for FP, TDMA and RR *)
+Definition init_task_info_policy
+           (w: TaskPolicy)
            (tid: task_id) (tinf: Task_info) : Task_info := 
   match tinf with 
-  TFI x1 x2 x3 x4 x5 => TFI x1 x2 (task_priority_asgnm TP w tid)  
-                            (task_budget_asgnm TP w tid)
-                            (task_budget_asgnm TP w tid) end.
+  TFI x1 x2 x3 x4 x5 => TFI x1 x2 (task_priority_asgnm w tid)  
+                            (task_budget_asgnm w tid)
+                            (task_budget_asgnm w tid) end.
 
-Definition IMODEL_init_task_info_priority
-           (TP: TPolicy) (w: TaskPolicy TP)
+Definition IMODEL_init_task_policy
+           (w: TaskPolicy)
            (env: TEnv) : TEnv :=
-    mapE2 (init_task_info_priority TP w) env. 
+    mapE2 (init_task_info_policy w) env. 
 
-Definition IMODEL_set_TaskPolicy (sst : SchedState) (TP: TPolicy) :
-  TaskPolicy TP :=
-  match TP with
-  | TDMA bdg => TDMA_task_policy sst bdg
-  | FP prt => FP_task_policy prt
+Definition IMODEL_init_TaskPolicy (sst : SchedState) (P: PSpec) :
+  TaskPolicy :=
+  match P with
+  | TP (TDMA bdg) => TSP (TDMA_priority (active_task_queues sst)) bdg 
+  | TP (FP prt) => TSP prt No2Map
+  | JP (RR bdg) => TSP No2Map bdg
+  | _ => NoTaskPolicy                
   end.                           
 
 (* MODEL: initialize the model with a task scheduling policy,
   by updating the task environment *) 
-Definition MODEL_init_task_info_priority (TP: TPolicy) :
+Definition MODEL_init_task_policy (P: PSpec) :
   SchedState -> SchedState := fun sst =>
-        let tp := IMODEL_set_TaskPolicy sst TP in
-        let f := IMODEL_init_task_info_priority TP tp in
+      let tp := IMODEL_init_TaskPolicy sst P in
+      let f := IMODEL_init_task_policy tp in                           
       match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
                SST (f x1) x2 x3 x4 x5 x6 x7 x8 x9 end.    
@@ -662,37 +683,65 @@ Definition generic_job_policy (env: JEnv) (ff: Job_info -> option nat) :
                       end.                            
   
 Definition FCFS_job_policy (env: JEnv) :
-  JobPolicy FCFS :=
+  JobPolicy :=
   let f := generic_job_policy env last_ready_enqueued in
-  JSP FCFS f (fun x => None) None.                            
+  JSP f NoMap.                            
 
 Definition EDF_job_policy (env: JEnv) :
-  JobPolicy EDF := 
+  JobPolicy := 
   let f := generic_job_policy env (fun x => Some (abs_deadline x)) in
-  JSP EDF f (fun x => None) None.                            
+  JSP f NoMap.                            
 
 Definition LLF_job_policy (env: JEnv) :
-  JobPolicy LLF :=
+  JobPolicy :=
   let f := generic_job_policy env (fun x => Some (laxity x)) in
-  JSP LLF f (fun x => None) None.                            
+  JSP f NoMap.                            
 
-(* no agrement btw task budget and job one? *)
-Definition RR_job_policy (env: JEnv)
-           (bdg: task_id -> core_id -> option duration) :
-  JobPolicy (RR bdg) :=
+Definition RR_job_policy (env: JEnv) :
+  JobPolicy :=
   let f := generic_job_policy env last_ready_enqueued in
-  let g := generic_job_policy env job_info_budget in
-  JSP (RR bdg) f g None.                            
+  let g := generic_job_policy env rem_budget in
+  JSP f g.                            
 
 
 (***** Priority relation ***)
 
 Definition SchedPolicy 
-           (TP: TPolicy) (JP: JPolicy) :=
-  (option (TaskPolicy TP) * (JobPolicy JP))%type.
+           (TP: TPSpec) (JP: JPSpec) :=
+  (TaskPolicy * JobPolicy)%type.
 
-Definition PriorRelation (TP: TPolicy) (JP: JPolicy)  
+Print compare.
 
+Definition compare_option (m1 m2: option nat) :
+  option comparison := match (m1, m2) with
+                | (Some x1, Some x2) => Some (compare x1 x2)
+                | _ => None
+                end.         
+
+Definition HEqPrior (* (TP: TPSpec) (JP: JPSpec) *)
+           (tenv: TEnv) (env: JEnv) (j1 j2: job_id) : option comparison :=
+  let mj1 := findE env j1 in
+  let mj2 := findE env j2 in
+  match (mj1, mj2) with
+  | (Some jb1, Some jb2) => let c1 := current_job_core jb1 in
+                       let c2 := current_job_core jb2 in
+                       let mjp1 := job_priority_info jb1 in
+                       let mjp2 := job_priority_info jb2 in                     
+                       let mtp1 := task_priority (task_info jb1) c1 in
+                       let mtp2 := task_priority (task_info jb2) c2 in
+                       let cj := compare_option mjp1 mjp2 in
+                       match (mtp1, mtp2) with
+                       | (Some tp1, Some tp2) =>   
+                            let w := compare tp1 tp2 in
+                            match w with
+                            | Eq => cj
+                            | _ => Some w
+                            end
+                       | _ => cj
+                       end            
+  | _ => None
+  end.         
+                       
 (*
 Definition RR_job_policy (env: JEnv) :
   JobPolicy RR env :=
