@@ -663,6 +663,40 @@ Definition MODEL_init_task_policy (P: PSpec) :
              | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
                SST (f x1) x2 x3 x4 x5 x6 x7 x8 x9 end.    
 
+(***** POSTINIT TDMA phase *********)
+
+(* for TDMA *)
+Definition postinit_task_info_policy
+           (pr: task_id -> core_id -> option nat)
+           (tid: task_id) (tinf: Task_info) : Task_info := 
+  match tinf with 
+  TFI x1 x2 x3 x4 x5 => TFI x1 x2 (pr tid)  
+                            x4
+                            x5 end.
+
+Definition IQM_postinit_task_policy
+           (mpr: option (task_id -> core_id -> option nat))
+           (env: TEnv) : TEnv :=
+  match mpr with
+  | Some pr => mapE2 (postinit_task_info_policy pr) env
+  | _ => env end.                   
+
+Definition IQM_postinit_TaskPolicy (sst : SchedState) (P: PSpec) :
+  option (task_id -> core_id -> option nat) :=
+  match P with
+  | TP (TDMA bdg) => Some (TDMA_priority (active_task_queues sst))
+  | _ => None           
+  end.                           
+
+(* updates TDMA priorities in the task env *) 
+Definition QM_postinit_task_policy (P: PSpec) :
+  SchedState -> SchedState := fun sst =>
+      let tp := IQM_postinit_TaskPolicy sst P in
+      let f := IQM_postinit_task_policy tp in                           
+      match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST (f x1) x2 x3 x4 x5 x6 x7 x8 x9 end.    
+
 
 (***** job scheduling *)
 (*
@@ -681,7 +715,15 @@ Definition generic_job_policy (env: JEnv) (ff: Job_info -> option nat) :
                       | Some ji => ff ji
                       | None => None
                       end.                            
-  
+
+Definition Job_policy (JP: JPSpec) (env: JEnv) : job_id -> option nat :=
+  match JP with
+  | FCFS => generic_job_policy env last_ready_enqueued
+  | EDF => generic_job_policy env (fun x => Some (abs_deadline x))
+  | LLF => generic_job_policy env (fun x => Some (laxity x))
+  | RR _ => generic_job_policy env last_ready_enqueued
+  end.                             
+
 Definition FCFS_job_policy (env: JEnv) :
   JobPolicy :=
   let f := generic_job_policy env last_ready_enqueued in
@@ -710,7 +752,6 @@ Definition SchedPolicy
            (TP: TPSpec) (JP: JPSpec) :=
   (TaskPolicy * JobPolicy)%type.
 
-Print compare.
 
 Definition compare_option (m1 m2: option nat) :
   option comparison := match (m1, m2) with
@@ -776,7 +817,7 @@ Definition LLF_job_policy (M: Model) (env: JEnv) :
 *)
 
 (**** pointwise priority info update *)
-
+(*
 Definition SM_update_task_info_priority (M: Model) (env: TEnv)
            (TP: TPolicy) (w: TaskPolicy M TP) (k: task_id) :
   option Task_info :=
@@ -791,8 +832,40 @@ Definition SM_update_task_info_priority (M: Model) (env: TEnv)
               (run_enqueued_task_since kj)) 
   | None => None
   end.            
+*)
 
-Definition SM_update_job_info_job_priority (M: Model) (env: JEnv)
+Definition IQM_update_job_priority (JP: JPSpec) (env: JEnv)
+            (k: job_id) : option Job_info :=
+  let ki := findE env k in
+  match ki with
+  | Some (JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10) =>
+    Some (JFI x1 x2 x3 x4 (Job_policy JP env k) x6 x7 x8 x9 x10)
+  | None => None       
+  end.
+
+Definition IQM_update_job_priorities (JP: JPSpec) (env: JEnv) : JEnv :=
+  unoptionE (map (fun x =>
+         (fst x, IQM_update_job_priority JP env (fst x))) env). 
+
+Definition QM_update_job_priorities (JP: JPSpec) :
+  SchedState -> SchedState :=
+  fun sst => match sst with
+       | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+         SST x1 (IQM_update_job_priorities JP x2) x3 x4 x5 x6 x7 x8 x9 end. 
+
+
+(*
+    Some (JFI (mutable_info kj)
+              (current_job_core kj)
+              (job_priority_asgnm M env JP w k)
+              (task_priority_info kj)
+              (job_budget_asgnm M env JP w k)
+              (job_info_budget kj)
+              (CurTime kj))
+  | None => None
+  end.            
+
+Definition QM_update_job_info_job_priority (M: Model) (env: JEnv)
            (JP: JPolicy) (w: JobPolicy M env JP) (k: job_id) :
   option Job_info :=
   let ki := findE env k in
@@ -807,7 +880,8 @@ Definition SM_update_job_info_job_priority (M: Model) (env: JEnv)
               (CurTime kj))
   | None => None
   end.            
-
+*)
+(*
 Definition SM_update_job_info_task_priority (M: Model)
            (tenv: TEnv) (env: JEnv) (j: job_id) :
   option Job_info := match (findE env j) with
@@ -827,11 +901,11 @@ Definition SM_update_job_info_task_priority (M: Model)
                 (CurTime ji))
     | None => None end
   | None => None end.
-
+*)
 
 
 (* Definition SM_update_task_priorities (t: time) (tenv: TEnv) *) 
-
+(*
 Definition SM_update_priorities 
            (env: JEnv) (aqs: jaqs_type) (cex: cex_type)
            (arv: arvs_type) (lckb: lckb_type) (blck: blck_type) :
@@ -842,7 +916,7 @@ Definition SM_update_queues (M: Model)
            (env: JEnv) (aqs: jaqs_type) (cex: cex_type) :
   (jaqs_type * cex_type).
 Admitted.
-
+*)
 
 (*
 Definition ordered_arrivals (arv: arvs_type)
