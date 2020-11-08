@@ -124,6 +124,11 @@ Definition map_updateE {V: Type} (g: Envr V) (z: nat) (f: V -> V) :
             | Some x => updateE g z (f x)
             | None => g end.               
 
+Definition compare_option (m1 m2: option nat) :
+  option comparison := match (m1, m2) with
+                | (Some x1, Some x2) => Some (compare x1 x2)
+                | _ => None
+                end.         
 
 (*********************************************************)
 
@@ -435,7 +440,6 @@ Definition tjob_task_id (ji: TJob) : task_id :=
 (******** Arrival manager *)
 
 (** Initial task environment update (task_rem_budget) *)
-
 Definition update_task_rem_budget (d: duration) (ti: Task_info) :
   Task_info := match ti with
                | TFI x1 x2 x3 x4 x5 =>
@@ -446,6 +450,10 @@ Definition update_task_rem_budget (d: duration) (ti: Task_info) :
 Definition IAM_update_tenv (lastSl: duration) (env: TEnv) : TEnv :=
   mapE (update_task_rem_budget lastSl) env. 
 
+(* TDMA-related: updates remaining task budgets, by subtracting the
+  last slice duration.
+  FIXME: the update needs to be done only for the currently executing 
+  tasks *)
 Definition AM_update_tenv : SchedState -> SchedState :=
   fun sst => match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
@@ -466,6 +474,9 @@ Definition IAM_update_active_task_queues (env: TEnv)
                | None => nil end
   end.               
 
+(* TDMA-related: 
+  updates the task active queue, rotating when the head has 0 
+  remaining budget *)
 Definition AM_update_active_task_queues : SchedState -> SchedState :=
   fun sst =>match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
@@ -484,6 +495,8 @@ Definition IAM_reset_task_rem_budget (ti: Task_info) : Task_info :=
   match ti with TFI x1 x2 x3 x4 x5 =>
                 TFI x1 x2 x3 x4 (reset_task_rem_budget x4 x5) end.  
 
+(* TDMA-related: after rotating the task queue, resets the remaining
+   budget from 0 to full *)
 Definition AM_reset_task_budget : SchedState -> SchedState :=
   fun sst => match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
@@ -492,7 +505,10 @@ Definition AM_reset_task_budget : SchedState -> SchedState :=
 
 
 (** Initial job environment update (add new arrivals) *)
-
+(* Job_info initialisation for each job: arrival time is t (the
+   activation time), current core is the arrival core, copying in task
+   info from the task env, no priority, no budget, enqueing time is t,
+   no remaining budget, 0 received service, current time is t *)
 Definition init_job_entry (tenv: TEnv) (t: time) 
            (x: job_id * TJob) : option (job_id * Job_info) :=
   let tj := snd x in
@@ -504,7 +520,7 @@ Definition init_job_entry (tenv: TEnv) (t: time)
   | _ => None end.
                      
 (* updates the job environment with the new arrivals;
-   need to be checked that there are no id conflicts *)
+   NOTE: needs to be checked that there are no id conflicts *)
 Definition IAM_update_env (t: time) (tenv: TEnv) (env: JEnv)
            (arvs: arvs_type) : JEnv :=
   let arvs1 := concat (map snd arvs) in
@@ -512,6 +528,8 @@ Definition IAM_update_env (t: time) (tenv: TEnv) (env: JEnv)
   let arvs3 := unoption arvs2 in
   arvs3 ++ env.
 
+(* Initial update of the job environment, by adding the freshly
+   initialised new arrivals *)
 Definition AM_update_env (arvs: arvs_type) : SchedState -> SchedState :=
   fun sst => match sst with
        | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
@@ -543,6 +561,8 @@ Definition IAM_update_active_job_queues (env: JEnv)
   let js := map fst (concat (map snd arvs)) in
   fold_right (IAM_update_active_job_queue_entry env) qs js. 
 
+(* Initial update of the active queue, by enqueuing the new arrivals
+   (no job_info update needed) *)
 Definition AM_update_active_job_queues (arvs: arvs_type) :
              SchedState -> SchedState :=
   fun sst => match sst with
@@ -628,9 +648,9 @@ Definition FP_policy (sst : SchedState) :
 
 Definition NoTaskPolicy : TaskPolicy := TSP No2Map No2Map.
 
-(***** INIT phase *********)
+(***** INIT phase ***********************)
 
-(* for FP, TDMA and RR *)
+(* for FP, TDMA and RR: resets policy, budget and remaining budget *)
 Definition init_task_info_policy
            (w: TaskPolicy)
            (tid: task_id) (tinf: Task_info) : Task_info := 
@@ -653,8 +673,9 @@ Definition IMODEL_init_TaskPolicy (sst : SchedState) (P: PSpec) :
   | _ => NoTaskPolicy                
   end.                           
 
-(* MODEL: initialize the model with a task scheduling policy,
-  by updating the task environment *) 
+(* MODEL: initialize the model with a task scheduling policy, by
+  updating the task environment with it. Only for the initialisation
+  of the scheduler, with task policies or RR *) 
 Definition MODEL_init_task_policy (P: PSpec) :
   SchedState -> SchedState := fun sst =>
       let tp := IMODEL_init_TaskPolicy sst P in
@@ -663,9 +684,9 @@ Definition MODEL_init_task_policy (P: PSpec) :
              | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
                SST (f x1) x2 x3 x4 x5 x6 x7 x8 x9 end.    
 
-(***** POSTINIT TDMA phase *********)
+(***** POSTINIT TDMA phase **********************)
 
-(* for TDMA *)
+(* for TDMA: updates priority *)
 Definition postinit_task_info_policy
            (pr: task_id -> core_id -> option nat)
            (tid: task_id) (tinf: Task_info) : Task_info := 
@@ -698,17 +719,9 @@ Definition QM_postinit_task_policy (P: PSpec) :
                SST (f x1) x2 x3 x4 x5 x6 x7 x8 x9 end.    
 
 
-(***** job scheduling *)
-(*
-Definition IQM_job_policy (env: JEnv)
-           (prt: Job_info -> option nat)
-           (bdg: Job_info -> option duration) :
-     job_id -> option nat * option duration := fun j => 
-  let f := opt_bind_env env prt in
-  let g := opt_bind_env env bdg in
-  (f j, g j).                            
-*)  
-  
+(***** job scheduling *******************)
+
+(* defines a generic job policy based on Job_info information *)
 Definition generic_job_policy (env: JEnv) (ff: Job_info -> option nat) :
   job_id -> option nat :=
      fun j: job_id => match findE env j with
@@ -723,6 +736,28 @@ Definition Job_policy (JP: JPSpec) (env: JEnv) : job_id -> option nat :=
   | LLF => generic_job_policy env (fun x => Some (laxity x))
   | RR _ => generic_job_policy env last_ready_enqueued
   end.                             
+
+Definition IQM_update_job_priority (JP: JPSpec) (env: JEnv)
+            (k: job_id) : option Job_info :=
+  let ki := findE env k in
+  match ki with
+  | Some (JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10) =>
+    Some (JFI x1 x2 x3 x4 (Job_policy JP env k) x6 x7 x8 x9 x10)
+  | None => None       
+  end.
+
+Definition IQM_update_job_priorities (JP: JPSpec) (env: JEnv) : JEnv :=
+  unoptionE (map (fun x =>
+         (fst x, IQM_update_job_priority JP env (fst x))) env). 
+
+(* updates job priorities in the job env *)
+Definition QM_update_job_priorities (JP: JPSpec) :
+  SchedState -> SchedState :=
+  fun sst => match sst with
+       | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+         SST x1 (IQM_update_job_priorities JP x2) x3 x4 x5 x6 x7 x8 x9 end. 
+
+(**************************************************************)
 
 Definition FCFS_job_policy (env: JEnv) :
   JobPolicy :=
@@ -745,20 +780,13 @@ Definition RR_job_policy (env: JEnv) :
   let g := generic_job_policy env rem_budget in
   JSP f g.                            
 
-
 (***** Priority relation ***)
 
 Definition SchedPolicy 
            (TP: TPSpec) (JP: JPSpec) :=
   (TaskPolicy * JobPolicy)%type.
 
-
-Definition compare_option (m1 m2: option nat) :
-  option comparison := match (m1, m2) with
-                | (Some x1, Some x2) => Some (compare x1 x2)
-                | _ => None
-                end.         
-
+(* defines the higher priority relation *)
 Definition HEqPrior (* (TP: TPSpec) (JP: JPSpec) *)
            (tenv: TEnv) (env: JEnv) (j1 j2: job_id) : option comparison :=
   let mj1 := findE env j1 in
@@ -783,75 +811,8 @@ Definition HEqPrior (* (TP: TPSpec) (JP: JPSpec) *)
   | _ => None
   end.         
                        
-(*
-Definition RR_job_policy (env: JEnv) :
-  JobPolicy RR env :=
-  let f := fun j: job_id => match findE env j with
-                            | Some ji =>
-                                last_ready_enqueued (mutable_info ji)
-                            | None => None
-                            end in
-  let g := fun j: job_id => match findE env j with
-                    | Some ji => job_info_budget ji
-                    | None => None
-                    end in
-  JSP M env RR f g None.                            
+(******************************************************************)
 
-Definition EDF_job_policy (M: Model) (env: JEnv) :
-  JobPolicy M env EDF :=
-  let f := fun j: job_id => match findE env j with
-                    | Some ji =>
-                          Some (abs_deadline (arrival_info (mutable_info ji)))
-                    | None => None
-                    end in
-  JSP M env EDF f (fun x => None) None.                            
-
-Definition LLF_job_policy (M: Model) (env: JEnv) :
-  JobPolicy M env LLF :=
-  let f := fun j: job_id => match findE env j with
-                    | Some ji =>
-                          Some (laxity ji)
-                    | None => None
-                    end in
-  JSP M env LLF f (fun x => None) None.                            
-*)
-
-(**** pointwise priority info update *)
-(*
-Definition SM_update_task_info_priority (M: Model) (env: TEnv)
-           (TP: TPolicy) (w: TaskPolicy M TP) (k: task_id) :
-  option Task_info :=
-  let ki := findE env k in
-  match ki with
-  | Some kj =>
-    Some (TFI (basic_task kj)
-              (current_task_core kj)     
-              (fun c => task_priority_asgnm M TP w c k)
-              (fun c => task_budget_asgnm M TP w c k)
-              (TaskCurTime kj)
-              (run_enqueued_task_since kj)) 
-  | None => None
-  end.            
-*)
-
-Definition IQM_update_job_priority (JP: JPSpec) (env: JEnv)
-            (k: job_id) : option Job_info :=
-  let ki := findE env k in
-  match ki with
-  | Some (JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10) =>
-    Some (JFI x1 x2 x3 x4 (Job_policy JP env k) x6 x7 x8 x9 x10)
-  | None => None       
-  end.
-
-Definition IQM_update_job_priorities (JP: JPSpec) (env: JEnv) : JEnv :=
-  unoptionE (map (fun x =>
-         (fst x, IQM_update_job_priority JP env (fst x))) env). 
-
-Definition QM_update_job_priorities (JP: JPSpec) :
-  SchedState -> SchedState :=
-  fun sst => match sst with
-       | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-         SST x1 (IQM_update_job_priorities JP x2) x3 x4 x5 x6 x7 x8 x9 end. 
 
 
 (*
@@ -2402,3 +2363,13 @@ Definition IAM_update_task_rem_budget (env: TEnv)
                | None => (env, nil) end
   end.               
 *)
+
+(*
+Definition IQM_job_policy (env: JEnv)
+           (prt: Job_info -> option nat)
+           (bdg: Job_info -> option duration) :
+     job_id -> option nat * option duration := fun j => 
+  let f := opt_bind_env env prt in
+  let g := opt_bind_env env bdg in
+  (f j, g j).                            
+*)  
