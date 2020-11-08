@@ -459,6 +459,91 @@ Definition AM_update_tenv : SchedState -> SchedState :=
              | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
                SST (IAM_update_tenv x4 x1) x2 x3 x4 x5 x6 x7 x8 x9 end. 
 
+(****)
+
+Fixpoint inList (ls: list nat) (n: nat) : bool :=
+  match ls with
+  | nil => false
+  | x :: xs => match (Nat.eq_dec x n) with
+               | left _ => true
+               | _ => inList xs n end end.
+                             
+Fixpoint mk_graph (cs: list core_id) (cex: core_id -> option job_id) :
+  list (core_id * job_id) :=
+  match cs with
+  | nil => nil
+  | x :: xs => let ws := mk_graph xs cex in
+               match (cex x) with
+               | Some y => (x, y) :: ws
+               | _ => ws end end.                   
+    
+Fixpoint mk_inv (ws: list (core_id * job_id)) (j: job_id) :
+  list core_id :=
+  match ws with
+  | nil => nil
+  | x :: xs => let ws := mk_inv xs j in
+               match (Nat.eq_dec j (snd x)) with
+               | left _ => (fst x) :: ws   
+               | _ => ws end end.
+
+(** Initial task environment update (task_rem_budget) *)
+Definition update_task_rem_budget' 
+           (d: duration) (ti: Task_info)
+           (cs: list core_id) :
+  Task_info := match ti with
+               | TFI x1 x2 x3 x4 x5 =>
+                 TFI x1 x2 x3 x4
+                     (fun c => (match x5 c with
+                                | Some y => match (inList cs c) with
+                                            | true => Some (y - d)
+                                            | _ => Some y end
+                                | _ => None end)) end.
+
+Definition IAM_update_tenv' (cs: list core_id)
+           (lastSl: duration) (env: TEnv)
+           (cex: core_id -> option job_id) : TEnv :=
+  let f := mk_inv (mk_graph cs cex) in
+  map (fun x => (fst x, update_task_rem_budget' lastSl (snd x) (f (fst x))))
+      env. 
+
+(* TDMA-related: updates remaining task budgets, by subtracting the
+  last slice duration.
+  FIXED: the update needs to be done only for the currently executing 
+  tasks; cs comes from Model *)
+Definition AM_update_tenv' (cs: list core_id) : SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST (IAM_update_tenv' cs x4 x1 x7) x2 x3 x4 x5 x6 x7 x8 x9 end. 
+
+(***)
+
+Definition update_job_rem_budget' 
+           (d: duration) (ji: Job_info)
+           (j: job_id) (js: list job_id) :
+  Job_info := match ji with
+               | JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 =>
+                 JFI x1 x2 x3 x4 x5 x6 x7 
+                     (match x8 with
+                                | Some y => match (inList js j) with
+                                            | true => Some (y - d)
+                                            | _ => Some y end
+                                | _ => None end) x9 x10 end.
+
+Definition IQM_update_rem_budget (cs: list core_id)
+           (lastSl: duration) (env: JEnv)
+           (cex: core_id -> option job_id) : JEnv :=
+  let ls := map fst (mk_graph cs cex) in
+  map (fun x => (fst x, update_job_rem_budget' lastSl (snd x) (fst x) ls))
+      env. 
+
+Definition QM_update_rem_budget (cs: list core_id) :
+  SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST x1 (IQM_update_rem_budget cs x4 x2 x7)
+                    x3 x4 x5 x6 x7 x8 x9 end. 
+
+
 (** Initial active task queues update *)
 
 Definition IAM_update_active_task_queues (env: TEnv)
