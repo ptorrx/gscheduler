@@ -203,23 +203,26 @@ Record job : Type := J {
   
 \begin{frame}[fragile]{\sf Generic approach }
 
- Functional specification parametrized with architecture,
- scheduling policy, locking protocol \\
+ Functional model parametrized with architecture, scheduling policy,
+ locking protocol \\
 
   \quad \\
  
- Concrete specification of scheduling, based on structured state and
- small steps \\
+ Operational specification, based on a structured notion of scheduler
+ state and small step transitions \\
 
   \quad \\
  
  Scheduler datastructures: 
    \begin{itemize}
-   \item  Ready-queues: $\msf{core\_id} \to \msf{list} \ \msf{job\_id}$ 
+   \item Ready-queues: \quad $\msf{core\_id} \to \msf{list}
+     \ \msf{job\_id}$
 
-    \item Currently executing: $\msf{core\_id} \to \msf{job\_id} $
+    \item Currently executing: \quad $\msf{core\_id} \to \msf{option
+      \ job\_id} $
 
-    \item Lock requests: $\msf{resource\_id} \to \msf{list} \ \msf{job\_id} $
+    \item Lock requests: \quad $\msf{resource\_id} \to \msf{list}
+      \ \msf{job\_id} $
     \end{itemize}
       
 \end{frame}
@@ -357,6 +360,8 @@ next one.
     sched_state : SchedState }.
 \end{lstlisting}  
 
+\quad \\
+
 \begin{lstlisting}[escapeinside=!?]
   Record Slice (arv: Arrival_seq) : Type := SL {
     slice_start : ModelFrame ;
@@ -364,7 +369,9 @@ next one.
     internal_trace : list ModelFrame ;
     slice : WholeSlice arv slice_start internal_trace slice_end }.
 \end{lstlisting}  
- 
+
+\quad \\
+
 \begin{lstlisting}[escapeinside=!?]
   Inductive ModTrace arv (ls: list (Slice arv)) := ...
 \end{lstlisting}  
@@ -400,7 +407,7 @@ sch. \ \msf{Rel} \ arv \ sch \ \land \ ls \sim sch $
    \end{itemize} 
   \item \emph{further on}:
    \begin{itemize}
-    \item extraction / refinement to scheduler implementations
+    \item extraction / refinement to concrete scheduler implementations
     \end{itemize}  
   \end{itemize}
   
