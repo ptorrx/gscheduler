@@ -169,11 +169,17 @@
     \item single-queue: monocore, global,
     \item multi-queue: partitioned, semi-partitioned
     \end{itemize}
+
+\pause
+    
   \item Scheduling policies (SP)
     \begin{itemize}
     \item task-based: FP, TDMA
     \item job-based: FCFS, EDF, RR, LLF
     \end{itemize}
+
+\pause
+    
    \item Locking protocols (LP)   
     \begin{itemize}
     \item suspending, spinning
@@ -207,7 +213,9 @@ Record job : Type := J {
  locking protocol \\
 
   \quad \\
- 
+
+\pause
+  
  Operational specification, based on a structured notion of scheduler
  state and small step transitions \\
 
@@ -236,10 +244,12 @@ Record job : Type := J {
 
     \quad \\
     
-    \qquad     $ \msf{job\_id} \ \to \ \msf{job\_info} $  
+    \qquad     $ \msf{Env} : \ \msf{job\_id} \ \to \ \msf{job\_info} $  
 
     \quad \\
 
+\pause
+    
 \begin{lstlisting}[escapeinside=!?]  
 Definition StateTrans AP SP LP (arv: Arrival_seq)
        : SchedState -> SchedState :=
@@ -257,7 +267,7 @@ Definition StateTrans AP SP LP (arv: Arrival_seq)
 
 \begin{frame}{\sf Implementing policies}
 
-  Uniform implementation approach for task- and job-based policies
+  Uniform implementation of task- and job-based policies
 
   \quad \\
 
@@ -267,12 +277,16 @@ Definition StateTrans AP SP LP (arv: Arrival_seq)
   
   \qquad $\sqsubseteq$ : \ lexicographic order  \\
 
+\pause
+  
   \quad \\
   
- TDMA: comparatively difficult here, implemented adding a task queue \\
+ TDMA: comparatively difficult, implemented adding a task queue \\
 
   \quad \\
- 
+
+\pause
+  
   LLF (least laxity first): dynamic policy \\
 
   \quad \\
@@ -293,6 +307,9 @@ Definition StateTrans AP SP LP (arv: Arrival_seq)
   \begin{itemize}
   \item quantum based: scheduler activated at regular intervals
   \item event based: scheduler activated by each relevant event
+
+\pause
+    
   \item neutral approach (ours): time slices, activations triggered
     either by schedule-related events or by a timer
   \end{itemize}
@@ -332,6 +349,8 @@ next one.
   \item Preemption model: implicit in job (or task) definitions \\
 
     \quad \\
+
+\pause
     
   \item Critical sections:
    \begin{itemize}
@@ -362,6 +381,8 @@ next one.
 
 \quad \\
 
+\pause
+
 \begin{lstlisting}[escapeinside=!?]
   Record Slice (arv: Arrival_seq) : Type := SL {
     slice_start : ModelFrame ;
@@ -371,6 +392,8 @@ next one.
 \end{lstlisting}  
 
 \quad \\
+
+\pause
 
 \begin{lstlisting}[escapeinside=!?]
   Inductive ModTrace arv (ls: list (Slice arv)) := ...
