@@ -131,7 +131,7 @@
 
 %\tikzcdset{every label/.append style = {font = \small}}
 
-\title{\sf From schedulability analysis \\ to verified CPU schedulers}
+\title{\sf From schedulability analysis \\ to realistic CPU schedulers}
 
 \author{\sf \Large Paolo Torrini \\
   \large joint work with Sophie Quinton and Pascal Fradet}
@@ -151,6 +151,18 @@
 %\tableofcontents
 %\end{frame}
 
+\begin{frame}{General idea}
+
+  High-level domain specific language for the formal development of
+  realistic schedulers (keeping into account the scheduler activation
+  model)
+
+  \quad \\
+
+  Interface with Prosa for verification (upwards), support for
+  imperative implementation (downwards)
+    
+\end{frame}
 
 \begin{frame}[fragile]{\sf Formal development in Coq}
 
@@ -160,7 +172,53 @@
   
 \end{frame}
 
-\begin{frame}[fragile]{\sf Model parameters}
+
+\begin{frame}{Adding the scheduler state}
+
+\begin{center}
+\includegraphics[height=18em]{schedmod2}
+\end{center}
+
+\end{frame}
+
+
+\begin{frame}{\sf Activations}
+
+  CPU time vs. Scheduler activation time \\
+
+  \quad \\
+  
+  Different models of scheduler activation:
+  \begin{itemize}
+  \item quantum based: scheduler activated at regular intervals
+  \item event based: scheduler activated by each relevant event
+
+\pause
+    
+\item neutral approach (ours):
+\begin{itemize}
+\item activations triggered either by timer or schedule-related events
+\item time slices 
+\end{itemize}  
+\end{itemize}
+
+\quad \\
+  
+\begin{center}
+\includegraphics[height=2em]{time1}
+\end{center}
+
+  
+%\quad \\
+%  
+%  W.r.t. response time analysis: \\ \quad match different ways
+%  (e.g. quantum-based vs. task-based) \\ \quad to account for scheduling
+ % overheads (e.g. jitter, context switching)
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Scheduler parameters}
   
 
   \begin{itemize}
@@ -182,7 +240,7 @@
     
    \item Locking protocols (LP)   
     \begin{itemize}
-    \item suspending, spinning
+    \item blocking: suspension, spinning
     \item non-preemptive critical sections, priority inheritance
     \end{itemize}
   \end{itemize}  
@@ -190,23 +248,281 @@
 \end{frame}
 
 
-\begin{frame}[fragile]{\sf Concrete job type }
+
+\begin{frame}[fragile]{\sf Concrete job type and sectioning }
   
 \begin{lstlisting}[escapeinside=!?]
-Record job : Type := J {
- tid : task_id ;
- arrival_time : instant ;
- arrival_core : core_id ;
- relative_deadline : duration ;   
- cost : duration ;
- non_preemptive_slices : list (instant * duration) ;
- critical_sections : list (list resource_id * instant * duration)
+Record Job : Type := {
+  ... 
+  cost : duration ;
+ 
+  non_preemptive_slices : list (instant * duration) ;
+
+  critical_sections : list (list resource_id * instant * duration)
 }.
 \end{lstlisting}  
 
+\quad \\
+
+  Preemption model: implicit in job (or task) definitions \\
+
+    \quad \\
+
+\pause
+    
+  Critical sections:
+   \begin{itemize}
+    \item maximal static specification included in job (or task)
+      definitions
+
+\pause 
+      
+    \item dynamic account as sequence of lock events \\ (arrivals of
+      lock requests and lock release notifications)
+    \item need to check consistency of lock events with static spec
+  \end{itemize}
+
+%\quad \\
+%  
+%  W.r.t. response time analysis: \\ \quad match different ways
+%  (e.g. quantum-based vs. task-based) \\ \quad to account for scheduling
+ % overheads (e.g. jitter, context switching)
+  
 \end{frame}
 
+
+
+
+
+\begin{frame}{Activation trace model}
+
+\small 
+Abstract model 'sliced' by scheduler activations:
+
+\quad \\
   
+\begin{center}
+\includegraphics[height=11em]{simul2}
+\end{center}
+
+\quad \\
+
+\small Scheduler state affected by jobs arrivals, locking requests and
+release notifications in previous slice, determines scheduling in the
+next. \\
+
+\quad \\
+
+\small Service (possibly) affected by locking requests in current
+slice.
+
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Generic approach }
+
+Functional model parametrized with architecture, scheduling policy,
+locking protocol \\
+
+  \quad \\
+
+\pause
+  
+Operational specification, based on a structured notion of scheduler
+state and small step transitions \\
+
+  \quad \\
+
+General approach: define a domain-specific language based on state
+transitions:
+\begin{itemize}
+\item internal transitions (scheduler actions)
+\item external system transitions (arrivals)
+\end{itemize}
+
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Scheduler state }
+
+\begin{lstlisting}[escapeinside=!?]
+  Record SchedState : Type := ...
+\end{lstlisting}  
+
+\quad \\
+
+ Scheduler datastructures: 
+   \begin{itemize}
+   \item Ready-queues: \quad $\msf{core\_id} \to \msf{list}
+     \ \msf{job\_id}$
+
+    \item Currently executing: \quad $\msf{core\_id} \to \msf{option
+      \ job\_id} $
+
+    \item Lock requests: \quad $\msf{resource\_id} \to \msf{list}
+      \ (\msf{job\_id} * \msf{instant})$ 
+    \end{itemize}
+      
+    \quad \\
+
+\pause 
+    
+    Dynamic job information (dynamic priority, remaining budget,
+    received service): stored pointwise in a mutable environment
+    (\msf{job\_info} extends concrete \msf{Job}) \\
+
+    \quad \\
+    
+    \qquad     $ \msf{Env} : \ \msf{job\_id} \ \to \ \msf{job\_info} $  
+
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Generic implementation}
+
+Scheduler routine: sequence of internal state transitions
+
+\quad \\
+    
+\begin{lstlisting}[escapeinside=!?]  
+Definition StateTrans (arv: list Job) (lev: list lock_event)
+                      AP SP LP : SchedState -> SchedState :=
+  update_job_environment arv >>
+  update_ready_queues >>
+  update_remaining_budget >>
+  manage_lock_requests LP lev >>
+  update_received_service >>
+  update_priorities SP >>
+  preempt_and_schedule AP    
+\end{lstlisting}
+    
+\end{frame}
+
+
+
+
+\begin{frame}{\sf Implementing policies}
+
+  Uniform implementation of task- and job-based policies based on
+  \msf{job\_info} (and \msf{task\_info})
+
+  \quad \\
+
+\pause
+  
+  LLF (least laxity first): example of dynamic policy \\
+
+  \quad \\
+
+  \qquad $\msf{laxity} \ = \ (\msf{absolute\_deadline} -
+ \msf{current\_time}) - \msf{due\_service}$ 
+
+  \quad \\
+
+  \pause
+  
+  
+ TDMA: comparatively difficult, implemented adding a task queue \\
+
+  \quad \\
+
+\pause
+
+  In general, \\
+
+  \quad \\
+
+  \qquad $\msf{priority} \ := \ \msf{option} \ \msf{task\_priority} \ * \ \msf{job\_priority}$
+
+  \quad \\
+  
+  \qquad $\sqsubseteq$ : \ based on lexicographic order  \\
+
+
+
+ 
+\end{frame}
+
+
+
+\begin{frame}[fragile]{\sf Traces}
+
+\begin{lstlisting}[escapeinside=!?]
+  Record ModelFrame : Type := MF { ...
+    sched_state : SchedState }.
+\end{lstlisting}  
+
+\quad \\
+
+\pause
+
+\begin{lstlisting}[escapeinside=!?]
+  Record Slice (arv: arrival_seq) : Type := SL {
+    inner_trace : list ModelFrame ;
+    slice_start := hd_error inner_trace ;
+    slice_end := hd_error (rev inner_trace) ;
+    slice : WFSlice arv inner_trace }.
+\end{lstlisting}  
+
+\quad \\
+
+\pause
+
+\begin{lstlisting}[escapeinside=!?]
+  Inductive SchedTrace arv (ls: list (Slice arv)) := ...
+\end{lstlisting}  
+
+\quad \\
+
+
+\qquad $\forall ls. \ \msf{SchedTrace} \ arv \ ls \to \exists
+sch. \ \msf{Spec} \ arv \ sch \ \land \ ls \sim sch $
+ 
+
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Conclusions and further work }
+  
+  \begin{itemize}
+  \item \emph{in progress}: abstract scheduler specification
+    \begin{itemize}
+    \item neutral w.r.t activation model
+    \item parametrized by AP, SP and LP
+
+      \quad \\
+
+\pause
+      
+   \end{itemize} 
+    \item \emph{next step}: \\
+    \begin{itemize}
+    \item interface to Prosa models: \\ agreement btw.  scheduler
+      instances and Prosa specifications \\ \quad \\ Scheduler
+      Input/Output $\sim$ Prosa Arrival Seq./Schedule
+      
+    \quad \\
+
+\pause
+      
+   \end{itemize} 
+  \item \emph{further on}:
+   \begin{itemize}
+    \item extraction / refinement to concrete scheduler implementations
+    \end{itemize}  
+  \end{itemize}
+  
+\end{frame}
+
+
+
+\end{document}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+
 \begin{frame}[fragile]{\sf Generic approach }
 
  Functional model parametrized with architecture, scheduling policy,
@@ -230,7 +546,7 @@ Record job : Type := J {
       \ job\_id} $
 
     \item Lock requests: \quad $\msf{resource\_id} \to \msf{list}
-      \ \msf{job\_id} $
+      \ (\msf{job\_id} * \msf{instant})$ 
     \end{itemize}
       
 \end{frame}
@@ -251,7 +567,7 @@ Record job : Type := J {
 \pause
     
 \begin{lstlisting}[escapeinside=!?]  
-Definition StateTrans AP SP LP (arv: Arrival_seq)
+Definition StateTrans AP SP LP (arv: arrival_seq)
        : SchedState -> SchedState :=
   update_job_environment arv >>
   update_ready_queues >>
@@ -264,81 +580,22 @@ Definition StateTrans AP SP LP (arv: Arrival_seq)
     
 \end{frame}
 
-
-\begin{frame}{\sf Implementing policies}
-
-  Uniform implementation of task- and job-based policies
-
-  \quad \\
-
-  \qquad $\msf{priority} \ := \ \msf{option} \ \msf{task\_priority} \ * \ \msf{job\_priority}$
-
-  \quad \\
+\begin{frame}[fragile]{\sf Concrete job type }
   
-  \qquad $\sqsubseteq$ : \ lexicographic order  \\
-
-\pause
-  
-  \quad \\
-  
- TDMA: comparatively difficult, implemented adding a task queue \\
-
-  \quad \\
-
-\pause
-  
-  LLF (least laxity first): dynamic policy \\
-
-  \quad \\
-
-  \qquad $\msf{laxity} \ = \ (\msf{absolute\_deadline} -
- \msf{current\_time}) - \msf{due\_service}$ 
+\begin{lstlisting}[escapeinside=!?]
+Record job : Type := J {
+ tid : task_id ;
+ arrival_time : instant ;
+ arrival_core : core_id ;
+ relative_deadline : duration ;
  
-\end{frame}
-
-
-\begin{frame}{\sf Activations}
-
-  Processor time vs. Scheduler activation time \\
-
-  \quad \\
-  
-  Different models of scheduler activation:
-  \begin{itemize}
-  \item quantum based: scheduler activated at regular intervals
-  \item event based: scheduler activated by each relevant event
-
-\pause
-    
-  \item neutral approach (ours): time slices, activations triggered
-    either by schedule-related events or by a timer
-  \end{itemize}
-
-%\quad \\
-%  
-%  W.r.t. response time analysis: \\ \quad match different ways
-%  (e.g. quantum-based vs. task-based) \\ \quad to account for scheduling
- % overheads (e.g. jitter, context switching)
-  
-\end{frame}
-
-
-\begin{frame}{Activation trace model}
-
-\small 
-Abstract model 'sliced' by scheduler activations:
-
-\quad \\
-  
-\begin{center}
-\includegraphics[height=11em]{simul2}
-\end{center}
-
-\quad \\
-
-\small The scheduler state is affected by jobs arrivals and locking
-events in the previous slice, and determines the scheduling in the
-next one.
+ cost : duration ;
+ 
+ non_preemptive_slices : list (instant * duration) ;
+ 
+ critical_sections : list (list resource_id * instant * duration)
+}.
+\end{lstlisting}  
 
 \end{frame}
 
@@ -356,8 +613,12 @@ next one.
    \begin{itemize}
     \item maximal static specification included in job (or task)
       definitions
-    \item dynamic account as arrival sequence of lock requests and
-      unlocking notifications 
+
+\pause 
+      
+    \item dynamic account as sequence of lock events \\ (arrivals of
+      lock requests and lock release notifications)
+    \item need to check consistency of lock events with static spec
   \end{itemize}
   \end{itemize}
 
@@ -368,79 +629,6 @@ next one.
  % overheads (e.g. jitter, context switching)
   
 \end{frame}
-
-
-\begin{frame}[fragile]{\sf Slices}
-
-\begin{lstlisting}[escapeinside=!?]
-  Record SchedState : Type := ...
-
-  Record ModelFrame : Type := MF { ...
-    sched_state : SchedState }.
-\end{lstlisting}  
-
-\quad \\
-
-\pause
-
-\begin{lstlisting}[escapeinside=!?]
-  Record Slice (arv: Arrival_seq) : Type := SL {
-    slice_start : ModelFrame ;
-    slice_end : ModelFrame ;
-    internal_trace : list ModelFrame ;
-    slice : WholeSlice arv slice_start internal_trace slice_end }.
-\end{lstlisting}  
-
-\quad \\
-
-\pause
-
-\begin{lstlisting}[escapeinside=!?]
-  Inductive ModTrace arv (ls: list (Slice arv)) := ...
-\end{lstlisting}  
-
-\quad \\
-
-
-\qquad $\forall ls. \ \msf{ModTrace} \ arv \ ls \to \exists
-sch. \ \msf{Rel} \ arv \ sch \ \land \ ls \sim sch $
- 
-
-\end{frame}
-
-
-\begin{frame}[fragile]{\sf Conclusions and further work }
-  
-  \begin{itemize}
-  \item \emph{in progress}: abstract scheduler specification
-    \begin{itemize}
-    \item neutral w.r.t activation model
-    \item parameterized by AP, SP and LP
-
-      \quad \\
-      
-   \end{itemize} 
-    \item \emph{next step}: \\
-    \begin{itemize}
-    \item interface to Prosa models: \\ agreement btw. abstract
-      scheduler and Prosa model \\ \quad \\ Scheduler Input/Output
-      $\sim$ Prosa Arrival Seq./Schedule
-      
-  \quad \\ 
-   \end{itemize} 
-  \item \emph{further on}:
-   \begin{itemize}
-    \item extraction / refinement to concrete scheduler implementations
-    \end{itemize}  
-  \end{itemize}
-  
-\end{frame}
-
-
-
-\end{document}
-
-
 
 
 \begin{frame}[fragile]{\sf Prosa scheduling model }
@@ -716,13 +904,13 @@ CoInductive CoSliceTrace (arv: Arrival_seq) :
   \item \emph{in progress}: \\ abstract scheduler specification
     \begin{itemize}
     \item neutral w.r.t activation model
-    \item parameterized by architecture, SP and LP
+    \item parametrized by architecture, SP and LP
     \item interface with the (more abstract) Prosa
       model: \\ \quad \\ Scheduler Input/Output $\sim$ Prosa Arrival
       Seq./Schedule
       
   \quad \\
-  \item agreement btw. abstract scheduler and Prosa model 
+  \item agreement btw. scheduler instance and Prosa model 
    \end{itemize} 
   \item \emph{further on}: \\ refinement to implementations of concrete
     schedulers
