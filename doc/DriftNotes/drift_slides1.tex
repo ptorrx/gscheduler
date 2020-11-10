@@ -1,0 +1,3543 @@
+\documentclass[mathsans,xcolor=svgnames,c]{beamer}
+\usetheme{Madrid}
+%\usetheme{Luebeck}
+%\usetheme{AnnArbor}
+%\usetheme{Malmoe}
+%\usetheme{Marburg}
+%\usetheme{Goettingen}
+%\usetheme{Hannover}
+
+
+\usecolortheme[named=Indigo]{structure}
+%\usefonttheme{serif}
+\usetheme{default}
+\usenavigationsymbolstemplate{}
+\usepackage{graphicx}
+\RequirePackage{etex}
+
+%\usepackage{continuations}
+\usepackage{latexsym}
+\usepackage{ifthen}
+\newboolean{shortversion}
+\setboolean{shortversion}{true}
+
+\usepackage{booktabs} % For formal tables
+\usepackage{comment}
+\usepackage[normalem]{ulem}
+
+
+\usepackage{varwidth}
+\usepackage[pdf]{pstricks}
+\usepackage{epstopdf}
+
+\usepackage{pgf}
+\usepackage{tikz-cd}
+
+\usepackage{mathtools} % subsumes amsmath
+%\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{stmaryrd}
+\usepackage{mathdots}
+\usepackage{subfig}
+\usepackage{framed}
+\usepackage{proof}
+\usepackage{bussproofs}
+\usepackage{helvet}
+\usepackage{palatino}
+\usepackage{inconsolata}
+\usepackage{tikz}
+\usepackage{multido}
+\usepackage{tabularx}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\usepackage{varwidth}
+\usepackage{comment}
+\usepackage{verbatim}
+
+%\usepackage[pdf]{pstricks}
+\usepackage{epstopdf}
+
+\usepackage{pgf}
+\usepackage{tikz-cd}
+
+\usepackage{forest}
+\usepackage{array}
+\usepackage{listings,amsfonts}
+
+\usetikzlibrary{matrix,shapes,arrows}
+%\usetikzlibrary{cd}
+
+
+%% Colours
+\definecolor{Navy}{RGB}{0,0,128}
+\definecolor{CornflowerBlue}{RGB}{100,149,237}
+\definecolor{Indigo}{RGB}{75, 0, 130}
+\definecolor{DeepPink}{RGB}{255,20,147}
+\definecolor{Salmon}{RGB}{250, 128, 114}
+\definecolor{Firebrick}{RGB}{178, 34, 34}
+\definecolor{DarkOrange}{RGB}{255, 140, 0}
+\definecolor{Orange}{RGB}{255, 165, 0}
+\definecolor{Green}{RGB}{0, 128, 0}
+\newcommand{\hicolour}{Firebrick}
+\newcommand{\themecolour}{Indigo}
+%\newcommand{\hi}[1]{\textcolor{\hicolour}{#1}}
+\newcommand{\hitheme}[1]{\textcolor{\themecolour}{#1}}
+%\newcommand{\blue}[1]{\textcolor{CornflowerBlue}{#1}}
+\newcommand{\redX}[1]{\textcolor{Crimson}{#1}}
+%\newcommand{\purple}[1]{\textcolor{DarkMagenta}{#1}}
+\newcommand{\orange}[1]{\textcolor{Orange}{#1}}
+\newcommand{\navy}[1]{\textcolor{Navy}{#1}}
+\newcommand{\fgreen}[1]{\textcolor{ForestGreen}{#1}}
+\newcommand{\dred}[1]{\textcolor{DarkRed}{#1}}
+
+
+\newcommand{\cdtype}[1]{\textcolor{Purple}{\bf{#1}}}
+\newcommand{\cdcons}[1]{\textcolor{DarkOrchid}{#1}}
+\newcommand{\cddest}[1]{\textcolor{ForestGreen}{#1}}
+\newcommand{\ctfunc}[1]{\textcolor{Navy}{\bf{#1}}}
+\newcommand{\cdfunc}[1]{\textcolor{RoyalBlue}{#1}}
+\newcommand{\ckword}[1]{\textcolor{Black}{\msf{#1}}}
+\newcommand{\cbin}[1]{\textcolor{Black}{\bf{#1}}}
+
+
+%% Syntax macros
+\newcommand{\synt}[1]{\hitheme{\textup{\sffamily #1}}}
+\newcommand{\bsynt}[1]{\blue{\textup{\sffamily #1}}}
+\newcommand{\rsynt}[1]{\red{\textup{\sffamily #1}}}
+\newcommand{\psynt}[1]{\purple{\textup{\sffamily #1}}}
+\newcommand{\osynt}[1]{\orange{\textup{\sffamily #1}}}
+
+\newcommand{\K}{$\mathbb{K}$}
+\def\CC{{C\nolinebreak[4]\hspace{-.05em}\raisebox{.4ex}{\tiny\bf ++}}}
+
+%% Relation macros
+\newcommand{\rto}{\to\!\!\!\!\to}
+\newcommand{\bulletarrow}[1]{\xrightarrow{#1}\smash{\!\!^{\bullet}\;}}
+\newcommand{\rtoarrow}[1]{\xrightarrow{#1}\!\!\!\!\to}
+
+%% Mark
+\newcommand\mrk[2][gray!50]{{%
+  \setlength{\fboxsep}{0pt}%
+  \colorbox{#1}{#2\strut}%
+}}
+
+%% Wide itemize
+\newenvironment{wideitemize}{\itemize\addtolength{\itemsep}{0.5em}}{\enditemize}
+
+%% Beamer templating
+\setbeamertemplate{frametitle}[default][center]
+\setbeamertemplate{footline}{
+  \centerline{\textcolor{gray}{\insertframenumber/\inserttotalframenumber}
+  \vspace{1mm}}}
+
+% newmacros
+
+%\newcommand{\escmathcom}[3]{ \newcommand{#1}[#2]{\mbox{#3}}}
+%\escmathcom{\msf}{1}{$\mathsf{#1}$}
+
+\newcommand{\escmathcom}[3]{ \newcommand{#1}[#2]{\mbox{#3}}}
+
+\escmathcom{\bsf}{1}{$\mathbf{#1}$}
+
+\escmathcom{\defeq}{0}{$ \ := \ $}
+\escmathcom{\dtdef}{0}{$ \ =_{dt} \ $}
+
+
+\escmathcom{\mcal}{1}{$\mathcal{#1}$}
+\escmathcom{\msf}{1}{$\mathsf{#1}$}
+\escmathcom{\SEP}{0}{$ \ \triangleright \ $}
+\escmathcom{\LANG}{0}{$ \langle \ $}
+\escmathcom{\RANG}{0}{$ \ \rangle $}
+
+\escmathcom{\ft}{0}{$ \mbox{\it ft} $}
+\escmathcom{\tys}{0}{$ \mbox{\it ts} $}
+\escmathcom{\vs}{0}{$ \mbox{\it vs} $}
+\escmathcom{\ks}{0}{$ \mbox{\it ks} $}
+\escmathcom{\fc}{0}{$ \mbox{\it fc} $}
+\escmathcom{\es}{0}{$ \mbox{\it es} $}
+
+
+\sloppy
+
+
+%\tikzcdset{every label/.append style = {font = \small}}
+
+\title{\sf From schedulability analysis \\ to realistic CPU schedulers}
+
+\author{\sf \Large Paolo Torrini \\
+  \large joint work with Sophie Quinton and Pascal Fradet}
+
+\institute{\sf \large INRIA-Alpes Grenoble \\
+  \quad \\ }
+
+\date{\sf \small RT-PROOFS Meeting 10.11.2020 }
+
+\begin{document}
+
+%\begin{frame}[plain]
+%  \titlepage
+%\end{frame}
+
+%\begin{frame}
+%\tableofcontents
+%\end{frame}
+
+\begin{frame}[fragile]{General idea (for FPP/ID)}
+
+Drift represented as vector $\delta$ of real factors (one for each
+clock). Generally non-monotonic for RTA (period and cost are
+covariant).
+
+  
+$$ R_i \ = \ C_i \ + \ \Sigma_{j < i} \ \lceil R_i / P_j
+\rceil * C_j $$
+$$ R^{\rho}_i \ = \ C_i * \rho_i \ + \ \Sigma_{j < i} \ \lceil
+R^{\rho}_i / P_j * \rho_j \rceil * C_j * \rho_j $$
+
+
+$$ \delta \ = \ R^{\rho}_i \ - \ R_i $$
+
+therefore,
+
+$$ R^{\rho}_i \ = \ R_i \ + \ \delta $$
+
+and, abbreviating by $ A_j \ := \ \lceil R_i / P_j \rceil $ and $
+A^{\rho}_j \ := \ \lceil (R_i + \delta) / P_j * \rho_j \rceil $ 
+\begin{gather} \label{cond1}
+\delta \ = \ C_i * (\rho_i \ - \ 1) \ + \ \Sigma_{j < i} \ (A^{\rho}_j *
+\rho_j \ - \ A_j) * C_j
+\end{gather}
+
+%$$\delta \ = \ C_i * (\rho_i \ - \ 1) \ + \ \Sigma_{j < i} (A^{\rho}_j *
+%\rho_j \ - \ A_j) * C_j$$
+
+
+\end{frame}
+
+\begin{frame}[fragile]{Consequences}
+
+Equation \ref{cond1} shows that $\delta$ can be defined without
+reference to $R^{\rho}_i$.
+
+\quad \\
+
+Assume we $ | \delta | \leq \Delta$ where $\Delta$ is given.
+
+\quad \\
+
+Basic observation: if $\Delta$ is small, computing $R^{\rho}_i$ by
+means of Eq. \ref{cond1} can be more convenient than rerunning RTA
+with the drifts.
+
+\quad \\
+
+Definition (proposed): given a plain model $M$, drifts $\rho$, and
+$\Delta \geq 0$, the drift model $(M, \rho)$ is $\Delta$-robust, when
+Eq. \ref{cond1} has at least a solution with $ | \delta | \leq
+\Delta$.
+
+\quad \\
+
+Let's abbreviate this with the expression 
+$$ \exists d. \ \mathsf{wcrt\_drift} \ M \ \rho \ d \ \land \
+| d | \leq \Delta $$
+
+
+\end{frame}
+
+\begin{frame}[fragile]{Further observations (monotonicity)}
+
+
+We can then define formally the predicate
+
+$$ \msf{robust} \ M \ \Delta \ := \ \lambda r. \ \exists
+d. \ \mathsf{wcrt\_drift} \ M \ r \ d \ \land \ | d | \leq \Delta $$
+
+\quad
+
+Question: is there an order that makes this property monotonic?
+\\ That is, is there a $\sqsubseteq$ such that
+
+$$ \msf{robust} \ M \ \Delta \ \rho^1 \ \land \ \rho^2 \sqsubseteq
+\rho^1 \to \msf{robust} \ M \ \Delta \ \rho^2 $$
+
+Conjecture (with full preemption): order on matrixes $X$ of the drift
+differences $\rho_{i} - \rho_{j}$
+
+$$ X^2 \sqsubseteq X^1 \ := \ \forall i j, \ X^2_{ij} \leq X^1_{ij} $$
+
+\end{frame}
+
+
+
+\end{document}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+
+\begin{frame}[fragile]{\sf Formal development in Coq}
+
+\begin{center}
+\includegraphics[height=19em]{plan2}
+\end{center}
+  
+\end{frame}
+
+
+\begin{frame}{Adding the scheduler state}
+
+\begin{center}
+\includegraphics[height=18em]{schedmod2}
+\end{center}
+
+\end{frame}
+
+
+\begin{frame}{\sf Activations}
+
+  CPU time vs. Scheduler activation time \\
+
+  \quad \\
+  
+  Different models of scheduler activation:
+  \begin{itemize}
+  \item quantum based: scheduler activated at regular intervals
+  \item event based: scheduler activated by each relevant event
+
+\pause
+    
+\item neutral approach (ours):
+\begin{itemize}
+\item activations triggered either by timer or schedule-related events
+\item time slices 
+\end{itemize}  
+\end{itemize}
+
+\quad \\
+  
+\begin{center}
+\includegraphics[height=2em]{time1}
+\end{center}
+
+  
+%\quad \\
+%  
+%  W.r.t. response time analysis: \\ \quad match different ways
+%  (e.g. quantum-based vs. task-based) \\ \quad to account for scheduling
+ % overheads (e.g. jitter, context switching)
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Scheduler parameters}
+  
+
+  \begin{itemize}
+    \item Architectural policies (AP)
+    \begin{itemize}
+    \item single-queue: monocore, global,
+    \item multi-queue: partitioned, semi-partitioned
+    \end{itemize}
+
+\pause
+    
+  \item Scheduling policies (SP)
+    \begin{itemize}
+    \item task-based: FP, TDMA
+    \item job-based: FCFS, EDF, RR, LLF
+    \end{itemize}
+
+\pause
+    
+   \item Locking protocols (LP)   
+    \begin{itemize}
+    \item blocking: suspension, spinning
+    \item non-preemptive critical sections, priority inheritance
+    \end{itemize}
+  \end{itemize}  
+         
+\end{frame}
+
+
+
+\begin{frame}[fragile]{\sf Concrete job type and sectioning }
+  
+\begin{lstlisting}[escapeinside=!?]
+Record Job : Type := {
+  ... 
+  cost : duration ;
+ 
+  non_preemptive_slices : list (instant * duration) ;
+
+  critical_sections : list (list resource_id * instant * duration)
+}.
+\end{lstlisting}  
+
+\quad \\
+
+  Preemption model: implicit in job (or task) definitions \\
+
+    \quad \\
+
+\pause
+    
+  Critical sections:
+   \begin{itemize}
+    \item maximal static specification included in job (or task)
+      definitions
+
+\pause 
+      
+    \item dynamic account as sequence of lock events \\ (arrivals of
+      lock requests and lock release notifications)
+    \item need to check consistency of lock events with static spec
+  \end{itemize}
+
+%\quad \\
+%  
+%  W.r.t. response time analysis: \\ \quad match different ways
+%  (e.g. quantum-based vs. task-based) \\ \quad to account for scheduling
+ % overheads (e.g. jitter, context switching)
+  
+\end{frame}
+
+
+
+
+
+\begin{frame}{Activation trace model}
+
+\small 
+Abstract model 'sliced' by scheduler activations:
+
+\quad \\
+  
+\begin{center}
+\includegraphics[height=11em]{simul2}
+\end{center}
+
+\quad \\
+
+\small Scheduler state affected by jobs arrivals, locking requests and
+release notifications in previous slice, determines scheduling in the
+next. \\
+
+\quad \\
+
+\small Service (possibly) affected by locking requests in current
+slice.
+
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Generic approach }
+
+Functional model parametrized with architecture, scheduling policy,
+locking protocol \\
+
+  \quad \\
+
+\pause
+  
+Operational specification, based on a structured notion of scheduler
+state and small step transitions \\
+
+  \quad \\
+
+General approach: define a domain-specific language based on state
+transitions:
+\begin{itemize}
+\item internal transitions (scheduler actions)
+\item external system transitions (arrivals)
+\end{itemize}
+
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Scheduler state }
+
+\begin{lstlisting}[escapeinside=!?]
+  Record SchedState : Type := ...
+\end{lstlisting}  
+
+\quad \\
+
+ Scheduler datastructures: 
+   \begin{itemize}
+   \item Ready-queues: \quad $\msf{core\_id} \to \msf{list}
+     \ \msf{job\_id}$
+
+    \item Currently executing: \quad $\msf{core\_id} \to \msf{option
+      \ job\_id} $
+
+    \item Lock requests: \quad $\msf{resource\_id} \to \msf{list}
+      \ (\msf{job\_id} * \msf{instant})$ 
+    \end{itemize}
+      
+    \quad \\
+
+\pause 
+    
+    Dynamic job information (dynamic priority, remaining budget,
+    received service): stored pointwise in a mutable environment
+    (\msf{job\_info} extends concrete \msf{Job}) \\
+
+    \quad \\
+    
+    \qquad     $ \msf{Env} : \ \msf{job\_id} \ \to \ \msf{job\_info} $  
+
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Generic implementation}
+
+Scheduler routine: sequence of internal state transitions
+
+\quad \\
+    
+\begin{lstlisting}[escapeinside=!?]  
+Definition StateTrans (arv: list Job) (lev: list lock_event)
+                      AP SP LP : SchedState -> SchedState :=
+  update_job_environment arv >>
+  update_ready_queues >>
+  update_remaining_budget >>
+  manage_lock_requests LP lev >>
+  update_received_service >>
+  update_priorities SP >>
+  preempt_and_schedule AP    
+\end{lstlisting}
+    
+\end{frame}
+
+
+
+
+\begin{frame}{\sf Implementing policies}
+
+  Uniform implementation of task- and job-based policies based on
+  \msf{job\_info} (and \msf{task\_info})
+
+  \quad \\
+
+\pause
+  
+  LLF (least laxity first): example of dynamic policy \\
+
+  \quad \\
+
+  \qquad $\msf{laxity} \ = \ (\msf{absolute\_deadline} -
+ \msf{current\_time}) - \msf{due\_service}$ 
+
+  \quad \\
+
+  \pause
+  
+  
+ TDMA: comparatively difficult, implemented adding a task queue \\
+
+  \quad \\
+
+\pause
+
+  In general, \\
+
+  \quad \\
+
+  \qquad $\msf{priority} \ := \ \msf{option} \ \msf{task\_priority} \ * \ \msf{job\_priority}$
+
+  \quad \\
+  
+  \qquad $\sqsubseteq$ : \ based on lexicographic order  \\
+
+
+
+ 
+\end{frame}
+
+
+
+\begin{frame}[fragile]{\sf Traces}
+
+\begin{lstlisting}[escapeinside=!?]
+  Record ModelFrame : Type := MF { ...
+    sched_state : SchedState }.
+\end{lstlisting}  
+
+\quad \\
+
+\pause
+
+\begin{lstlisting}[escapeinside=!?]
+  Record Slice (arv: arrival_seq) : Type := SL {
+    inner_trace : list ModelFrame ;
+    slice_start := hd_error inner_trace ;
+    slice_end := hd_error (rev inner_trace) ;
+    slice : WFSlice arv inner_trace }.
+\end{lstlisting}  
+
+\quad \\
+
+\pause
+
+\begin{lstlisting}[escapeinside=!?]
+  Inductive SchedTrace arv (ls: list (Slice arv)) := ...
+\end{lstlisting}  
+
+\quad \\
+
+
+\qquad $\forall ls. \ \msf{SchedTrace} \ arv \ ls \to \exists
+sch. \ \msf{Spec} \ arv \ sch \ \land \ ls \sim sch $
+ 
+
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Conclusions and further work }
+  
+  \begin{itemize}
+  \item \emph{in progress}: abstract scheduler specification
+    \begin{itemize}
+    \item neutral w.r.t activation model
+    \item parametrized by AP, SP and LP
+
+      \quad \\
+
+\pause
+      
+   \end{itemize} 
+    \item \emph{next step}: \\
+    \begin{itemize}
+    \item interface to Prosa models: \\ agreement btw.  scheduler
+      instances and Prosa specifications \\ \quad \\ Scheduler
+      Input/Output $\sim$ Prosa Arrival Seq./Schedule
+      
+    \quad \\
+
+\pause
+      
+   \end{itemize} 
+  \item \emph{further on}:
+   \begin{itemize}
+    \item extraction / refinement to concrete scheduler implementations
+    \end{itemize}  
+  \end{itemize}
+  
+\end{frame}
+
+
+
+\end{document}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+
+\begin{frame}[fragile]{\sf Generic approach }
+
+ Functional model parametrized with architecture, scheduling policy,
+ locking protocol \\
+
+  \quad \\
+
+\pause
+  
+ Operational specification, based on a structured notion of scheduler
+ state and small step transitions \\
+
+  \quad \\
+ 
+ Scheduler datastructures: 
+   \begin{itemize}
+   \item Ready-queues: \quad $\msf{core\_id} \to \msf{list}
+     \ \msf{job\_id}$
+
+    \item Currently executing: \quad $\msf{core\_id} \to \msf{option
+      \ job\_id} $
+
+    \item Lock requests: \quad $\msf{resource\_id} \to \msf{list}
+      \ (\msf{job\_id} * \msf{instant})$ 
+    \end{itemize}
+      
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Generic implementation}
+
+    Dynamic job information (dynamic priority, remaining budget,
+    received service) is stored pointwise in a mutable environment
+    (\msf{job\_info} extends concrete \msf{job}) \\
+
+    \quad \\
+    
+    \qquad     $ \msf{Env} : \ \msf{job\_id} \ \to \ \msf{job\_info} $  
+
+    \quad \\
+
+\pause
+    
+\begin{lstlisting}[escapeinside=!?]  
+Definition StateTrans AP SP LP (arv: arrival_seq)
+       : SchedState -> SchedState :=
+  update_job_environment arv >>
+  update_ready_queues >>
+  update_remaining_budget >>
+  manage_lock_requests LP >>
+  update_received_service >>
+  update_priorities SP >>
+  preempt_and_schedule AP    
+\end{lstlisting}
+    
+\end{frame}
+
+\begin{frame}[fragile]{\sf Concrete job type }
+  
+\begin{lstlisting}[escapeinside=!?]
+Record job : Type := J {
+ tid : task_id ;
+ arrival_time : instant ;
+ arrival_core : core_id ;
+ relative_deadline : duration ;
+ 
+ cost : duration ;
+ 
+ non_preemptive_slices : list (instant * duration) ;
+ 
+ critical_sections : list (list resource_id * instant * duration)
+}.
+\end{lstlisting}  
+
+\end{frame}
+
+
+\begin{frame}{\sf Sectioning}
+
+  \begin{itemize}
+  \item Preemption model: implicit in job (or task) definitions \\
+
+    \quad \\
+
+\pause
+    
+  \item Critical sections:
+   \begin{itemize}
+    \item maximal static specification included in job (or task)
+      definitions
+
+\pause 
+      
+    \item dynamic account as sequence of lock events \\ (arrivals of
+      lock requests and lock release notifications)
+    \item need to check consistency of lock events with static spec
+  \end{itemize}
+  \end{itemize}
+
+%\quad \\
+%  
+%  W.r.t. response time analysis: \\ \quad match different ways
+%  (e.g. quantum-based vs. task-based) \\ \quad to account for scheduling
+ % overheads (e.g. jitter, context switching)
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Prosa scheduling model }
+
+\begin{lstlisting}[escapeinside=!?]  
+  Definition time := nat.  (* discrete time *) Variable Job: Type.  (*
+  ...: eqType. *)
+
+  Variable ProcState: Type.    (* Class ... *)
+  Variable: is_scheduled: ProcState -> Job -> Core -> bool.
+  Variable: receiving_service: ProcState -> Job -> nat.
+  
+  Definition arrival_seq := time -> list Job. (* ... seq Job. *)
+  
+  Definition schedule := time -> ProcState.
+
+  Definition PriorityRel := time -> Job -> Job -> Prop.
+
+  Definition AbsModel (P: PriorityRel) :=
+                         arrival_seq -> schedule -> Prop.
+  
+  Variable P: PriorityRel.
+  Definition RespectsPrior: AbsModel P := ... 
+\end{lstlisting}
+
+\end{frame}
+
+
+\begin{frame}{CPU scheduling example (FPP)}
+
+\begin{center}
+\includegraphics[height=18em]{sched2}
+\end{center}
+
+\end{frame}
+
+
+\begin{frame}{Adding the scheduler state}
+
+\begin{center}
+\includegraphics[height=18em]{schedmod2}
+\end{center}
+
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Model parameter: architecture policies}
+  
+
+CPU cores:
+    \begin{itemize}
+    \item mono-core
+    \item multi-core: different policies  
+      \begin{itemize}       
+    \item global: a single ready-queue, jobs can migrate freely 
+    \item partitioned: each core has its ready-queue, no job migration
+    \item clustered: cores grouped in clusters, a ready-queue for each cluster
+    \item task-level migration: each arriving job is assigned a ready
+      queue
+    \end{itemize}  
+    \end{itemize}
+
+\quad \\
+
+CPU speed:
+    \begin{itemize}
+    \item fixed speed
+    \item variable speed   
+    \end{itemize}  
+    
+\end{frame}
+
+\begin{frame}[fragile]{\sf Model parameter: scheduling policies }
+  
+  \begin{itemize}
+    \item FP: fixed task priorities (T, S, P/NP)
+    \item TDMA: cyclic task execution (T, ST, P)
+    \item FCFS: first-come first-served (J, D, NP)
+    \item EDF: earliest deadline first (J, D, usually P)
+    \item RR (Round Robin): cyclic job execution (J, SD, P)
+    \item LLF: least laxity first (J, TD, usually P)
+   \end{itemize}   
+
+  \quad \\
+  
+  \small
+  
+  \begin{itemize}
+  \item[**] T (task-based), J (job-based)
+  \item[**] S (static), ST (statically timed), SD (statically-timed
+    dynamic), \\ D (dynamic), TD (timed dynamic, sevice-based)
+  \item[**] P (preemptive), NP (non-preemptive)
+  \end{itemize}   
+  
+\end{frame}
+
+
+\begin{frame}{\sf Model parameter: locking protocols}
+
+Lock manager : \\ determines the behaviour of the scheduler
+in presence of critical sections, i.e. of resources that can be locked
+by some jobs and block some others.
+  
+\qquad \\
+
+\begin{itemize}
+\item policies for blocked jobs: 
+  \begin{itemize}
+  \item suspension (move the job back to the waiting queue)
+  \item spinning (leave the job on the processor)
+  \end{itemize}  
+\item policies for execution of critical sections:
+  \begin{itemize}
+  \item in place
+  \item centralized critical sections
+  \end{itemize}    
+\item scheduling policies to avoid priority inversions and transitive
+  interference
+  \begin{itemize}
+  \item increase the priority of the critical job
+  \item make critical sections non-preemptive
+  \end{itemize}    
+\end{itemize}    
+
+\end{frame}
+
+
+
+\begin{frame}{\sf Actions and events}
+  
+  Scheduling-relevant events:
+  \begin{itemize}
+  \item job arrival, deadline
+  \item lock request (-$>$ locking, blocking), unlocking (-$>$
+    unblocking)
+  \item job completion, self-suspension 
+  \end{itemize}
+
+\qquad \\
+
+  Scheduler actions:
+  \begin{itemize}
+  \item ready-enqueue jobs, (re)compute priorities 
+  \item compute remaining budget, received service (timed)
+  \item schedule, preempt
+  \item manage lock information, assign resources (lock manager)
+  \end{itemize}
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Scheduler states }
+  
+\begin{lstlisting}[escapeinside=!?]
+Record SchedState : Type := SST {
+
+  (* Environments *)
+  task_env : task_id -> task_info ; (* task environment *)   
+  job_env : job_id -> job_info ;  (* job environment *)
+  
+  (* Timer *)
+  ActivationTime : instant ;
+  
+  (* Scheduling manager *)  
+  active_task_queues : core_id -> list task_id ; 
+  active_job_queues : core_id -> task_id -> list job_id ; 
+  currently_executing : core_id -> option job_id ;  
+
+  (* Lock manager *)
+  locking_reqs : res_id -> list (job_id * time) ; 
+  locked_res : res_id -> option (job_id * list time) ;
+  }.
+\end{lstlisting}  
+
+\end{frame}
+
+\begin{frame}[fragile]{\sf Model states }
+  
+\begin{lstlisting}[escapeinside=!?]
+Record ModelFrame : Type := MF {
+    
+  (* Abstract model time *)
+  ModelTime : instant ; 
+
+  (* for the scheduling manager *)
+  job_arrivals : list (time * list job) ;
+
+  (* for the lock manager *)
+  lock_events : list (time * list levent) ;
+
+  (* scheduler state *)
+  sched_state : SchedState ;
+  }.
+\end{lstlisting}  
+
+\end{frame}
+
+\begin{frame}[fragile]{\sf Jobs }
+  
+\begin{lstlisting}[escapeinside=!?]
+Record job : Type := J { jid : job_id ; tid : task_id ;
+    arrival_time : instant ;
+    arrival_core : core_id ;
+    rel_deadline : duration ;   
+    cost : duration ;
+    np_slices : list (instant * duration) ;
+    critical_secs : list (list res_id * instant * duration) }.
+\end{lstlisting}  
+\begin{lstlisting}[escapeinside=!?]
+Record job_info : Type := JI { arrival_info : job ;
+    last_enqueued : option instant ;
+    received_service : duration ;
+    current_core : core_id ;
+    task_priority : option nat ;   
+    task_remaining_budget : option duration ;
+    job_priority : option nat ; 
+    job_remaining_budget : option duration }.     
+\end{lstlisting}  
+
+\end{frame}
+
+\begin{frame}[fragile]{\sf Scheduler state update }
+
+Policies: AP (architecture), SP (scheduling), LP (locking).
+  
+\quad
+
+\begin{lstlisting}[escapeinside=!?]
+Definition SchedStateUpdate AP SP LP :
+                      ModelFrame -> ModelFrame :=
+  AM_update_task_env >>
+  AM_update_job_env >>
+  AM_update_active_queues AP >>
+  (**)
+  LM_update_lock_reqs >>
+  LM_update_locks LP >>
+  (**)
+  SM_update_task_priorities AP SP LP >>
+  SM_update_job_priorities AP SP LP >>
+  SM_schedule AP LP   
+\end{lstlisting}  
+
+\end{frame}
+
+\begin{frame}[fragile]{\sf Model traces }
+
+\begin{lstlisting}[escapeinside=!?]
+Definition WholeSlice := ... 
+\end{lstlisting}  
+
+\begin{lstlisting}[escapeinside=!?]
+Record Slice (arv: Arrival_seq) : Type := SL {
+  startS : ModelFrame ;
+  endS : ModelFrame ;
+  slice : WholeSlice arv startS endS ;
+}.
+\end{lstlisting}  
+
+\begin{lstlisting}[escapeinside=!?]
+CoInductive CoSliceTrace (arv: Arrival_seq) :
+   ModelFrame -> ModelFrame -> Prop :=  
+  CoSliceTraceCons : forall s0 s1 s2,
+    CoSliceTrace arv s0 s1 ->
+    WholeSlice arv s1 s2 ->
+    CoSliceTrace arv s0 s2.
+\end{lstlisting}  
+
+\end{frame}
+
+\begin{frame}[fragile]{\sf Conclusions and further work }
+  
+  \begin{itemize}
+  \item \emph{in progress}: \\ abstract scheduler specification
+    \begin{itemize}
+    \item neutral w.r.t activation model
+    \item parametrized by architecture, SP and LP
+    \item interface with the (more abstract) Prosa
+      model: \\ \quad \\ Scheduler Input/Output $\sim$ Prosa Arrival
+      Seq./Schedule
+      
+  \quad \\
+  \item agreement btw. scheduler instance and Prosa model 
+   \end{itemize} 
+  \item \emph{further on}: \\ refinement to implementations of concrete
+    schedulers
+  \end{itemize}
+  
+\end{frame}
+
+
+\end{document}
+\begin{frame}[fragile]{\sf RT-Proofs Project}
+
+  \qquad Formal Proofs for Real-Time Systems
+
+  \quad \\
+
+  \qquad \qquad INRIA-Alpes (SPADES Team), \\
+  \qquad \qquad Verimag (PACSS Team), \\
+  \qquad \qquad MPI\_SWS Kaiserslautern, \\
+  \qquad \qquad TU Braunschweig, \\
+  \qquad \qquad Onera Toulouse
+
+  \quad \\
+  
+  \qquad In general, Prosa and applications: \\
+
+  \quad \\
+
+    \qquad \huge \purple{\texttt{https://rt-proofs.inria.fr/}}
+    
+   
+\end{frame}
+
+
+\end{document}
+
+
+\begin{frame}[fragile]{\sf Schedulability analysis and scheduling }
+
+  \begin{itemize}
+  \item \purple{Schedulability analysis}: given an arrival sequence A
+    and a scheduling policy P, is A schedulable under P?
+  \item Prosa model:
+  \begin{enumerate}
+    \item \purple{scheduling policy} $P$ (at least) specified as a relation
+    \item \purple{abstract relation} $M$ between arrival sequences and
+      schedules, satisfying $P$
+  \end{enumerate}
+  \item New problem: ideally, we would like to \purple{formally
+    develop schedulers} that satisfy a given Prosa analysis by
+    construction.
+  \item Main steps:  
+    \begin{enumerate}
+    \item refine $M$ to the \purple{abstract design specification} $D$
+      of a scheduler, parametric in $P$
+    \item for a given $P$, refine $D$ to a \purple{correct
+      implementation}.
+    \end{enumerate}  
+  \end{itemize}
+
+\end{frame}
+
+
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{frame}[fragile]{\sf Scheduling in Prosa }
+
+\begin{lstlisting}[escapeinside=!?]
+model/schedule/priority_driven.v
+
+  (** Given any job arrival sequence... *)
+  Variable arr_seq : arrival_sequence Job.
+
+  (** ...and an ideal uniprocessor schedule of these jobs, *)
+  Variable sched : schedule (ideal.processor_state Job).
+
+  (** we say that a JLDP policy ...*)
+  Context `{JLDP_policy Job}.
+
+  (** 
+  ...is respected by the schedule iff, at every preemption point, the
+     priority of the scheduled job is higher than or equal to the priority of
+     any backlogged job. *)
+  Definition respects_policy_at_preemption_point :=
+    forall j j_hp t,
+      arrives_in arr_seq j ->
+      preemption_time sched t ->
+      backlogged sched j t ->
+      scheduled_at sched j_hp t ->
+      hep_job_at t j_hp j.
+      
+behaviour/schedule.v
+
+  (** * Schedule Representation *)
+
+  (** In Prosa, schedules are represented as functions, which allows us to model
+    potentially infinite schedules. More specifically, a schedule simply maps
+    each instant to a processor state, which reflects state of the computing
+    platform at the specific time (e.g., which job is presently scheduled). *)
+
+  Definition schedule (PState : Type) := instant -> PState.
+  
+behaviour/arrival_sequence.v
+  
+  (** We begin by defining a job arrival sequence. *)
+  Section ArrivalSequence.
+
+  (** Given any job type with decidable equality, ... *)
+  Variable Job: JobType.
+
+  (** ..., an arrival sequence is a mapping from any time to a (finite)
+    sequence of jobs. *)
+  Definition arrival_sequence := instant -> seq Job.
+
+  End ArrivalSequence.
+\end{lstlisting}
+
+\end{frame}
+
+
+\begin{frame}
+  \section{Introduction}
+  \huge \it \purple{Introduction: \\
+                  \qquad deep and shallow embeddings}
+\end{frame}
+
+
+\begin{frame}{\sf Translating between models}
+
+  Common problem in CS: \\ \qquad \\
+
+different models based on different \blue{languages}, that should
+\dred{behave} in a \purple{provably equivalent} way.
+
+\begin{center}
+\includegraphics[height=10em]{systemFig5}
+\end{center}
+
+\end{frame}
+
+\begin{frame}{Verified compilation}
+
+\begin{itemize}
+\item compilation as translation from source language $LS$ to target
+  language $LT$
+\item verified compiler (soundness condition) \\ 
+
+  \qquad $C: \ LS \to \msf{option} \ LT$ \\ for each program $p:
+  \ LS$, \\ \qquad if $C \ p = \msf{Some} \ p'$, then $ Behav_T \ p'
+  \subseteq Behav_S \ p $
+\item verification guarantee: when compilation succeeds, the target
+  code behaves like the source code
+\item further: linking, the context problem, separate compilation,
+  secure compilation
+\item looking beyond soundness: \\ 
+  \qquad $ Behav_T \ p' \sim Behav_S \ p $
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{\sf Shallow and deep embedding}
+Representing an object language in the metalanguage:
+
+\begin{itemize}
+\item \redX{shallow embedding}: just a semantic representation
+\begin{itemize}
+\item terms represented denotationally (e.g. use of monads for
+  side-effects)
+\item evaluation delegated to the metalanguage
+\end{itemize}  \quad \\  
+\item \redX{deep embedding}: AST represented by abstract datatypes
+\begin{itemize}
+ \item operational semantics explicitly defined
+ \item interpreter needed
+\end{itemize}   
+\end{itemize}
+\end{frame}
+
+\begin{frame}{CompCert}
+
+\begin{itemize}
+\item CompCert C: verified compiler, breaks down the translation into
+  intermediate steps (9 main passes)
+\item each pass associated to a specific language (deeply embedded)
+\item verified optimisations carried out mainly at CFG level (RTL)
+\item each compilation step given by syntax-to-syntax translation and
+  proof of semantic preservation (forward simulation, turned backward
+  by determinism of the target)
+\item various assembly backends, including RISC-V
+\item verification in Coq, actual compiler in OCaml
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{Shallow embedding approach}
+
+\begin{itemize}
+\item deeply embedded core: low-level language
+\item higher-level languages specified using e.g. record types
+\item analogy with extending core language with macros 
+\item execution as computation in the metalanguage 
+\item the theorem prover is the compiler (without the need to
+  implement an executable semantics)
+\item extensibility for free, no real syntax  
+\end{itemize}
+
+\end{frame}
+
+
+\begin{frame}[fragile]{Shallow embedding example: a monadic language}
+  
+\begin{lstlisting}[mathescape] 
+Parameter St : Type.
+
+Definition SM (T: Type) : Type := St -> (T * St).
+
+Definition ret {T: Type} (a: T) : SM A :=
+  fun s => (a , s).
+
+Definition bind {T1 T2: Type} (m: SM T1) (f: T1 -> SM T2) : SM T2 :=  
+  fun s => match m s with (a, s') => f a s' end.
+\end{lstlisting}
+  
+\end{frame}
+
+\begin{comment}
+Notation $''$'perform' x ':=' m 'in' e$''$ := (bind m (fun x => e)).
+\end{comment}
+
+\begin{frame}[fragile]{Abstract deep embedding: example (1)}
+  
+\begin{lstlisting}[escapeinside=!?]
+Parameters Id St : Type.
+Inductive Exp : Type := Var (x: Id)
+    | Val (T: Type) (a: T)
+    | Bind (x: Id) (e1 e2: Exp) 
+    | XCall (T1 T2: Type) (xf: St -> T1 -> (T2 * St)) (e: Exp).
+
+Variable TEnv : Exp -> Id -> option Type.
+Inductive Typing (e: Exp) (T: Type) : Type := ...
+
+Variable Env : Exp -> Id -> option {T: Type | T}.
+Inductive Step (c1 c2: (Exp * St)) : Type := ...
+
+Fixpoint OpInt (e: Exp) (s: St) : {T: Type | T * St} := ...  
+\end{lstlisting}
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{Abstract deep embedding: example (2)}
+  
+\begin{lstlisting}[escapeinside=!?]
+Parameters Typ Value Id St : Type.
+Inductive Exp : Type := Var (x: Id)
+    | Val (v: Value)
+    | Bind (x: Id) (e1 e2: Exp) 
+    | XCall (T1 T2: Typ) (xf: St -> T1 -> (T2 * St)) (e: Exp).
+
+Parameter TypInt : Typ -> Type.
+Parameter ValInt : Value -> {T: Type | T}.
+
+Variable TEnv : Exp -> Id -> option Typ.
+Inductive Typing (e: Exp) (t: Typ) : Type := ...
+
+Variable Env : Exp -> Id -> option Value.
+Inductive Step (c1 c2: (Exp * St)) : Type := ...
+
+Fixpoint OpInt (e: Exp) (s: St) : Value * St := ...
+Definition OpInt' := (ValInt ;; id) o OpInt. 
+\end{lstlisting}
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{Extending the language: example (1)}
+
+Add conditional statements: \\ \quad \\
+
+Shallow embedding (add a definition, perfectly modular)
+
+\begin{lstlisting}[escapeinside=!?]
+  Definition if_then_else (t: Type) (a0: bool) (a1 a2: M t) :=
+     bind (ret a0) (fun x => if x then a1 else a2).  
+\end{lstlisting}
+
+
+\qquad \\
+
+Deep embedding (add a constructor, new datatype, refactoring needed)   
+  
+\begin{lstlisting}[escapeinside=!?]
+  Inductive Exp : Type :=
+     ...
+     | IfThenElse (v: Value) (e1 e2: Exp)
+     ... 
+\end{lstlisting}
+  
+\end{frame}
+
+
+
+\begin{frame}{\sf Translation between deep embeddings}
+
+\begin{center}
+\includegraphics[height=8em]{deepFig1}
+\end{center}
+
+\quad \\
+
+Prove semantic equivalence by
+\begin{enumerate}
+\item defining a translation on the syntax
+\item making an inductive proof on the semantics
+\end{enumerate}  
+
+\end{frame}
+
+
+
+\begin{frame}{\sf Shallow embedding: strengths and weaknesses}
+
+Good:
+  
+  \begin{itemize}
+  \item no syntactic overhead \\ (just unfold definitions or compute with them)
+  \item easy to extend the language \\ (just add new definitions)  
+  \end{itemize}  
+
+Bad:
+  
+  \begin{itemize}
+  \item no pattern-matching on the syntax
+  \item difficult to modify the semantics \\ (definitions are based on
+    a specific one)
+  \item difficult to represent syntax-leval manipulations --
+    e.g. small-step semantics, language translations
+  \end{itemize}
+
+\end{frame}
+
+
+\begin{frame}{\sf Deep embedding: strengths and weaknesses}
+
+Good:
+  
+  \begin{itemize}
+  \item syntax as an object (reification), separated from the
+    semantics \\
+  \item pattern-matching on syntax: \\
+    easy to manipulate the syntax, to modify the semantics, to
+    reason about small steps, to define translations
+  \end{itemize}  
+
+Bad:
+  
+  \begin{itemize}
+  \item syntax overhead  
+  \item costlier to extend the language 
+  \end{itemize}
+
+\end{frame}
+
+
+
+\begin{frame}{\sf Reification and reflection between shallow and deep}
+
+\begin{center}
+\includegraphics[height=9em]{deepFig3}
+\end{center}
+
+Translate between shallow and deep embedding:
+\begin{enumerate}
+\item translation from the syntax into the shallow embedding
+  (\purple{reflection})
+\item prove that reflection preserves the semantics (\purple{Equiv})
+\item (outside Coq) translation of the shallow embedding to the
+  corresponding syntax (\redX{reification})
+\item given a shallow term, verify that reflecting its reification
+  gives an equal term (\purple{Eq}).
+\end{enumerate}
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Reflection example}
+
+%Reification: Shallow $\to$ Deep (outside Coq)
+
+%Reflection: Deep $\to$ Shallow (Coq function)
+
+\begin{lstlisting}[escapeinside=!?]
+Fixpoint ReflInt (e: Exp) (s: St) : {T: Type | T * St} :=
+  ...
+  Val ...        => ret ...
+  Bind ...       => bind ...
+  IfThenElse ... => if_then_else ...
+  ...
+\end{lstlisting}
+
+\begin{lstlisting}[escapeinside=!?]
+Lemma SemEq : forall e s, OpInt' e s = ReflInt e s.
+Proof ... (by induction on expressions?)
+\end{lstlisting}
+
+\quad \\
+
+Notice: actually convenient to restrict to well-typed expressions...
+
+\end{frame}
+
+
+  
+\begin{frame}[fragile]{Extending the language: example (2)}
+
+Add internal functions (first order, mutually primitive recursive) :
+\\ \quad \\
+
+%Shallow embedding: for free (as with external functions)
+%\\ \quad \\
+
+Deep embedding (new entities needed: functions, 
+function types, function environment, function typing environment,
+some way to ensure termination - e.g. fuel)
+  
+\begin{lstlisting}[escapeinside=!?]
+Inductive Fun : Type :=
+     FC (arg: Id * Typ) (default: Value) (body: Exp).
+
+Variable FTEnv : Exp -> Id -> option (Typ * Typ).
+Variable FEnv : Exp -> Id -> option Fun.
+
+Inductive Exp := ... | Call Id Exp | ...
+
+Inductive Step (c1 c2: (Exp * St * nat)) : Type := ...
+\end{lstlisting}
+  
+\end{frame}
+
+
+
+\begin{comment}
+
+Definition FunInt : Fun -> {T1 T2: Type | T1 -> SM T2} := ...
+
+Parameter FTypInt : FTyp -> Type.
+
+  Parameter FunInt : Fun -> option {t1 t2: Type, t1 -> M t2}.
+
+Parameter TypInt : Typ -> Type.
+Parameter FTypInt : FTyp -> Type.
+Parameter Ret : Value -> option {t: Type, t}.
+Parameter FRet : Fun -> option {t1 t2: Type, t1 -> M t2}.
+\end{comment}
+
+
+
+\begin{frame}
+  \section{ODSI Project (Universite' de Lille)}
+  \huge \it \purple{EU CelticPlus ODSI Project: \\ \quad memory isolation on demand}
+\end{frame}
+
+
+\begin{frame}{\sf Formal development of a small OS kernel}
+
+\begin{itemize}
+\item separation kernel: verified security policy that ensures
+  non-interference between different user applications, relying on
+  memory access control \quad \\
+\item Pip: small kernel modelled in Coq
+  \begin{itemize}
+  \item service layer: platform-independent, executable model, written
+    in a \blue{monadic fragment of Coq (MC)}, automatically
+    translatable to a small fragment of C
+  \item hardware abstraction layer (HAL): abstract functional
+    specification of platform specific components
+  \item verification based on Hoare logic
+  \item \blue{translation to CompCert C}
+\end{itemize}
+\end{itemize}  
+  
+\end{frame} 
+
+
+\begin{frame}{\sf MC: monadic code}
+
+\begin{itemize}
+\item shallow embedding (fragment of Gallina)  
+\item monad: memory state + undefined
+\item value types: \emph{bool} and subsets of \emph{nat}   
+\item first-order (no lambdas), with monadic mutable references,
+  sequencing, let-binding, conditional branching, primitive mutual
+  recursion
+\item translation to CompCert C using \blue{DEC} as intermediate
+  language to reify syntax
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{\sf DEC: abstract deep embedding}
+
+\begin{itemize}
+\item deeply embedded language with type-safe small-step semantics,
+  call-by-value, terminating, deterministic, environment-based (uses
+  identifiers), designed to allow for the reification of MC
+%\item problem: MC stateful operations are HAL primitives.
+\item abstract, extend-by-import character: allowing for generic
+  effects to be imported (as external functions, in fact associated to
+  HAL primitives); correspondingly, allowing for any Coq type to be
+  lifted to a deep type
+\end{itemize}
+
+\end{frame}
+
+
+
+\begin{frame}[fragile]{\sf DEC syntax (1)}
+
+\begin{lstlisting}[mathescape]
+Parameters Id St : Type.
+
+Inductive Typ : Type := VT (T: Type) (ct: CTyp T).
+Definition TypInt (t: Typ) : Type :=
+              match t with VT st _ => st end.               
+                                     
+Inductive Value' (t: Typ) : Type := Cst (v: TypInt t).
+Definition Value : Type := {t | Value' t}.
+                                     
+Definition TEnv : Type := list (Id * Typ).
+Definition Env : Type := list (Id * Value).
+Definition EnvTyping env tenv : Prop := ...
+\end{lstlisting}
+
+\quad \\
+
+Support for type translation:
+\begin{lstlisting}[mathescape]
+Parameter CTyp : Type -> Target.type.
+\end{lstlisting}
+
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Syntax}
+
+Expressions defined by mutual induction (to avoid need for customised
+induction principle)
+\begin{lstlisting}[escapeinside=!?]
+Inductive Exp : Type :=
+     | Val (v: Value)
+     | Var (x: Id)
+     | Bind (x: Id) (e1 e2: Exp) 
+     | LocCont (env: Env) (e: Exp)
+     | IfThenElse (e1 e2 e3: Exp)       
+     | XCall (t1 t2: Typ) (xf: XFun t1 t2) (e: Exp)
+     | Call (x: Id) (es: ExpS)        
+with ExpS : Type := ES (es: list Exp).
+\end{lstlisting}
+
+\quad \\
+
+External functions: 
+\begin{lstlisting}[escapeinside=!?]
+Record XFun (t1 t2: Typ) : Type :=                               
+   { xfun : St -> TypInt t1 -> TypInt t2 * St }
+\end{lstlisting}
+
+\end{frame}  
+
+
+\begin{frame}[fragile]{Functions (mutually recursive)}
+\begin{lstlisting}[mathescape]
+Inductive FTyp : Type := FT (tenv: TEnv) (t: Typ)
+Inductive Fun : Type := FC (tenv: TEnv) (v: Value) (e: Exp).
+Definition RetTyp : Fun -> Typ := ...
+Definition Args : Fun -> TEnv := ...
+Definition FunBody : Fun -> Exp := ...
+
+Definition FTEnv : Type := list (Id * FTyp).
+Definition FEnv : Type := list (Id * FTyp).
+Definition FEnvTyping fenv ftenv : Prop := ...
+\end{lstlisting}
+
+\quad \\
+
+Well-typedness in presence of mutual recursion:
+\begin{lstlisting}[mathescape]
+Definition FEnvWT (fenv: FEnv) : Type :=
+  forall ftenv, FEnvTyping fenv ftenv ->
+    forall (x: Id) (f: Fun), find fenv x = Some f ->
+      Typing ftenv (Args f) (FunBody f) (RetType f).                            
+\end{lstlisting}
+      
+\end{frame}
+
+
+\begin{frame}[fragile]{Typing relation}
+
+\begin{lstlisting}[mathescape]
+Definition TypS := list Typ.
+
+Inductive Typing :
+   FTEnv -> TEnv -> Exp -> Typ -> Type := ...
+with TypingS :
+   FTEnv -> TEnv -> ExpS -> TypS -> Type := ...
+\end{lstlisting}
+
+\quad \\
+
+Built-in mutually inductive principles (in \lstinline{Type}):
+\begin{lstlisting}[mathescape]
+Scheme Typing_mut := Induction for Typing Sort Type
+with TypingS_mut := Induction for TypingS Sort Type.
+\end{lstlisting}
+
+\end{frame}
+
+
+
+\begin{frame}[fragile]{Small-step semantics}
+
+Configurations (fuel as global variable)
+\begin{lstlisting}[mathescape]
+Inductive Conf {C: Type} : Type := CN (p: C) (s: St) (n: nat).
+\end{lstlisting}
+
+\quad \\
+
+Small-step semantics (environment-based):
+\begin{lstlisting}[mathescape]
+Inductive Step :
+ FEnv -> Env -> Conf Exp -> Conf Exp -> Type :=...
+with StepS : 
+ FEnv -> Env -> Conf ExpS -> Conf ExpS -> Type :=...
+\end{lstlisting}
+
+\quad \\
+
+Reflexive-transitive closures:
+\begin{lstlisting}[mathescape]
+Inductive RTClos:
+ FEnv -> Env -> Conf Exp -> Conf Exp -> Type :=...
+Inductive RTClosS:
+ FEnv -> Env -> Conf ExpS -> Conf ExpS -> Type :=...
+\end{lstlisting}
+
+\end{frame}
+
+
+\begin{frame}{\sf Translation to CompCert C}
+
+\begin{center}
+\includegraphics[height=10em]{transl1}
+\end{center}
+
+
+Translation targets expressions (relying on CompCert C semantics)
+
+\quad \\
+
+Defined as Coq function (to be verified)
+
+\end{frame}
+
+
+\begin{frame}{\sf Soundness of reflection}
+
+\begin{center}
+\includegraphics[height=11em]{inter2new}
+\end{center}
+
+soundness of reflection: for each DEC program $d$, state $s$ and fuel
+$n$, \\ \qquad \qquad $ \msf{OpInt'} \ (d,s,n) \ = \ \msf{ReflInt}
+\ (d,s,n)$ \\ \quad \\
+
+verification of the reification result: for an MC program $m$, for
+each state $s$ and fuel $n$, \\ \qquad \qquad $(m,s,n) \ =
+\ \msf{ReflInt} \ ((\msf{reify} \ m),s,n)$
+
+\end{frame}
+
+
+
+\begin{frame}[fragile]{\sf Type soundness (definition)}
+  
+  %\begin{lstlisting}[escapeinside=!?]
+
+A type -- not a proposition: \\
+  
+\begin{lstlisting}[mathescape]
+  Definition TSound fenv (H: FEnvWT fenv) n :=
+  fun ftenv tenv e t (k: Typing ftenv tenv e t) =>    
+    FEnvTyping fenv ftenv ->
+    forall env n0 s,
+      EnvTyping env tenv ->
+      n0 <= n ->
+      { (v: Value) (s': St) (n': nat) |
+          (ValInt v = t) *
+          RTClos fenv env (Conf e s n0) (Conf (Val v) s' n') }.
+    
+Definition TSoundS ...
+\end{lstlisting} \quad \\ \quad \\
+
+Each well-typed program in well-typed environments evaluates to a
+return value of matching type, final state and residual fuel 
+
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Operational interpreter (type soundness proof)}
+  
+%\begin{lstlisting}[mathescape]
+%Definition TSound_Typing_mut fenv H n :=
+%    Typing_mut (TSound fenv H n) (TSoundS fenv H n). 
+%Definition TSound_TypingS_mut ...
+%\end{lstlisting} \quad \\ \quad \\
+
+  %\begin{lstlisting}[escapeinside=!?]
+
+Intepreter as Coq function defined in proof mode (constructive proof,
+we are in \lstinline{Type}): \\
+
+\quad \\
+
+\begin{lstlisting}[mathescape]
+Lemma OpInt : forall fenv (H: FEnvWT fenv) n ftenv tenv e t  
+  (k: Typing ftenv tenv e t),
+  TSound fenv H n ftenv tenv e t k.
+Proof.
+  intros. induction n.
+  eapply (Typing_mut _ _).
+  - eapply (OpInt_Val fenv H 0).
+  ...
+  - eapply (Typing_mut _ _).
+    + eapply (OpInt_Val fenv H (S n)).
+    ...
+    
+Lemma OpIntS ...    
+\end{lstlisting} \quad \\ \quad \\
+\end{frame}
+
+
+
+\begin{frame}[fragile]{\sf Denotational target}
+  
+  %\begin{lstlisting}[escapeinside=!?]
+Turning deep type lists into shallow type tuples:  
+\begin{lstlisting}[mathescape]
+Fixpoint TEnvInt tenv : Type := ...
+\end{lstlisting}
+
+\quad \\
+
+The target type of our inductively defined reflection:
+\begin{lstlisting}[mathescape]
+Definition Denot fenv (H: FEnvWT fenv) n :=
+  fun ftenv tenv e t (k: Typing ftenv tenv e t) =>   
+   FEnvTyping fenv ftenv ->
+   TEnvInt tenv ->
+   forall (n0: nat), n0 <= n -> St ->  
+               (TypInt t * St * {n' | n' <= n0}).     
+
+Definition DenotS ...
+\end{lstlisting} 
+
+%Definition Denot_Typing_mut fenv H n :=
+%  Typing_mut (Denot fenv H n) (DenotS fenv H n). 
+%Definition Denot_TypingS_mut ...
+
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Reflective interpreter (in proof mode)}
+
+  The two interpreters have similar structure -- \\ once again:
+  induction on fuel ($n$) and typing ($k$).\\
+
+  \quad \\
+  
+%\begin{lstlisting}[escapeinside=!?]
+\begin{lstlisting}[mathescape]
+Lemma ReflInt fenv (H: FEnvWT fenv) n :
+  forall ftenv tenv e t (k: Typing ftenv tenv e t),
+    Denot fenv H n ftenv tenv e t k.
+Proof.  
+   induction n.
+   eapply (Typing_mut _ _).   
+   - eapply (ReflInt_Val fenv H 0).
+   ...
+   - eapply (Typing_mut _ _).   
+     * eapply (ReflInt_Val fenv H (S n)).
+     ...
+     
+Lemma ReflIntS ...
+\end{lstlisting} 
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Bridging the gap}
+  
+  %\begin{lstlisting}[escapeinside=!?]
+The translation of the environment is sound:  
+\begin{lstlisting}[mathescape]
+Definition EnvIntOK tenv env (k: EnvTyping env tenv)
+           (senv: TEnvInt tenv) : Type :=
+forall x t v (q: find tenv x = Some t), 
+   find env x = Some v -> 
+   ValInt v = GetFromTuple tenv senv x t q.
+\end{lstlisting}
+
+\quad \\
+
+Bring the results of the two interpreters down to the same
+type:
+\begin{lstlisting}[mathescape]
+Definition OExtract ... t ... OI : (TypInt t * St * nat) := ...
+Definition RExtract ... t ... RI : (TypInt t * St * nat) := ...
+\end{lstlisting}
+
+\end{frame}
+
+
+
+\begin{frame}[fragile]{\sf Semantic equivalence (first attempt)}
+  
+  Goal: prove the extensional equality of the two interpreters.\\
+
+  \quad \\
+  
+\begin{lstlisting}[mathescape]
+  Lemma SemEq fenv (H: FEnvWT fenv) n :
+  forall ftenv tenv e t (k: Typing ftenv tenv e t)  
+    (w1: FEnvTyping fenv ftenv) s n0 
+    (q: n0 <= n) env (w2: EnvTyping env tenv)
+    (senv: TEnvInt tenv),  
+   EnvIntOK tenv env w2 senv ->
+   OExtract fenv env e t s n0
+      (OpInt fenv H n ftenv tenv e t k w1 env w2 n0 q s)
+   =
+   RExtract t n0
+      (ReflInt fenv H n ftenv tenv e t k w1 senv n0 q s).
+Proof.   
+  intros. induction n. eapply (Typing_mut _ _). ...
+\end{lstlisting} 
+
+\end{frame}
+
+
+
+\begin{frame}[fragile]{\sf Getting stuck... }
+  
+%\begin{lstlisting}[escapeinside=!?]
+\begin{lstlisting}[mathescape]
+...
+IndHyp : trm1 a b = trm2 a c
+...  
+______________________________
+Goal trm1 trm2 a b c
+\end{lstlisting}
+
+\begin{enumerate}
+\item \lstinline{trm1} and \lstinline{trm2} are complex terms
+\item UIP needed (or \lstinline{eq_rect_eq})
+\item problem: type dependencies block 
+\begin{itemize}
+\item  rewriting the goal with
+  \lstinline{IndHyp}
+\item deconstructing \lstinline{trm1} and \lstinline{trm2}
+\end{itemize}  
+\item the size of the terms makes unwinding the dependencies very hard  
+\end{enumerate}
+
+Better approach: ensure \lstinline{IndHyp} does not involve complex
+terms
+
+\end{frame}
+
+
+
+\begin{frame}[fragile]{\sf Dual interpreter target}
+  
+  %\begin{lstlisting}[escapeinside=!?]
+
+  Extensional equality built into the target type: \\
+
+\quad \\
+  
+\begin{lstlisting}[mathescape]
+Definition Dual fenv (H: FEnvWT fenv) n ftenv tenv e t
+  (k: Typing ftenv tenv e t) : Type :=
+  forall (w1: FEnvTyping fenv ftenv),
+
+ { (OI: OpInt fenv D n ftenv tenv e t k)
+   (RI: ReflInt fenv F n ftenv tenv e t k)  |
+  
+     forall s n0 (q: n0 <= n) env 
+       (w2: EnvTyping env tenv) (senv: TEnvInt tenv),
+     EnvIntOK tenv env m2 senv ->
+     
+     OExtract fenv env e t s0 n0 (OI m1 env m2 n0 q s0)
+     = RExtract t n0 (RI m1 senv n0 q s0)
+ }.
+
+Definition DualS ...
+\end{lstlisting} 
+
+%Definition Dual_Typing_mut fenv H n :=
+%   Typing_mut (DualInt fenv H n) (DualIntS fenv H n). 
+%Definition Dual_TypingS_mut ... 
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Dual interpreter (in proof mode)}
+  
+  Semantic equivalence proof built into the construction: \\
+
+\quad \\
+  
+\begin{lstlisting}[mathescape]
+Lemma DualInt fenv (H: FEnvWT fenv) :
+   forall n ftenv tenv e t  
+          (k: Typing ftenv tenv e t),
+          Dual fenv H n ftenv tenv e t k.
+Proof.   
+  intro n. induction n.
+  eapply (Typing_mut _ _).
+  - eapply (DualInt_Val fenv H 0).
+  ...
+  - eapply (Typing_mut _ _).
+    + eapply (DualInt_Val fenv H (S n)).
+    ...
+
+Lemma DualIntS ...    
+\end{lstlisting}
+
+\quad \\ 
+
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Modularity}
+
+The modules of the stand-alone constructions are reused in the dual
+one to instantiate the existential variables: e.g. \\
+
+\quad \\
+
+\begin{lstlisting}[mathescape]
+Lemma DualInt_val fenv (H: FEnvWT fenv) n :
+   forall ftenv tenv v t (k: Typing ftenv tenv (Val v) t),
+   Dual fenv H n ftenv tenv (Val v) t k.
+Proof.
+...
+instantiate (1:= OpInt_val ...)
+...
+instantiate (1:= ReflInt_val ...)
+...
+\end{lstlisting}
+
+\quad \\
+
+Axioms needed: UIP, functional extensionality, proof irrelevance
+\end{frame}
+ 
+
+\begin{frame}{\sf Completing the proof}
+
+We can now use our dual construction to prove that semantic
+equivalence holds between the stand-alone interpreters \\
+(the \lstinline{SemEq} lemma we got stuck on):
+\begin{center}
+\includegraphics[height=16em]{dualInt1}
+\end{center}
+
+\end{frame}
+
+
+\begin{frame}{\sf Fixing the projections}
+
+$\msf{OAlg} \quad \msf{RAlg} \ : \quad F \ T \to T $
+%$\msf{RA}: \ F \ T \to T $
+
+\quad \\
+  
+$D \ := \ \{ f_1 \ f_2: \msf{Fix} \ F \to T \ | \quad \msf{Rel} \ f_1
+  \ f_2 \}$
+
+$\msf{DAlg} \ : \quad F \ D \to D$
+
+\quad \\
+  
+$\msf{RI} \ : \quad \msf{Fix} \ F \to T \ := \ \msf{fold}
+\ \msf{RAlg}$
+
+$\msf{OI} \ : \quad \msf{Fix} \ F \to T \ := \ \msf{fold}
+\ \msf{OAlg}$
+%$\msf{OI}: \ \msf{Fix} \ F \to T \ := \ \msf{fold} \ \msf{OA} $
+
+$\msf{DI} \ : \quad \msf{Fix} \ F \to D \ := \ \msf{fold} \ \msf{DAlg} $
+
+\quad \\
+  
+Algebraically:
+\qquad $ \msf{proj1} \ (\msf{fold} \ \msf{DAlg} \ x) \ = \
+ \msf{fold} \ (\msf{proj1} \ \circ \ \msf{DAlg}) \ x $
+
+\quad \\
+ 
+By modularity of our constructions: 
+\qquad $ \msf{proj1} \ \circ \ \msf{DAlg} \ = \ \msf{OAlg} $  
+
+\quad \\
+
+It follows:
+\qquad $ \msf{proj1} \ (\msf{DI} \ x) \ = \ \msf{OI} \ x$
+
+\quad \\
+
+Analogously:
+\qquad $ \msf{proj2} \ (\msf{DI} \ x) \ = \ \msf{RI} \ x$
+
+\end{frame}
+
+
+
+
+
+
+\begin{frame}
+  \section{NanoTrust Project (Verimag)}
+  \huge \it \purple{NanoTrust Project: \\ \quad secure
+    compilation by encryption}
+\end{frame}
+
+
+
+
+\begin{frame}{NanoTrust: secure compilation and execution}
+
+\begin{itemize}
+\item use encryption of binary code to make tampering with execution
+  hader, targeting RISC-V 32-bits instruction set
+\item co-development of
+\begin{itemize}
+\item IntrinSec: a verified C compiler based on CompCert and its
+  RISC-V backend (at Verimag)
+\item the matching processor (at CEA)
+\end{itemize}
+\item basic idea:
+\begin{itemize}  
+\item each instruction is encrypted based on its position in a code
+  block and a private token (a simple key, actually a mask)
+\item the processor can decrypt and execute an instruction only if it
+  has the token
+\end{itemize}
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{\sf NanoTrust structure}
+
+\begin{center}
+\includegraphics[height=18em]{jist4}
+\end{center}
+
+\end{frame}
+
+\begin{frame}{IntrinSec backend}
+
+\begin{itemize}
+\item problem: CompCert verification goes as far as assembly, whereas
+  encryption is actually applied to the binary code
+\item solution: extend the RISC-V backend with an abstract model of
+  symbolic encryption and decryption (this applies also to Mach, the
+  last platform-generic pass)
+\end{itemize}
+
+\end{frame}
+
+
+\begin{frame}{Main points}
+  
+  \begin{enumerate}
+   \item extension of Mach and RISC-V with an abstract
+     shallow model (based on axioms and definition)
+   \item extension of the Mach definition of stackframe
+   \item extension of the RISC-V language with
+     additional registers and instructions 
+   \item strengthening of program state validity wrt stack and
+     registers, requiring encryption and decryption masks to coincide
+   \item refactoring of the forward simulation proofs 
+     from Linear to Mach and from Mach to RISC-V
+\end{enumerate}
+
+\end{frame}
+
+
+\begin{frame}{IntrinSec structure}
+\begin{center}
+\includegraphics[height=19em]{intrinsec1}
+\end{center}
+\end{frame}
+
+
+\begin{frame}{\sf Protocol overview}
+ 
+\begin{itemize}
+\item private key for the whole program    
+\item block access mask stored at the block start
+\item internal masks sequentially determined by a stream cypher
+\item external access only possible from the function start (implicit
+  in the Mach semantics)
+\item when jumping to a destination (either internal or
+  external): load the access mask for the destination, store the return
+  access mask on the stack
+\item when returning: load the return access mask from the
+  stack
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{\sf Implementation details}
+ 
+\begin{itemize}
+\item three crypto registers:
+\begin{enumerate}
+\item one (MSK\_CONT) for the mask of the next instruction to be
+  executed
+\item one (MSK\_BRN) to load the destination mask before 
+  executing the jump
+\item one (RET\_MSK) to pass the return access mask, which the callee
+  will push (in the prologue) and pop (in the epilogue)
+\end{enumerate}
+\item four crypto instructions:
+  \begin{enumerate}
+  \item load a destination mask for either a label or a function
+    identifier
+    \item load a register destination mask 
+    \item store a mask to the stack
+    \item load a mask from the stack
+  \end{enumerate}
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}[fragile]{\sf IntrinSec step relation (extending RISC-V)}
+
+New relation:  
+\begin{lstlisting}[mathescape]  
+Inductive valid_mask_at_pc (v1 v2: val) : Prop := 
+   | valid_mask_at_pc_intro : forall (fb: block) (ofs: ptrofs),
+      v1 = Vptr fb ofs -> 
+      v2 = Vint (encrypt_msk (Ptrofs.unsigned ofs) fb) ->
+      valid_mask_at_pc v1 v2.
+\end{lstlisting}
+
+\quad \\
+
+Modified RISC-V step relation:
+\begin{lstlisting}[mathescape]  
+Inductive step: state -> trace -> state -> Prop :=
+| exec_step_internal:
+       forall b ofs f i rs m rs' m',
+       rs PC = Vptr b ofs ->
+       Genv.find_funct_ptr ge b = Some (Internal f) ->
+       find_instr (Ptrofs.unsigned ofs) (fn_code f) = (Some i) ->
+ (**)  valid_mask_at_pc (rs PC) (rs MSK_CNT) ->
+       exec_instr b f i rs m = Next rs' m' ->
+       step (State rs m) E0 (State rs' m').
+\end{lstlisting}
+
+\end{frame}
+
+
+\begin{frame}{\sf Security aspects}
+ 
+\begin{itemize}
+\item general relation to CFI: though not on a CFG, we can reason
+  about control flow in Mach
+\item forward edges:
+\begin{itemize}  
+\item only entry to a function from its beginning (block access mask
+  needed)
+\item direct jumps protected by encryption
+\item indirect jumps: vulnerable, access masks stored with the
+  function (public), the encryption of the callee does not
+  depend on the caller
+\end{itemize}
+\item backward edges: data and the stack are not protected, the stack
+  pointer in particular is vulnerable
+\item looking further: fat pointers
+\end{itemize}
+\end{frame}
+
+
+\begin{frame}{\sf Conclusions, further work}
+
+  \begin{itemize}
+  \item proving equivalence (or other relations) between different
+    languages and different models is essential to verified compilation   
+  \item deep and shallow embeddings can both be useful (for different
+    reasons), often used in combination e.g.
+    \begin{itemize}
+    \item extending deep by shallow (IntrinSec)
+    \item importing shallow into deep (DEC)
+    \item reflecting and reifying (DEC and MC)  
+    \end{itemize}    
+  \item we can actually reason about functions defined in proof mode
+    (modularity is more than reuse...)
+  \item CompCert can be more than a C compiler:
+    \begin{itemize}
+    \item extending backend models
+    \item compiling DSLs to the frontend 
+    \end{itemize}
+  \end{itemize}
+    
+\end{frame}
+
+
+\begin{frame}{\sf }
+
+  \quad \\ 
+ 
+  
+  \qquad \Large \it \purple{Thanks for your attention!} \\
+
+  \quad \\
+
+\qquad \Large \it \purple{Question time...}
+
+
+\end{frame}
+
+
+
+\end{document}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{comment}
+\begin{frame}{\sf Current formalisation in Coq}
+ 
+\begin{itemize}
+\item extended RISC-V backend
+\item IntrinSec tells the binary compiler to allocate memory for
+  public tokens (the masks at each block start)
+\item encryption and decryption are abstractly modelled in Coq.
+\begin{itemize}
+\item encryption is actually carried out at binary compilation; in Coq
+  it is specified by axioms; indeed, in the current formalisation,
+  the encryption function is applied on the fly
+\item decryption is actually carried out at runtime; in Coq is also
+  specified abstractly, to match encryption; currently we model
+  abstractly the storing of a mask at block start, but concretely the
+  pushing and popping
+\end{itemize}  
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}[fragile]{\sf Coq code: encryption masks}
+
+\begin{lstlisting}[mathescape]  
+Axiom generate_msk: block -> option msk_val.
+
+Axiom incr_msk: msk_val -> option msk_val.
+
+Definition encrypt_msk (pos: Z) (b: block) : option msk_val :=
+  encr_blk (Z.to_nat pos) (generate_msk b).
+
+Fixpoint encr_blk (n: nat) (m: option msk_val) : option msk_val := 
+  match n with
+  | 0 => m
+  | S n' => match (encr_blk n' m) with
+            | None => None
+            | Some msk' => incr_msk msk' end end.
+\end{lstlisting}
+
+\end{frame}
+
+\begin{frame}[fragile]{\sf Coq code: register update}
+
+\begin{lstlisting}[mathescape]  
+Definition nextinstr (rs: regset) := 
+  rs#PC     <- (Val.offset_ptr rs#PC Ptrofs.one)
+    #MSK_CNT <- (incr_msk_val rs#MSK_CNT).  
+
+Definition nextinstrCall (rs: regset) (v: val) :=
+   rs#RA      <- (Val.offset_ptr rs#PC Ptrofs.one)
+     #PC      <- v
+     #RET_MSK <- (rs#MSK_CNT)
+     #MSK_CNT <- (rs#MSK_BRN).
+
+Definition nextinstrTail (rs: regset) (v: val) := 
+  rs#PC      <- v
+    #MSK_CNT <- (rs#MSK_BRN).
+\end{lstlisting}
+
+\end{frame}
+
+\begin{frame}[fragile]{\sf Coq code: decryption functions}
+
+\begin{lstlisting}[mathescape]  
+Definition incr_msk_val (v: val) : val :=
+  match v with
+  | Vint x =>
+      match (incr_msk x) with
+      | None => Vundef
+      | Some y => Vint y end
+  | _ => Vundef end.
+
+Definition exec_loadCodeMSK (rs: regset) (m: mem)
+              (rd: mskreg) (k: option msk_val): outcome :=
+  match k with
+  | None => Stuck
+  | Some msk => Next (nextinstr (rs#rd <- (Vint msk))) m end.                   
+\end{lstlisting}
+
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Coq code: step relation}
+
+\begin{lstlisting}[mathescape]  
+Inductive step: state -> trace -> state -> Prop :=
+ exec_step_internal: forall b ofs f i rs m rs' m',
+      rs#PC = Vptr b ofs ->
+      find_funct_ptr ge b = Some (Internal f) ->
+      find_instr (unsigned ofs) (fn_code f) = (Some i) ->
+      is_valid_mask_at_pc (fn_code f) b ofs (rs#MSK_CNT) ->
+      exec_instr b f i rs m = Next rs' m' ->
+      step (State rs m) E0 (State rs' m')
+\end{lstlisting}
+
+\begin{lstlisting}[mathescape]  
+Inductive is_valid_mask_at_pc (c: code) (b: block) (ofs: ptrofs):
+  val -> Prop := is_valid_mask_intro: forall b ofs msk,
+      intval ofs < list_length_z c -> 
+      encrypt_msk (Ptrofs.unsigned ofs) b = Some msk ->
+      is_valid_mask_at_pc c b ofs (Vint msk).
+\end{lstlisting}
+
+\end{frame}
+\end{comment}
+
+
+\begin{comment}
+\begin{frame}{\sf Introduction}
+
+\begin{itemize}
+\item CompCert: verified compilation of C code, in Coq up to assembly
+  code
+\item front-end: CompCert C (deterministic semantics)
+\item various backends, including RISC-V
+\item verification guarantee: when compilation succeeds, the target
+  code behaves like the source code
+\item IntrinSec: adds encryption protection to RISC-V (for 32 bits)
+\end{itemize}
+
+\end{frame}
+
+
+\begin{frame}[plain]
+\begin{center}
+\includegraphics[height=23em]{nano3b}
+\end{center}
+\end{frame}
+
+\begin{frame}[plain]
+\begin{center}
+\includegraphics[height=23em]{nano4b}
+\end{center}
+\end{frame}
+
+\begin{frame}[plain]
+\begin{center}
+\includegraphics[height=18em]{nano5b}
+\end{center}
+\end{frame}
+
+\begin{frame}[plain]
+\begin{center}
+\includegraphics[height=12em]{nano7c}
+\end{center}
+
+Basic soundness condition (current work):
+\[
+\begin{array}{ll}
+  RISCV\_exec \circ MACH2RISCV \ = \\ \qquad IntSec\_exec \circ decrypt
+  \circ encrypt \circ MACH2IntSec
+\end{array}
+\]
+
+Modularity condition (for future work):
+$$ encrypt \circ RISCV2IntSec \ R = E \quad \Leftrightarrow \quad
+ forget \circ decrypt \ E = R $$
+\end{frame}
+
+\end{comment}
+
+
+
+\begin{frame}{\sf Reflection soundness}
+
+\begin{center}
+\includegraphics[height=11em]{inter1new}
+\end{center}
+
+soundness of reflection: for each DEC program $d$ and state $s$,
+\\ \qquad \qquad $ \msf{OpInt'} \ (d,s) \ = \ \msf{ReflInt} \ (d,s)$
+\\ \quad \\
+
+verification of the reification result: for an MC program $m$ and
+state $s$, \\ \qquad \qquad $(m,s) \ = \ \msf{ReflInt} \ ((\msf{reify}
+\ m),s)$
+
+\end{frame}
+
+
+
+\begin{frame}[fragile]{Deep embedding 1}
+  
+\begin{lstlisting}[escapeinside=!?]
+Parameters Id, St : Type.
+Inductive Exp : Type := Var (x: Id)
+    | Ret (e: Exp) (v: {t: Type, t})
+    | Bind (x: Id) (e1 e2: Exp) 
+    | XCall (t1 t2: Type) (xf: St -> t1 -> (t2 * St)) (e: Exp).
+
+Variable TEnv : Exp -> Id -> option Type.
+Inductive StatSem (e: Exp) (t: Type) : Type := ...
+
+Variable Env : Exp -> Id -> option {t: Type, t}.
+Inductive DynSem (e: Exp) (s: St) : Type := ...
+
+Fixpoint OpInt (e: Exp) (s: St) : {t: Type, t * St} := ...  
+\end{lstlisting}
+  
+\end{frame}
+
+
+
+\begin{frame}[fragile]{Example}
+  
+\begin{lstlisting}[escapeinside=!?]
+Parameters Id, St : Type.
+Inductive Exp : Type := Var (x: Id)
+    | Ret (t: Type) (e: Exp) (a: t)
+    | Bind (x: Id) (e1 e2: Exp) 
+    | XCall (t1 t2: Type) (xf: St -> t1 -> (t2 * St)) (e: Exp).
+
+Variable TEnv : Exp -> Id -> option Type.
+Inductive StaticSem (e: Exp) (t: Type) : Type := ...
+
+Variable VEnv : Exp -> forall t: Type, Id -> option t.
+Inductive DynSem (e: Exp) (s: St) : Type := ...
+
+Fixpoint OpInt (e: Exp) (s: St) : {t: Type, st * t} := ...  
+\end{lstlisting}
+  
+\end{frame}
+
+\begin{frame}[fragile]{Example}
+  
+\begin{lstlisting}[escapeinside=!?]
+Parameters Typ, Id, Value, St : Type.
+Inductive Exp : Type := Var (x: Id)
+    | Val (v: Value)
+    | LetBind (x: Id) (e1 e2: Exp) 
+    | XCall (t1 t2: Type) (xf: St -> t1 -> (t2 * St)) (e: Exp).
+
+Parameter TypInt : Typ -> Type.
+Variable TEnv : Exp -> Id -> option Typ.
+Inductive StaticSem (e: Exp) (t: Typ) : Type := ...
+
+Parameter Return : forall t: Type, Value -> option t.
+Variable VEnv : Exp -> Id -> option Value.
+Inductive DynSem (e: Exp) (s: St) : Type := ...
+
+Fixpoint OpInt (e: Exp) (s: St) : st * Value := ...  
+\end{lstlisting}
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{Example}
+  
+\begin{lstlisting}[escapeinside=!?]
+Definition M (t :Type) : Type := St -> (t * St).
+
+Definition ret {t : Type} (a : t) : M A :=
+  fun s => (a , s).
+
+Definition bind {t1 t2 : Type} (m : M t1) (f : t1 -> M t2) : M t2 :=  
+  fun s => match m s with (a, s') => f a s' end.
+
+Notation "'perform' x ':=' m 'in' e" := (bind m (fun x => e)).
+\end{lstlisting}
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{Example}
+  
+\begin{lstlisting}[escapeinside=!?]
+Parameters Typ, Id, Value, St : Type.
+Parameter TypInt : Typ -> Type.
+Variable TEnv : Exp -> id -> option Typ.
+Variable VEnv : Exp -> Id -> option Value.
+Inductive Exp : Type := Var (x: Id) | Val (v: Value)
+    | LetBind (x: Id) (e1 e2: Exp) 
+    | IfThenElse (e1 e2 e3: Exp)
+    | XCall (t1 t2: Type) (xf: St -> t1 -> (t2 * St)) (e: Exp).
+Inductive StaticSem (e: Exp) (t: Typ) : Type := ...
+Inductive DynSem (e: Exp) (s: St) : Type := ...
+Fixpoint OpInt (e: Exp) (s: St) : st * Exp := ...  
+\end{lstlisting}
+  
+\end{frame}
+
+
+
+
+
+\begin{frame}{Example A (with extensions)}
+
+Language expressions (sums, extended with \blue{multiplications}):  
+
+$$L \ := \ \msf{sum} \ (\msf{list} \ L) \ \blue{\mid \msf{mult}
+  \ (\msf{list} \ L) } $$
+
+Programs, or system configurations (lists, extended with \blue{errors}):
+
+$$ \msf{mseq} \ := \ \msf{cons} \ L \ \msf{mseq} \mid \msf{empty} \ \blue{\mid
+\msf{err}} $$
+
+Expression semantics (evaluation to type D):
+
+$$ \msf{eval} : L \to D $$
+
+System behaviour (big step, extended with \blue{error type}):
+
+$$ \msf{evals} : \msf{mseq} \to \msf{list} \ (D \ \blue{+ \ E } ) $$
+
+Reconfiguration (small step):
+
+$$ \msf{proc} : \msf{mseq} \to \msf{mseq} $$
+
+\end{frame}
+
+
+
+\begin{comment}
+
+\begin{frame}{Example: extending language and model}
+
+Language expressions (monoid, extended to semiring):  
+
+$$L' \ := \ \msf{z'} \mid \msf{bsum'} \ L' \ L'\ \blue{\mid \msf{o'}
+  \mid \msf{bmult} \ L' \ L'} $$
+
+Programs, or system configurations (lists, extended with errors):
+
+$$ \msf{seq'} \ := \ \msf{cons'} \ L' \mid \msf{empty'} \ \msf{seq'}
+\ \dred{\mid \msf{err'}} $$
+
+Expression semantics (there could be different alternatives):
+
+$$ \msf{eval'} : L' \to D $$
+
+System behaviour (big step):
+
+$$ \msf{evals'} : \msf{seq'} \to \msf{list} \ (D \ \dred{+ \ E } ) $$
+
+Reconfiguration (small step):
+
+$$ \msf{proc'} : \msf{seq'} \to \msf{seq'} $$
+
+\end{frame}
+
+\end{comment}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\defverbatim[colored]{\LstA}{% 
+\begin{lstlisting}[escapeinside=!?]
+  Definition sum : list D -> D := fun ds => rfold (+) zero ds.
+\end{lstlisting}
+}
+
+\defverbatim[colored]{\LstB}{% 
+\begin{lstlisting}[escapeinside=!?]
+  Definition mult : list D -> D := fun ds => rfold (*) one ds.    
+\end{lstlisting}   
+}
+
+\defverbatim[colored]{\LstC}{% 
+  \begin{lstlisting}[escapeinside=!?]
+  Definition cons : D -> list D -> list D := ...
+
+  ...
+  
+  Fixpoint proc (ds: list D) : list D := ...
+\end{lstlisting}   
+}
+
+\defverbatim[colored]{\LstD}{% 
+ \begin{lstlisting}[escapeinside=!?]    
+  Definition cons : D -> list (D + E) -> list (D + E) := ...
+  
+  ...
+
+  Fixpoint proc (ds: list (D + E)) : list (D + E) := ...
+\end{lstlisting}   
+}
+
+  
+\begin{frame}[fragile]{\sf Shallow embedding}
+
+  \LstA \quad \\
+
+  \only<1> { \quad \\ } 
+
+  \only<2-> {\LstB} \quad \\
+
+  \only<-2> {\LstC} 
+
+  \only<3> {\LstD}
+  
+\end{frame}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+
+\defverbatim[colored]{\LstE}{% 
+\begin{lstlisting}[escapeinside=!?]
+  Inductive L : Type := plus (list L).
+\end{lstlisting}
+}
+
+\defverbatim[colored]{\LstF}{% 
+\begin{lstlisting}[escapeinside=!?]
+  Inductive L : Type := plus (list L) | mult (list L).
+\end{lstlisting}
+}
+
+\defverbatim[colored]{\LstG}{% 
+\begin{lstlisting}[escapeinside=!?]
+  Inductive mseq : Type := cons L mseq | empty.
+\end{lstlisting}
+}
+
+\defverbatim[colored]{\LstH}{% 
+\begin{lstlisting}[escapeinside=!?]
+  Inductive mseq : Type := cons L mseq | empty | err.
+\end{lstlisting}
+}
+
+\defverbatim[colored]{\LstJ}{% 
+\begin{lstlisting}[escapeinside=!?]
+  Fixpoint eval (e: L) : D := ...  
+\end{lstlisting}
+}
+
+\defverbatim[colored]{\LstI}{% 
+\begin{lstlisting}[escapeinside=!?]
+  Fixpoint evals (m: mseq) : list D := ...  
+\end{lstlisting}
+}
+
+\defverbatim[colored]{\LstK}{% 
+\begin{lstlisting}[escapeinside=!?]
+  Fixpoint evals (m: mseq) : list (D + E) := ...  
+\end{lstlisting}
+}
+
+\defverbatim[colored]{\LstL}{% 
+\begin{lstlisting}[escapeinside=!?]
+  Fixpoint proc (m: mseq) : mseq := ...   
+\end{lstlisting}
+}
+
+
+
+\begin{frame}[fragile]{\sf Deep embedding}
+
+\only<1> { \LstE }
+\only<2-> { \LstF }
+
+\only<-2> { \LstG }
+
+\only<3> { \LstH }
+
+\LstJ
+
+\only<-2> { \LstI }
+
+\only<3> { \LstK }
+
+\LstL
+
+\end{frame}
+
+
+
+\begin{frame}{\sf Shallow embedding: strengths and weaknesses}
+
+Good:
+  
+  \begin{itemize}
+  \item no syntactic overhead \\ (just unfold definitions or compute with them)
+  \item easy to extend the language \\ (just add new definitions)  
+  \end{itemize}  
+
+Bad:
+  
+  \begin{itemize}
+  \item no pattern-matching on the syntax
+  \item difficult to modify the semantics \\ (definitions are based on
+    a specific one)
+  \item difficult to represent syntax-leval manipulations --
+    e.g. small-step semantics, language translations
+  \end{itemize}
+
+\end{frame}
+
+
+\begin{frame}{\sf Deep embedding: strengths and weaknesses}
+
+  Good:
+  
+  \begin{itemize}
+  \item syntax as an object (reification), separated from the
+    semantics \\
+  \item pattern-matching on syntax: \\
+    easy to manipulate the syntax, to modify the semantics, to
+    reason about small steps, to define translations
+  \end{itemize}  
+
+Bad:
+  
+  \begin{itemize}
+  \item syntax overhead  
+  \item harder to extend the language without defining a new one
+  \end{itemize}
+
+\end{frame}
+
+
+
+\begin{frame}{Example: alternative language}
+
+Language expressions:  
+
+$$L' \ := \ \msf{z} \mid \msf{bsum} \ L' \ L' \mid \msf{o}
+  \mid \msf{bmult} \ L' \ L' $$
+
+Programs:
+
+$$ \msf{mseq'} \ := \ \msf{app} \ \msf{mseq'} \ \msf{mseq'} \mid \msf{lift} \ L' \mid \msf{empty'} \mid \msf{err'} $$
+
+\quad \\
+
+At the shallow level: no syntactic translation, but we can prove
+equivalence of each definition with its semantic translation.
+
+\end{frame}
+
+
+
+\begin{frame}{\sf Translation between deep embeddings}
+
+\begin{center}
+\includegraphics[height=8em]{deepFig1}
+\end{center}
+
+\quad \\
+
+Prove semantic equivalence by
+\begin{enumerate}
+\item defining a translation on the syntax
+\item making an inductive proof on the semantics
+\end{enumerate}  
+
+\end{frame}
+
+
+
+
+
+\begin{frame}{\sf Reification and reflection between shallow and deep}
+
+\begin{center}
+\includegraphics[height=9em]{deepFig3}
+\end{center}
+
+Translate between shallow and deep embedding:
+\begin{enumerate}
+\item translation from the syntax into the shallow embedding
+  (\purple{reflection})
+\item prove that reflection preserves the semantics (\purple{Equiv})
+\item (outside Coq) translation of the shallow embedding to the
+  corresponding syntax (\redX{reification})
+\item given a shallow term, verify that reflecting its reification
+  gives an equal term (\purple{Eq}).
+\end{enumerate}
+  
+\end{frame}
+
+
+\begin{frame}
+  \section{NanoTrust Project}
+  \huge \it \purple{NanoTrust Project: \\ \qquad \qquad secure compilation}
+\end{frame}
+
+
+
+\begin{frame}{Verified compilation}
+
+\begin{itemize}
+\item compilation as translation from source language $S$ to low-level
+  code $T$ (usually assembly)
+\item verified compilation $C: \ S \to \msf{option} \ T$ \\ for each
+  program $p: \ S$, \ if $C \ p = \msf{Some} \ t$, then $ Behav_S \ p
+  \sim Behav_T \ t$
+\item verification guarantee: when compilation succeeds, the assembly
+  code behaves like the source code
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{CompCert}
+
+\begin{itemize}
+\item CompCert C compiler (in Coq): breaks down the translation into
+  many intermediate steps (9 main passes), to obtain simpler encoding
+  of optimisations (by carrying them out at the appropriate level of
+  abastraction) and to make verification easier
+\item each compilation step is given by a syntax-to-syntax translation
+  and a proof of semantic preservation 
+\item various assembly backends, including RISC-V
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{NanoTrust: secure compilation and execution}
+
+\begin{itemize}
+\item use encryption of the binary code to prevent an attacker from
+  tampering with the execution all too easily
+\item co-development of
+\begin{itemize}
+\item IntrinSec: a verified C compiler based on CompCert and its
+  RISC-V backend (at Verimag)
+\item Nanotrust: the matching processor (at CEA)
+\end{itemize}
+\item intuition:
+\begin{itemize}  
+\item each instruction is encrypted based on its position in a code
+  block and a private key
+\item the processor can decrypt and execute an instruction only if it
+  has the private key
+\end{itemize}
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{\sf NanoTrust structure}
+
+\begin{center}
+\includegraphics[height=18em]{jist4}
+\end{center}
+
+\end{frame}
+
+\begin{frame}{IntrinSec backend}
+
+\begin{itemize}
+\item problem: CompCert verification goes as far as assembly, whereas
+  encryption is actually applied to the binary code
+\item solution: extend the RISC-V backend with an abstract
+  encryption-decrpytion model (this applies also to Mach, the last
+  architecture-independent stage of CompCert)
+\item main aspects:
+  \begin{enumerate}
+   \item extension of Mach and RISC-V with an abstract
+     shallow model (based on axioms and definition)
+   \item extension of the Mach definition of stackframe
+   \item extension of the RISC-V language with
+     additional registers and instructions 
+   \item strengthening of program state validity, requiring that
+     encryption and decryption keys coincide
+   \item forward simulation proofs by induction on the syntax
+\end{enumerate}
+\end{itemize}
+\end{frame}
+
+
+\begin{frame}{IntrinSec structure}
+\begin{center}
+\includegraphics[height=19em]{intrinsec1}
+\end{center}
+\end{frame}
+
+\begin{frame}[fragile]{\sf IntrinSec step relation}
+
+\begin{lstlisting}[mathescape]  
+Inductive step: state -> trace -> state -> Prop :=
+| exec_step_internal:
+      forall b ofs f i rs m rs' m',
+      rs PC = Vptr b ofs ->
+      Genv.find_funct_ptr ge b = Some (Internal f) ->
+      find_instr (Ptrofs.unsigned ofs) (fn_code f) = (Some i) ->
+      valid_mask_at_pc (rs PC) (rs MSK_CNT) ->
+      exec_instr b f i rs m = Next rs' m' ->
+      step (State rs m) E0 (State rs' m').
+\end{lstlisting}
+
+\begin{lstlisting}[mathescape]  
+Inductive valid_mask_at_pc (v1 v2: val) : Prop := 
+   | valid_mask_at_pc_intro : forall (fb: block) (ofs: ptrofs),
+      v1 = Vptr fb ofs -> 
+      v2 = Vint (encrypt_msk (Ptrofs.unsigned ofs) fb) ->
+      valid_mask_at_pc v1 v2.
+\end{lstlisting}
+
+\end{frame}
+
+
+
+
+\begin{frame}
+  \section{ODSI Project}
+  \huge \it \purple{EU ODSI Project: \\ \quad memory isolation on demand}
+\end{frame}
+
+
+\begin{frame}{\sf Formal development of a small OS kernel}
+
+\begin{itemize}
+\item separation kernel: verified security policy that ensures
+  non-interference between different user applications, relying on
+  memory access control \quad \\
+\item Pip: small kernel modelled in Coq
+  \begin{itemize}
+  \item service layer: platform-independent, executable model, written
+    in a \blue{monadic fragment of Coq (MC)}, automatically
+    translatable to a small fragment of C
+  \item hardware abstraction layer (HAL): abstract functional
+    specification of platform specific components
+  \item verification based on Hoare logic
+  \item \blue{translation to CompCert C}
+\end{itemize}
+\end{itemize}  
+  
+\end{frame} 
+
+
+\begin{frame}{\sf MC: monadic code}
+
+\begin{itemize}
+\item shallow embedding (fragment of Gallina)  
+\item monad: memory state + undefined
+\item value types: \emph{bool} and subtypes of \emph{nat}   
+\item terminating, call-by-value, first-order (no lambdas), with
+  monadic mutable references, sequencing, let-binding, conditional
+  branching, primitive mutual recursion
+\item translation to CompCert C by reification and reflection, using
+  DEC to reify syntax
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{\sf DEC: abstract deep embedding}
+
+\begin{itemize}
+\item deeply embedded language with type-safe small-step semantics,
+  environment-based (it uses identifiers, not HOAS), though designed
+  to allow for the reification of MC
+\item problem: MC stateful operations are HAL primitives.
+\item DEC solution (abstract, extensible character): allow for generic
+  effects to be imported; this also implies allowing for generic types
+  to be lifted to DEC types
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}[fragile]{\sf Translating to C}
+
+%We use a Haskell-implemented translator (\emph{digger}) to translate
+%from the Gallina AST of MC to C. \\ \quad \\
+  
+\begin{center}
+\includegraphics[height=14em]{../lang2}
+\end{center}
+  
+\end{frame}
+
+\begin{frame}[fragile]{\sf From MC to DEC}
+
+%  DEC: deep embedding of a language that corresponds to MC \\ \quad \\
+
+%  DEC is defined in terms of abstract datatypes: possible to
+%  manipulate it as an object in Coq -- e.g. to define a formal
+%  translation from it
+  
+\begin{center}
+\includegraphics[height=10em]{../lang1}
+\end{center}
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf From DEC to C}
+  
+\begin{center}
+\includegraphics[height=9em]{../lang3}
+\end{center}
+
+%Need for proof that behaviour is preserved.  \\ \quad \\
+
+%Essentially -- like adding a compilation step.
+
+\end{frame}
+
+
+
+\begin{frame}{\sf DEC and MC agree}
+
+\begin{center}
+\includegraphics[height=11em]{../inter1}
+\end{center}
+
+soundness of reflection: for each DEC program $P$, \\ $
+\msf{DEC2MCvalue} \ (\msf{SOSInt} \ P) \ = \ \msf{DEC2MC} \ P$
+\\ \quad \\
+
+verification of the reification result: for an MC program $S$, \\ $S
+\ = \ \msf{DEC2MC} \ (\msf{MC2DECexternal} \ S)$
+
+\end{frame}
+
+
+
+\begin{frame}[fragile]{\sf Denotational and operational interpreters}
+
+Type of the interpreters:
+
+\begin{lstlisting}[mathescape]
+  Definition IntTyp (n: nat) (s: state) (e: exp) (t: Type)
+                    (k: typing env e t) : Type :=
+                                           (nat, state, t)
+\end{lstlisting}
+
+Denotational interpreter:
+
+\begin{lstlisting}[mathescape]
+  DEC2MC n s e t k : (nat * state * t) := ...
+\end{lstlisting}
+  
+Operational interpreter:
+
+\begin{lstlisting}[mathescape]
+  DEC2MC' n s e t k : (nat * state * t) :=
+                      (DEC2MCvalue $\circ$ SOSInt) n s e t k 
+\end{lstlisting}
+
+Both interpreters are actually constructed as proof terms from
+inductive proofs on the typing relation (\texttt{k}).
+
+\end{frame}
+
+
+
+\begin{frame}[fragile]{\sf Soundness of reflection}
+
+Soundness of reflection requires proving the equivalence of the two
+interpreters as their extensional equality.
+
+\begin{lstlisting}[mathescape]
+  Lemma SoundRefl : forall n s e t k,
+                    DEC2MC n s e t k = DEC2MC' n s e t k.
+\end{lstlisting}
+
+We did this using subset types to pack the right indyuction hypothesis
+with the statement, by proving first
+
+\begin{lstlisting}[mathescape]
+  Lemma SoundRefl' :
+  $\Sigma$ (dInt oInt: IntTyp), dInt n s e t k = oInt n s e t k   
+\end{lstlisting}
+
+and then proving the equivalence of the projections with the
+stand-alone definitions.
+
+\end{frame}
+
+
+\begin{frame}{\sf Conclusions, further work}
+
+  \begin{itemize}
+  \item difference between deep and shallow important in making
+    modelling and verification more modular
+  \item useful to allow shifting from one to the other: reification
+    and reflection
+  \item different ways to combine embeddings:
+    \begin{itemize}
+    \item extending deep by shallow (IntrinSec)
+    \item importing shallow into deep (DEC)
+    \end{itemize}
+  \item CompCert can be more than just a C compiler:
+    \begin{itemize}
+    \item extending backend models
+    \item compiling DSLs 
+    \end{itemize}
+  \end{itemize}
+
+  \quad \\ 
+  
+  \pause
+  
+\qquad \Large \it \purple{Thanks!}
+    
+\end{frame}
+
+
+
+\end{document}
+
+
+
+
+\begin{frame}[plain]
+\begin{center}
+\includegraphics[height=23em]{nano3b}
+\end{center}
+\end{frame}
+
+\begin{frame}[plain]
+\begin{center}
+\includegraphics[height=23em]{nano4b}
+\end{center}
+\end{frame}
+
+\begin{frame}[plain]
+\begin{center}
+\includegraphics[height=18em]{nano5b}
+\end{center}
+\end{frame}
+
+\begin{frame}[plain]
+\begin{center}
+\includegraphics[height=12em]{nano7c}
+\end{center}
+
+Basic soundness condition (current work):
+\[
+\begin{array}{ll}
+  RISCV\_exec \circ MACH2RISCV \ = \\ \qquad IntSec\_exec \circ decrypt
+  \circ encrypt \circ MACH2IntSec
+\end{array}
+\]
+
+Modularity condition (for future work):
+$$ encrypt \circ RISCV2IntSec \ R = E \quad \Leftrightarrow \quad
+ forget \circ decrypt \ E = R $$
+\end{frame}
+
+
+
+\end{document}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{frame}[Example: languages A and B]
+
+$$A \ := \ \msf{zA} \mid \msf{oA} \mid A \plusA A \mid A \timesA A $$
+
+$$B \ := \ \msf{zB} \mid \msf{oB} \mid B \plusB B \mid B \timesB B $$
+
+$$ \msf{evalA} : A \to D $$
+
+$$ \msf{evalB} : B \to D $$
+
+$$ \msf{seqA} \ := \ \msf{nilA} \mid \msf{consA} \ A \ \msf{seqA} $$
+
+$$ \msf{seqB} \ := \ \msf{nilB} \mid \msf{consB} \ B \ \msf{seqB} $$
+
+$$ \msf{procA} : \msf{seqA} \to \msf{seqA} $$
+
+$$ \msf{procB} : \msf{seqB} \to \msf{seqB} $$
+
+$$ \msf{evalA}^* : \msf{seqA} \to \msf{list} \ D $$
+
+$$ \msf{evalB}^* : \msf{seqB} \to \msf{list} \ D $$
+
+$$ A2B : A \to B $$
+
+$$ B2A : B \to A $$
+
+$$ \sim : D \times D $$
+
+$$ \sim^* : \msf{list} \ D \times \msf{list} \ D $$
+
+$$ \msf{evalA} \ a \sim \msf{evalB} \circ A2B \ a $$
+
+$$ \msf{evalA}^* \ as \sim \msf{evalB}^* \circ A2B^* \ as $$
+
+\end{frame}
+
+
+\begin{frame}{\sf Easy to extend the language}
+
+  Definition zA : D := 0.
+
+  Definition plusA : D -> D -> D := fun x y => x + y.
+
+  ...
+
+  Fixpoint procA (ds: list D) : list D := ...   
+
+\end{frame}
+
+
+
+
+
+\begin{itemize}
+\item CompCert: verified compilation of C code, in Coq up to assembly
+  code
+\item front-end: CompCert C (deterministic semantics)
+\item various backends, including RISC-V
+\item verification guarantee: when compilation succeeds, the assembly
+  code behaves like the source code
+\item IntrinSec: adds encryption protection to RISC-V (for 32 bits)
+\end{itemize}
+
+\end{frame}
+
+
+\begin{frame}[plain]
+\begin{center}
+\includegraphics[height=23em]{nano3b}
+\end{center}
+\end{frame}
+
+\begin{frame}[plain]
+\begin{center}
+\includegraphics[height=23em]{nano4b}
+\end{center}
+\end{frame}
+
+\begin{frame}[plain]
+\begin{center}
+\includegraphics[height=18em]{nano5b}
+\end{center}
+\end{frame}
+
+\begin{frame}[plain]
+\begin{center}
+\includegraphics[height=12em]{nano7c}
+\end{center}
+
+Basic soundness condition (current work):
+\[
+\begin{array}{ll}
+  RISCV\_exec \circ MACH2RISCV \ = \\ \qquad IntSec\_exec \circ decrypt
+  \circ encrypt \circ MACH2IntSec
+\end{array}
+\]
+
+Modularity condition (for future work):
+$$ encrypt \circ RISCV2IntSec \ R = E \quad \Leftrightarrow \quad
+ forget \circ decrypt \ E = R $$
+\end{frame}
+
+
+
+\begin{frame}{\sf Protocol overview}
+ 
+\begin{itemize}
+\item encryption based on function blocks
+\item external access only possible from the block start (as implicit
+  in the Mach semantics)
+\item block external access token stored at the block start
+\item internal access is sequentially determined from the start
+\item required for jumping to a destination (either internal or
+  external): load the access token for the destination, store the
+  return access token on the stack
+\item required for returning: load the return access token from the
+  stack
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{\sf Implementation details}
+ 
+\begin{itemize}
+\item tokens are masks, to be combined with initialisation vectors and
+  a private key
+\item three dedicated registers:
+\begin{enumerate}
+\item one (MSK\_CONT) for the mask of the next instruction to be
+  executed
+\item one (MSK\_BRN) to pre-load the destination mask before actually
+  executing the jump
+\item one (RET\_MSK) to pass the return access mask, which the callee
+  will push (in the prolog) and pop (in the epilogue)
+\end{enumerate}
+\item four special instructions:
+  \begin{enumerate}
+  \item pre-load a destination mask for either a label (internal,
+    computed) or a function identifier (external, from memory)
+    \item pre-load a register destination mask (from memory)
+    \item store a mask to memory (for pushing)
+    \item load a mask from memory (for popping)
+  \end{enumerate}
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{\sf Current formalisation in Coq}
+ 
+\begin{itemize}
+\item extended RISC-V backend
+\item IntrinSec tells the binary compiler to allocate memory for
+  public tokens (the masks at each block start)
+\item encryption and decryption are abstractly modelled in Coq.
+\begin{itemize}
+\item encryption is actually carried out at binary compilation; in Coq
+  it is specified by axioms; indeed, in the current formalisation,
+  the encryption function is applied on the fly
+\item decryption is actually carried out at runtime; in Coq is also
+  specified abstractly, to match encryption; currently we model
+  abstractly the storing of a mask at block start, but concretely the
+  pushing and popping
+\end{itemize}  
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}[fragile]{\sf Coq code: encryption masks}
+
+\begin{lstlisting}[mathescape]  
+Axiom generate_msk: block -> option msk_val.
+
+Axiom incr_msk: msk_val -> option msk_val.
+
+Definition encrypt_msk (pos: Z) (b: block) : option msk_val :=
+  encr_blk (Z.to_nat pos) (generate_msk b).
+
+Fixpoint encr_blk (n: nat) (m: option msk_val) : option msk_val := 
+  match n with
+  | 0 => m
+  | S n' => match (encr_blk n' m) with
+            | None => None
+            | Some msk' => incr_msk msk' end end.
+\end{lstlisting}
+
+\end{frame}
+
+\begin{frame}[fragile]{\sf Coq code: register update}
+
+\begin{lstlisting}[mathescape]  
+Definition nextinstr (rs: regset) := 
+  rs#PC     <- (Val.offset_ptr rs#PC Ptrofs.one)
+    #MSK_CNT <- (incr_msk_val rs#MSK_CNT).  
+
+Definition nextinstrCall (rs: regset) (v: val) :=
+   rs#RA      <- (Val.offset_ptr rs#PC Ptrofs.one)
+     #PC      <- v
+     #RET_MSK <- (rs#MSK_CNT)
+     #MSK_CNT <- (rs#MSK_BRN).
+
+Definition nextinstrTail (rs: regset) (v: val) := 
+  rs#PC      <- v
+    #MSK_CNT <- (rs#MSK_BRN).
+\end{lstlisting}
+
+\end{frame}
+
+\begin{frame}[fragile]{\sf Coq code: decryption functions}
+
+\begin{lstlisting}[mathescape]  
+Definition incr_msk_val (v: val) : val :=
+  match v with
+  | Vint x =>
+      match (incr_msk x) with
+      | None => Vundef
+      | Some y => Vint y end
+  | _ => Vundef end.
+
+Definition exec_loadCodeMSK (rs: regset) (m: mem)
+              (rd: mskreg) (k: option msk_val): outcome :=
+  match k with
+  | None => Stuck
+  | Some msk => Next (nextinstr (rs#rd <- (Vint msk))) m end.                   
+\end{lstlisting}
+
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Coq code: step relation}
+
+\begin{lstlisting}[mathescape]  
+Inductive step: state -> trace -> state -> Prop :=
+ exec_step_internal: forall b ofs f i rs m rs' m',
+      rs#PC = Vptr b ofs ->
+      find_funct_ptr ge b = Some (Internal f) ->
+      find_instr (unsigned ofs) (fn_code f) = (Some i) ->
+      is_valid_mask_at_pc (fn_code f) b ofs (rs#MSK_CNT) ->
+      exec_instr b f i rs m = Next rs' m' ->
+      step (State rs m) E0 (State rs' m')
+\end{lstlisting}
+
+\begin{lstlisting}[mathescape]  
+Inductive is_valid_mask_at_pc (c: code) (b: block) (ofs: ptrofs):
+  val -> Prop := is_valid_mask_intro: forall b ofs msk,
+      intval ofs < list_length_z c -> 
+      encrypt_msk (Ptrofs.unsigned ofs) b = Some msk ->
+      is_valid_mask_at_pc c b ofs (Vint msk).
+\end{lstlisting}
+
+\end{frame}
+
+  
+
+\begin{frame}{\sf Security aspects}
+ 
+\begin{itemize}
+\item all data (including the stack) is protected by IVs. Masks are
+  used to offer extra protection for the executable code
+%  (more details...?)
+\item two points of strength:
+  \begin{itemize}
+    \item although block access masks are in fact public keys, actual
+      access and decryption always require also private tokens
+    \item in particular, the sequential generation of new masks
+      depends on a private key; an attacker who guessed by chance the
+      mask for an instruction could probably not go any further
+  \end{itemize}
+\item weak point: the stack contains return masks (external and
+  internal ones), which therefore in practice can become public tokens
+  \end{itemize}
+\end{frame}
+
+
+\begin{frame}{\sf Conclusions}
+ 
+\begin{itemize}
+\item current work 
+\begin{itemize}  
+\item IntrinSec backend, syntax and semantics 
+\item running IntrinSec compiler (testing in progress)
+\item verification of the compiler (proof in progress) \\ \quad \\
+\end{itemize}
+\item further work
+\begin{itemize}  
+\item proving higher-level security properties of the
+  current model
+\item modularise and generalise the proof of verified compilation to
+  facilitate reuse in connection with other models
+\end{itemize}  
+\end{itemize}
+
+\end{frame}
+
+
+
+\end{document}
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+\begin{frame}[plain]
+\begin{center}
+\includegraphics[height=15em]{nano7b}
+\end{center}
+
+Basic soundness condition (current work):
+\[
+\begin{array}{ll}
+  RISCV\_exec \circ MACH2RISCV \ = \\ \qquad IntSec\_exec \circ decrypt
+  \circ encrypt \circ MACH2IntSec
+\end{array}
+\]
+
+Modularity condition (for future work):
+$$ encrypt \circ RISCV2IntSec \ R = E \quad \Leftrightarrow \quad
+ forget \circ decrypt \ E = R $$
+\end{frame}
+
+
+
+\begin{frame}[fragile]{\sf Coq code: encryption}
+
+\begin{lstlisting}[mathescape]  
+Axiom generate_msk: block -> option msk_val.
+
+Axiom incr_msk: msk_val -> option msk_val.
+
+Fixpoint encr_blk (pos: nat) (m: option msk_val) : option msk_val := 
+  match pos with 0 => m | S n => match (encr_blk n m) with
+                 None => None | Some msk' => incr_msk msk' end end.
+  
+Definition encrypt_msk (pos: Z) (b: block) : option msk_val :=
+  encr_blk (Z.to_nat pos) (generate_msk b).
+
+Definition incr_msk_val (v: val) : val := match v with Vint x =>
+    match (incr_msk x) with None => Vundef | Some y => Vint y end
+  | _ => Vundef end.
+\end{lstlisting}
+
+\end{frame}
