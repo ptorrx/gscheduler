@@ -437,30 +437,6 @@ Definition tjob_task_id (ji: TJob) : task_id :=
            x_task (xjob ji).
 
 
-(******** Arrival manager *)
-
-(** Initial task environment update (task_rem_budget) *)
-Definition update_task_rem_budget (d: duration) (ti: Task_info) :
-  Task_info := match ti with
-               | TFI x1 x2 x3 x4 x5 =>
-                 TFI x1 x2 x3 x4 (fun c => (match x5 c with
-                                            | Some y => Some (y - d)
-                                            | _ => None end)) end.
-
-Definition IAM_update_tenv (lastSl: duration) (env: TEnv) : TEnv :=
-  mapE (update_task_rem_budget lastSl) env. 
-
-(* TDMA-related: updates remaining task budgets, by subtracting the
-  last slice duration.
-  FIXME: the update needs to be done only for the currently executing 
-  tasks *)
-Definition AM_update_tenv : SchedState -> SchedState :=
-  fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-               SST (IAM_update_tenv x4 x1) x2 x3 x4 x5 x6 x7 x8 x9 end. 
-
-(****)
-
 Fixpoint inList (ls: list nat) (n: nat) : bool :=
   match ls with
   | nil => false
@@ -486,8 +462,34 @@ Fixpoint mk_inv (ws: list (core_id * job_id)) (j: job_id) :
                | left _ => (fst x) :: ws   
                | _ => ws end end.
 
+
+(******** Arrival manager *)
+(*
 (** Initial task environment update (task_rem_budget) *)
-Definition update_task_rem_budget' 
+Definition update_task_rem_budget (d: duration) (ti: Task_info) :
+  Task_info := match ti with
+               | TFI x1 x2 x3 x4 x5 =>
+                 TFI x1 x2 x3 x4 (fun c => (match x5 c with
+                                            | Some y => Some (y - d)
+                                            | _ => None end)) end.
+
+Definition IAM_update_tenv (lastSl: duration) (env: TEnv) : TEnv :=
+  mapE (update_task_rem_budget lastSl) env. 
+
+(* TDMA-related: updates remaining task budgets, by subtracting the
+  last slice duration.
+  FIXME: the update needs to be done only for the currently executing 
+  tasks *)
+Definition AM_update_tenv : SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST (IAM_update_tenv x4 x1) x2 x3 x4 x5 x6 x7 x8 x9 end. 
+
+(****)
+*)
+
+(** Initial task environment update (task_rem_budget) *)
+Definition update_task_rem_budget 
            (d: duration) (ti: Task_info)
            (cs: list core_id) :
   Task_info := match ti with
@@ -499,49 +501,22 @@ Definition update_task_rem_budget'
                                             | _ => Some y end
                                 | _ => None end)) end.
 
-Definition IAM_update_tenv' (cs: list core_id)
+Definition IAM_update_tenv (cs: list core_id)
            (lastSl: duration) (env: TEnv)
            (cex: core_id -> option job_id) : TEnv :=
   let f := mk_inv (mk_graph cs cex) in
-  map (fun x => (fst x, update_task_rem_budget' lastSl (snd x) (f (fst x))))
+  map (fun x => (fst x, update_task_rem_budget lastSl (snd x) (f (fst x))))
       env. 
 
 (* TDMA-related: updates remaining task budgets, by subtracting the
   last slice duration.
-  FIXED: the update needs to be done only for the currently executing 
+  NOTE: the update needs to be done only for the currently executing 
   tasks; cs comes from Model *)
-Definition AM_update_tenv' (cs: list core_id) : SchedState -> SchedState :=
+Definition AM_update_tenv (cs: list core_id) : SchedState -> SchedState :=
   fun sst => match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-               SST (IAM_update_tenv' cs x4 x1 x7) x2 x3 x4 x5 x6 x7 x8 x9 end. 
+               SST (IAM_update_tenv cs x4 x1 x7) x2 x3 x4 x5 x6 x7 x8 x9 end. 
 
-(***)
-
-Definition update_job_rem_budget' 
-           (d: duration) (ji: Job_info)
-           (j: job_id) (js: list job_id) :
-  Job_info := match ji with
-               | JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 =>
-                 JFI x1 x2 x3 x4 x5 x6 x7 
-                     (match x8 with
-                                | Some y => match (inList js j) with
-                                            | true => Some (y - d)
-                                            | _ => Some y end
-                                | _ => None end) x9 x10 end.
-
-Definition IQM_update_rem_budget (cs: list core_id)
-           (lastSl: duration) (env: JEnv)
-           (cex: core_id -> option job_id) : JEnv :=
-  let ls := map fst (mk_graph cs cex) in
-  map (fun x => (fst x, update_job_rem_budget' lastSl (snd x) (fst x) ls))
-      env. 
-
-Definition QM_update_rem_budget (cs: list core_id) :
-  SchedState -> SchedState :=
-  fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-               SST x1 (IQM_update_rem_budget cs x4 x2 x7)
-                    x3 x4 x5 x6 x7 x8 x9 end. 
 
 
 (** Initial active task queues update *)
@@ -658,8 +633,9 @@ Definition AM_update_active_job_queues (arvs: arvs_type) :
 
 (** Main arrival manager functions *)
 
-Definition AM_task_seq : SchedState -> SchedState :=
-  Seq (Seq AM_update_tenv AM_update_active_task_queues) AM_reset_task_budget.
+Definition AM_task_seq (cs: list core_id) : SchedState -> SchedState :=
+  Seq (Seq (AM_update_tenv cs) AM_update_active_task_queues)
+      AM_reset_task_budget.
 
 Definition AM_job_seq (arvs: arvs_type) : SchedState -> SchedState :=
   Seq (AM_update_env arvs) (AM_update_active_job_queues arvs). 
@@ -772,7 +748,7 @@ Definition MODEL_init_task_policy (P: PSpec) :
 (***** POSTINIT TDMA phase **********************)
 
 (* for TDMA: updates priority *)
-Definition postinit_task_info_policy
+Definition update_task_info_policy
            (pr: task_id -> core_id -> option nat)
            (tid: task_id) (tinf: Task_info) : Task_info := 
   match tinf with 
@@ -780,14 +756,14 @@ Definition postinit_task_info_policy
                             x4
                             x5 end.
 
-Definition IQM_postinit_task_policy
+Definition IQM_update_task_policy
            (mpr: option (task_id -> core_id -> option nat))
            (env: TEnv) : TEnv :=
   match mpr with
-  | Some pr => mapE2 (postinit_task_info_policy pr) env
+  | Some pr => mapE2 (update_task_info_policy pr) env
   | _ => env end.                   
 
-Definition IQM_postinit_TaskPolicy (sst : SchedState) (P: PSpec) :
+Definition IQM_set_TaskPolicy (sst : SchedState) (P: PSpec) :
   option (task_id -> core_id -> option nat) :=
   match P with
   | TP (TDMA bdg) => Some (TDMA_priority (active_task_queues sst))
@@ -795,10 +771,10 @@ Definition IQM_postinit_TaskPolicy (sst : SchedState) (P: PSpec) :
   end.                           
 
 (* updates TDMA priorities in the task env *) 
-Definition QM_postinit_task_policy (P: PSpec) :
+Definition QM_update_task_policy (P: PSpec) :
   SchedState -> SchedState := fun sst =>
-      let tp := IQM_postinit_TaskPolicy sst P in
-      let f := IQM_postinit_task_policy tp in                           
+      let tp := IQM_set_TaskPolicy sst P in
+      let f := IQM_update_task_policy tp in                           
       match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
                SST (f x1) x2 x3 x4 x5 x6 x7 x8 x9 end.    
@@ -841,6 +817,36 @@ Definition QM_update_job_priorities (JP: JPSpec) :
   fun sst => match sst with
        | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
          SST x1 (IQM_update_job_priorities JP x2) x3 x4 x5 x6 x7 x8 x9 end. 
+
+
+(* update remaining budget *)
+Definition update_job_rem_budget 
+           (d: duration) (ji: Job_info)
+           (j: job_id) (js: list job_id) :
+  Job_info := match ji with
+               | JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 =>
+                 JFI x1 x2 x3 x4 x5 x6 x7 
+                     (match x8 with
+                                | Some y => match (inList js j) with
+                                            | true => Some (y - d)
+                                            | _ => Some y end
+                                | _ => None end) x9 x10 end.
+
+Definition IQM_update_rem_budget (cs: list core_id)
+           (lastSl: duration) (env: JEnv)
+           (cex: core_id -> option job_id) : JEnv :=
+  let ls := map fst (mk_graph cs cex) in
+  map (fun x => (fst x, update_job_rem_budget lastSl (snd x) (fst x) ls))
+      env. 
+
+(* updates job remaining budget (only for executing jobs) *)
+Definition QM_update_rem_budget (cs: list core_id) :
+  SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST x1 (IQM_update_rem_budget cs x4 x2 x7)
+                    x3 x4 x5 x6 x7 x8 x9 end. 
+
 
 (**************************************************************)
 
