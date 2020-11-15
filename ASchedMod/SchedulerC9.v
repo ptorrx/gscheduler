@@ -203,8 +203,8 @@ Record IJob : Type := IJ {
 
 (* locking events: LR- job locks resource, UL- job unlocks resource *)
 Variant LEvent : Type := 
-              | LR : forall (r: res_id) (j: option job_id), LEvent
-              | UL : forall (r: res_id) (j: option job_id), LEvent.
+              | LR : forall (r: res_id) (j: job_id), LEvent
+              | UN : forall (r: res_id) (j: option job_id), LEvent.
 
 (* events: QI- starts the scheduler at time; JA- job arrival on core at time; 
    LE- timed locking events for job *)
@@ -344,7 +344,7 @@ Definition cex_type := core_id -> option job_id.
 
 Definition rqs_type := res_id -> option (job_id * list time).
 
-Definition lqs_type := res_id -> list (job_id * time).
+Definition lqs_type := res_id -> list (time * job_id).
 
 
 Record SchedState : Type := SST {
@@ -370,9 +370,9 @@ Record SchedState : Type := SST {
   currently_executing : cex_type ;  
 
   (* Lock manager *)
-  locking_reqs : rqs_type ; 
+  locking_reqs : lqs_type ; 
 
-  locked_res : lqs_type ;
+  locked_res : rqs_type ;
   }.
 
 
@@ -903,6 +903,93 @@ Definition HEqPrior (* (TP: TPSpec) (JP: JPSpec) *)
   end.         
                        
 (******************************************************************)
+(*
+Definition larvs_type := list (time * list LEvent).
+
+Definition rqs_type := res_id -> option (job_id * list time).
+
+Definition lqs_type := res_id -> list (time * job_id).
+*)
+
+Definition filter_lock_req : LEvent -> list (res_id * job_id) :=
+  fun lev => match lev with
+             | LR r j => [(r, j)]
+             | _ => [] end.              
+
+Definition filter_out_lock_reqs : list LEvent -> list (res_id * job_id) :=
+  fun ls => concat (map filter_lock_req ls).
+
+Definition filter_lock_reqs_by_res_A (res: res_id) :
+  list (res_id * job_id) -> list job_id  :=
+  fun ls => map fst (filter (fun x => Nat.eqb (fst x) res) ls).
+
+Definition filter_lock_reqs_by_res_B (res: res_id) 
+  (tl: time * list LEvent): list (time * job_id) :=
+  let tl1 := filter_lock_reqs_by_res_A res (filter_out_lock_reqs (snd tl)) in
+  map (fun x => (fst tl, x)) tl1. 
+
+Definition add_lock_reqs
+  (larvs: larvs_type) : lqs_type :=
+  fun res => concat (map (filter_lock_reqs_by_res_B res) larvs).  
+
+(*
+Definition add_lock_reqs
+  (larvs: larvs_type)  (res: res_id): list (time * job_id) :=
+  concat (map (filter_lock_reqs_by_res_B res) larvs).  
+*)
+
+Definition LMI_add_lock_reqs 
+           (larvs: larvs_type) (lqs: lqs_type) : lqs_type :=
+  fun res => lqs res ++ (add_lock_reqs larvs res).
+
+Definition LM_add_lock_reqs (larvs: larvs_type):
+  SchedState -> SchedState :=
+  fun sst => match sst with
+         | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+           SST x1 x2 x3 x4 x5 x6 x7 (LMI_add_lock_reqs larvs x8) x9 end. 
+
+(**********)
+
+
+Definition filter_rel_notif : LEvent -> list (res_id * option job_id) :=
+  fun lev => match lev with
+             | UN r mj => [(r, mj)]
+             | _ => [] end.              
+
+Definition filter_out_rel_notifs : list LEvent ->
+                                   list (res_id * option job_id) :=
+  fun ls => concat (map filter_rel_notif ls).
+
+Definition filter_rel_notifs_by_res_A (res: res_id) :
+  list (res_id * option job_id) -> list (res_id * option job_id) :=
+  fun ls => filter (fun x => Nat.eqb (fst x) res) ls.
+
+
+
+Definition add_rel_notifs 
+  (larvs: larvs_type) (res: res_id): list (list (res_id * option job_id)) :=
+  fun res => map (filter_rel_notifs_by_res_A res) larvs.  
+
+
+
+Definition filter_lock_reqs_by_res_B (res: res_id) 
+  (tl: time * list LEvent): list (time * job_id) :=
+  let tl1 := filter_lock_reqs_by_res_A res (filter_out_lock_reqs (snd tl)) in
+  map (fun x => (fst tl, x)) tl1. 
+
+Definition add_lock_reqs
+  (larvs: larvs_type) : lqs_type :=
+  fun res => concat (map (filter_lock_reqs_by_res_B res) larvs).  
+
+
+Definition LMI_delete_lock_reqs 
+           (larvs: larvs_type) (lqs: lqs_type) : lqs_type.
+Admitted.
+
+
+Definition LMI_update_locks 
+            (larvs: larvs_type) (rqs: rqs_type) : rqs_type.
+Admitted.
 
 
 
