@@ -342,10 +342,11 @@ Definition jaqs_type := core_id -> task_id -> list job_id.
 
 Definition cex_type := core_id -> option job_id.
 
-Definition rqs_type := res_id -> option (job_id * list time).
+(* Definition rqs_type := res_id -> option (job_id * list time). *)
+
+Definition rqs_type := res_id -> option job_id.
 
 Definition lqs_type := res_id -> list (time * job_id).
-
 
 Record SchedState : Type := SST {
 
@@ -948,8 +949,87 @@ Definition LM_add_lock_reqs (larvs: larvs_type):
          | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
            SST x1 x2 x3 x4 x5 x6 x7 (LMI_add_lock_reqs larvs x8) x9 end. 
 
-(**********)
 
+(***********)
+
+Definition executing_on_core1 (cex: cex_type) (ji: job_id) (c: core_id) :
+  option core_id := match (cex c) with
+                    | Some x => if (Nat.eqb x ji) then (Some c) else None
+                    | _ => None end.
+
+Definition executing_on_core (cex: cex_type) (ji: job_id) (c: core_id) :
+  bool := match (cex c) with
+                    | Some x => if (Nat.eqb x ji) then true else false
+                    | _ => false end.
+
+
+Fixpoint executing (cex: cex_type) (ji: job_id) (cs: list core_id) :
+  option core_id := match cs with
+                    | nil => None
+                    | x :: xs => if (executing_on_core cex ji x) then (Some x)
+                                 else executing cex ji xs end.
+
+Fixpoint selec_lock_reqs (cs: list core_id)
+           (cex: cex_type) (ls: list (time * job_id)) :
+  option ((time * job_id) * core_id) := match ls with
+                   | nil => None  
+                   | x :: xs => match (executing cex (snd x) cs) with
+                                      | Some c => Some (x, c)
+                                      | _ => selec_lock_reqs cs cex xs end end.
+
+(* selects the lock request for res, checking that the resource is not locked, 
+   and that requesting job is executing *)
+Definition LMI_selec_lock_reqs (cs: list core_id)
+         (lqs: lqs_type) (rqs: rqs_type) (cex: cex_type) (res: res_id) :
+  option ((time * job_id) * core_id) :=
+  match (rqs res) with
+  | Some _ => None
+  | None => selec_lock_reqs cs cex (lqs res) end. 
+
+Definition LMI_selec_lock_reqs_A (cs: list core_id)
+         (lqs: lqs_type) (rqs: rqs_type) (cex: cex_type) (res: res_id) :
+  list (res_id * ((time * job_id) * core_id)) :=
+  match (LMI_selec_lock_reqs cs lqs rqs cex res) with
+  | Some x => [(res, x)]
+  | None => [] end.              
+
+(* rs from Model *)
+Definition LMI_selec_lock_reqs_B (cs: list core_id)
+           (lqs: lqs_type) (rqs: rqs_type) (cex: cex_type) (rs: list res_id) :
+  list (res_id * ((time * job_id) * core_id)) :=
+  concat (map (LMI_selec_lock_reqs_A cs lqs rqs cex) rs). 
+
+Definition LMI_selec_lock_reqs_C (cs: list core_id)
+           (lqs: lqs_type) (rqs: rqs_type) (cex: cex_type) (rs: list res_id) :
+  list (res_id * job_id) :=
+  map (fun x => (fst x, fst (fst (snd x))))
+      (LMI_selec_lock_reqs_B cs lqs rqs cex rs).
+
+(************)
+
+(* delates all the lock requests by job j; however, we can assume
+   there is at most a lock request for each resource by j *)
+Definition delete_lr_entry (ls: list (time * job_id)) (j: job_id) :
+  list (time * job_id) :=
+  concat (map (fun x => if (Nat.eqb (snd x) j) then [] else [x]) ls).
+
+(* deletes the lock request for res by j in the lock req queue *)
+Definition LMI_delete_lock_req (lqs: lqs_type) (res: res_id) (j: job_id) :
+  lqs_type := fun res' => match (Nat.eqb res res') with
+                          | false => lqs res
+                          | true => match (lqs res) with
+                                    | ls => delete_lr_entry ls j end end.  
+
+Definition LMI_delete_lock_req_A (w: res_id * job_id) (lqs: lqs_type) :
+  lqs_type := LMI_delete_lock_req lqs (fst w) (snd w). 
+
+(* ls is given by LMI_selec_lock_reqs_C *)
+Definition LMI_delete_lock_reqs (ls: list (res_id * job_id))
+           (lqs: lqs_type) : lqs_type :=
+  fold_right LMI_delete_lock_req_A lqs ls.   
+                                           
+  
+(**********)
 
 Definition filter_rel_notif : LEvent -> list (res_id * option job_id) :=
   fun lev => match lev with
@@ -960,9 +1040,43 @@ Definition filter_out_rel_notifs : list LEvent ->
                                    list (res_id * option job_id) :=
   fun ls => concat (map filter_rel_notif ls).
 
+Definition filter_out_rel_notifs_A (larvs: larvs_type) :
+  list (res_id * option job_id) :=
+  concat (map filter_rel_notif (concat (map snd larvs))).
+
+Definition LMI_delete_block (w: res_id * option job_id) (rqs: rqs_type) :
+  rqs_type :=
+  fun res => match (Nat.eqb res (fst w)) with
+             | true => None
+             | false => rqs res end.            
+
+Definition LMI_delete_blocks (larvs: larvs_type) (rqs: rqs_type) :
+  rqs_type := let ws := filter_out_rel_notifs_A larvs in
+              fold_right LMI_delete_block rqs ws.
+
+(*
+  list LEvent ->
+                                   list (res_id * option job_id) :=
+  fun ls => concat (map filter_rel_notif ls).
+*)
+(*
 Definition filter_rel_notifs_by_res_A (res: res_id) :
   list (res_id * option job_id) -> list (res_id * option job_id) :=
   fun ls => filter (fun x => Nat.eqb (fst x) res) ls.
+
+Definition filter_rel_notifs_by_res_B (res: res_id) :
+  list (res_id * option job_id) -> nat :=
+  fun ls => let xs := filter_rel_notifs_by_res_A res ls in
+            length xs.
+*)
+(*
+1. ok add lock requests
+2. update service
+3. ok unblock resources (delete blocks)
+4. ok select lock request
+5. ok delete selected request from queue
+6. update block info (add blocks)
+*)
 
 
 
