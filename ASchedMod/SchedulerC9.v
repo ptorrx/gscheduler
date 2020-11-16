@@ -344,7 +344,7 @@ Definition cex_type := core_id -> option job_id.
 
 (* Definition rqs_type := res_id -> option (job_id * list time). *)
 
-Definition rqs_type := res_id -> option job_id.
+Definition rqs_type := res_id -> option (time * job_id).
 
 Definition lqs_type := res_id -> list (time * job_id).
 
@@ -1005,6 +1005,12 @@ Definition LMI_selec_lock_reqs_C (cs: list core_id)
   map (fun x => (fst x, fst (fst (snd x))))
       (LMI_selec_lock_reqs_B cs lqs rqs cex rs).
 
+Definition LMI_selec_lock_reqs_D (cs: list core_id)
+           (lqs: lqs_type) (rqs: rqs_type) (cex: cex_type) (rs: list res_id) :
+  list (res_id * (time * job_id)) :=
+  map (fun x => (fst x, fst (snd x)))
+      (LMI_selec_lock_reqs_B cs lqs rqs cex rs).
+
 (************)
 
 (* delates all the lock requests by job j; however, we can assume
@@ -1054,6 +1060,20 @@ Definition LMI_delete_blocks (larvs: larvs_type) (rqs: rqs_type) :
   rqs_type := let ws := filter_out_rel_notifs_A larvs in
               fold_right LMI_delete_block rqs ws.
 
+(*******************)
+
+Definition LMI_add_block (w: res_id * (time * job_id)) 
+           (rqs: rqs_type) : rqs_type :=
+  fun res => match (Nat.eqb res (fst w)) with
+             | true => Some (snd w)
+             | false => rqs res end.            
+
+(* ls is given by LMI_selec_lock_reqs_D *)
+Definition LMI_add_blocks (rqs: rqs_type) 
+           (ls: list (res_id * (time * job_id))) : rqs_type :=
+  fold_right LMI_add_block rqs ls.
+
+
 (*
   list LEvent ->
                                    list (res_id * option job_id) :=
@@ -1075,11 +1095,11 @@ Definition filter_rel_notifs_by_res_B (res: res_id) :
 3. ok unblock resources (delete blocks)
 4. ok select lock request
 5. ok delete selected request from queue
-6. update block info (add blocks)
+6. ok update block info (add blocks)
 *)
 
 
-
+(*
 Definition add_rel_notifs 
   (larvs: larvs_type) (res: res_id): list (list (res_id * option job_id)) :=
   fun res => map (filter_rel_notifs_by_res_A res) larvs.  
@@ -1094,14 +1114,14 @@ Definition filter_lock_reqs_by_res_B (res: res_id)
 Definition add_lock_reqs
   (larvs: larvs_type) : lqs_type :=
   fun res => concat (map (filter_lock_reqs_by_res_B res) larvs).  
+*)
 
-
-Definition LMI_delete_lock_reqs 
+Definition LMI__delete_lock_reqs 
            (larvs: larvs_type) (lqs: lqs_type) : lqs_type.
 Admitted.
 
 
-Definition LMI_update_locks 
+Definition LMI__update_locks 
             (larvs: larvs_type) (rqs: rqs_type) : rqs_type.
 Admitted.
 
