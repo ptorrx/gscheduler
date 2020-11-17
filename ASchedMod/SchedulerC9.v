@@ -1073,6 +1073,26 @@ Definition LMI_add_blocks (rqs: rqs_type)
            (ls: list (res_id * (time * job_id))) : rqs_type :=
   fold_right LMI_add_block rqs ls.
 
+(**********************)
+
+Definition waiting (lqs: lqs_type) (j: job_id) (res: res_id) : option time :=
+  match (lqs res) with
+  | ls => findE (map (fun x => (snd x, fst x)) ls) j end.
+
+Definition flat_lock_reqs (lqs: lqs_type) (rs: list res_id) :
+  list (job_id * time) :=
+  map (fun x => (snd x, fst x)) (fold_right (fun x y => (lqs x) ++ y) nil rs).
+
+(*Definition waiting (ls: list (job_id * time)) (j: job_id) : option time :=
+  findE ls j.
+*)
+
+Definition LMI_compute_rec_service (lqs: lqs_type) (rs: list res_id)
+           (cur_t lar_t sl_dur: time) (j: job_id) : time :=
+  match (findE (flat_lock_reqs lqs rs) j) with
+  | Some x => sl_dur - (cur_t - x)  
+  | _ => sl_dur end.
+                         
 
 (*
   list LEvent ->
@@ -1092,10 +1112,10 @@ Definition filter_rel_notifs_by_res_B (res: res_id) :
 (*
 1. ok add lock requests
 2. update service
-3. ok unblock resources (delete blocks)
+3. ok unblock resources (cancel blockings)
 4. ok select lock request
-5. ok delete selected request from queue
-6. ok update block info (add blocks)
+5. ok delete selected requests from queue
+6. ok update block info (add blockings)
 *)
 
 
