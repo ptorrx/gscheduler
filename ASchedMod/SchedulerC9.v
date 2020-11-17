@@ -1087,12 +1087,45 @@ Definition flat_lock_reqs (lqs: lqs_type) (rs: list res_id) :
   findE ls j.
 *)
 
-Definition LMI_compute_rec_service (lqs: lqs_type) (rs: list res_id)
-           (cur_t lar_t sl_dur: time) (j: job_id) : time :=
+Definition compute_rec_service (lqs: lqs_type) (rs: list res_id)
+           (cur_t sl_dur: time) (j: job_id) : time :=
   match (findE (flat_lock_reqs lqs rs) j) with
   | Some x => sl_dur - (cur_t - x)  
   | _ => sl_dur end.
                          
+
+(******************************)
+
+Definition IQM_update_service_B (env: JEnv) (lqs: lqs_type) (rs: list res_id)
+            (sl_dur: time) (k: job_id) : option Job_info :=
+  let ki := findE env k in
+  match ki with
+  | Some (JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10) =>
+    Some (JFI x1 x2 x3 x4 x5 x6 x7 x8
+              (x9 + (compute_rec_service lqs rs x10 sl_dur k)) x10)
+  | None => None       
+  end.
+
+Definition IQM_update_service_A (env: JEnv) (lqs: lqs_type) (rs: list res_id)
+            (sl_dur: time) (j: job_id) (ki: Job_info) : Job_info :=
+  match ki with
+  | JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 =>
+    JFI x1 x2 x3 x4 x5 x6 x7 x8
+              (x9 + (compute_rec_service lqs rs x10 sl_dur j)) x10   
+  end.
+
+Definition IQM_update_service (env: JEnv) (lqs: lqs_type) (rs: list res_id)
+            (sl_dur: time) : JEnv :=
+  map (fun x => (fst x, IQM_update_service_A
+                          env lqs rs sl_dur (fst x) (snd x))) env.
+
+Definition QM_update_service (rs: list res_id) 
+                    : SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST x1 (IQM_update_service x2 x8 rs x4)
+                   x3 x4 x5 x6 x7 x8 x9 end. 
+
 
 (*
   list LEvent ->
@@ -1111,7 +1144,7 @@ Definition filter_rel_notifs_by_res_B (res: res_id) :
 *)
 (*
 1. ok add lock requests
-2. update service
+2. ok update service
 3. ok unblock resources (cancel blockings)
 4. ok select lock request
 5. ok delete selected requests from queue
@@ -1135,7 +1168,7 @@ Definition add_lock_reqs
   (larvs: larvs_type) : lqs_type :=
   fun res => concat (map (filter_lock_reqs_by_res_B res) larvs).  
 *)
-
+(*
 Definition LMI__delete_lock_reqs 
            (larvs: larvs_type) (lqs: lqs_type) : lqs_type.
 Admitted.
@@ -1144,8 +1177,7 @@ Admitted.
 Definition LMI__update_locks 
             (larvs: larvs_type) (rqs: rqs_type) : rqs_type.
 Admitted.
-
-
+*)
 
 (*
     Some (JFI (mutable_info kj)
@@ -1217,7 +1249,7 @@ Definition ordered_arrivals (arv: arvs_type)
               list ((time * job_id) * Job_static_info).
 Admitted.
 *)
-
+(*
 Definition LM_update_lock_reqs (M: Model) (blck: blck_type)
            (lckb: lckb_type) (arv: larvs_type) : blck_type.
 Admitted.
@@ -1225,7 +1257,7 @@ Admitted.
 Definition LM_update_locks (M: Model) (blck: blck_type)
            (lckb: lckb_type) (arv: larvs_type) : lckb_type.
 Admitted.
-  
+*)  
 (***********************************************************************)
 
 Definition SchedStateUpdate (M: Model) (s: ModelFrame M) : SchedState :=
