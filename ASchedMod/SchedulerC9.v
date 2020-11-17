@@ -359,10 +359,6 @@ Record SchedState : Type := SST {
 
   LastSlice : duration ;
   
-(*  Counter : nat ;
-
-  TaskBudget : nat ;  *)
-  
   (* Scheduling manager *)
   active_task_queues : taqs_type ;
   
@@ -465,29 +461,6 @@ Fixpoint mk_inv (ws: list (core_id * job_id)) (j: job_id) :
 
 
 (******** Arrival manager *)
-(*
-(** Initial task environment update (task_rem_budget) *)
-Definition update_task_rem_budget (d: duration) (ti: Task_info) :
-  Task_info := match ti with
-               | TFI x1 x2 x3 x4 x5 =>
-                 TFI x1 x2 x3 x4 (fun c => (match x5 c with
-                                            | Some y => Some (y - d)
-                                            | _ => None end)) end.
-
-Definition IAM_update_tenv (lastSl: duration) (env: TEnv) : TEnv :=
-  mapE (update_task_rem_budget lastSl) env. 
-
-(* TDMA-related: updates remaining task budgets, by subtracting the
-  last slice duration.
-  FIXME: the update needs to be done only for the currently executing 
-  tasks *)
-Definition AM_update_tenv : SchedState -> SchedState :=
-  fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-               SST (IAM_update_tenv x4 x1) x2 x3 x4 x5 x6 x7 x8 x9 end. 
-
-(****)
-*)
 
 (** Initial task environment update (task_rem_budget) *)
 Definition update_task_rem_budget 
@@ -632,13 +605,13 @@ Definition AM_update_active_job_queues (arvs: arvs_type) :
              x7 x8 x9 end. 
 
 
-(** Main arrival manager functions *)
+(************ Main arrival manager functions *)
 
-Definition AM_task_seq (cs: list core_id) : SchedState -> SchedState :=
+Definition TL_AM_task_seq (cs: list core_id) : SchedState -> SchedState :=
   Seq (Seq (AM_update_tenv cs) AM_update_active_task_queues)
       AM_reset_task_budget.
 
-Definition AM_job_seq (arvs: arvs_type) : SchedState -> SchedState :=
+Definition TL_AM_job_seq (arvs: arvs_type) : SchedState -> SchedState :=
   Seq (AM_update_env arvs) (AM_update_active_job_queues arvs). 
 
 
@@ -943,12 +916,12 @@ Definition LMI_add_lock_reqs
            (larvs: larvs_type) (lqs: lqs_type) : lqs_type :=
   fun res => lqs res ++ (add_lock_reqs larvs res).
 
+(* 1. adding lock requests *)
 Definition LM_add_lock_reqs (larvs: larvs_type):
   SchedState -> SchedState :=
   fun sst => match sst with
          | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
            SST x1 x2 x3 x4 x5 x6 x7 (LMI_add_lock_reqs larvs x8) x9 end. 
-
 
 (***********)
 
@@ -993,6 +966,8 @@ Definition LMI_selec_lock_reqs_A (cs: list core_id)
   | Some x => [(res, x)]
   | None => [] end.              
 
+(* 4. select lock requests *)
+
 (* rs from Model *)
 Definition LMI_selec_lock_reqs_B (cs: list core_id)
            (lqs: lqs_type) (rqs: rqs_type) (cex: cex_type) (rs: list res_id) :
@@ -1030,11 +1005,20 @@ Definition LMI_delete_lock_req_A (w: res_id * job_id) (lqs: lqs_type) :
   lqs_type := LMI_delete_lock_req lqs (fst w) (snd w). 
 
 (* ls is given by LMI_selec_lock_reqs_C *)
-Definition LMI_delete_lock_reqs (ls: list (res_id * job_id))
-           (lqs: lqs_type) : lqs_type :=
+Definition LMI_delete_lock_reqs (lqs: lqs_type)
+           (ls: list (res_id * job_id))
+           : lqs_type :=
   fold_right LMI_delete_lock_req_A lqs ls.   
-                                           
-  
+
+(* 5. delete selected requests from the waiting queue *)
+Definition LM_delete_lock_reqs (cs: list core_id) (rs: list res_id)
+  : SchedState -> SchedState :=
+  fun sst => match sst with
+         | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+           SST x1 x2 x3 x4 x5 x6 x7
+               (LMI_delete_lock_reqs x8 
+                        (LMI_selec_lock_reqs_C cs x8 x9 x7 rs)) x9 end. 
+
 (**********)
 
 Definition filter_rel_notif : LEvent -> list (res_id * option job_id) :=
@@ -1060,6 +1044,14 @@ Definition LMI_delete_blocks (larvs: larvs_type) (rqs: rqs_type) :
   rqs_type := let ws := filter_out_rel_notifs_A larvs in
               fold_right LMI_delete_block rqs ws.
 
+(* 3. delete blockings *)
+Definition LM_delete_blocks (larvs: larvs_type) 
+  : SchedState -> SchedState :=
+  fun sst => match sst with
+         | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+           SST x1 x2 x3 x4 x5 x6 x7 x8 (LMI_delete_blocks larvs x9) end. 
+
+
 (*******************)
 
 Definition LMI_add_block (w: res_id * (time * job_id)) 
@@ -1072,6 +1064,16 @@ Definition LMI_add_block (w: res_id * (time * job_id))
 Definition LMI_add_blocks (rqs: rqs_type) 
            (ls: list (res_id * (time * job_id))) : rqs_type :=
   fold_right LMI_add_block rqs ls.
+
+(* 6. add blockings *)
+Definition LM_add_blocks (cs: list core_id) (rs: list res_id)
+  : SchedState -> SchedState :=
+  fun sst => match sst with
+         | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+           SST x1 x2 x3 x4 x5 x6 x7 x8 
+               (LMI_add_blocks x9 
+                        (LMI_selec_lock_reqs_D cs x8 x9 x7 rs)) end. 
+
 
 (**********************)
 
@@ -1094,7 +1096,7 @@ Definition compute_rec_service (lqs: lqs_type) (rs: list res_id)
   | _ => sl_dur end.
                          
 
-(******************************)
+(*****)
 
 Definition IQM_update_service_B (env: JEnv) (lqs: lqs_type) (rs: list res_id)
             (sl_dur: time) (k: job_id) : option Job_info :=
@@ -1119,6 +1121,7 @@ Definition IQM_update_service (env: JEnv) (lqs: lqs_type) (rs: list res_id)
   map (fun x => (fst x, IQM_update_service_A
                           env lqs rs sl_dur (fst x) (snd x))) env.
 
+(* 2. compute service *)
 Definition QM_update_service (rs: list res_id) 
                     : SchedState -> SchedState :=
   fun sst => match sst with
