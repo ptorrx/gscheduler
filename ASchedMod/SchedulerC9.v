@@ -966,14 +966,28 @@ Definition LMI_selec_lock_reqs_A (cs: list core_id)
   | Some x => [(res, x)]
   | None => [] end.              
 
-(* 4. select lock requests *)
-
 (* rs from Model *)
 Definition LMI_selec_lock_reqs_B (cs: list core_id)
            (lqs: lqs_type) (rqs: rqs_type) (cex: cex_type) (rs: list res_id) :
   list (res_id * ((time * job_id) * core_id)) :=
   concat (map (LMI_selec_lock_reqs_A cs lqs rqs cex) rs). 
 
+(* 4. select lock requests *)
+Definition LM_selec_lock_reqs (cs: list core_id) (rs: list res_id) :
+  SchedState -> list (res_id * ((time * job_id) * core_id)) :=
+  fun sst => match sst with
+       | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+           LMI_selec_lock_reqs_B cs x8 x9 x7 rs end.
+
+Definition select_C (ls: list (res_id * ((time * job_id) * core_id))) :
+  list (res_id * job_id) :=
+  map (fun x => (fst x, fst (fst (snd x)))) ls.  
+
+Definition select_D (ls: list (res_id * ((time * job_id) * core_id))) :
+  list (res_id * (time * job_id)) :=
+  map (fun x => (fst x, fst (snd x))) ls.  
+
+(*
 Definition LMI_selec_lock_reqs_C (cs: list core_id)
            (lqs: lqs_type) (rqs: rqs_type) (cex: cex_type) (rs: list res_id) :
   list (res_id * job_id) :=
@@ -985,7 +999,7 @@ Definition LMI_selec_lock_reqs_D (cs: list core_id)
   list (res_id * (time * job_id)) :=
   map (fun x => (fst x, fst (snd x)))
       (LMI_selec_lock_reqs_B cs lqs rqs cex rs).
-
+*)
 (************)
 
 (* delates all the lock requests by job j; however, we can assume
@@ -1011,14 +1025,25 @@ Definition LMI_delete_lock_reqs (lqs: lqs_type)
   fold_right LMI_delete_lock_req_A lqs ls.   
 
 (* 5. delete selected requests from the waiting queue *)
-Definition LM_delete_lock_reqs (cs: list core_id) (rs: list res_id)
+Definition LM_delete_lock_reqs
+           (cs: list core_id) (rs: list res_id)
+           (ls: list (res_id * ((time * job_id) * core_id)))
+  : SchedState -> SchedState :=
+  fun sst => match sst with
+         | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+           SST x1 x2 x3 x4 x5 x6 x7
+               (LMI_delete_lock_reqs x8 (select_C ls)) x9 end. 
+
+(*
+Definition LM_delete_lock_reqs
+           (cs: list core_id) (rs: list res_id)
   : SchedState -> SchedState :=
   fun sst => match sst with
          | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
            SST x1 x2 x3 x4 x5 x6 x7
                (LMI_delete_lock_reqs x8 
                         (LMI_selec_lock_reqs_C cs x8 x9 x7 rs)) x9 end. 
-
+*)
 (**********)
 
 Definition filter_rel_notif : LEvent -> list (res_id * option job_id) :=
@@ -1066,6 +1091,24 @@ Definition LMI_add_blocks (rqs: rqs_type)
   fold_right LMI_add_block rqs ls.
 
 (* 6. add blockings *)
+Definition LM_add_blocks
+           (cs: list core_id) (rs: list res_id)
+           (ls: list (res_id * ((time * job_id) * core_id)))
+  : SchedState -> SchedState :=
+  fun sst => match sst with
+         | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+           SST x1 x2 x3 x4 x5 x6 x7 x8 
+               (LMI_add_blocks x9 (select_D ls)) end. 
+
+(*****************)
+
+Definition LM_main (cs: list core_id) (rs: list res_id) :
+  SchedState -> SchedState := fun sst =>
+    let xs := LM_selec_lock_reqs cs rs sst in
+    (Seq (LM_delete_lock_reqs cs rs xs)
+         (LM_add_blocks cs rs xs)) sst.
+
+(*
 Definition LM_add_blocks (cs: list core_id) (rs: list res_id)
   : SchedState -> SchedState :=
   fun sst => match sst with
@@ -1073,8 +1116,7 @@ Definition LM_add_blocks (cs: list core_id) (rs: list res_id)
            SST x1 x2 x3 x4 x5 x6 x7 x8 
                (LMI_add_blocks x9 
                         (LMI_selec_lock_reqs_D cs x8 x9 x7 rs)) end. 
-
-
+*)
 (**********************)
 
 Definition waiting (lqs: lqs_type) (j: job_id) (res: res_id) : option time :=
@@ -1128,6 +1170,10 @@ Definition QM_update_service (rs: list res_id)
              | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
                SST x1 (IQM_update_service x2 x8 rs x4)
                    x3 x4 x5 x6 x7 x8 x9 end. 
+
+(************)
+
+
 
 
 (*
