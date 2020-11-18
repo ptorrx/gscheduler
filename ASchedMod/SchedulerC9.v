@@ -313,7 +313,7 @@ Record Job_info : Type := JFI {
 
 (*********************************************************************)
 
-Record Model : Type := {
+Record Model : Type := MM {
   core_env : Envr Core ;
   model_task_env : Envr Task ;
   resource_env : Envr Resource ;
@@ -485,11 +485,14 @@ Definition IAM_update_tenv (cs: list core_id)
 (* TDMA-related: updates remaining task budgets, by subtracting the
   last slice duration.
   NOTE: the update needs to be done only for the currently executing 
-  tasks; cs comes from Model *)
-Definition AM_update_tenv (cs: list core_id) : SchedState -> SchedState :=
+  tasks; cs comes from Model 
+  Also updates the time
+*)
+Definition AM_update_tenv (cs: list core_id) (t: time) :
+  SchedState -> SchedState :=
   fun sst => match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-               SST (IAM_update_tenv cs x4 x1 x7) x2 x3 x4 x5 x6 x7 x8 x9 end. 
+               SST (IAM_update_tenv cs x4 x1 x7) x2 t x4 x5 x6 x7 x8 x9 end. 
 
 
 
@@ -607,8 +610,9 @@ Definition AM_update_active_job_queues (arvs: arvs_type) :
 
 (************ Main arrival manager functions *)
 
-Definition TL_AM_task_seq (cs: list core_id) : SchedState -> SchedState :=
-  Seq (Seq (AM_update_tenv cs) AM_update_active_task_queues)
+Definition TL_AM_task_seq (cs: list core_id) (t: time) :
+  SchedState -> SchedState :=
+  Seq (Seq (AM_update_tenv cs t) AM_update_active_task_queues)
       AM_reset_task_budget.
 
 Definition TL_AM_job_seq (arvs: arvs_type) : SchedState -> SchedState :=
@@ -737,15 +741,15 @@ Definition IQM_update_task_policy
   | Some pr => mapE2 (update_task_info_policy pr) env
   | _ => env end.                   
 
-Definition IQM_set_TaskPolicy (sst : SchedState) (P: PSpec) :
+Definition IQM_set_TaskPolicy (sst : SchedState) (P: TPSpec) :
   option (task_id -> core_id -> option nat) :=
   match P with
-  | TP (TDMA bdg) => Some (TDMA_priority (active_task_queues sst))
+  | TDMA bdg => Some (TDMA_priority (active_task_queues sst))
   | _ => None           
   end.                           
 
 (* updates TDMA priorities in the task env *) 
-Definition QM_update_task_policy (P: PSpec) :
+Definition QM_update_task_policy (P: TPSpec) :
   SchedState -> SchedState := fun sst =>
       let tp := IQM_set_TaskPolicy sst P in
       let f := IQM_update_task_policy tp in                           
@@ -1309,6 +1313,33 @@ Admitted.
 *)  
 (***********************************************************************)
 
+Definition SchedStateUpdate 
+  (P: TPSpec) (JP: JPSpec) (cs: list core_id) (rs: list res_id) (t: time) 
+  (arvs: arvs_type) (larvs: larvs_type) :
+  SchedState -> SchedState := 
+Seq 
+(Seq (Seq (TL_AM_task_seq cs t)
+        (TL_AM_job_seq arvs))
+     (Seq (QM_update_task_policy P) 
+        (QM_update_rem_budget cs)))
+(Seq (Seq (Seq (LM_add_lock_reqs larvs)
+               (QM_update_service rs))
+          (Seq (LM_delete_blocks larvs)
+               (LM_main cs rs)))
+     (QM_update_job_priorities JP)). 
+
+Definition ModelFrameUpdate (TP: TPSpec) (JP: JPSpec)
+           (M: Model) (F: ModelFrame M) : ModelFrame M :=
+  match M with
+  | MM ce te re =>
+    let cs := map fst ce in
+    let rs := map fst re in
+    match F with
+    | MF _ x1 x2 x3 x4 => let t := x1 + 1 in 
+      MF M t nil nil
+          (SchedStateUpdate TP JP cs rs t x2 x3 x4) end end.
+
+(*
 Definition SchedStateUpdate (M: Model) (s: ModelFrame M) : SchedState :=
   let t := ModelTime M s + 1 in
   let arvs := job_arrivals M s in
@@ -1332,9 +1363,10 @@ Definition SchedStateUpdate (M: Model) (s: ModelFrame M) : SchedState :=
   
   SST env3 t 0 0 taqs0 aqs2 cex1 blck1 lckb1. 
 (*  MF M t nil nil (SST M env1 t sh1 aqs1 cex1 lckb1 blck1). *)
+*)
      
 Variables jobs_in : forall M: Model,
-  time -> list Event -> (time * list (job_id * Job_arrival_info)).
+  time -> list Event -> (time * list (job_id * TJob)).
 Variables res_int_in : forall M: Model,
   time -> list Event -> (time * list LEvent).
 Variable QI_in no_QI_in : list Event -> Prop.
@@ -1345,6 +1377,85 @@ Variable SchedCycle : forall M: Model,
 *)
 
 Variant STag := Start | Inner | Final.
+
+Inductive BuildSlice (M: Model) (arv: Arrival_seq) : forall
+    (n: duration) (mf1 mf2: ModelFrame M), Prop :=
+| StartState : forall scs t ls ls1 ls2 mf,
+    t = SchedTime scs ->
+    ls = arv t -> 
+    QI_in ls ->
+    ls1 = jobs_in M t ls ->
+    ls2 = res_int_in M t ls -> 
+    mf = MF M t [ls1] [ls2] scs ->  
+    BuildSlice M arv 0 mf mf
+| InnerState : forall n t ls ls1 ls2 mf mf1 mf2,
+    t = ModelTime M mf1 -> 
+    ls = arv t -> 
+    no_QI_in ls ->
+    ls1 = jobs_in M t ls ->
+    ls2 = res_int_in M t ls ->
+    mf2 = MF M (t + 1)
+               (job_arrivals M mf1 ++ [ls1])
+               (res_int_arrivals M mf1 ++ [ls2])
+               (sched_state M mf1) ->  
+    BuildSlice M arv n mf mf1 ->
+    BuildSlice M arv (n + 1) mf mf2.
+
+Variant CompleteSlice (TP: TPSpec) (JP: JPSpec)
+        (M: Model) (arv: Arrival_seq) :   
+  forall (s0 s2: ModelFrame M), Prop :=
+  Build : forall n (mf1 mf2 mf3: ModelFrame M) ls1 ls2,
+    BuildSlice M arv n mf1 mf2 ->
+    mf3 = ModelFrameUpdate TP JP M mf2 ->
+    ls1 = job_arrivals M mf2 ->
+    ls2 = res_int_arrivals M mf2 ->
+    CompleteSlice TP JP M arv mf1 mf3.
+
+Variant CompleteSliceA (TP: TPSpec) (JP: JPSpec)
+        (M: Model) (arv: Arrival_seq) : Prop :=
+  BuildA : forall n (mf1 mf2 mf3: ModelFrame M),
+    BuildSlice M arv n mf1 mf2 ->
+    mf3 = ModelFrameUpdate TP JP M mf2 -> 
+    CompleteSliceA TP JP M arv.
+
+Record Slice (TP: TPSpec) (JP: JPSpec)
+       (M: Model) (arv: Arrival_seq) : Type := SL {
+  slice_start : ModelFrame M ;
+  slice_end : ModelFrame M ;
+  slice_job_trace : arvs_type := job_arrivals M slice_start ;
+  slice_lock_trace : larvs_type := res_int_arrivals M slice_end ;
+  slice_sched_state : SchedState := sched_state M slice_start ;
+  slice : CompleteSlice TP JP M arv slice_start slice_end ;
+}.
+
+Inductive SliceSeq (TP: TPSpec) (JP: JPSpec) (M: Model) (arv: Arrival_seq) :  
+  list (Slice TP JP M arv) -> Prop :=
+| SliceSeqNil : forall sl, SliceSeq TP JP M arv [sl]
+| SliceSeqCons : forall sl1 sl2 sls0 sls1 sls2 s,
+    SliceSeq TP JP M arv sls1 ->
+    sls1 = sls0 ++ [sl1] ->
+    sls2 = sls1 ++ [sl2] ->
+    s = slice_end TP JP M arv sl1 ->
+    s = slice_start TP JP M arv sl2 ->
+    SliceSeq TP JP M arv sls2.
+
+
+(*                                    
+  | FinalState : forall scs s0 s1 s2 t ls ls1 ls2 g,
+      t = ModelTime M (s1 scs) ->
+      t > SchedTime scs ->
+      arv t = ls -> 
+      QI_in ls ->
+      ls1 = jobs_in M t ls ->
+      ls2 = res_int_in M t ls -> 
+      g = Start \/ g = Inner ->
+      BuildSlice M arv g scs s0 s1 ->
+      s2 = (fun scs' => MF M (t + 1) (ls1 :: job_arrivals M (s1 scs'))
+                (ls2 :: res_int_arrivals M (s1 scs'))
+                scs') ->  
+(*      s3 = SchedStateUpdate M s2 -> *)
+      BuildSlice M arv Final scs s0 s2.
+
 
 Inductive BuildSlice (M: Model) (arv: Arrival_seq) : forall
     (g: STag) (scs: SchedState)
@@ -1392,6 +1503,7 @@ Variant CompleteSlice (M: Model) (arv: Arrival_seq) :
     scs1 = SchedStateUpdate M (s1 scs0) ->
     let s2 := MF M t nil nil scs1 in
     CompleteSlice M arv (s0 scs0) s2.
+*)
 
 Record Slice (M: Model) (arv: Arrival_seq) : Type := SL {
   slice_start : ModelFrame M ;
