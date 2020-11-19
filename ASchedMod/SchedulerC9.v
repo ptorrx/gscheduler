@@ -275,6 +275,8 @@ Record Job_info : Type := JFI {
   (** derived *)  
   (* inherited from task and job records *)
   incoming_core := arrival_core job ;
+
+  ji_task_id := x_task (xjob job) ;
   
   deadline : duration :=
     match x_deadline (xjob job) with
@@ -476,18 +478,35 @@ Fixpoint inList (ls: list nat) (n: nat) : bool :=
   | x :: xs => match (Nat.eq_dec x n) with
                | left _ => true
                | _ => inList xs n end end.
-                             
-Fixpoint mk_graph (cs: list core_id) (cex: core_id -> option job_id) :
-  list (core_id * job_id) :=
+
+(* turns partial function into a list of pairs (association list) *)
+Fixpoint mk_graph {A B} (cs: list A) (cex: A -> option B) :
+  list (A * B) :=
   match cs with
   | nil => nil
   | x :: xs => let ws := mk_graph xs cex in
                match (cex x) with
                | Some y => (x, y) :: ws
                | _ => ws end end.                   
-    
-Fixpoint mk_inv (ws: list (core_id * job_id)) (j: job_id) :
-  list core_id :=
+
+(* turns partial function into an association list, while threading it
+   through an environment *)
+Fixpoint mk_graph2 {A B} (cs: list A) (cex: A -> option nat) (env: Envr B) :
+  list (A * B) :=
+  match cs with
+  | nil => nil
+  | x :: xs => let ws := mk_graph2 xs cex env in
+               let v := cex x in 
+               match v with
+               | Some y => match (findE env y) with
+                           | Some z => (x, z) :: ws
+                           | _ => ws end                   
+               | _ => ws end end.                   
+
+
+(* given an association lists, returns the list of the keys
+   that have a given value *)
+Fixpoint mk_inv {A} (ws: list (A * nat)) (j: nat) : list A :=
   match ws with
   | nil => nil
   | x :: xs => let ws := mk_inv xs j in
@@ -495,41 +514,72 @@ Fixpoint mk_inv (ws: list (core_id * job_id)) (j: job_id) :
                | left _ => (fst x) :: ws   
                | _ => ws end end.
 
+(************************)
+
+Definition update_partial_function {A B: Type}
+           (f: B -> option A) (b: bool) (d: A) (c: B) : option A :=
+  match f c with
+  | Some y => match b with
+              | true => Some d
+              | _ => Some y end
+  | _ => None end.  
+
+(**********************************)
+
+Definition executing_job_infos (cs: list core_id)
+           (cex: core_id -> option job_id) (env: JEnv) :
+  list (core_id * Job_info) :=  mk_graph2 cs cex env.
+
+Definition executing_task_ids (cs: list core_id)
+           (cex: core_id -> option job_id) (env: JEnv) :
+  list (core_id * task_id) :=
+ mapE ji_task_id (executing_job_infos cs cex env).  
 
 (******** Arrival manager *)
 
-(** Initial task environment update (task_rem_budget) *)
-Definition update_task_rem_budget 
+(* update of the task remaining budget; only the budgets for the cores 
+   in cs are decreased *)
+Definition update_task_rem_budget (f: core_id -> option duration)
+           (d: duration)
+           (cs: list core_id) (c: core_id) : option duration :=
+  update_partial_function f (inList cs c) d c. 
+  
+Definition TI_update_task_rem_budget 
            (d: duration) (ti: Task_info)
            (cs: list core_id) :
   Task_info := match ti with
                | TFI x1 x2 x3 x4 x5 =>
                  TFI x1 x2 x3 x4
-                     (fun c => (match x5 c with
-                                | Some y => match (inList cs c) with
-                                            | true => Some (y - d)
-                                            | _ => Some y end
-                                | _ => None end)) end.
+                     (update_task_rem_budget x5 d cs) end.
 
-Definition IAM_update_tenv (cs: list core_id)
-           (lastSl: duration) (env: TEnv)
-           (cex: core_id -> option job_id) : TEnv :=
-  let f := mk_inv (mk_graph cs cex) in
-  map (fun x => (fst x, update_task_rem_budget lastSl (snd x) (f (fst x))))
-      env. 
+(* f, for each task, gives the cores it is executing on *)
+Definition IAM_update_task_rem_budget (cs: list core_id)
+           (lastSl: duration) (env: JEnv)
+           (cex: core_id -> option job_id) (tenv: TEnv) : TEnv :=
+  let f := mk_inv (executing_task_ids cs cex env) in
+  mapE2 (fun tid tinf =>   
+             TI_update_task_rem_budget lastSl tinf (f tid)) tenv. 
+
 
 (* TDMA-related: updates remaining task budgets, by subtracting the
   last slice duration.
   NOTE: the update needs to be done only for the currently executing 
   tasks; cs comes from Model 
-  Also updates the time
 *)
-Definition AM_update_tenv (cs: list core_id) (t: time) :
+Definition AM_update_task_rem_budget (cs: list core_id) :
   SchedState -> SchedState :=
   fun sst => match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-               SST (IAM_update_tenv cs x4 x1 x7) x2 t x4 x5 x6 x7 x8 x9 end. 
+               SST (IAM_update_task_rem_budget cs x4 x2 x7 x1)
+                   x2 x3 x4 x5 x6 x7 x8 x9 end. 
 
+(** time manager *)
+
+Definition TM_update_time (t: time) :
+  SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST x1 x2 t (t - x3) x5 x6 x7 x8 x9 end. 
 
 
 (** Initial active task queues update *)
@@ -648,8 +698,9 @@ Definition AM_update_active_job_queues (arvs: arvs_type) :
 
 Definition TL_AM_task_seq (cs: list core_id) (t: time) :
   SchedState -> SchedState :=
-  Seq (Seq (AM_update_tenv cs t) AM_update_active_task_queues)
-      AM_reset_task_budget.
+  Seq (TM_update_time t)
+  (Seq (Seq (AM_update_task_rem_budget cs) AM_update_active_task_queues)
+      AM_reset_task_budget).
 
 Definition TL_AM_job_seq (arvs: arvs_type) : SchedState -> SchedState :=
   Seq (AM_update_env arvs) (AM_update_active_job_queues arvs). 
