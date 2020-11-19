@@ -313,7 +313,29 @@ Record Job_info : Type := JFI {
 
 (*********************************************************************)
 
+Variant TPSpec := TDMA (bdg: task_id -> core_id -> option duration)
+                | FP (prt: task_id -> core_id -> option nat)
+                | NoTP.
+
+Variant JPSpec := FCFS | EDF
+                   | LLF | RR (bdg: task_id -> core_id -> option duration). 
+
+Variant PSpec := TP (tp: TPSpec) | JP (jp: JPSpec).
+  
+Record TaskPolicy := TSP {
+       task_priority_asgnm : task_id -> core_id -> option nat ;
+       task_budget_asgnm : task_id -> core_id -> option nat ;
+}.       
+
+Record JobPolicy := JSP {
+       job_priority_asgnm : job_id -> option nat ;
+       job_budget_asgnm : job_id -> option nat ;
+}.       
+
 Record Model : Type := MM {
+  model_ts_policy : TPSpec ;
+  model_js_policy : JPSpec ;                         
+                           
   core_env : Envr Core ;
   model_task_env : Envr Task ;
   resource_env : Envr Resource ;
@@ -322,6 +344,8 @@ Record Model : Type := MM {
   tasks : task_id -> option Task := findE model_task_env ;
   resources : res_id -> option Resource := findE resource_env ;
   }. 
+
+(********************************************************************)
 
 Definition arv_type : Type :=
   (time * list (job_id * TJob)).
@@ -350,30 +374,39 @@ Definition lqs_type := res_id -> list (time * job_id).
 
 Record SchedState : Type := SST {
 
+(* 1: task environment *)                                
   task_env : TEnv ; 
-                                           
+
+(* 2: job environment *)  
   job_env : JEnv ;
-  
-  (* Timer *)
+
+(* Time manager *)  
+(* 3: clock *)
   SchedTime : instant ;
 
+(* 4: preceeding slice duration *)
   LastSlice : duration ;
   
-  (* Scheduling manager *)
+(* Scheduling manager *)
+(* 5: active task queues for TDMA *)  
   active_task_queues : taqs_type ;
-  
+
+(* 6: active job queues *) 
   active_job_queues : jaqs_type ; 
-  
+
+(* 7: currently executing jobs *)  
   currently_executing : cex_type ;  
 
-  (* Lock manager *)
+(* Lock manager *)
+(* 8: lock requests *)  
   locking_reqs : lqs_type ; 
 
+(* 9: locked resources *)  
   locked_res : rqs_type ;
   }.
 
 
-Record ModelFrame (M: Model) : Type := MF {
+Record ModelFrame : Type := MF {
   (* Prosa time *)                                         
   ModelTime : instant ;
 
@@ -394,6 +427,9 @@ Record ModelFrame (M: Model) : Type := MF {
 Definition Seq (t1 t2: SchedState -> SchedState) :
   SchedState -> SchedState := fun s => t2 (t1 s).
 
+Definition BindS {A: Type} (x: SchedState -> A)
+           (t: A -> SchedState) :
+  SchedState -> SchedState := fun s => t (x s).
 
 (*** Auxiliary functions *)
 
@@ -620,26 +656,6 @@ Definition TL_AM_job_seq (arvs: arvs_type) : SchedState -> SchedState :=
 
 
 (*********** Queueing manager (computes priorities) *)
-
-Variant TPSpec := TDMA (bdg: task_id -> core_id -> option duration)
-                | FP (prt: task_id -> core_id -> option nat)
-                | NoTP.
-
-Variant JPSpec := FCFS | EDF
-                   | LLF | RR (bdg: task_id -> core_id -> option duration). 
-
-Variant PSpec := TP (tp: TPSpec) | JP (jp: JPSpec).
-  
-Record TaskPolicy := TSP {
-       task_priority_asgnm : task_id -> core_id -> option nat ;
-       task_budget_asgnm : task_id -> core_id -> option nat ;
-}.       
-
-Record JobPolicy := JSP {
-       job_priority_asgnm : job_id -> option nat ;
-       job_budget_asgnm : job_id -> option nat ;
-}.       
-
 
 (***** task scheduling ***)
 
@@ -1328,16 +1344,16 @@ Seq
                (LM_main cs rs)))
      (QM_update_job_priorities JP)). 
 
-Definition ModelFrameUpdate (TP: TPSpec) (JP: JPSpec)
-           (M: Model) (F: ModelFrame M) : ModelFrame M :=
+Definition ModelFrameUpdate
+           (M: Model) (F: ModelFrame) : ModelFrame :=
   match M with
-  | MM ce te re =>
+  | MM tp jp ce te re =>
     let cs := map fst ce in
     let rs := map fst re in
     match F with
-    | MF _ x1 x2 x3 x4 => let t := x1 + 1 in 
-      MF M t nil nil
-          (SchedStateUpdate TP JP cs rs t x2 x3 x4) end end.
+    | MF x1 x2 x3 x4 => let t := x1 + 1 in 
+      MF t nil nil
+          (SchedStateUpdate tp jp cs rs t x2 x3 x4) end end.
 
 (*
 Definition SchedStateUpdate (M: Model) (s: ModelFrame M) : SchedState :=
@@ -1365,79 +1381,81 @@ Definition SchedStateUpdate (M: Model) (s: ModelFrame M) : SchedState :=
 (*  MF M t nil nil (SST M env1 t sh1 aqs1 cex1 lckb1 blck1). *)
 *)
      
-Variables jobs_in : forall M: Model,
+Variables jobs_in : 
   time -> list Event -> (time * list (job_id * TJob)).
-Variables res_int_in : forall M: Model,
+Variables res_int_in : 
   time -> list Event -> (time * list LEvent).
 Variable QI_in no_QI_in : list Event -> Prop.
 
 (*
 Variable SchedCycle : forall M: Model,
     ModelFrame M -> ModelFrame M -> Prop.
-*)
 
 Variant STag := Start | Inner | Final.
+*)
 
-Inductive BuildSlice (M: Model) (arv: Arrival_seq) : forall
-    (n: duration) (mf1 mf2: ModelFrame M), Prop :=
+
+Inductive BuildSlice (arv: Arrival_seq) : forall
+    (n: duration) (mf1 mf2: ModelFrame), Prop :=
 | StartState : forall scs t ls ls1 ls2 mf,
     t = SchedTime scs ->
     ls = arv t -> 
     QI_in ls ->
-    ls1 = jobs_in M t ls ->
-    ls2 = res_int_in M t ls -> 
-    mf = MF M t [ls1] [ls2] scs ->  
-    BuildSlice M arv 0 mf mf
+    ls1 = jobs_in t ls ->
+    ls2 = res_int_in t ls -> 
+    mf = MF t [ls1] [ls2] scs ->  
+    BuildSlice arv 0 mf mf
 | InnerState : forall n t ls ls1 ls2 mf mf1 mf2,
-    t = ModelTime M mf1 -> 
+    t = ModelTime mf1 -> 
     ls = arv t -> 
     no_QI_in ls ->
-    ls1 = jobs_in M t ls ->
-    ls2 = res_int_in M t ls ->
-    mf2 = MF M (t + 1)
-               (job_arrivals M mf1 ++ [ls1])
-               (res_int_arrivals M mf1 ++ [ls2])
-               (sched_state M mf1) ->  
-    BuildSlice M arv n mf mf1 ->
-    BuildSlice M arv (n + 1) mf mf2.
+    ls1 = jobs_in t ls ->
+    ls2 = res_int_in t ls ->
+    mf2 = MF (t + 1)
+               (job_arrivals mf1 ++ [ls1])
+               (res_int_arrivals mf1 ++ [ls2])
+               (sched_state mf1) ->  
+    BuildSlice arv n mf mf1 ->
+    BuildSlice arv (n + 1) mf mf2.
 
-Variant CompleteSlice (TP: TPSpec) (JP: JPSpec)
+Variant CompleteSlice 
         (M: Model) (arv: Arrival_seq) :   
-  forall (s0 s2: ModelFrame M), Prop :=
-  Build : forall n (mf1 mf2 mf3: ModelFrame M) ls1 ls2,
-    BuildSlice M arv n mf1 mf2 ->
-    mf3 = ModelFrameUpdate TP JP M mf2 ->
-    ls1 = job_arrivals M mf2 ->
-    ls2 = res_int_arrivals M mf2 ->
-    CompleteSlice TP JP M arv mf1 mf3.
+  forall (s0 s2: ModelFrame), Prop :=
+  Build : forall n (mf1 mf2 mf3: ModelFrame) ls1 ls2,
+    BuildSlice arv n mf1 mf2 ->
+    mf3 = ModelFrameUpdate M mf2 ->
+    ls1 = job_arrivals mf2 ->
+    ls2 = res_int_arrivals mf2 ->
+    CompleteSlice M arv mf1 mf3.
 
+(*
 Variant CompleteSliceA (TP: TPSpec) (JP: JPSpec)
         (M: Model) (arv: Arrival_seq) : Prop :=
   BuildA : forall n (mf1 mf2 mf3: ModelFrame M),
     BuildSlice M arv n mf1 mf2 ->
     mf3 = ModelFrameUpdate TP JP M mf2 -> 
     CompleteSliceA TP JP M arv.
+*)
 
-Record Slice (TP: TPSpec) (JP: JPSpec)
-       (M: Model) (arv: Arrival_seq) : Type := SL {
-  slice_start : ModelFrame M ;
-  slice_end : ModelFrame M ;
-  slice_job_trace : arvs_type := job_arrivals M slice_start ;
-  slice_lock_trace : larvs_type := res_int_arrivals M slice_end ;
-  slice_sched_state : SchedState := sched_state M slice_start ;
-  slice : CompleteSlice TP JP M arv slice_start slice_end ;
+Record Slice (M: Model) (arv: Arrival_seq) : Type := SL {
+  slice_start : ModelFrame ;
+  slice_end : ModelFrame ;
+  slice_job_trace : arvs_type := job_arrivals slice_start ;
+  slice_lock_trace : larvs_type := res_int_arrivals slice_end ;
+  slice_sched_state : SchedState := sched_state slice_start ;
+  slice : CompleteSlice M arv slice_start slice_end ;
 }.
 
-Inductive SliceSeq (TP: TPSpec) (JP: JPSpec) (M: Model) (arv: Arrival_seq) :  
-  list (Slice TP JP M arv) -> Prop :=
-| SliceSeqNil : forall sl, SliceSeq TP JP M arv [sl]
+Inductive SliceSeq (M: Model) (arv: Arrival_seq) :  
+  list (Slice M arv) -> Prop :=
+| SliceSeqNil : forall sl, SliceSeq M arv [sl]
 | SliceSeqCons : forall sl1 sl2 sls0 sls1 sls2 s,
-    SliceSeq TP JP M arv sls1 ->
+    SliceSeq M arv sls1 ->
     sls1 = sls0 ++ [sl1] ->
     sls2 = sls1 ++ [sl2] ->
-    s = slice_end TP JP M arv sl1 ->
-    s = slice_start TP JP M arv sl2 ->
-    SliceSeq TP JP M arv sls2.
+    s = slice_end M arv sl1 ->
+    s = slice_start M arv sl2 ->
+    SliceSeq M arv sls2.
 
 
 (*                                    
