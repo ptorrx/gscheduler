@@ -556,17 +556,18 @@ Definition executing_task_ids (cs: list core_id)
  mapE ji_task_id (executing_job_infos cs cex env).  
 
 
-(***** task scheduling policies *************************************)
-
 Definition No2Map : task_id -> core_id -> option nat := fun _ _ => None.
 
 Definition NoMap : job_id -> option nat := fun _ => None.
+
+
+(***** task scheduling policies *************************************)
 
 Definition NoTaskPolicy : TaskPolicy := TSP No2Map No2Map.
 
 (* computes the TDMA priorities from the order in the task ready queue.
   the head of the list has the highest priority (lowest number) *)
-Definition TDMA_priority (f: core_id -> list task_id) 
+Definition comp_TDMA_priority (f: core_id -> list task_id) 
   (k: task_id) (c: core_id) : option nat :=
   let ls := f c in
   match ls with
@@ -577,33 +578,6 @@ Definition TDMA_priority (f: core_id -> list task_id)
                end
   end.               
 
-(*
-Definition TDMA_budget (tenv: TEnv) 
-  (k: task_id) : core_id -> option duration :=
-  let mti := findE tenv k in
-  match mti with
-  | None => fun c => None
-  | Some ti => task_rem_budget ti end.            
-
-Definition FP_priority (tenv: TEnv) 
-  (k: task_id) : core_id -> option nat :=
-  let mti := findE tenv k in
-  match mti with
-  | None => fun c => None
-  | Some ti => task_priority ti end.            
-
-
-Definition TDMA_policy (sst : SchedState) :
-  TaskPolicy :=
-  let f := TDMA_priority (active_task_queues sst) in
-  let g := TDMA_budget (task_env sst) in 
-  TSP f g.
-
-Definition FP_policy (sst : SchedState) :
-  TaskPolicy :=
-  let f := FP_priority (task_env sst) in
-  TSP f No2Map.
-*)
 
 (***** INIT phase ********************************************)
 
@@ -624,7 +598,7 @@ Definition IMODEL_init_task_policy
 Definition IMODEL_init_TaskPolicy (sst : SchedState) (P: PSpec) :
   TaskPolicy :=
   match P with
-  | TP (TDMA bdg) => TSP (TDMA_priority (active_task_queues sst)) bdg 
+  | TP (TDMA bdg) => TSP (comp_TDMA_priority (active_task_queues sst)) bdg 
   | TP (FP prt) => TSP prt No2Map
   | JP (RR bdg) => TSP No2Map bdg
   | _ => NoTaskPolicy                
@@ -716,7 +690,7 @@ Definition AM_job_queue_add_news (arvs: arvs_type) :
              x7 x8 x9 end. 
 
 
-(******** TDMA manager ****************************************)
+(******** TDMA budget manager ***************************************)
 (*
   for TDMA: 
   1. update remaining task budgets
@@ -808,59 +782,56 @@ Definition AM_reset_task_budget : SchedState -> SchedState :=
 
 (************ Main arrival manager functions *)
 
-Definition TL_AM_job_seq (arvs: arvs_type) (t: time) :
+Definition AM_main_seq (arvs: arvs_type) (t: time) :
   SchedState -> SchedState :=
   Seq (TM_update_time t) 
       (Seq (AM_job_env_add_news arvs)
            (AM_job_queue_add_news arvs)). 
 
 
-Definition TL_AM_task_seq (cs: list core_id) :
+Definition AM_TDMA_main_seq (cs: list core_id) :
   SchedState -> SchedState :=
   Seq (AM_update_task_rem_budget cs)
       (Seq (AM_rotate_act_task_queues)
            AM_reset_task_budget).
 
 
-(*********** Queueing manager (computes priorities) *)
+(*********** Queueing manager (computes priorities) *******************)
 
+(***** TDMA prioriry update **********************)
 
-(***** POSTINIT TDMA phase **********************)
-
-(* for TDMA: updates priority *)
-Definition update_task_info_policy
+(* for TDMA: update task priority *)
+Definition update_task_info_prior
            (pr: task_id -> core_id -> option nat)
            (tid: task_id) (tinf: Task_info) : Task_info := 
   match tinf with 
-  TFI x1 x2 x3 x4 x5 => TFI x1 x2 (pr tid)  
-                            x4
-                            x5 end.
+  TFI x1 x2 x3 x4 x5 => TFI x1 x2 (pr tid) x4 x5 end.
 
-Definition IQM_update_task_policy
+Definition IQM_task_env_update_prior
            (mpr: option (task_id -> core_id -> option nat))
            (env: TEnv) : TEnv :=
   match mpr with
-  | Some pr => mapE2 (update_task_info_policy pr) env
+  | Some pr => mapE2 (update_task_info_prior pr) env
   | _ => env end.                   
 
-Definition IQM_set_TaskPolicy (sst : SchedState) (P: TPSpec) :
+Definition IQM_recomp_task_prior (sst : SchedState) (P: TPSpec) :
   option (task_id -> core_id -> option nat) :=
   match P with
-  | TDMA bdg => Some (TDMA_priority (active_task_queues sst))
+  | TDMA bdg => Some (comp_TDMA_priority (active_task_queues sst))
   | _ => None           
   end.                           
 
 (* updates TDMA priorities in the task env *) 
-Definition QM_update_task_policy (P: TPSpec) :
+Definition QM_update_task_priorities (P: TPSpec) :
   SchedState -> SchedState := fun sst =>
-      let tp := IQM_set_TaskPolicy sst P in
-      let f := IQM_update_task_policy tp in                           
+      let tp := IQM_recomp_task_prior sst P in
+      let f := IQM_task_env_update_prior tp in                           
       match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
                SST (f x1) x2 x3 x4 x5 x6 x7 x8 x9 end.    
 
 
-(***** job scheduling *******************)
+(***** job priority update *******************)
 
 (* defines a generic job policy based on Job_info information *)
 Definition generic_job_policy (env: JEnv) (ff: Job_info -> option nat) :
@@ -899,7 +870,8 @@ Definition QM_update_job_priorities (JP: JPSpec) :
          SST x1 (IQM_update_job_priorities JP x2) x3 x4 x5 x6 x7 x8 x9 end. 
 
 
-(* update remaining budget *)
+(******* update remaining budget ****************************************)
+
 Definition update_job_rem_budget 
            (d: duration) (ji: Job_info)
            (j: job_id) (js: list job_id) :
@@ -929,28 +901,6 @@ Definition QM_update_rem_budget (cs: list core_id) :
 
 
 (**************************************************************)
-
-Definition FCFS_job_policy (env: JEnv) :
-  JobPolicy :=
-  let f := generic_job_policy env last_ready_enqueued in
-  JSP f NoMap.                            
-
-Definition EDF_job_policy (env: JEnv) :
-  JobPolicy := 
-  let f := generic_job_policy env (fun x => Some (abs_deadline x)) in
-  JSP f NoMap.                            
-
-Definition LLF_job_policy (env: JEnv) :
-  JobPolicy :=
-  let f := generic_job_policy env (fun x => Some (laxity x)) in
-  JSP f NoMap.                            
-
-Definition RR_job_policy (env: JEnv) :
-  JobPolicy :=
-  let f := generic_job_policy env last_ready_enqueued in
-  let g := generic_job_policy env rem_budget in
-  JSP f g.                            
-
 (***** Priority relation ***)
 
 Definition SchedPolicy 
@@ -1277,8 +1227,157 @@ Definition QM_update_service (rs: list res_id)
                SST x1 (IQM_update_service x2 x8 rs x4)
                    x3 x4 x5 x6 x7 x8 x9 end. 
 
-(************)
 
+(**********************************************************************)
+
+Definition SchedStateUpdate 
+  (P: TPSpec) (JP: JPSpec) (cs: list core_id) (rs: list res_id) (t: time) 
+  (arvs: arvs_type) (larvs: larvs_type) :
+  SchedState -> SchedState := 
+Seq 
+  (Seq (Seq (AM_main_seq arvs t)
+            (AM_TDMA_main_seq cs))
+     (Seq (QM_update_task_priorities P) 
+        (QM_update_rem_budget cs)))
+(Seq (Seq (Seq (LM_add_lock_reqs larvs)
+               (QM_update_service rs))
+          (Seq (LM_delete_blocks larvs)
+               (LM_main cs rs)))
+     (QM_update_job_priorities JP)). 
+
+Definition ModelFrameUpdate
+           (M: Model) (F: ModelFrame) : ModelFrame :=
+  match M with
+  | MM tp jp ce te re =>
+    let cs := map fst ce in
+    let rs := map fst re in
+    match F with
+    | MF x1 x2 x3 x4 => let t := x1 + 1 in 
+      MF t nil nil
+          (SchedStateUpdate tp jp cs rs t x2 x3 x4) end end.
+
+Variables jobs_in : 
+  time -> list Event -> (time * list (job_id * TJob)).
+Variables res_int_in : 
+  time -> list Event -> (time * list LEvent).
+Variable QI_in no_QI_in : list Event -> Prop.
+
+
+Inductive BuildSlice (arv: Arrival_seq) : forall
+    (n: duration) (mf1 mf2: ModelFrame), Prop :=
+| StartState : forall scs t ls ls1 ls2 mf,
+    t = SchedTime scs ->
+    ls = arv t -> 
+    QI_in ls ->
+    ls1 = jobs_in t ls ->
+    ls2 = res_int_in t ls -> 
+    mf = MF t [ls1] [ls2] scs ->  
+    BuildSlice arv 0 mf mf
+| InnerState : forall n t ls ls1 ls2 mf mf1 mf2,
+    t = ModelTime mf1 -> 
+    ls = arv t -> 
+    no_QI_in ls ->
+    ls1 = jobs_in t ls ->
+    ls2 = res_int_in t ls ->
+    mf2 = MF (t + 1)
+               (job_arrivals mf1 ++ [ls1])
+               (res_int_arrivals mf1 ++ [ls2])
+               (sched_state mf1) ->  
+    BuildSlice arv n mf mf1 ->
+    BuildSlice arv (n + 1) mf mf2.
+
+Variant CompleteSlice 
+        (M: Model) (arv: Arrival_seq) :   
+  forall (s0 s2: ModelFrame), Prop :=
+  Build : forall n (mf1 mf2 mf3: ModelFrame) ls1 ls2,
+    BuildSlice arv n mf1 mf2 ->
+    mf3 = ModelFrameUpdate M mf2 ->
+    ls1 = job_arrivals mf2 ->
+    ls2 = res_int_arrivals mf2 ->
+    CompleteSlice M arv mf1 mf3.
+
+(*
+Variant CompleteSliceA (TP: TPSpec) (JP: JPSpec)
+        (M: Model) (arv: Arrival_seq) : Prop :=
+  BuildA : forall n (mf1 mf2 mf3: ModelFrame M),
+    BuildSlice M arv n mf1 mf2 ->
+    mf3 = ModelFrameUpdate TP JP M mf2 -> 
+    CompleteSliceA TP JP M arv.
+*)
+
+Record Slice (M: Model) (arv: Arrival_seq) : Type := SL {
+  slice_start : ModelFrame ;
+  slice_end : ModelFrame ;
+  slice_job_trace : arvs_type := job_arrivals slice_start ;
+  slice_lock_trace : larvs_type := res_int_arrivals slice_end ;
+  slice_sched_state : SchedState := sched_state slice_start ;
+  slice : CompleteSlice M arv slice_start slice_end ;
+}.
+
+Inductive SliceSeq (M: Model) (arv: Arrival_seq) :  
+  list (Slice M arv) -> Prop :=
+| SliceSeqNil : forall sl, SliceSeq M arv [sl]
+| SliceSeqCons : forall sl1 sl2 sls0 sls1 sls2 s,
+    SliceSeq M arv sls1 ->
+    sls1 = sls0 ++ [sl1] ->
+    sls2 = sls1 ++ [sl2] ->
+    s = slice_end M arv sl1 ->
+    s = slice_start M arv sl2 ->
+    SliceSeq M arv sls2.
+
+(************************************************************************)
+(*************************************************************************)
+(**********************************************************************)
+
+
+Definition FCFS_job_policy (env: JEnv) :
+  JobPolicy :=
+  let f := generic_job_policy env last_ready_enqueued in
+  JSP f NoMap.                            
+
+Definition EDF_job_policy (env: JEnv) :
+  JobPolicy := 
+  let f := generic_job_policy env (fun x => Some (abs_deadline x)) in
+  JSP f NoMap.                            
+
+Definition LLF_job_policy (env: JEnv) :
+  JobPolicy :=
+  let f := generic_job_policy env (fun x => Some (laxity x)) in
+  JSP f NoMap.                            
+
+Definition RR_job_policy (env: JEnv) :
+  JobPolicy :=
+  let f := generic_job_policy env last_ready_enqueued in
+  let g := generic_job_policy env rem_budget in
+  JSP f g.                            
+
+(*******)
+
+Definition TDMA_budget (tenv: TEnv) 
+  (k: task_id) : core_id -> option duration :=
+  let mti := findE tenv k in
+  match mti with
+  | None => fun c => None
+  | Some ti => task_rem_budget ti end.            
+
+Definition FP_priority (tenv: TEnv) 
+  (k: task_id) : core_id -> option nat :=
+  let mti := findE tenv k in
+  match mti with
+  | None => fun c => None
+  | Some ti => task_priority ti end.            
+
+
+Definition TDMA_policy (sst : SchedState) :
+  TaskPolicy :=
+  let f := comp_TDMA_priority (active_task_queues sst) in
+  let g := TDMA_budget (task_env sst) in 
+  TSP f g.
+
+Definition FP_policy (sst : SchedState) :
+  TaskPolicy :=
+  let f := FP_priority (task_env sst) in
+  TSP f No2Map.
 
 
 
@@ -1415,31 +1514,6 @@ Admitted.
 *)  
 (***********************************************************************)
 
-Definition SchedStateUpdate 
-  (P: TPSpec) (JP: JPSpec) (cs: list core_id) (rs: list res_id) (t: time) 
-  (arvs: arvs_type) (larvs: larvs_type) :
-  SchedState -> SchedState := 
-Seq 
-  (Seq (Seq (TL_AM_job_seq arvs t)
-            (TL_AM_task_seq cs))
-     (Seq (QM_update_task_policy P) 
-        (QM_update_rem_budget cs)))
-(Seq (Seq (Seq (LM_add_lock_reqs larvs)
-               (QM_update_service rs))
-          (Seq (LM_delete_blocks larvs)
-               (LM_main cs rs)))
-     (QM_update_job_priorities JP)). 
-
-Definition ModelFrameUpdate
-           (M: Model) (F: ModelFrame) : ModelFrame :=
-  match M with
-  | MM tp jp ce te re =>
-    let cs := map fst ce in
-    let rs := map fst re in
-    match F with
-    | MF x1 x2 x3 x4 => let t := x1 + 1 in 
-      MF t nil nil
-          (SchedStateUpdate tp jp cs rs t x2 x3 x4) end end.
 
 (*
 Definition SchedStateUpdate (M: Model) (s: ModelFrame M) : SchedState :=
@@ -1466,12 +1540,6 @@ Definition SchedStateUpdate (M: Model) (s: ModelFrame M) : SchedState :=
   SST env3 t 0 0 taqs0 aqs2 cex1 blck1 lckb1. 
 (*  MF M t nil nil (SST M env1 t sh1 aqs1 cex1 lckb1 blck1). *)
 *)
-     
-Variables jobs_in : 
-  time -> list Event -> (time * list (job_id * TJob)).
-Variables res_int_in : 
-  time -> list Event -> (time * list LEvent).
-Variable QI_in no_QI_in : list Event -> Prop.
 
 (*
 Variable SchedCycle : forall M: Model,
@@ -1479,70 +1547,6 @@ Variable SchedCycle : forall M: Model,
 
 Variant STag := Start | Inner | Final.
 *)
-
-
-Inductive BuildSlice (arv: Arrival_seq) : forall
-    (n: duration) (mf1 mf2: ModelFrame), Prop :=
-| StartState : forall scs t ls ls1 ls2 mf,
-    t = SchedTime scs ->
-    ls = arv t -> 
-    QI_in ls ->
-    ls1 = jobs_in t ls ->
-    ls2 = res_int_in t ls -> 
-    mf = MF t [ls1] [ls2] scs ->  
-    BuildSlice arv 0 mf mf
-| InnerState : forall n t ls ls1 ls2 mf mf1 mf2,
-    t = ModelTime mf1 -> 
-    ls = arv t -> 
-    no_QI_in ls ->
-    ls1 = jobs_in t ls ->
-    ls2 = res_int_in t ls ->
-    mf2 = MF (t + 1)
-               (job_arrivals mf1 ++ [ls1])
-               (res_int_arrivals mf1 ++ [ls2])
-               (sched_state mf1) ->  
-    BuildSlice arv n mf mf1 ->
-    BuildSlice arv (n + 1) mf mf2.
-
-Variant CompleteSlice 
-        (M: Model) (arv: Arrival_seq) :   
-  forall (s0 s2: ModelFrame), Prop :=
-  Build : forall n (mf1 mf2 mf3: ModelFrame) ls1 ls2,
-    BuildSlice arv n mf1 mf2 ->
-    mf3 = ModelFrameUpdate M mf2 ->
-    ls1 = job_arrivals mf2 ->
-    ls2 = res_int_arrivals mf2 ->
-    CompleteSlice M arv mf1 mf3.
-
-(*
-Variant CompleteSliceA (TP: TPSpec) (JP: JPSpec)
-        (M: Model) (arv: Arrival_seq) : Prop :=
-  BuildA : forall n (mf1 mf2 mf3: ModelFrame M),
-    BuildSlice M arv n mf1 mf2 ->
-    mf3 = ModelFrameUpdate TP JP M mf2 -> 
-    CompleteSliceA TP JP M arv.
-*)
-
-Record Slice (M: Model) (arv: Arrival_seq) : Type := SL {
-  slice_start : ModelFrame ;
-  slice_end : ModelFrame ;
-  slice_job_trace : arvs_type := job_arrivals slice_start ;
-  slice_lock_trace : larvs_type := res_int_arrivals slice_end ;
-  slice_sched_state : SchedState := sched_state slice_start ;
-  slice : CompleteSlice M arv slice_start slice_end ;
-}.
-
-Inductive SliceSeq (M: Model) (arv: Arrival_seq) :  
-  list (Slice M arv) -> Prop :=
-| SliceSeqNil : forall sl, SliceSeq M arv [sl]
-| SliceSeqCons : forall sl1 sl2 sls0 sls1 sls2 s,
-    SliceSeq M arv sls1 ->
-    sls1 = sls0 ++ [sl1] ->
-    sls2 = sls1 ++ [sl2] ->
-    s = slice_end M arv sl1 ->
-    s = slice_start M arv sl2 ->
-    SliceSeq M arv sls2.
-
 
 (*                                    
   | FinalState : forall scs s0 s1 s2 t ls ls1 ls2 g,
