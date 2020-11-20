@@ -524,6 +524,26 @@ Definition update_partial_function {A B: Type}
               | _ => Some y end
   | _ => None end.  
 
+Definition add_1queue_entry {A}
+           (qs: nat -> list A) (c1: nat) (j1: A) :
+              nat -> list A := fun c =>
+             match qs c with
+             | js => match (Nat.eq_dec c c1) with
+                         | left _ => j1 :: js
+                         | _ => js
+                         end 
+             end.               
+
+Definition add_2queue_entry {A}
+           (qs: nat -> nat -> list A) (c1 k1: nat) (j1: A) :
+              nat -> nat -> list A := fun c k =>
+             match qs c k with
+             | js => match (Nat.eq_dec c c1, Nat.eq_dec k k1) with
+                         | (left _, left _) => j1 :: js
+                         | _ => js
+                         end 
+             end.               
+
 (**********************************)
 
 Definition executing_job_infos (cs: list core_id)
@@ -535,7 +555,174 @@ Definition executing_task_ids (cs: list core_id)
   list (core_id * task_id) :=
  mapE ji_task_id (executing_job_infos cs cex env).  
 
-(******** Arrival manager *)
+
+(***** task scheduling policies *************************************)
+
+Definition No2Map : task_id -> core_id -> option nat := fun _ _ => None.
+
+Definition NoMap : job_id -> option nat := fun _ => None.
+
+Definition NoTaskPolicy : TaskPolicy := TSP No2Map No2Map.
+
+(* computes the TDMA priorities from the order in the task ready queue.
+  the head of the list has the highest priority (lowest number) *)
+Definition TDMA_priority (f: core_id -> list task_id) 
+  (k: task_id) (c: core_id) : option nat :=
+  let ls := f c in
+  match ls with
+  | nil => None
+  | x :: xs => match (Nat.eqb x k) with
+               | true => Some 0
+               | _ => Some 1
+               end
+  end.               
+
+(*
+Definition TDMA_budget (tenv: TEnv) 
+  (k: task_id) : core_id -> option duration :=
+  let mti := findE tenv k in
+  match mti with
+  | None => fun c => None
+  | Some ti => task_rem_budget ti end.            
+
+Definition FP_priority (tenv: TEnv) 
+  (k: task_id) : core_id -> option nat :=
+  let mti := findE tenv k in
+  match mti with
+  | None => fun c => None
+  | Some ti => task_priority ti end.            
+
+
+Definition TDMA_policy (sst : SchedState) :
+  TaskPolicy :=
+  let f := TDMA_priority (active_task_queues sst) in
+  let g := TDMA_budget (task_env sst) in 
+  TSP f g.
+
+Definition FP_policy (sst : SchedState) :
+  TaskPolicy :=
+  let f := FP_priority (task_env sst) in
+  TSP f No2Map.
+*)
+
+(***** INIT phase ********************************************)
+
+(* for FP, TDMA and RR: resets policy, budget and remaining budget *)
+Definition init_task_info_policy
+           (w: TaskPolicy)
+           (tid: task_id) (tinf: Task_info) : Task_info := 
+  match tinf with 
+  TFI x1 x2 x3 x4 x5 => TFI x1 x2 (task_priority_asgnm w tid)  
+                            (task_budget_asgnm w tid)
+                            (task_budget_asgnm w tid) end.
+
+Definition IMODEL_init_task_policy
+           (w: TaskPolicy)
+           (env: TEnv) : TEnv :=
+    mapE2 (init_task_info_policy w) env. 
+
+Definition IMODEL_init_TaskPolicy (sst : SchedState) (P: PSpec) :
+  TaskPolicy :=
+  match P with
+  | TP (TDMA bdg) => TSP (TDMA_priority (active_task_queues sst)) bdg 
+  | TP (FP prt) => TSP prt No2Map
+  | JP (RR bdg) => TSP No2Map bdg
+  | _ => NoTaskPolicy                
+  end.                           
+
+(* MODEL: initialize the model with a task scheduling policy, by
+  updating the task environment with it. Only for the initialisation
+  of the scheduler, with task policies or RR *) 
+Definition MODEL_init_task_policy (P: PSpec) :
+  SchedState -> SchedState := fun sst =>
+      let tp := IMODEL_init_TaskPolicy sst P in
+      let f := IMODEL_init_task_policy tp in                           
+      match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST (f x1) x2 x3 x4 x5 x6 x7 x8 x9 end.    
+
+
+(******* Time manager *********************************************)
+
+Definition TM_update_time (t: time) :
+  SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST x1 x2 t (t - x3) x5 x6 x7 x8 x9 end. 
+
+(******** Arrival manager *****************************************)
+
+(* 1. add new arrivals to the job environment 
+   2. add the new arrivals to the active job queues
+*)
+
+(** Initial job environment update (add new arrivals) *)
+(* Job_info initialisation for each job: arrival time is t (the
+   activation time), current core is the arrival core, copying in task
+   info from the task env, no priority, no budget, enqueing time is t,
+   no remaining budget, 0 received service, current time is t *)
+Definition init_job_entry (tenv: TEnv) (t: time) 
+           (x: job_id * TJob) : option (job_id * Job_info) :=
+  let tj := snd x in
+  let c := arrival_core tj in
+  let tid := tjob_task_id tj in
+  let mt := findE tenv tid in
+  match mt with
+  | Some tsk => Some (fst x, JFI tj t c tsk None None (Some t) None 0 t)
+  | _ => None end.
+                     
+(* updates the job environment with the new arrivals;
+   NOTE: needs to be checked that there are no id conflicts *)
+Definition IAM_job_env_add_news (t: time) (tenv: TEnv) (env: JEnv)
+           (arvs: arvs_type) : JEnv :=
+  let arvs1 := concat (map snd arvs) in
+  let arvs2 := map (init_job_entry tenv t) arvs1 in
+  let arvs3 := unoption arvs2 in
+  arvs3 ++ env.
+
+(* Initial update of the job environment, by adding the freshly
+   initialised new arrivals *)
+Definition AM_job_env_add_news (arvs: arvs_type) :
+  SchedState -> SchedState :=
+  fun sst => match sst with
+       | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+         SST x1 (IAM_job_env_add_news x3 x1 x2 arvs) x3 x4 x5 x6 x7 x8 x9 end. 
+
+(** Initial active job queues update (add new arrivals) *)
+
+Definition IAM_job_queue_add_new_entry (env: JEnv)
+           (j: job_id) (qs: jaqs_type) : jaqs_type :=   
+  let ji0 := findE env j in
+  match ji0 with
+  | Some x => let k := job_info_task_id x in
+              let c := current_job_core x in
+              let qs1 := add_2queue_entry qs c k j in
+              qs1
+  | None => qs
+  end.            
+
+Definition IAM_job_queue_add_news (env: JEnv)
+           (qs: jaqs_type) (arvs: arvs_type) : jaqs_type :=  
+  let js := map fst (concat (map snd arvs)) in
+  fold_right (IAM_job_queue_add_new_entry env) qs js. 
+
+(* Initial update of the active queue, by enqueuing the new arrivals
+   (no job_info update needed) *)
+Definition AM_job_queue_add_news (arvs: arvs_type) :
+             SchedState -> SchedState :=
+  fun sst => match sst with
+       | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+         SST x1 x2 x3 x4 x5 (IAM_job_queue_add_news x2 x6 arvs)
+             x7 x8 x9 end. 
+
+
+(******** TDMA manager ****************************************)
+(*
+  for TDMA: 
+  1. update remaining task budgets
+  2. rotate task queues
+  3. reset task budgets
+*)
 
 (* update of the task remaining budget; only the budgets for the cores 
    in cs are decreased *)
@@ -573,18 +760,10 @@ Definition AM_update_task_rem_budget (cs: list core_id) :
                SST (IAM_update_task_rem_budget cs x4 x2 x7 x1)
                    x2 x3 x4 x5 x6 x7 x8 x9 end. 
 
-(** time manager *)
 
-Definition TM_update_time (t: time) :
-  SchedState -> SchedState :=
-  fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-               SST x1 x2 t (t - x3) x5 x6 x7 x8 x9 end. 
+(** Rotate active task queues *)
 
-
-(** Initial active task queues update *)
-
-Definition IAM_update_active_task_queues (env: TEnv)
+Definition IAM_rotate_act_task_queues (env: TEnv)
            (qs: taqs_type) : taqs_type := fun c => 
   let ls := qs c in 
   match ls with
@@ -597,14 +776,14 @@ Definition IAM_update_active_task_queues (env: TEnv)
                | None => nil end
   end.               
 
-(* TDMA-related: 
+(** TDMA-related: 
   updates the task active queue, rotating when the head has 0 
   remaining budget *)
-Definition AM_update_active_task_queues : SchedState -> SchedState :=
+Definition AM_rotate_act_task_queues : SchedState -> SchedState :=
   fun sst =>match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
                SST x1 x2 x3 x4
-                   (IAM_update_active_task_queues x1 x5) x6 x7 x8 x9 end. 
+                   (IAM_rotate_act_task_queues x1 x5) x6 x7 x8 x9 end. 
 
 
 (** Initial reset of the task remaining budget *)
@@ -627,168 +806,24 @@ Definition AM_reset_task_budget : SchedState -> SchedState :=
                    x2 x3 x4 x5 x6 x7 x8 x9 end. 
 
 
-(** Initial job environment update (add new arrivals) *)
-(* Job_info initialisation for each job: arrival time is t (the
-   activation time), current core is the arrival core, copying in task
-   info from the task env, no priority, no budget, enqueing time is t,
-   no remaining budget, 0 received service, current time is t *)
-Definition init_job_entry (tenv: TEnv) (t: time) 
-           (x: job_id * TJob) : option (job_id * Job_info) :=
-  let tj := snd x in
-  let c := arrival_core tj in
-  let tid := tjob_task_id tj in
-  let mt := findE tenv tid in
-  match mt with
-  | Some tsk => Some (fst x, JFI tj t c tsk None None (Some t) None 0 t)
-  | _ => None end.
-                     
-(* updates the job environment with the new arrivals;
-   NOTE: needs to be checked that there are no id conflicts *)
-Definition IAM_update_env (t: time) (tenv: TEnv) (env: JEnv)
-           (arvs: arvs_type) : JEnv :=
-  let arvs1 := concat (map snd arvs) in
-  let arvs2 := map (init_job_entry tenv t) arvs1 in
-  let arvs3 := unoption arvs2 in
-  arvs3 ++ env.
-
-(* Initial update of the job environment, by adding the freshly
-   initialised new arrivals *)
-Definition AM_update_env (arvs: arvs_type) : SchedState -> SchedState :=
-  fun sst => match sst with
-       | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-         SST x1 (IAM_update_env x3 x1 x2 arvs) x3 x4 x5 x6 x7 x8 x9 end. 
-
-(** Initial active job queues update (add new arrivals) *)
-
-Definition add_queue_entry qs c1 k1 j1 : jaqs_type := fun c k =>
-             match qs c k with
-             | js => match (Nat.eq_dec c c1, Nat.eq_dec k k1) with
-                         | (left _, left _) => j1 :: js
-                         | _ => js
-                         end 
-             end.               
-
-Definition IAM_update_active_job_queue_entry (env: JEnv)
-           (j: job_id) (qs: jaqs_type) : jaqs_type :=   
-  let ji0 := findE env j in
-  match ji0 with
-  | Some x => let k := job_info_task_id x in
-              let c := current_job_core x in
-              let qs1 := add_queue_entry qs c k j in
-              qs1
-  | None => qs
-  end.            
-
-Definition IAM_update_active_job_queues (env: JEnv)
-           (qs: jaqs_type) (arvs: arvs_type) : jaqs_type :=  
-  let js := map fst (concat (map snd arvs)) in
-  fold_right (IAM_update_active_job_queue_entry env) qs js. 
-
-(* Initial update of the active queue, by enqueuing the new arrivals
-   (no job_info update needed) *)
-Definition AM_update_active_job_queues (arvs: arvs_type) :
-             SchedState -> SchedState :=
-  fun sst => match sst with
-       | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-         SST x1 x2 x3 x4 x5 (IAM_update_active_job_queues x2 x6 arvs)
-             x7 x8 x9 end. 
-
-
 (************ Main arrival manager functions *)
 
-Definition TL_AM_task_seq (cs: list core_id) (t: time) :
+Definition TL_AM_job_seq (arvs: arvs_type) (t: time) :
   SchedState -> SchedState :=
-  Seq (TM_update_time t)
-  (Seq (Seq (AM_update_task_rem_budget cs) AM_update_active_task_queues)
-      AM_reset_task_budget).
+  Seq (TM_update_time t) 
+      (Seq (AM_job_env_add_news arvs)
+           (AM_job_queue_add_news arvs)). 
 
-Definition TL_AM_job_seq (arvs: arvs_type) : SchedState -> SchedState :=
-  Seq (AM_update_env arvs) (AM_update_active_job_queues arvs). 
+
+Definition TL_AM_task_seq (cs: list core_id) :
+  SchedState -> SchedState :=
+  Seq (AM_update_task_rem_budget cs)
+      (Seq (AM_rotate_act_task_queues)
+           AM_reset_task_budget).
 
 
 (*********** Queueing manager (computes priorities) *)
 
-(***** task scheduling ***)
-
-(* computes the TDMA priorities from the order in the task ready queue.
-  the head of the list has the highest priority (lowest number) *)
-Definition TDMA_priority (f: core_id -> list task_id) 
-  (k: task_id) (c: core_id) : option nat :=
-  let ls := f c in
-  match ls with
-  | nil => None
-  | x :: xs => match (Nat.eqb x k) with
-               | true => Some 0
-               | _ => Some 1
-               end
-  end.               
-
-Definition TDMA_budget (tenv: TEnv) 
-  (k: task_id) : core_id -> option duration :=
-  let mti := findE tenv k in
-  match mti with
-  | None => fun c => None
-  | Some ti => task_rem_budget ti end.            
-
-Definition FP_priority (tenv: TEnv) 
-  (k: task_id) : core_id -> option nat :=
-  let mti := findE tenv k in
-  match mti with
-  | None => fun c => None
-  | Some ti => task_priority ti end.            
-
-Definition No2Map : task_id -> core_id -> option nat := fun _ _ => None.
-
-Definition NoMap : job_id -> option nat := fun _ => None.
-
-Definition TDMA_policy (sst : SchedState) :
-  TaskPolicy :=
-  let f := TDMA_priority (active_task_queues sst) in
-  let g := TDMA_budget (task_env sst) in 
-  TSP f g.
-
-Definition FP_policy (sst : SchedState) :
-  TaskPolicy :=
-  let f := FP_priority (task_env sst) in
-  TSP f No2Map.
-
-Definition NoTaskPolicy : TaskPolicy := TSP No2Map No2Map.
-
-(***** INIT phase ***********************)
-
-(* for FP, TDMA and RR: resets policy, budget and remaining budget *)
-Definition init_task_info_policy
-           (w: TaskPolicy)
-           (tid: task_id) (tinf: Task_info) : Task_info := 
-  match tinf with 
-  TFI x1 x2 x3 x4 x5 => TFI x1 x2 (task_priority_asgnm w tid)  
-                            (task_budget_asgnm w tid)
-                            (task_budget_asgnm w tid) end.
-
-Definition IMODEL_init_task_policy
-           (w: TaskPolicy)
-           (env: TEnv) : TEnv :=
-    mapE2 (init_task_info_policy w) env. 
-
-Definition IMODEL_init_TaskPolicy (sst : SchedState) (P: PSpec) :
-  TaskPolicy :=
-  match P with
-  | TP (TDMA bdg) => TSP (TDMA_priority (active_task_queues sst)) bdg 
-  | TP (FP prt) => TSP prt No2Map
-  | JP (RR bdg) => TSP No2Map bdg
-  | _ => NoTaskPolicy                
-  end.                           
-
-(* MODEL: initialize the model with a task scheduling policy, by
-  updating the task environment with it. Only for the initialisation
-  of the scheduler, with task policies or RR *) 
-Definition MODEL_init_task_policy (P: PSpec) :
-  SchedState -> SchedState := fun sst =>
-      let tp := IMODEL_init_TaskPolicy sst P in
-      let f := IMODEL_init_task_policy tp in                           
-      match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-               SST (f x1) x2 x3 x4 x5 x6 x7 x8 x9 end.    
 
 (***** POSTINIT TDMA phase **********************)
 
@@ -1385,8 +1420,8 @@ Definition SchedStateUpdate
   (arvs: arvs_type) (larvs: larvs_type) :
   SchedState -> SchedState := 
 Seq 
-(Seq (Seq (TL_AM_task_seq cs t)
-        (TL_AM_job_seq arvs))
+  (Seq (Seq (TL_AM_job_seq arvs t)
+            (TL_AM_task_seq cs))
      (Seq (QM_update_task_policy P) 
         (QM_update_rem_budget cs)))
 (Seq (Seq (Seq (LM_add_lock_reqs larvs)
