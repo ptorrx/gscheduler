@@ -43,6 +43,8 @@ Defined.
 (** Environment type *)
 Import ListNotations.
 
+Definition GEnvr (K V: Type) : Type := list (K * V).
+
 Definition Envr (V: Type) : Type := list (nat * V).
 
 Definition emptyE {V: Type}: Envr V := nil.
@@ -104,9 +106,12 @@ Definition mapE2 {V1 V2: Type} (f: nat -> V1 -> V2) (m: Envr V1) : Envr V2 :=
   let f1 := fun x : nat * V1 => (fst x, f (fst x) (snd x)) in   
   map f1 m. 
 
-Definition unoptionE {V: Type} (ls: Envr (option V)) : Envr V :=
-  @fold_right (Envr V) (nat * option V)
+Definition unoptionE {K V} (ls: GEnvr K (option V)) : GEnvr K V :=
+  fold_right 
   (fun x k => match x with | (i, Some y) => (i, y) :: k | _ => k end) nil ls. 
+
+Definition map_opt {A B} (f: A -> option B) (ls: list A) : list (A * B) :=
+  unoptionE (map (fun x => (x, f x)) ls). 
 
 Definition unoption {V: Type} (ls: list (option V)) : list V :=
   @fold_right (list V) (option V)
@@ -503,16 +508,26 @@ Fixpoint mk_graph2 {A B} (cs: list A) (cex: A -> option nat) (env: Envr B) :
                            | _ => ws end                   
                | _ => ws end end.                   
 
+(* given an association lists, returns the list of the values
+   that have a given key *)
+Definition k_filter_vs {A} (ws: list (nat * A)) (k: nat) : list A  :=
+  map snd (filter (fun x => Nat.eqb (fst x) k) ws).
 
 (* given an association lists, returns the list of the keys
    that have a given value *)
-Fixpoint mk_inv {A} (ws: list (A * nat)) (j: nat) : list A :=
-  match ws with
-  | nil => nil
-  | x :: xs => let ws := mk_inv xs j in
-               match (Nat.eq_dec j (snd x)) with
-               | left _ => (fst x) :: ws   
-               | _ => ws end end.
+Definition v_filter_ks {A} (ws: list (A * nat)) (j: nat) : list A :=
+  map fst (filter (fun x => Nat.eqb j (snd x)) ws).
+
+(* delates all the entries with value j from the list *) 
+Definition v_delete_entry {A} (ls: list (A * nat)) (j: job_id) :
+  list (A * nat) :=
+  filter (fun x => negb (Nat.eqb j (snd x))) ls.
+
+Definition curry2 {A B C} (f: A * B -> C) : A -> B -> C :=
+  fun x y => f (x, y).
+
+Definition uncurry2 {A B C} (f: A -> B -> C) : A * B -> C :=
+  fun x => f (fst x) (snd x).
 
 
 (*******************************************************************)
@@ -744,7 +759,7 @@ Definition TI_update_task_rem_budget
 Definition IAM_update_task_rem_budget (cs: list core_id)
            (lastSl: duration) (env: JEnv)
            (cex: core_id -> option job_id) (tenv: TEnv) : TEnv :=
-  let f := mk_inv (executing_task_ids cs cex env) in
+  let f := v_filter_ks (executing_task_ids cs cex env) in
   mapE2 (fun tid tinf =>   
              TI_update_task_rem_budget lastSl tinf (f tid)) tenv. 
 
@@ -856,7 +871,7 @@ Definition QM_update_rem_budget (cs: list core_id) :
 
 (***** TDMA prioriry update *************************************)
 
-(* for TDMA: update task priority *)
+(* for TDMA: update task priority according to the pr parameter *)
 Definition update_task_info_prior
            (pr: task_id -> core_id -> option nat)
            (tid: task_id) (tinf: Task_info) : Task_info := 
@@ -870,6 +885,7 @@ Definition IQM_task_env_update_prior
   | Some pr => mapE2 (update_task_info_prior pr) env
   | _ => env end.                   
 
+(* computes the update for TDMA, based on the active task queues *)
 Definition IQM_recomp_task_prior (sst : SchedState) (P: TPSpec) :
   option (task_id -> core_id -> option nat) :=
   match P with
@@ -934,96 +950,115 @@ Definition filter_lock_req : LEvent -> list (res_id * job_id) :=
              | LR r j => [(r, j)]
              | _ => [] end.              
 
-Definition filter_out_lock_reqs : list LEvent -> list (res_id * job_id) :=
+(* filter lock request from the events *)
+Definition filter_lock_reqs : list LEvent -> list (res_id * job_id) :=
   fun ls => concat (map filter_lock_req ls).
 
-Definition filter_lock_reqs_by_res_A (res: res_id) :
-  list (res_id * job_id) -> list job_id  :=
-  fun ls => map fst (filter (fun x => Nat.eqb (fst x) res) ls).
-
-Definition filter_lock_reqs_by_res_B (res: res_id) 
-  (tl: time * list LEvent): list (time * job_id) :=
-  let tl1 := filter_lock_reqs_by_res_A res (filter_out_lock_reqs (snd tl)) in
+Definition filter_lock_reqs_by_res (res: res_id) 
+  (tl: time * list LEvent) : list (time * job_id) :=
+  let tl1 := k_filter_vs (filter_lock_reqs (snd tl)) res in
   map (fun x => (fst tl, x)) tl1. 
 
-Definition add_lock_reqs
+Definition new_lock_reqs
   (larvs: larvs_type) : lqs_type :=
-  fun res => concat (map (filter_lock_reqs_by_res_B res) larvs).  
+  fun res => concat (map (filter_lock_reqs_by_res res) larvs).  
 
-Definition LMI_add_lock_reqs 
+Definition ILM_add_lock_reqs 
            (larvs: larvs_type) (lqs: lqs_type) : lqs_type :=
-  fun res => lqs res ++ (add_lock_reqs larvs res).
+  fun res => lqs res ++ (new_lock_reqs larvs res).
 
-(* 1. adding lock requests *)
+(* 1. adding new lock requests to the lock request queue *)
 Definition LM_add_lock_reqs (larvs: larvs_type):
   SchedState -> SchedState :=
   fun sst => match sst with
          | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-           SST x1 x2 x3 x4 x5 x6 x7 (LMI_add_lock_reqs larvs x8) x9 end. 
+           SST x1 x2 x3 x4 x5 x6 x7 (ILM_add_lock_reqs larvs x8) x9 end. 
+
+
+(******* Delete resource lockings ***************************************)
+
+Definition filter_rel_notif : LEvent -> list (res_id * option job_id) :=
+  fun lev => match lev with
+             | UN r mj => [(r, mj)]
+             | _ => [] end.              
+
+(* filter release notifications from the events *)
+Definition filter_rel_notifs (larvs: larvs_type) :
+                                  list (res_id * option job_id) :=
+  concat (map filter_rel_notif (concat (map snd larvs))).
+
+(* delete a reling (resource locking) *) 
+Definition delete_reling (w: res_id * option job_id) (rqs: rqs_type) :
+  rqs_type :=
+  fun res => match (Nat.eqb res (fst w)) with
+             | true => None
+             | false => rqs res end.            
+
+Definition ILM_delete_relings (larvs: larvs_type) (rqs: rqs_type) :
+  rqs_type := let ws := filter_rel_notifs larvs in
+              fold_right delete_reling rqs ws.
+
+(* 3. delete resource lockings *)
+Definition LM_delete_relings (larvs: larvs_type) 
+  : SchedState -> SchedState :=
+  fun sst => match sst with
+         | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+           SST x1 x2 x3 x4 x5 x6 x7 x8 (ILM_delete_relings larvs x9) end. 
 
 
 (***** select lock requests *****************************************)
 
-Fixpoint selec_lock_reqs (cs: list core_id)
+(* given a list of requests (ls), select the first one from an
+   executing job *)
+Fixpoint selec_lock_req (cs: list core_id)
            (cex: cex_type) (ls: list (time * job_id)) :
   option ((time * job_id) * core_id) := match ls with
                    | nil => None  
                    | x :: xs => match (executing cex (snd x) cs) with
                                       | Some c => Some (x, c)
-                                      | _ => selec_lock_reqs cs cex xs end end.
+                                      | _ => selec_lock_req cs cex xs end end.
 
-(* selects the lock request for res, checking that the resource is not locked, 
-   and that requesting job is executing *)
-Definition LMI_selec_lock_reqs (cs: list core_id)
+(* selects the lock request for res, checking that the resource is not
+   locked *)
+Definition selec_lock_reqs (cs: list core_id)
          (lqs: lqs_type) (rqs: rqs_type) (cex: cex_type) (res: res_id) :
   option ((time * job_id) * core_id) :=
   match (rqs res) with
   | Some _ => None
-  | None => selec_lock_reqs cs cex (lqs res) end. 
+  | None => selec_lock_req cs cex (lqs res) end. 
 
-Definition LMI_selec_lock_reqs_A (cs: list core_id)
-         (lqs: lqs_type) (rqs: rqs_type) (cex: cex_type) (res: res_id) :
-  list (res_id * ((time * job_id) * core_id)) :=
-  match (LMI_selec_lock_reqs cs lqs rqs cex res) with
-  | Some x => [(res, x)]
-  | None => [] end.              
-
-(* rs from Model *)
-Definition LMI_selec_lock_reqs_B (cs: list core_id)
+Definition ILM_selec_lock_reqs (cs: list core_id)
            (lqs: lqs_type) (rqs: rqs_type) (cex: cex_type) (rs: list res_id) :
   list (res_id * ((time * job_id) * core_id)) :=
-  concat (map (LMI_selec_lock_reqs_A cs lqs rqs cex) rs). 
+  map_opt (selec_lock_reqs cs lqs rqs cex) rs. 
 
 (* 4. select lock requests with highest FIFO priority *)
 Definition LM_selec_lock_reqs (cs: list core_id) (rs: list res_id) :
   SchedState -> list (res_id * ((time * job_id) * core_id)) :=
   fun sst => match sst with
        | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-           LMI_selec_lock_reqs_B cs x8 x9 x7 rs end.
+           ILM_selec_lock_reqs cs x8 x9 x7 rs end.
 
-(**********************************************************************)
 
-(* delates all the lock requests by job j; however, we can assume
-   there is at most a lock request for each resource by j *)
+(***** delete lock request *********************************************)
+
+(* delates all the requests by job j from the list. we can assume
+   there is at most a request by j for each resource *)
 Definition delete_lr_entry (ls: list (time * job_id)) (j: job_id) :
-  list (time * job_id) :=
-  concat (map (fun x => if (Nat.eqb (snd x) j) then [] else [x]) ls).
+  list (time * job_id) := v_delete_entry ls j.
 
 (* deletes the lock request for res by j in the lock req queue *)
-Definition LMI_delete_lock_req (lqs: lqs_type) (res: res_id) (j: job_id) :
+Definition delete_lock_req (res: res_id) (j: job_id) (lqs: lqs_type) :
   lqs_type := fun res' => match (Nat.eqb res res') with
                           | false => lqs res
                           | true => match (lqs res) with
                                     | ls => delete_lr_entry ls j end end.  
 
-Definition LMI_delete_lock_req_A (w: res_id * job_id) (lqs: lqs_type) :
-  lqs_type := LMI_delete_lock_req lqs (fst w) (snd w). 
-
 (* ls is given by LMI_selec_lock_reqs_C *)
-Definition LMI_delete_lock_reqs (lqs: lqs_type)
+Definition ILM_delete_lock_reqs (lqs: lqs_type)
            (ls: list (res_id * job_id))
            : lqs_type :=
-  fold_right LMI_delete_lock_req_A lqs ls.   
+  fold_right (uncurry2 delete_lock_req) lqs ls.   
 
 (* 5. delete selected requests from the waiting queue *)
 Definition LM_delete_lock_reqs
@@ -1033,73 +1068,33 @@ Definition LM_delete_lock_reqs
   fun sst => match sst with
          | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
            SST x1 x2 x3 x4 x5 x6 x7
-               (LMI_delete_lock_reqs x8 (select_C ls)) x9 end. 
-
-(*
-Definition LM_delete_lock_reqs
-           (cs: list core_id) (rs: list res_id)
-  : SchedState -> SchedState :=
-  fun sst => match sst with
-         | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-           SST x1 x2 x3 x4 x5 x6 x7
-               (LMI_delete_lock_reqs x8 
-                        (LMI_selec_lock_reqs_C cs x8 x9 x7 rs)) x9 end. 
-*)
-(**********)
-
-Definition filter_rel_notif : LEvent -> list (res_id * option job_id) :=
-  fun lev => match lev with
-             | UN r mj => [(r, mj)]
-             | _ => [] end.              
-
-Definition filter_out_rel_notifs : list LEvent ->
-                                   list (res_id * option job_id) :=
-  fun ls => concat (map filter_rel_notif ls).
-
-Definition filter_out_rel_notifs_A (larvs: larvs_type) :
-  list (res_id * option job_id) :=
-  concat (map filter_rel_notif (concat (map snd larvs))).
-
-Definition LMI_delete_block (w: res_id * option job_id) (rqs: rqs_type) :
-  rqs_type :=
-  fun res => match (Nat.eqb res (fst w)) with
-             | true => None
-             | false => rqs res end.            
-
-Definition LMI_delete_blocks (larvs: larvs_type) (rqs: rqs_type) :
-  rqs_type := let ws := filter_out_rel_notifs_A larvs in
-              fold_right LMI_delete_block rqs ws.
-
-(* 3. delete blockings *)
-Definition LM_delete_blocks (larvs: larvs_type) 
-  : SchedState -> SchedState :=
-  fun sst => match sst with
-         | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-           SST x1 x2 x3 x4 x5 x6 x7 x8 (LMI_delete_blocks larvs x9) end. 
+               (ILM_delete_lock_reqs x8 (select_C ls)) x9 end. 
 
 
-(*******************)
 
-Definition LMI_add_block (w: res_id * (time * job_id)) 
+(******** Add resource lockings *************************************)
+
+Definition add_reling (w: res_id * (time * job_id)) 
            (rqs: rqs_type) : rqs_type :=
   fun res => match (Nat.eqb res (fst w)) with
              | true => Some (snd w)
              | false => rqs res end.            
 
 (* ls is given by LMI_selec_lock_reqs_D *)
-Definition LMI_add_blocks (rqs: rqs_type) 
+Definition ILM_add_relings (rqs: rqs_type) 
            (ls: list (res_id * (time * job_id))) : rqs_type :=
-  fold_right LMI_add_block rqs ls.
+  fold_right add_reling rqs ls.
 
-(* 6. add blockings *)
-Definition LM_add_blocks
+(* 6. add reling (resource locking) *)
+Definition LM_add_relings
            (cs: list core_id) (rs: list res_id)
            (ls: list (res_id * ((time * job_id) * core_id)))
   : SchedState -> SchedState :=
   fun sst => match sst with
          | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
            SST x1 x2 x3 x4 x5 x6 x7 x8 
-               (LMI_add_blocks x9 (select_D ls)) end. 
+               (ILM_add_relings x9 (select_D ls)) end. 
+
 
 (*****************)
 
@@ -1107,7 +1102,7 @@ Definition LM_main (cs: list core_id) (rs: list res_id) :
   SchedState -> SchedState := fun sst =>
     let xs := LM_selec_lock_reqs cs rs sst in
     (Seq (LM_delete_lock_reqs cs rs xs)
-         (LM_add_blocks cs rs xs)) sst.
+         (LM_add_relings cs rs xs)) sst.
 
 (*
 Definition LM_add_blocks (cs: list core_id) (rs: list res_id)
@@ -1120,6 +1115,7 @@ Definition LM_add_blocks (cs: list core_id) (rs: list res_id)
 *)
 (**********************)
 
+(* job j is waiting for resource res (the lock request is queuing) *)
 Definition waiting (lqs: lqs_type) (j: job_id) (res: res_id) : option time :=
   match (lqs res) with
   | ls => findE (map (fun x => (snd x, fst x)) ls) j end.
@@ -1186,7 +1182,7 @@ Seq
         (QM_update_rem_budget cs)))
 (Seq (Seq (Seq (LM_add_lock_reqs larvs)
                (QM_update_service rs))
-          (Seq (LM_delete_blocks larvs)
+          (Seq (LM_delete_relings larvs)
                (LM_main cs rs)))
      (QM_update_job_priorities JP)). 
 
