@@ -1,0 +1,2979 @@
+Require Import Nat.
+Require Import PeanoNat.
+Require Import List.
+Require Import ListSet. 
+
+Definition time : Type := nat.
+Definition instant : Type := time.
+Definition duration : Type := time.
+
+Definition core_id := nat.
+Definition res_id := nat.
+Definition task_id := nat.
+Definition job_id := nat.
+
+(*******************************************************************)
+
+Lemma lift_eq_Some {A: Type} (x y: A) : x = y -> Some x = Some y.
+  intro H. rewrite H. reflexivity.
+Defined.
+  
+Definition lift_eq {A: Type}
+     : (forall x y : A, {x = y} + {x <> y}) -> 
+       forall m m' : A, {Some m = Some m'} + {Some m <> Some m'}.
+  intros. specialize (X m m'). destruct X.
+  left. eapply lift_eq_Some; auto.
+  right. injection. auto.
+Defined.  
+
+Lemma option_eq_dec {A: Type}
+     : (forall x y : A, {x = y} + {x <> y}) ->
+       forall m m' : option A, {m = m'} + {m <> m'}.
+  intros.
+  destruct m.
+  destruct m'.
+  eapply lift_eq; eauto.
+  right; discriminate.
+  destruct m'.
+  right; discriminate.
+  left; auto.
+Defined.  
+
+(***********************************************************************)
+(** Environment type *)
+Import ListNotations.
+
+Definition Envr (V: Type) : Type := list (nat * V).
+
+Definition emptyE {V: Type}: Envr V := nil.
+
+Definition overrideE {V: Type}  
+    (f1 f2: Envr V) : Envr V := app f1 f2.
+
+Definition updateE {V: Type} (g: Envr V) (z: nat) (t: V) :
+    Envr V := cons (z, t) g.
+
+Definition singleE {V: Type} (z: nat) (t: V) : 
+   Envr V := cons (z, t) emptyE. 
+
+Fixpoint findE {V: Type} (m: Envr V) (k: nat) : option V :=
+  match m with
+     | nil => None
+     | cons (k', x) ls => match (Nat.eqb k k') with
+                            | true => Some x
+                            | false => findE ls k
+                            end               
+    end.
+
+Fixpoint findE' {V: Type} (m: Envr V) (k: nat) : option V :=
+  match m with
+     | nil => None
+     | cons (k', x) ls => match (Nat.eq_dec k k') with
+                            | left _ => Some x
+                            | right _ => findE' ls k
+                            end               
+    end.
+
+Inductive disjoint {V: Type} (m1 m2: Envr V) : Prop :=
+   disjoint1 : (forall x: nat, or (findE m1 x = None) (findE m2 x = None)) -> 
+                   disjoint m1 m2.
+
+Inductive includeEnv {V: Type} (m1 m2: Envr V) : Prop :=
+  includeEnv1 : (forall x: nat, or (findE m1 x = None)
+                                 (findE m1 x = findE m2 x)) -> 
+                   includeEnv m1 m2.
+
+(* Check list_eq_dec. *)
+Definition env_OK {V: Type} (m: Envr V) : bool :=
+  let ls := map fst m in
+  let ms := nodup Nat.eq_dec ls in
+  match (list_eq_dec Nat.eq_dec ls ms) with
+  | left _ => true
+  | right _ => false
+  end.             
+
+Definition env_OK_prop {V: Type} (m: Envr V) : Prop :=
+  let ls := map fst m in
+  NoDup ls.
+
+Definition mapE {V1 V2: Type} (f: V1 -> V2) (m: Envr V1) : Envr V2 :=
+  let f1 := fun x : nat * V1 => (fst x, f (snd x)) in   
+  map f1 m. 
+
+Definition mapE2 {V1 V2: Type} (f: nat -> V1 -> V2) (m: Envr V1) : Envr V2 :=
+  let f1 := fun x : nat * V1 => (fst x, f (fst x) (snd x)) in   
+  map f1 m. 
+
+Definition unoptionE {V: Type} (ls: Envr (option V)) : Envr V :=
+  @fold_right (Envr V) (nat * option V)
+  (fun x k => match x with | (i, Some y) => (i, y) :: k | _ => k end) nil ls. 
+
+Definition unoption {V: Type} (ls: list (option V)) : list V :=
+  @fold_right (list V) (option V)
+  (fun x k => match x with | Some y => y :: k | _ => k end) nil ls. 
+
+Definition opt_bind_env {V1 V2: Type} (env: Envr V1)
+           (f: V1 -> option V2) : job_id -> (option V2) :=
+  fun (j: nat) => match (findE env j) with
+                   | Some ji => f ji
+                   | None => None
+                   end. 
+
+Definition map_updateE {V: Type} (g: Envr V) (z: nat) (f: V -> V) :
+  Envr V := match findE g z with
+            | Some x => updateE g z (f x)
+            | None => g end.               
+
+Definition compare_option (m1 m2: option nat) :
+  option comparison := match (m1, m2) with
+                | (Some x1, Some x2) => Some (compare x1 x2)
+                | _ => None
+                end.         
+
+(*********************************************************)
+
+Variant Res (T: Type) := OK (t: T) | Error (s: option nat). 
+
+Definition retR {T: Type} : T -> Res T := fun x => OK T x.
+
+Definition bindR {T1 T2: Type} : Res T1 -> (T1 -> Res T2) -> Res T2 :=
+  fun x f => match x with
+             | OK _ y => f y
+             | Error _ z => Error T2 z
+             end.                     
+
+Definition liftR {T1 T2 T3: Type} (f: T1 -> T2 -> T3)
+           (a: Res T1) (b: Res T2) : Res T3 :=
+  match (a, b) with
+  | (OK _ x, OK _ y) => OK T3 (f x y)
+  | _ => Error T3 None
+  end.             
+
+Fixpoint mapR {A B : Type} (f: A -> Res B) (ls: list A) : Res (list B) := 
+  match ls with
+  | nil => OK (list B) nil
+  | x :: xs => liftR cons (f x) (mapR f xs)
+  end.                   
+
+
+(************************************************************************)
+(*** BASIC MODEL COMPONENTS *)
+
+Record Core : Type := {
+  speed : time -> nat ;
+  }.
+
+Record Resource : Type := {
+  local : option (list core_id) ; (* if none, global *)
+  blocking_res : bool ;
+  long_section : bool ;
+  }.
+
+Record Task : Type := {
+  period : duration ;         (* minimum inter-arrival time *) 
+  
+  task_deadline : duration ; 
+  task_cost : duration ;   (* worst case execution time, if given *)
+
+  task_np_slices : list (instant * duration) ;
+  task_cr_secs : list (list res_id * instant * duration) ;
+  }.
+
+(* 'external' definition of job (external w.r.t the scheduler)
+   without arrival info *)
+Record XJob : Type := XJ {
+  x_task : task_id ;                         
+  
+  x_deadline : option duration ;   (* relative *)
+  x_cost : option duration ;    
+
+(*  x_np_slices : list (time * time) ;
+  x_cr_secs : list (list res_id * time * time) ; *)
+}.
+
+
+(***********************************************************************)
+(*** ARRIVAL SEQUENCE COMPONENTS *)
+
+(* job with id *)
+Record IJob : Type := IJ {
+  i_id : job_id ;
+  i_xjob : XJob ;                            
+  }.
+
+(* locking events: LR- job locks resource, UL- job unlocks resource *)
+Variant LEvent : Type := 
+              | LR : forall (r: res_id) (j: job_id), LEvent
+              | UN : forall (r: res_id) (j: option job_id), LEvent.
+
+(* events: QI- starts the scheduler at time; JA- job arrival on core at time; 
+   LE- timed locking events for job *)
+Variant Event : Type := QI : forall (t: instant), Event
+              | JA : forall (t: instant) (c: core_id) (j: IJob), Event
+              | LE : forall (j: job_id) (js: list (time * LEvent)), Event. 
+
+(* job including arrival info *)
+Record TJob : Type := TJ {
+  arrival_time : instant ;
+  arrival_core : core_id ;
+  xjob : XJob ;                            
+  }.
+
+(* Prosa-style arrival sequence *)
+Definition Arrival_seq : Type := time -> list Event.
+
+(*************************************************)
+
+Record Task_info : Type := TFI {
+  basic_task : Task ;
+
+  current_task_core : option core_id ;
+  
+(** Scheduling manager *)
+  task_priority : core_id -> option nat ; 
+  
+  task_budget : core_id -> option duration ;   
+
+  task_rem_budget : core_id -> option duration ;
+  }.
+
+
+Record Job_info : Type := JFI {
+  (* 1: *)
+  job : TJob ;
+
+  (* 2: job arrival sync. with scheduling cycle *) 
+  sync_arrival : instant ;
+
+  (** MUTABLE INFO *)
+  (* 3: *)
+  current_job_core : core_id ;                            
+
+  (* 4: *)
+  task_info : Task_info ; 
+  
+  (** SCHEDULING MANAGER INFO *)
+  (* 5: *)
+  job_priority_info : option nat ; 
+
+  (* 6: *)
+  job_info_budget : option duration ;  
+
+  (** TIME MANAGER INFO *)
+  (* 7: *)
+  last_ready_enqueued : option instant ;
+
+  (* 8: *)
+  rem_budget : option duration ;
+
+  (* 9: *)
+  rec_service : duration ;      
+
+  (* 10: *)
+  CurTime : instant ;
+
+  (** derived *)  
+  (* inherited from task and job records *)
+  incoming_core := arrival_core job ;
+
+  ji_task_id := x_task (xjob job) ;
+  
+  deadline : duration :=
+    match x_deadline (xjob job) with
+    | Some x => x
+    | None => task_deadline (basic_task task_info) end ;
+  cost : duration := 
+    match x_cost (xjob job) with
+    | Some x => x
+    | None => task_cost (basic_task task_info) end ;
+
+  np_slices : list (time * time) :=
+    task_np_slices (basic_task task_info) ;
+  cr_secs : list (list res_id * time * time) :=
+    task_cr_secs (basic_task task_info); 
+  
+  abs_deadline : nat := sync_arrival + deadline ;
+  jitter := sync_arrival - arrival_time job ; 
+
+  jtask_priority : option nat :=
+    task_priority task_info current_job_core ;
+  
+  jtask_budget : option duration :=
+    task_budget task_info current_job_core ;
+
+  due_service : duration := cost - rec_service ;
+
+  ended : bool := match due_service with
+                  | 0 => true
+                  | _ => false end ;           
+
+  (* priority for LLF (DTM) *)
+  latency : duration := abs_deadline - CurTime ;
+  laxity : duration := latency - due_service ;  
+  }.
+
+
+(*********************************************************************)
+
+Variant TPSpec := TDMA (bdg: task_id -> core_id -> option duration)
+                | FP (prt: task_id -> core_id -> option nat)
+                | NoTP.
+
+Variant JPSpec := FCFS | EDF
+                   | LLF | RR (bdg: task_id -> core_id -> option duration). 
+
+Variant PSpec := TP (tp: TPSpec) | JP (jp: JPSpec).
+  
+Record TaskPolicy := TSP {
+       task_priority_asgnm : task_id -> core_id -> option nat ;
+       task_budget_asgnm : task_id -> core_id -> option nat ;
+}.       
+
+Record JobPolicy := JSP {
+       job_priority_asgnm : job_id -> option nat ;
+       job_budget_asgnm : job_id -> option nat ;
+}.       
+
+Record Model : Type := MM {
+  model_ts_policy : TPSpec ;
+  model_js_policy : JPSpec ;                         
+                           
+  core_env : Envr Core ;
+  model_task_env : Envr Task ;
+  resource_env : Envr Resource ;
+
+  cores : core_id -> option Core := findE core_env ;
+  tasks : task_id -> option Task := findE model_task_env ;
+  resources : res_id -> option Resource := findE resource_env ;
+  }. 
+
+(********************************************************************)
+
+Definition arv_type : Type :=
+  (time * list (job_id * TJob)).
+
+Definition arvs_type :=
+  list arv_type.
+
+Definition larvs_type :=
+  list (time * list LEvent).
+
+Definition TEnv : Type := Envr Task_info.
+
+Definition JEnv : Type := Envr Job_info.
+  
+Definition taqs_type := core_id -> list task_id.
+
+Definition jaqs_type := core_id -> task_id -> list job_id.
+
+Definition cex_type := core_id -> option job_id.
+
+(* Definition rqs_type := res_id -> option (job_id * list time). *)
+
+Definition rqs_type := res_id -> option (time * job_id).
+
+Definition lqs_type := res_id -> list (time * job_id).
+
+Record SchedState : Type := SST {
+
+(* 1: task environment *)                                
+  task_env : TEnv ; 
+
+(* 2: job environment *)  
+  job_env : JEnv ;
+
+(* Time manager *)  
+(* 3: clock *)
+  SchedTime : instant ;
+
+(* 4: preceeding slice duration *)
+  LastSlice : duration ;
+  
+(* Scheduling manager *)
+(* 5: active task queues for TDMA *)  
+  active_task_queues : taqs_type ;
+
+(* 6: active job queues *) 
+  active_job_queues : jaqs_type ; 
+
+(* 7: currently executing jobs *)  
+  currently_executing : cex_type ;  
+
+(* Lock manager *)
+(* 8: lock requests *)  
+  locking_reqs : lqs_type ; 
+
+(* 9: locked resources *)  
+  locked_res : rqs_type ;
+  }.
+
+
+Record ModelFrame : Type := MF {
+  (* Prosa time *)                                         
+  ModelTime : instant ;
+
+  (* for the scheduling manager *)
+  job_arrivals : arvs_type ;
+
+  (* for the lock manager *)
+  res_int_arrivals : larvs_type ;
+
+  (* scheduler state *)
+  sched_state : SchedState ;
+  }.
+
+(****************************************************************)
+
+(*** Sequencing *)
+
+Definition Seq (t1 t2: SchedState -> SchedState) :
+  SchedState -> SchedState := fun s => t2 (t1 s).
+
+Definition BindS {A: Type} (x: SchedState -> A)
+           (t: A -> SchedState) :
+  SchedState -> SchedState := fun s => t (x s).
+
+(*** Auxiliary functions *)
+
+Definition strict_asgnm (M: Model) (T: Type) (f: nat -> nat -> T) :
+  core_id -> task_id -> option T :=
+  fun c t => match (cores M c, tasks M t) with
+             | (Some _, Some _) => Some (f c t)
+             | _ => None
+             end.         
+
+Definition strict_global_asgnm (M: Model) (T: Type) (f: nat -> T) :
+  core_id -> task_id -> option T :=
+  fun c t => match (cores M c, tasks M t) with
+             | (Some _, Some _) => Some (f t)
+             | _ => None
+             end.         
+
+Definition strict_core_asgnm (M: Model) (T: Type) (f: nat -> T) :
+  core_id -> task_id -> option T :=
+  fun c t => match (cores M c, tasks M t) with
+             | (Some _, Some _) => Some (f c)
+             | _ => None
+             end.         
+
+Definition in_dom {T1 T2} (x: T1) (f: T1 -> option T2) : bool :=
+  match (f x) with
+  | Some _ => true
+  | None => false
+  end.            
+
+Definition InD {T} (x: nat) (f: nat -> option T) : Prop :=
+  @in_dom nat T x f = true.
+
+Definition job_info_task_id (ji: Job_info) : task_id := 
+           x_task (xjob (job ji)).
+
+Definition tjob_task_id (ji: TJob) : task_id := 
+           x_task (xjob ji).
+
+
+Fixpoint inList (ls: list nat) (n: nat) : bool :=
+  match ls with
+  | nil => false
+  | x :: xs => match (Nat.eq_dec x n) with
+               | left _ => true
+               | _ => inList xs n end end.
+
+(* turns partial function into a list of pairs (association list) *)
+Fixpoint mk_graph {A B} (cs: list A) (cex: A -> option B) :
+  list (A * B) :=
+  match cs with
+  | nil => nil
+  | x :: xs => let ws := mk_graph xs cex in
+               match (cex x) with
+               | Some y => (x, y) :: ws
+               | _ => ws end end.                   
+
+(* turns partial function into an association list, while threading it
+   through an environment *)
+Fixpoint mk_graph2 {A B} (cs: list A) (cex: A -> option nat) (env: Envr B) :
+  list (A * B) :=
+  match cs with
+  | nil => nil
+  | x :: xs => let ws := mk_graph2 xs cex env in
+               let v := cex x in 
+               match v with
+               | Some y => match (findE env y) with
+                           | Some z => (x, z) :: ws
+                           | _ => ws end                   
+               | _ => ws end end.                   
+
+
+(* given an association lists, returns the list of the keys
+   that have a given value *)
+Fixpoint mk_inv {A} (ws: list (A * nat)) (j: nat) : list A :=
+  match ws with
+  | nil => nil
+  | x :: xs => let ws := mk_inv xs j in
+               match (Nat.eq_dec j (snd x)) with
+               | left _ => (fst x) :: ws   
+               | _ => ws end end.
+
+
+(*******************************************************************)
+
+Definition update_partial_function {A B: Type}
+           (f: B -> option A) (b: bool) (d: A) (c: B) : option A :=
+  match f c with
+  | Some y => match b with
+              | true => Some d
+              | _ => Some y end
+  | _ => None end.  
+
+Definition add_1queue_entry {A}
+           (qs: nat -> list A) (c1: nat) (j1: A) :
+              nat -> list A := fun c =>
+             match qs c with
+             | js => match (Nat.eq_dec c c1) with
+                         | left _ => j1 :: js
+                         | _ => js
+                         end 
+             end.               
+
+Definition add_2queue_entry {A}
+           (qs: nat -> nat -> list A) (c1 k1: nat) (j1: A) :
+              nat -> nat -> list A := fun c k =>
+             match qs c k with
+             | js => match (Nat.eq_dec c c1, Nat.eq_dec k k1) with
+                         | (left _, left _) => j1 :: js
+                         | _ => js
+                         end 
+             end.               
+
+(*****************************************************************)
+
+Definition executing_job_infos (cs: list core_id)
+           (cex: core_id -> option job_id) (env: JEnv) :
+  list (core_id * Job_info) :=  mk_graph2 cs cex env.
+
+Definition executing_task_ids (cs: list core_id)
+           (cex: core_id -> option job_id) (env: JEnv) :
+  list (core_id * task_id) :=
+ mapE ji_task_id (executing_job_infos cs cex env).  
+
+
+Definition No2Map : task_id -> core_id -> option nat := fun _ _ => None.
+
+Definition NoMap : job_id -> option nat := fun _ => None.
+
+
+Definition executing_on_core_opt (cex: cex_type) (ji: job_id) (c: core_id) :
+  option core_id := match (cex c) with
+                    | Some x => if (Nat.eqb x ji) then (Some c) else None
+                    | _ => None end.
+
+Definition executing_on_core (cex: cex_type) (ji: job_id) (c: core_id) :
+  bool := match (cex c) with
+                    | Some x => if (Nat.eqb x ji) then true else false
+                    | _ => false end.
+
+
+Fixpoint executing (cex: cex_type) (ji: job_id) (cs: list core_id) :
+  option core_id := match cs with
+                    | nil => None
+                    | x :: xs => if (executing_on_core cex ji x) then (Some x)
+                                 else executing cex ji xs end.
+
+Definition select_C (ls: list (res_id * ((time * job_id) * core_id))) :
+  list (res_id * job_id) :=
+  map (fun x => (fst x, fst (fst (snd x)))) ls.  
+
+Definition select_D (ls: list (res_id * ((time * job_id) * core_id))) :
+  list (res_id * (time * job_id)) :=
+  map (fun x => (fst x, fst (snd x))) ls.  
+
+
+(***** task scheduling policies *************************************)
+
+Definition NoTaskPolicy : TaskPolicy := TSP No2Map No2Map.
+
+(* computes the TDMA priorities from the order in the task ready queue.
+  the head of the list has the highest priority (lowest number) *)
+Definition comp_TDMA_priority (f: core_id -> list task_id) 
+  (k: task_id) (c: core_id) : option nat :=
+  let ls := f c in
+  match ls with
+  | nil => None
+  | x :: xs => match (Nat.eqb x k) with
+               | true => Some 0
+               | _ => Some 1
+               end
+  end.               
+
+
+(***** INIT phase ********************************************)
+
+(* for FP, TDMA and RR: resets policy, budget and remaining budget *)
+Definition init_task_info_policy
+           (w: TaskPolicy)
+           (tid: task_id) (tinf: Task_info) : Task_info := 
+  match tinf with 
+  TFI x1 x2 x3 x4 x5 => TFI x1 x2 (task_priority_asgnm w tid)  
+                            (task_budget_asgnm w tid)
+                            (task_budget_asgnm w tid) end.
+
+Definition IMODEL_init_task_policy
+           (w: TaskPolicy)
+           (env: TEnv) : TEnv :=
+    mapE2 (init_task_info_policy w) env. 
+
+Definition IMODEL_init_TaskPolicy (sst : SchedState) (P: PSpec) :
+  TaskPolicy :=
+  match P with
+  | TP (TDMA bdg) => TSP (comp_TDMA_priority (active_task_queues sst)) bdg 
+  | TP (FP prt) => TSP prt No2Map
+  | JP (RR bdg) => TSP No2Map bdg
+  | _ => NoTaskPolicy                
+  end.                           
+
+(* MODEL: initialize the model with a task scheduling policy, by
+  updating the task environment with it. Only for the initialisation
+  of the scheduler, with task policies or RR *) 
+Definition MODEL_init_task_policy (P: PSpec) :
+  SchedState -> SchedState := fun sst =>
+      let tp := IMODEL_init_TaskPolicy sst P in
+      let f := IMODEL_init_task_policy tp in                           
+      match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST (f x1) x2 x3 x4 x5 x6 x7 x8 x9 end.    
+
+
+(******* Time manager *********************************************)
+
+Definition TM_update_time (t: time) :
+  SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST x1 x2 t (t - x3) x5 x6 x7 x8 x9 end. 
+
+(******** Arrival manager *****************************************)
+
+(* 1. add new arrivals to the job environment 
+   2. add the new arrivals to the active job queues
+*)
+
+(** Initial job environment update (add new arrivals) *)
+(* Job_info initialisation for each job: arrival time is t (the
+   activation time), current core is the arrival core, copying in task
+   info from the task env, no priority, no budget, enqueing time is t,
+   no remaining budget, 0 received service, current time is t *)
+Definition init_job_entry (tenv: TEnv) (t: time) 
+           (x: job_id * TJob) : option (job_id * Job_info) :=
+  let tj := snd x in
+  let c := arrival_core tj in
+  let tid := tjob_task_id tj in
+  let mt := findE tenv tid in
+  match mt with
+  | Some tsk => Some (fst x, JFI tj t c tsk None None (Some t) None 0 t)
+  | _ => None end.
+                     
+(* updates the job environment with the new arrivals;
+   NOTE: needs to be checked that there are no id conflicts *)
+Definition IAM_job_env_add_news (t: time) (tenv: TEnv) (env: JEnv)
+           (arvs: arvs_type) : JEnv :=
+  let arvs1 := concat (map snd arvs) in
+  let arvs2 := map (init_job_entry tenv t) arvs1 in
+  let arvs3 := unoption arvs2 in
+  arvs3 ++ env.
+
+(* Initial update of the job environment, by adding the freshly
+   initialised new arrivals *)
+Definition AM_job_env_add_news (arvs: arvs_type) :
+  SchedState -> SchedState :=
+  fun sst => match sst with
+       | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+         SST x1 (IAM_job_env_add_news x3 x1 x2 arvs) x3 x4 x5 x6 x7 x8 x9 end. 
+
+(** Initial active job queues update (add new arrivals) *)
+
+Definition IAM_job_queue_add_new_entry (env: JEnv)
+           (j: job_id) (qs: jaqs_type) : jaqs_type :=   
+  let ji0 := findE env j in
+  match ji0 with
+  | Some x => let k := job_info_task_id x in
+              let c := current_job_core x in
+              let qs1 := add_2queue_entry qs c k j in
+              qs1
+  | None => qs
+  end.            
+
+Definition IAM_job_queue_add_news (env: JEnv)
+           (qs: jaqs_type) (arvs: arvs_type) : jaqs_type :=  
+  let js := map fst (concat (map snd arvs)) in
+  fold_right (IAM_job_queue_add_new_entry env) qs js. 
+
+(* Initial update of the active queue, by enqueuing the new arrivals
+   (no job_info update needed) *)
+Definition AM_job_queue_add_news (arvs: arvs_type) :
+             SchedState -> SchedState :=
+  fun sst => match sst with
+       | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+         SST x1 x2 x3 x4 x5 (IAM_job_queue_add_news x2 x6 arvs)
+             x7 x8 x9 end. 
+
+
+(******** TDMA budget manager ***************************************)
+(*
+  for TDMA: 
+  1. update remaining task budgets
+  2. rotate task queues
+  3. reset task budgets
+*)
+
+(* update of the task remaining budget; only the budgets for the cores 
+   in cs are decreased *)
+Definition update_task_rem_budget (f: core_id -> option duration)
+           (d: duration)
+           (cs: list core_id) (c: core_id) : option duration :=
+  update_partial_function f (inList cs c) d c. 
+  
+Definition TI_update_task_rem_budget 
+           (d: duration) (ti: Task_info)
+           (cs: list core_id) :
+  Task_info := match ti with
+               | TFI x1 x2 x3 x4 x5 =>
+                 TFI x1 x2 x3 x4
+                     (update_task_rem_budget x5 d cs) end.
+
+(* f, for each task, gives the cores it is executing on *)
+Definition IAM_update_task_rem_budget (cs: list core_id)
+           (lastSl: duration) (env: JEnv)
+           (cex: core_id -> option job_id) (tenv: TEnv) : TEnv :=
+  let f := mk_inv (executing_task_ids cs cex env) in
+  mapE2 (fun tid tinf =>   
+             TI_update_task_rem_budget lastSl tinf (f tid)) tenv. 
+
+
+(* TDMA-related: updates remaining task budgets, by subtracting the
+  last slice duration.
+  NOTE: the update needs to be done only for the currently executing 
+  tasks; cs comes from Model 
+*)
+Definition AM_update_task_rem_budget (cs: list core_id) :
+  SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST (IAM_update_task_rem_budget cs x4 x2 x7 x1)
+                   x2 x3 x4 x5 x6 x7 x8 x9 end. 
+
+
+(** Rotate active task queues *)
+
+Definition IAM_rotate_act_task_queues (env: TEnv)
+           (qs: taqs_type) : taqs_type := fun c => 
+  let ls := qs c in 
+  match ls with
+  | nil => nil
+  | x :: xs => match (findE env x) with
+               | Some y => match (task_rem_budget y c) with
+                           | (Some 0) => xs ++ [x]                             
+                           | (Some _) => ls
+                           | None => xs end
+               | None => nil end
+  end.               
+
+(** TDMA-related: 
+  updates the task active queue, rotating when the head has 0 
+  remaining budget *)
+Definition AM_rotate_act_task_queues : SchedState -> SchedState :=
+  fun sst =>match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST x1 x2 x3 x4
+                   (IAM_rotate_act_task_queues x1 x5) x6 x7 x8 x9 end. 
+
+
+(** Initial reset of the task remaining budget *)
+
+Definition reset_task_rem_budget (f1 f2: core_id -> option duration) :
+  core_id -> option duration := fun c => match f2 c with
+                                         | Some 0 => f1 c
+                                         | _ => f2 c end.               
+
+Definition IAM_reset_task_rem_budget (ti: Task_info) : Task_info :=
+  match ti with TFI x1 x2 x3 x4 x5 =>
+                TFI x1 x2 x3 x4 (reset_task_rem_budget x4 x5) end.  
+
+(* TDMA-related: after rotating the task queue, resets the remaining
+   budget from 0 to full *)
+Definition AM_reset_task_budget : SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST (mapE IAM_reset_task_rem_budget x1)
+                   x2 x3 x4 x5 x6 x7 x8 x9 end. 
+
+
+(************ Main arrival manager functions *)
+
+Definition AM_main_seq (arvs: arvs_type) (t: time) :
+  SchedState -> SchedState :=
+  Seq (TM_update_time t) 
+      (Seq (AM_job_env_add_news arvs)
+           (AM_job_queue_add_news arvs)). 
+
+
+Definition AM_TDMA_main_seq (cs: list core_id) :
+  SchedState -> SchedState :=
+  Seq (AM_update_task_rem_budget cs)
+      (Seq (AM_rotate_act_task_queues)
+           AM_reset_task_budget).
+
+
+(*********** Queueing manager (computes budgets and priorities) ********)
+
+(******* update remaining budget ****************************************)
+
+Definition update_job_rem_budget 
+           (d: duration) (js: list job_id) 
+           (j: job_id) (ji: Job_info) :
+  Job_info := match ji with
+               | JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 =>
+                 JFI x1 x2 x3 x4 x5 x6 x7 
+                     (match x8 with
+                                | Some y => match (inList js j) with
+                                            | true => Some (y - d)
+                                            | _ => Some y end
+                                | _ => None end) x9 x10 end.
+
+Definition IQM_update_rem_budget (cs: list core_id)
+           (lastSl: duration) (env: JEnv)
+           (cex: core_id -> option job_id) : JEnv :=
+  let ls := map fst (mk_graph cs cex) in
+  mapE2 (update_job_rem_budget lastSl ls) env. 
+
+(* updates job remaining budget (only for executing jobs) *)
+Definition QM_update_rem_budget (cs: list core_id) :
+  SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST x1 (IQM_update_rem_budget cs x4 x2 x7)
+                    x3 x4 x5 x6 x7 x8 x9 end. 
+
+
+(***** TDMA prioriry update *************************************)
+
+(* for TDMA: update task priority *)
+Definition update_task_info_prior
+           (pr: task_id -> core_id -> option nat)
+           (tid: task_id) (tinf: Task_info) : Task_info := 
+  match tinf with 
+  TFI x1 x2 x3 x4 x5 => TFI x1 x2 (pr tid) x4 x5 end.
+
+Definition IQM_task_env_update_prior
+           (mpr: option (task_id -> core_id -> option nat))
+           (env: TEnv) : TEnv :=
+  match mpr with
+  | Some pr => mapE2 (update_task_info_prior pr) env
+  | _ => env end.                   
+
+Definition IQM_recomp_task_prior (sst : SchedState) (P: TPSpec) :
+  option (task_id -> core_id -> option nat) :=
+  match P with
+  | TDMA bdg => Some (comp_TDMA_priority (active_task_queues sst))
+  | _ => None           
+  end.                           
+
+(* updates TDMA priorities in the task env *) 
+Definition QM_update_task_priorities (P: TPSpec) :
+  SchedState -> SchedState := fun sst =>
+      let tp := IQM_recomp_task_prior sst P in
+      let f := IQM_task_env_update_prior tp in                           
+      match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST (f x1) x2 x3 x4 x5 x6 x7 x8 x9 end.    
+
+
+(***** Job priority update *********************************************)
+
+(* defines a generic job policy based on Job_info information *)
+Definition generic_job_policy (env: JEnv) (ff: Job_info -> option nat) :
+  job_id -> option nat :=
+     fun j: job_id => match findE env j with
+                      | Some ji => ff ji
+                      | None => None
+                      end.                            
+
+Definition Job_policy (JP: JPSpec) (env: JEnv) : job_id -> option nat :=
+  match JP with
+  | FCFS => generic_job_policy env last_ready_enqueued
+  | EDF => generic_job_policy env (fun x => Some (abs_deadline x))
+  | LLF => generic_job_policy env (fun x => Some (laxity x))
+  | RR _ => generic_job_policy env last_ready_enqueued
+  end.                             
+
+
+Definition IQM_update_job_priority (JP: JPSpec) (env: JEnv)
+            (k: job_id) (ki: Job_info) : Job_info :=
+  match ki with
+  | JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 =>
+     JFI x1 x2 x3 x4 (Job_policy JP env k) x6 x7 x8 x9 x10
+  end.
+
+Definition IQM_update_job_priorities (JP: JPSpec) (env: JEnv) : JEnv :=
+  mapE2 (IQM_update_job_priority JP env) env. 
+
+
+(* updates job priorities in the job env *)
+Definition QM_update_job_priorities (JP: JPSpec) :
+  SchedState -> SchedState :=
+  fun sst => match sst with
+       | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+         SST x1 (IQM_update_job_priorities JP x2) x3 x4 x5 x6 x7 x8 x9 end. 
+
+                       
+(********* Lock manager ************************************************)
+
+(*** adding lock requests *)
+
+Definition filter_lock_req : LEvent -> list (res_id * job_id) :=
+  fun lev => match lev with
+             | LR r j => [(r, j)]
+             | _ => [] end.              
+
+Definition filter_out_lock_reqs : list LEvent -> list (res_id * job_id) :=
+  fun ls => concat (map filter_lock_req ls).
+
+Definition filter_lock_reqs_by_res_A (res: res_id) :
+  list (res_id * job_id) -> list job_id  :=
+  fun ls => map fst (filter (fun x => Nat.eqb (fst x) res) ls).
+
+Definition filter_lock_reqs_by_res_B (res: res_id) 
+  (tl: time * list LEvent): list (time * job_id) :=
+  let tl1 := filter_lock_reqs_by_res_A res (filter_out_lock_reqs (snd tl)) in
+  map (fun x => (fst tl, x)) tl1. 
+
+Definition add_lock_reqs
+  (larvs: larvs_type) : lqs_type :=
+  fun res => concat (map (filter_lock_reqs_by_res_B res) larvs).  
+
+Definition LMI_add_lock_reqs 
+           (larvs: larvs_type) (lqs: lqs_type) : lqs_type :=
+  fun res => lqs res ++ (add_lock_reqs larvs res).
+
+(* 1. adding lock requests *)
+Definition LM_add_lock_reqs (larvs: larvs_type):
+  SchedState -> SchedState :=
+  fun sst => match sst with
+         | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+           SST x1 x2 x3 x4 x5 x6 x7 (LMI_add_lock_reqs larvs x8) x9 end. 
+
+
+(***** select lock requests *****************************************)
+
+Fixpoint selec_lock_reqs (cs: list core_id)
+           (cex: cex_type) (ls: list (time * job_id)) :
+  option ((time * job_id) * core_id) := match ls with
+                   | nil => None  
+                   | x :: xs => match (executing cex (snd x) cs) with
+                                      | Some c => Some (x, c)
+                                      | _ => selec_lock_reqs cs cex xs end end.
+
+(* selects the lock request for res, checking that the resource is not locked, 
+   and that requesting job is executing *)
+Definition LMI_selec_lock_reqs (cs: list core_id)
+         (lqs: lqs_type) (rqs: rqs_type) (cex: cex_type) (res: res_id) :
+  option ((time * job_id) * core_id) :=
+  match (rqs res) with
+  | Some _ => None
+  | None => selec_lock_reqs cs cex (lqs res) end. 
+
+Definition LMI_selec_lock_reqs_A (cs: list core_id)
+         (lqs: lqs_type) (rqs: rqs_type) (cex: cex_type) (res: res_id) :
+  list (res_id * ((time * job_id) * core_id)) :=
+  match (LMI_selec_lock_reqs cs lqs rqs cex res) with
+  | Some x => [(res, x)]
+  | None => [] end.              
+
+(* rs from Model *)
+Definition LMI_selec_lock_reqs_B (cs: list core_id)
+           (lqs: lqs_type) (rqs: rqs_type) (cex: cex_type) (rs: list res_id) :
+  list (res_id * ((time * job_id) * core_id)) :=
+  concat (map (LMI_selec_lock_reqs_A cs lqs rqs cex) rs). 
+
+(* 4. select lock requests with highest FIFO priority *)
+Definition LM_selec_lock_reqs (cs: list core_id) (rs: list res_id) :
+  SchedState -> list (res_id * ((time * job_id) * core_id)) :=
+  fun sst => match sst with
+       | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+           LMI_selec_lock_reqs_B cs x8 x9 x7 rs end.
+
+(**********************************************************************)
+
+(* delates all the lock requests by job j; however, we can assume
+   there is at most a lock request for each resource by j *)
+Definition delete_lr_entry (ls: list (time * job_id)) (j: job_id) :
+  list (time * job_id) :=
+  concat (map (fun x => if (Nat.eqb (snd x) j) then [] else [x]) ls).
+
+(* deletes the lock request for res by j in the lock req queue *)
+Definition LMI_delete_lock_req (lqs: lqs_type) (res: res_id) (j: job_id) :
+  lqs_type := fun res' => match (Nat.eqb res res') with
+                          | false => lqs res
+                          | true => match (lqs res) with
+                                    | ls => delete_lr_entry ls j end end.  
+
+Definition LMI_delete_lock_req_A (w: res_id * job_id) (lqs: lqs_type) :
+  lqs_type := LMI_delete_lock_req lqs (fst w) (snd w). 
+
+(* ls is given by LMI_selec_lock_reqs_C *)
+Definition LMI_delete_lock_reqs (lqs: lqs_type)
+           (ls: list (res_id * job_id))
+           : lqs_type :=
+  fold_right LMI_delete_lock_req_A lqs ls.   
+
+(* 5. delete selected requests from the waiting queue *)
+Definition LM_delete_lock_reqs
+           (cs: list core_id) (rs: list res_id)
+           (ls: list (res_id * ((time * job_id) * core_id)))
+  : SchedState -> SchedState :=
+  fun sst => match sst with
+         | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+           SST x1 x2 x3 x4 x5 x6 x7
+               (LMI_delete_lock_reqs x8 (select_C ls)) x9 end. 
+
+(*
+Definition LM_delete_lock_reqs
+           (cs: list core_id) (rs: list res_id)
+  : SchedState -> SchedState :=
+  fun sst => match sst with
+         | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+           SST x1 x2 x3 x4 x5 x6 x7
+               (LMI_delete_lock_reqs x8 
+                        (LMI_selec_lock_reqs_C cs x8 x9 x7 rs)) x9 end. 
+*)
+(**********)
+
+Definition filter_rel_notif : LEvent -> list (res_id * option job_id) :=
+  fun lev => match lev with
+             | UN r mj => [(r, mj)]
+             | _ => [] end.              
+
+Definition filter_out_rel_notifs : list LEvent ->
+                                   list (res_id * option job_id) :=
+  fun ls => concat (map filter_rel_notif ls).
+
+Definition filter_out_rel_notifs_A (larvs: larvs_type) :
+  list (res_id * option job_id) :=
+  concat (map filter_rel_notif (concat (map snd larvs))).
+
+Definition LMI_delete_block (w: res_id * option job_id) (rqs: rqs_type) :
+  rqs_type :=
+  fun res => match (Nat.eqb res (fst w)) with
+             | true => None
+             | false => rqs res end.            
+
+Definition LMI_delete_blocks (larvs: larvs_type) (rqs: rqs_type) :
+  rqs_type := let ws := filter_out_rel_notifs_A larvs in
+              fold_right LMI_delete_block rqs ws.
+
+(* 3. delete blockings *)
+Definition LM_delete_blocks (larvs: larvs_type) 
+  : SchedState -> SchedState :=
+  fun sst => match sst with
+         | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+           SST x1 x2 x3 x4 x5 x6 x7 x8 (LMI_delete_blocks larvs x9) end. 
+
+
+(*******************)
+
+Definition LMI_add_block (w: res_id * (time * job_id)) 
+           (rqs: rqs_type) : rqs_type :=
+  fun res => match (Nat.eqb res (fst w)) with
+             | true => Some (snd w)
+             | false => rqs res end.            
+
+(* ls is given by LMI_selec_lock_reqs_D *)
+Definition LMI_add_blocks (rqs: rqs_type) 
+           (ls: list (res_id * (time * job_id))) : rqs_type :=
+  fold_right LMI_add_block rqs ls.
+
+(* 6. add blockings *)
+Definition LM_add_blocks
+           (cs: list core_id) (rs: list res_id)
+           (ls: list (res_id * ((time * job_id) * core_id)))
+  : SchedState -> SchedState :=
+  fun sst => match sst with
+         | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+           SST x1 x2 x3 x4 x5 x6 x7 x8 
+               (LMI_add_blocks x9 (select_D ls)) end. 
+
+(*****************)
+
+Definition LM_main (cs: list core_id) (rs: list res_id) :
+  SchedState -> SchedState := fun sst =>
+    let xs := LM_selec_lock_reqs cs rs sst in
+    (Seq (LM_delete_lock_reqs cs rs xs)
+         (LM_add_blocks cs rs xs)) sst.
+
+(*
+Definition LM_add_blocks (cs: list core_id) (rs: list res_id)
+  : SchedState -> SchedState :=
+  fun sst => match sst with
+         | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+           SST x1 x2 x3 x4 x5 x6 x7 x8 
+               (LMI_add_blocks x9 
+                        (LMI_selec_lock_reqs_D cs x8 x9 x7 rs)) end. 
+*)
+(**********************)
+
+Definition waiting (lqs: lqs_type) (j: job_id) (res: res_id) : option time :=
+  match (lqs res) with
+  | ls => findE (map (fun x => (snd x, fst x)) ls) j end.
+
+Definition flat_lock_reqs (lqs: lqs_type) (rs: list res_id) :
+  list (job_id * time) :=
+  map (fun x => (snd x, fst x)) (fold_right (fun x y => (lqs x) ++ y) nil rs).
+
+(*Definition waiting (ls: list (job_id * time)) (j: job_id) : option time :=
+  findE ls j.
+*)
+
+Definition compute_rec_service (lqs: lqs_type) (rs: list res_id)
+           (cur_t sl_dur: time) (j: job_id) : time :=
+  match (findE (flat_lock_reqs lqs rs) j) with
+  | Some x => sl_dur - (cur_t - x)  
+  | _ => sl_dur end.
+                         
+
+(*****)
+
+Definition IQM_update_service_B (env: JEnv) (lqs: lqs_type) (rs: list res_id)
+            (sl_dur: time) (k: job_id) : option Job_info :=
+  let ki := findE env k in
+  match ki with
+  | Some (JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10) =>
+    Some (JFI x1 x2 x3 x4 x5 x6 x7 x8
+              (x9 + (compute_rec_service lqs rs x10 sl_dur k)) x10)
+  | None => None       
+  end.
+
+Definition IQM_update_service_A (env: JEnv) (lqs: lqs_type) (rs: list res_id)
+            (sl_dur: time) (j: job_id) (ki: Job_info) : Job_info :=
+  match ki with
+  | JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 =>
+    JFI x1 x2 x3 x4 x5 x6 x7 x8
+              (x9 + (compute_rec_service lqs rs x10 sl_dur j)) x10   
+  end.
+
+Definition IQM_update_service (env: JEnv) (lqs: lqs_type) (rs: list res_id)
+            (sl_dur: time) : JEnv :=
+  map (fun x => (fst x, IQM_update_service_A
+                          env lqs rs sl_dur (fst x) (snd x))) env.
+
+(* 2. compute service *)
+Definition QM_update_service (rs: list res_id) 
+                    : SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST x1 (IQM_update_service x2 x8 rs x4)
+                   x3 x4 x5 x6 x7 x8 x9 end. 
+
+
+(******** Traces ***************************************************)
+
+Definition SchedStateUpdate 
+  (P: TPSpec) (JP: JPSpec) (cs: list core_id) (rs: list res_id) (t: time) 
+  (arvs: arvs_type) (larvs: larvs_type) :
+  SchedState -> SchedState := 
+Seq 
+  (Seq (Seq (AM_main_seq arvs t)
+            (AM_TDMA_main_seq cs))
+     (Seq (QM_update_task_priorities P) 
+        (QM_update_rem_budget cs)))
+(Seq (Seq (Seq (LM_add_lock_reqs larvs)
+               (QM_update_service rs))
+          (Seq (LM_delete_blocks larvs)
+               (LM_main cs rs)))
+     (QM_update_job_priorities JP)). 
+
+Definition ModelFrameUpdate
+           (M: Model) (F: ModelFrame) : ModelFrame :=
+  match M with
+  | MM tp jp ce te re =>
+    let cs := map fst ce in
+    let rs := map fst re in
+    match F with
+    | MF x1 x2 x3 x4 => let t := x1 + 1 in 
+      MF t nil nil
+          (SchedStateUpdate tp jp cs rs t x2 x3 x4) end end.
+
+Variables jobs_in : 
+  time -> list Event -> (time * list (job_id * TJob)).
+Variables res_int_in : 
+  time -> list Event -> (time * list LEvent).
+Variable QI_in no_QI_in : list Event -> Prop.
+
+
+Inductive BuildSlice (arv: Arrival_seq) : forall
+    (n: duration) (mf1 mf2: ModelFrame), Prop :=
+| StartState : forall scs t ls ls1 ls2 mf,
+    t = SchedTime scs ->
+    ls = arv t -> 
+    QI_in ls ->
+    ls1 = jobs_in t ls ->
+    ls2 = res_int_in t ls -> 
+    mf = MF t [ls1] [ls2] scs ->  
+    BuildSlice arv 0 mf mf
+| InnerState : forall n t ls ls1 ls2 mf mf1 mf2,
+    t = ModelTime mf1 -> 
+    ls = arv t -> 
+    no_QI_in ls ->
+    ls1 = jobs_in t ls ->
+    ls2 = res_int_in t ls ->
+    mf2 = MF (t + 1)
+               (job_arrivals mf1 ++ [ls1])
+               (res_int_arrivals mf1 ++ [ls2])
+               (sched_state mf1) ->  
+    BuildSlice arv n mf mf1 ->
+    BuildSlice arv (n + 1) mf mf2.
+
+Variant CompleteSlice 
+        (M: Model) (arv: Arrival_seq) :   
+  forall (s0 s2: ModelFrame), Prop :=
+  Build : forall n (mf1 mf2 mf3: ModelFrame) ls1 ls2,
+    BuildSlice arv n mf1 mf2 ->
+    mf3 = ModelFrameUpdate M mf2 ->
+    ls1 = job_arrivals mf2 ->
+    ls2 = res_int_arrivals mf2 ->
+    CompleteSlice M arv mf1 mf3.
+
+
+Record Slice (M: Model) (arv: Arrival_seq) : Type := SL {
+  slice_start : ModelFrame ;
+  slice_end : ModelFrame ;
+  slice_job_trace : arvs_type := job_arrivals slice_start ;
+  slice_lock_trace : larvs_type := res_int_arrivals slice_end ;
+  slice_sched_state : SchedState := sched_state slice_start ;
+  slice : CompleteSlice M arv slice_start slice_end ;
+}.
+
+Inductive SliceSeq (M: Model) (arv: Arrival_seq) :  
+  list (Slice M arv) -> Prop :=
+| SliceSeqNil : forall sl, SliceSeq M arv [sl]
+| SliceSeqCons : forall sl1 sl2 sls0 sls1 sls2 s,
+    SliceSeq M arv sls1 ->
+    sls1 = sls0 ++ [sl1] ->
+    sls2 = sls1 ++ [sl2] ->
+    s = slice_end M arv sl1 ->
+    s = slice_start M arv sl2 ->
+    SliceSeq M arv sls2.
+
+
+(*******************************************************************)
+(***** Priority relation ***)
+
+Definition SchedPolicy 
+           (TP: TPSpec) (JP: JPSpec) :=
+  (TaskPolicy * JobPolicy)%type.
+
+(* defines the higher priority relation *)
+Definition HEqPrior (* (TP: TPSpec) (JP: JPSpec) *)
+           (tenv: TEnv) (env: JEnv) (j1 j2: job_id) : option comparison :=
+  let mj1 := findE env j1 in
+  let mj2 := findE env j2 in
+  match (mj1, mj2) with
+  | (Some jb1, Some jb2) => let c1 := current_job_core jb1 in
+                       let c2 := current_job_core jb2 in
+                       let mjp1 := job_priority_info jb1 in
+                       let mjp2 := job_priority_info jb2 in                     
+                       let mtp1 := task_priority (task_info jb1) c1 in
+                       let mtp2 := task_priority (task_info jb2) c2 in
+                       let cj := compare_option mjp1 mjp2 in
+                       match (mtp1, mtp2) with
+                       | (Some tp1, Some tp2) =>   
+                            let w := compare tp1 tp2 in
+                            match w with
+                            | Eq => cj
+                            | _ => Some w
+                            end
+                       | _ => cj
+                       end            
+  | _ => None
+  end.         
+
+
+(************************************************************************)
+(*************************************************************************)
+(**********************************************************************)
+
+
+Definition FCFS_job_policy (env: JEnv) :
+  JobPolicy :=
+  let f := generic_job_policy env last_ready_enqueued in
+  JSP f NoMap.                            
+
+Definition EDF_job_policy (env: JEnv) :
+  JobPolicy := 
+  let f := generic_job_policy env (fun x => Some (abs_deadline x)) in
+  JSP f NoMap.                            
+
+Definition LLF_job_policy (env: JEnv) :
+  JobPolicy :=
+  let f := generic_job_policy env (fun x => Some (laxity x)) in
+  JSP f NoMap.                            
+
+Definition RR_job_policy (env: JEnv) :
+  JobPolicy :=
+  let f := generic_job_policy env last_ready_enqueued in
+  let g := generic_job_policy env rem_budget in
+  JSP f g.                            
+
+(*******)
+
+Definition TDMA_budget (tenv: TEnv) 
+  (k: task_id) : core_id -> option duration :=
+  let mti := findE tenv k in
+  match mti with
+  | None => fun c => None
+  | Some ti => task_rem_budget ti end.            
+
+Definition FP_priority (tenv: TEnv) 
+  (k: task_id) : core_id -> option nat :=
+  let mti := findE tenv k in
+  match mti with
+  | None => fun c => None
+  | Some ti => task_priority ti end.            
+
+
+Definition TDMA_policy (sst : SchedState) :
+  TaskPolicy :=
+  let f := comp_TDMA_priority (active_task_queues sst) in
+  let g := TDMA_budget (task_env sst) in 
+  TSP f g.
+
+Definition FP_policy (sst : SchedState) :
+  TaskPolicy :=
+  let f := FP_priority (task_env sst) in
+  TSP f No2Map.
+
+
+
+(*
+  list LEvent ->
+                                   list (res_id * option job_id) :=
+  fun ls => concat (map filter_rel_notif ls).
+*)
+(*
+Definition filter_rel_notifs_by_res_A (res: res_id) :
+  list (res_id * option job_id) -> list (res_id * option job_id) :=
+  fun ls => filter (fun x => Nat.eqb (fst x) res) ls.
+
+Definition filter_rel_notifs_by_res_B (res: res_id) :
+  list (res_id * option job_id) -> nat :=
+  fun ls => let xs := filter_rel_notifs_by_res_A res ls in
+            length xs.
+*)
+(*
+1. ok add lock requests
+2. ok update service
+3. ok unblock resources (cancel blockings)
+4. ok select lock request
+5. ok delete selected requests from queue
+6. ok update block info (add blockings)
+*)
+
+
+(*
+Definition add_rel_notifs 
+  (larvs: larvs_type) (res: res_id): list (list (res_id * option job_id)) :=
+  fun res => map (filter_rel_notifs_by_res_A res) larvs.  
+
+
+
+Definition filter_lock_reqs_by_res_B (res: res_id) 
+  (tl: time * list LEvent): list (time * job_id) :=
+  let tl1 := filter_lock_reqs_by_res_A res (filter_out_lock_reqs (snd tl)) in
+  map (fun x => (fst tl, x)) tl1. 
+
+Definition add_lock_reqs
+  (larvs: larvs_type) : lqs_type :=
+  fun res => concat (map (filter_lock_reqs_by_res_B res) larvs).  
+*)
+(*
+Definition LMI__delete_lock_reqs 
+           (larvs: larvs_type) (lqs: lqs_type) : lqs_type.
+Admitted.
+
+
+Definition LMI__update_locks 
+            (larvs: larvs_type) (rqs: rqs_type) : rqs_type.
+Admitted.
+*)
+
+(*
+    Some (JFI (mutable_info kj)
+              (current_job_core kj)
+              (job_priority_asgnm M env JP w k)
+              (task_priority_info kj)
+              (job_budget_asgnm M env JP w k)
+              (job_info_budget kj)
+              (CurTime kj))
+  | None => None
+  end.            
+
+Definition QM_update_job_info_job_priority (M: Model) (env: JEnv)
+           (JP: JPolicy) (w: JobPolicy M env JP) (k: job_id) :
+  option Job_info :=
+  let ki := findE env k in
+  match ki with
+  | Some kj =>
+    Some (JFI (mutable_info kj)
+              (current_job_core kj)
+              (job_priority_asgnm M env JP w k)
+              (task_priority_info kj)
+              (job_budget_asgnm M env JP w k)
+              (job_info_budget kj)
+              (CurTime kj))
+  | None => None
+  end.            
+*)
+(*
+Definition SM_update_job_info_task_priority (M: Model)
+           (tenv: TEnv) (env: JEnv) (j: job_id) :
+  option Job_info := match (findE env j) with
+  | Some ji =>
+    let k := job_info_task_id ji in
+    let c := current_job_core ji in
+    match (findE tenv k) with
+    | Some ki =>   
+      let p := task_priority ki c in
+      let b := task_budget ki c in
+      Some (JFI (mutable_info ji)
+                (current_job_core ji)
+                (job_priority_info ji)
+                p
+                (job_info_budget ji)
+                b
+                (CurTime ji))
+    | None => None end
+  | None => None end.
+*)
+
+
+(* Definition SM_update_task_priorities (t: time) (tenv: TEnv) *) 
+(*
+Definition SM_update_priorities 
+           (env: JEnv) (aqs: jaqs_type) (cex: cex_type)
+           (arv: arvs_type) (lckb: lckb_type) (blck: blck_type) :
+  JEnv.
+Admitted.
+
+Definition SM_update_queues (M: Model)
+           (env: JEnv) (aqs: jaqs_type) (cex: cex_type) :
+  (jaqs_type * cex_type).
+Admitted.
+*)
+
+(*
+Definition ordered_arrivals (arv: arvs_type)
+           (c: core_id) (t: task_id) :
+              list ((time * job_id) * Job_static_info).
+Admitted.
+*)
+(*
+Definition LM_update_lock_reqs (M: Model) (blck: blck_type)
+           (lckb: lckb_type) (arv: larvs_type) : blck_type.
+Admitted.
+                                    
+Definition LM_update_locks (M: Model) (blck: blck_type)
+           (lckb: lckb_type) (arv: larvs_type) : lckb_type.
+Admitted.
+*)  
+(***********************************************************************)
+
+
+(*
+Definition SchedStateUpdate (M: Model) (s: ModelFrame M) : SchedState :=
+  let t := ModelTime M s + 1 in
+  let arvs := job_arrivals M s in
+  let lsR := res_int_arrivals M s in
+  let scs := sched_state M s in
+  let env0 := job_env scs in 
+  let blck0 := locking_reqs scs in
+  let lckb0 := locked_res scs in
+  let taqs0 := active_task_queues scs in
+  let aqs0 := active_job_queues scs in
+  let cex0 := currently_executing scs in
+  (**)
+  let env1 := AM_update_env t env0 arvs in
+  let (env2, aqs1) := AM_update_active_queues t env0 arvs aqs0 in
+  (**)
+  let blck1 := LM_update_lock_reqs M blck0 lckb0 lsR in
+  let lckb1 := LM_update_locks M blck1 lckb0 lsR in
+  (**)
+  let env3 := SM_update_priorities env2 aqs1 cex0 arvs lckb1 blck1 in
+  let (aqs2, cex1) := SM_update_queues M env3 aqs1 cex0 in 
+  
+  SST env3 t 0 0 taqs0 aqs2 cex1 blck1 lckb1. 
+(*  MF M t nil nil (SST M env1 t sh1 aqs1 cex1 lckb1 blck1). *)
+*)
+
+(*
+Variable SchedCycle : forall M: Model,
+    ModelFrame M -> ModelFrame M -> Prop.
+
+Variant STag := Start | Inner | Final.
+*)
+
+(*                                    
+  | FinalState : forall scs s0 s1 s2 t ls ls1 ls2 g,
+      t = ModelTime M (s1 scs) ->
+      t > SchedTime scs ->
+      arv t = ls -> 
+      QI_in ls ->
+      ls1 = jobs_in M t ls ->
+      ls2 = res_int_in M t ls -> 
+      g = Start \/ g = Inner ->
+      BuildSlice M arv g scs s0 s1 ->
+      s2 = (fun scs' => MF M (t + 1) (ls1 :: job_arrivals M (s1 scs'))
+                (ls2 :: res_int_arrivals M (s1 scs'))
+                scs') ->  
+(*      s3 = SchedStateUpdate M s2 -> *)
+      BuildSlice M arv Final scs s0 s2.
+
+
+Inductive BuildSlice (M: Model) (arv: Arrival_seq) : forall
+    (g: STag) (scs: SchedState)
+    (s1 s2: SchedState -> ModelFrame M), Prop :=
+  | StartState : forall scs s1 s2 t ls ls1 ls2,
+      t = ModelTime M (s1 scs) ->
+      t = SchedTime scs ->
+      ls1 = jobs_in M t ls ->
+      ls2 = res_int_in M t ls -> 
+      s2 = MF M (t + 1) [ls1] [ls2] scs ->  
+      BuildSlice M arv Start scs s1 s1
+  | InnerState : forall scs s0 s1 s2 t ls ls1 ls2 g,
+      t = ModelTime M (s1 scs) ->
+      t > SchedTime scs ->
+      arv t = ls -> 
+      no_QI_in ls ->
+      ls1 = jobs_in M t ls ->
+      ls2 = res_int_in M t ls ->
+      g = Start \/ g = Inner ->
+      BuildSlice M arv g scs s0 s1 ->
+      s2 = (fun scs' => MF M (t + 1) (ls1 :: job_arrivals M (s1 scs'))
+                (ls2 :: res_int_arrivals M (s1 scs'))
+                scs') ->  
+      BuildSlice M arv Inner scs s0 s2
+  | FinalState : forall scs s0 s1 s2 t ls ls1 ls2 g,
+      t = ModelTime M (s1 scs) ->
+      t > SchedTime scs ->
+      arv t = ls -> 
+      QI_in ls ->
+      ls1 = jobs_in M t ls ->
+      ls2 = res_int_in M t ls -> 
+      g = Start \/ g = Inner ->
+      BuildSlice M arv g scs s0 s1 ->
+      s2 = (fun scs' => MF M (t + 1) (ls1 :: job_arrivals M (s1 scs'))
+                (ls2 :: res_int_arrivals M (s1 scs'))
+                scs') ->  
+(*      s3 = SchedStateUpdate M s2 -> *)
+      BuildSlice M arv Final scs s0 s2.
+
+Variant CompleteSlice (M: Model) (arv: Arrival_seq) :   
+  forall (s0 s2: ModelFrame M), Prop :=
+  Build : forall scs0 scs1 s0 s1 (s2: ModelFrame M) t,
+    BuildSlice M arv Final scs0 s0 s1 ->
+    t = ModelTime M (s1 scs0) + 1 ->
+    scs1 = SchedStateUpdate M (s1 scs0) ->
+    let s2 := MF M t nil nil scs1 in
+    CompleteSlice M arv (s0 scs0) s2.
+*)
+
+Record Slice (M: Model) (arv: Arrival_seq) : Type := SL {
+  slice_start : ModelFrame M ;
+  slice_end : ModelFrame M ;
+  slice : CompleteSlice M arv slice_start slice_end ;
+}.
+
+Inductive RevSliceSeq (M: Model) (arv: Arrival_seq) :  
+  list (Slice M arv) -> Prop :=
+| RevSliceSeqNil : RevSliceSeq M arv nil
+| RevSliceSeqCons : forall sl1 sl2 sls s,
+    RevSliceSeq M arv (sl1 :: sls) ->
+    s = slice_end M arv sl1 ->
+    s = slice_start M arv sl2 ->
+    RevSliceSeq M arv (sl2 :: sl1 :: sls).
+
+Inductive SliceSeq (M: Model) (arv: Arrival_seq) :  
+  list (Slice M arv) -> Prop :=
+| SliceSeqNil : SliceSeq M arv nil
+| SliceSeqCons : forall sl1 sl2 sls0 sls1 sls2 s,
+    SliceSeq M arv sls1 ->
+    sls1 = sls0 ++ [sl1] ->
+    sls2 = sls1 ++ [sl2] ->
+    s = slice_end M arv sl1 ->
+    s = slice_start M arv sl2 ->
+    SliceSeq M arv sls2.
+
+
+CoInductive CoSliceTrace (M: Model) (arv: Arrival_seq) :
+   forall (s0 s1: ModelFrame M), Prop :=  
+  CoSliceTraceCons : forall s0 s1 s2,
+    CoSliceTrace M arv s0 s1 ->
+    CompleteSlice M arv s1 s2 ->
+    CoSliceTrace M arv s0 s2.
+
+Variable InitModelFrame : forall M: Model, ModelFrame M.
+
+Inductive SliceTrace (M: Model) (arv: Arrival_seq) :
+  forall (s0 s1: ModelFrame M), Prop :=
+| SliceTraceNil : SliceTrace M arv (InitModelFrame M) (InitModelFrame M)   
+| SliceTraceCons : forall s0 s1 s2,
+    CoSliceTrace M arv s0 s1 ->
+    CompleteSlice M arv s1 s2 ->
+    SliceTrace M arv s0 s2.
+
+Definition ProcessorExecState (t: time) : Type :=
+  core_id -> option job_id.
+
+Definition ServiceState (t: time) : Type :=
+  job_id -> nat.
+
+(* brings together ProcessorExecState and serviceState *)
+Definition ProcessorState (t: time) : Type :=
+  core_id -> option (job_id * nat).
+
+Definition DetSched (s: SchedState) : larvs_type ->
+              forall t: time, t >= SchedTime s -> ProcessorExecState t.
+Admitted.
+
+Definition DetSchedule (M: Model) (f: ModelFrame M) :
+  forall t: time, t >= SchedTime (sched_state M f) ->
+                  ProcessorExecState t := 
+  let ls := res_int_arrivals M f in 
+  let scs := sched_state M f in
+  DetSched scs ls.    
+
+(*
+Definition DeriveService (M: Model) (res_arv: Arrival_seq) :
+  forall t: time, ServiceState t. 
+Admitted.
+
+Definition DeriveProcessorState (M: Model) (res_arv: Arrival_seq) :
+*)  
+
+(*
+t+1: unblocked t -> block t' -> blocked t, blocked (t + 1)
+t+1: blocked t -> unblock t' < block t'' -> blocked t, blocked (t + 1)
+t+1: blocked t -> unblock t' -> blocked t, unblocked (t + 1)
+t+1: unblocked t -> block t' <= unblock t'' -> blocked t, unblocked (t + 1)
+*)
+
+(*
+Definition first_assign_priority (M: Model)
+           (j: Job_static_info M) (t: time) : Job_info M.
+Admitted.
+
+Definition active_enqueued_update_priority (M: Model)
+           (j: Job_info M) (t: time) : Job_info M.
+Admitted.
+
+Definition running_enqueued_update_priority (M: Model)
+           (j: Job_info M) (t: time) : Job_info M.
+Admitted.
+
+Definition reassign_priority (M: Model)
+           (j: Job_info M) (t: time) : Job_info M.
+Admitted.
+
+*)  
+
+(****************************************************************************)
+(****************************************************************************)
+
+Definition job_info_task_id (M: Model) (j: Job_info M) : task_id :=
+  job_task (jobS (job M (static_info M (mutable_info M j)))).
+
+Definition job_info_core_id (M: Model) (j: Job_info M) : core_id :=
+  job_core M (mutable_info M j).
+
+(* maps each core c and task t to a list of jobs which have 
+   task t and core c (f1 f2 are used to access an environment) *)
+Definition h_queues (f1: job_id -> option core_id)
+                     (f2: job_id -> option task_id) : Type := 
+  forall (n: core_id) (k: task_id), 
+             sig (@Forall job_id (fun x => f1 x = Some n /\ f2 x = Some k)).
+
+(* maps each core c and task t to a job which has task t and core c *)
+Definition h_shape (f1: job_id -> option core_id)
+                    (f2: job_id -> option task_id) : Type := 
+  forall (n: core_id) (k: task_id), 
+             option (sig (fun x => f1 x = Some n /\ f2 x = Some k)).
+
+(**************************************************************************)
+(*
+Record SchedState (M: Model) : Type := SST {
+
+  job_env : job_id -> option (Job_info M) ;
+  
+  Job_id_task_id : 
+      job_id -> option task_id := fun j => match (job_env j) with
+            | None => None
+            | Some ji => Some (job_info_task_id M ji) end ;
+
+  Job_id_core_id : 
+      job_id -> option core_id := fun j => match (job_env j) with
+            | None => None
+            | Some ji => Some (job_info_core_id M ji) end ;
+
+  (* Timer *)
+  SchedTime : instant ;
+
+  (* Arrival manager *)
+  shape : h_shape Job_id_task_id Job_id_core_id ; 
+
+(*  arrivals : list (list (job_id * Job_static_info M)) ; *)
+
+  (* Scheduling manager *) 
+  active_queues : h_queues Job_id_task_id Job_id_core_id ; 
+  
+  currently_executing : core_id -> option job_id ;  
+
+  (* Lock manager *)
+  locked_by : res_id -> option Locking ;
+
+  blocking : res_id -> list job_id ; 
+
+  }.
+*)
+  
+Definition last_act_time (M: Model) (arv: Arrival_seq) : time -> time. 
+Admitted.
+
+(****************************************************************************)
+(****************************************************************************)
+(****************************************************************************)
+(****************************************************************************)
+(****************************************************************************)
+(****************************************************************************)
+
+
+
+(*
+Inductive BuildSlice (M: Model) (arv: Arrival_seq) : forall
+    (g: STag) (s1 s2: ModelFrame M), Prop :=
+  | StartState : forall scs s1 s2 t ls ls1 ls2,
+      t = ModelTime M s1 ->
+      t = SchedTime M (sched_state M s1) + 1 ->
+      ls1 = jobs_in M t ls ->
+      ls2 = res_int_in M t ls -> 
+      s2 = MF M (t + 1) [ls1] [ls2] scs ->  
+      BuildSlice M arv Start s1 s1
+  | InnerState : forall s0 s1 s2 t ls ls1 ls2 g,
+      t = ModelTime M s1 ->
+      t > SchedTime M (sched_state M s1) ->
+      arv t = ls -> 
+      no_QI_in ls ->
+      ls1 = jobs_in M t ls ->
+      ls2 = res_int_in M t ls ->
+      g = Start \/ g = Inner ->
+      BuildSlice M arv g s0 s1 ->
+      s2 = MF M (t + 1) (ls1 :: job_arrivals M s1)
+                (ls2 :: res_int_arrivals M s1)
+                (sched_state M s1) ->  
+      BuildSlice M arv Inner s0 s2
+  | FinalState : forall s0 s1 s2 t ls ls1 ls2 g,
+      t = ModelTime M s1 ->
+      t > SchedTime M (sched_state M s1) ->
+      arv t = ls -> 
+      QI_in ls ->
+      ls1 = jobs_in M t ls ->
+      ls2 = res_int_in M t ls -> 
+      g = Start \/ g = Inner ->
+      BuildSlice M arv g s0 s1 ->
+      s2 = MF M (t + 1) (ls1 :: job_arrivals M s1)
+                (ls2 :: res_int_arrivals M s1)
+                (sched_state M s1) ->  
+(*      s3 = SchedStateUpdate M s2 -> *)
+      BuildSlice M arv Final s0 s2.
+
+Variant CompleteSlice (M: Model) (arv: Arrival_seq) :   
+  forall (s0 s2: ModelFrame M), Prop :=
+  Build : forall (s0 s1 s2: ModelFrame M),
+    BuildSlice M arv Final s0 s1 ->
+    s2 = SchedStateUpdate M s1 ->
+    CompleteSlice M arv s0 s2.
+
+Record Slice (M: Model) (arv: Arrival_seq) : Type := SL {
+  slice_start : ModelFrame M ;
+  slice_end : ModelFrame M ;
+  slice : CompleteSlice M arv slice_start slice_end ;
+}.
+*)
+(*
+Variant SysStep (M: Model) (arv: Arrival_seq) : forall
+    (g: STag) (s1 s2: ModelFrame M), Prop :=
+  | StartStep : forall s1 s2 t ls ls1 ls2,
+      t = ModelTime M s1 ->
+      t = SchedTime M (sched_state M s1) ->
+      ls1 = jobs_in M t ls ->
+      ls2 = res_int_in M t ls -> 
+      s2 = MF M (t + 1) [ls1] [ls2] (sched_state M s1) ->  
+      SysStep M arv Start s1 s2
+  | InnerStep : forall s1 s2 t ls ls1 ls2,
+      t = ModelTime M s1 ->
+      t > SchedTime M (sched_state M s1) ->
+      arv t = ls -> 
+      no_QI_in ls ->
+      ls1 = jobs_in M t ls ->
+      ls2 = res_int_in M t ls -> 
+      s2 = MF M (t + 1) (ls1 :: job_arrivals M s1)
+                (ls2 :: res_int_arrivals M s1)
+                (sched_state M s1) ->  
+      SysStep M arv Inner s1 s2
+  | FinalStep : forall s1 s2 s3 t ls ls1 ls2,
+      t = ModelTime M s1 ->
+      t > SchedTime M (sched_state M s1) ->
+      arv t = ls -> 
+      QI_in ls ->
+      ls1 = jobs_in M t ls ->
+      ls2 = res_int_in M t ls -> 
+      s2 = MF M (t + 1) (ls1 :: job_arrivals M s1)
+                (ls2 :: res_int_arrivals M s1)
+                (sched_state M s1) ->  
+      s3 = SchedStateUpdate M s2 ->
+      SysStep M arv Final s1 s3.
+
+
+(* Reflexive-transitive closure *)
+Inductive BuildSlice (M: Model) (arv: Arrival_seq) :  
+     STag -> forall (s1 s2: ModelFrame M), Prop :=
+| StartTrans : forall s1 s2,
+                       SysStep M arv Start s1 s2 ->
+                       BuildSlice M arv Start s1 s2  
+| InnerTrans : forall s0 s1 s2 b,
+                       b = Start \/ b = Inner ->
+                       BuildSlice M arv b s0 s1 ->
+                       SysStep M arv Inner s1 s2 ->
+                       BuildSlice M arv Inner s0 s2
+| FinalTrans : forall s0 s1 s2 b,
+                       b = Start \/ b = Inner ->
+                       BuildSlice M arv b s0 s1 ->
+                       SysStep M arv Final s1 s2 ->
+                       BuildSlice M arv Final s0 s2.
+                                     
+Record Slice (M: Model) (arv: Arrival_seq) : Type := SL {
+  slice_start : ModelFrame M ;
+  slice_end : ModelFrame M ;
+  slice : BuildSlice M arv Final slice_start slice_end ;
+}.
+ *)
+
+
+Inductive OuterRun (M: Model) (arv: Arrival_seq) :
+  ModelFrame M -> Prop :=
+| ZeroStep : forall s: SchedState M,
+    OuterRun M arv (InitModelFrame M s)
+| NextStep : forall s1 s2 t ls ls1 ls2,
+    OuterRun M arv s1 ->
+    t = ModelTime M s1 + 1 ->
+    arv t = ls -> 
+    no_QI_in ls ->
+    ls1 = jobs_in M ls ->
+    ls2 = res_int_in M ls -> 
+    s2 = MF M t (ls1 ++ job_arrivals M s1)
+                (ls2 ++ res_int_arrivals M s1)
+                (sched_state M s1) ->  
+    OuterRun M arv s2.
+
+
+
+Variant IntraStep (M: Model) (arv: Arrival_seq) : forall
+    (b: bool) (s1 s2: ModelFrame M), Prop :=
+  | NoAct : forall s s0 t ls ls1 ls2,
+        t = ModelTime M s ->
+        arv t = ls -> 
+        no_QI_in ls ->
+        ls1 = jobs_in M ls ->
+        ls2 = res_int_in M ls -> 
+        s2 = MF M (t + 1) (ls1 ++ job_arrivals M s1)
+                (ls2 ++ res_int_arrivals M s1)
+                (sched_state M s1) ->  
+        OuterStep M arv false s1 s2
+
+
+  | NoAct : forall s1 s2 t ls ls1 ls2,
+        t = ModelTime M s1 ->
+        arv t = ls -> 
+        no_QI_in ls ->
+        ls1 = jobs_in M ls ->
+        ls2 = res_int_in M ls -> 
+        s2 = MF M (t + 1) (ls1 ++ job_arrivals M s1)
+                (ls2 ++ res_int_arrivals M s1)
+                (sched_state M s1) ->  
+        OuterStep M arv false s1 s2
+  | NewAct : forall s1 s2 t ls ls1 ls2,
+        t = ModelTime M s1 ->
+        arv t = ls -> 
+        QI_in ls ->
+        ls1 = jobs_in M ls ->
+        ls2 = res_int_in M ls -> 
+        s2 = MF M (t + 1) (ls1 ++ job_arrivals M s1)
+                (ls2 ++ res_int_arrivals M s1)
+                (sched_state M s1) ->
+        OuterStep M arv true s1 s2.
+
+
+
+Variant OuterStep (M: Model) (arv: Arrival_seq) : forall
+    (b: bool) (s1 s2: ModelFrame M), Prop :=
+  | NoAct : forall s1 s2 t ls ls1 ls2,
+        t = ModelTime M s1 ->
+        arv t = ls -> 
+        no_QI_in ls ->
+        ls1 = jobs_in M ls ->
+        ls2 = res_int_in M ls -> 
+        s2 = MF M (t + 1) (ls1 ++ job_arrivals M s1)
+                (ls2 ++ res_int_arrivals M s1)
+                (sched_state M s1) ->  
+        OuterStep M arv false s1 s2
+  | NewAct : forall s1 s2 t ls ls1 ls2,
+        t = ModelTime M s1 ->
+        arv t = ls -> 
+        QI_in ls ->
+        ls1 = jobs_in M ls ->
+        ls2 = res_int_in M ls -> 
+        s2 = MF M (t + 1) (ls1 ++ job_arrivals M s1)
+                (ls2 ++ res_int_arrivals M s1)
+                (sched_state M s1) ->
+        OuterStep M arv true s1 s2.
+
+(* Reflexive-transitive closure *)
+Inductive OuterTrans (M: Model) (arv: Arrival_seq) :  
+  bool -> forall (s1 s2: ModelFrame M), Prop :=
+| ST_refl : forall b s, OuterTrans M arv b s s  
+| ST_trans : forall b1 b2 s0 s1 s2,
+                       OuterTrans M arv b1 s0 s1 ->
+                       OuterStep M arv b2 s1 s2 ->
+                       OuterTrans M arv b2 s0 s2.
+
+Variant BigStep (M: Model) (arv: Arrival_seq) : forall
+    (s1 s2: ModelFrame M), Prop :=
+ | OStep : forall s1 s2 s3,
+       ModelTime M s1 = SchedTime M (sched_state M s1) -> 
+       OuterTrans M arv true s1 s2 ->
+       SchedCycle M s2 s3 ->
+       BigStep M arv s1 s3.
+
+
+
+(*******************************************************************
+****************************************************************
+*******************************************************************)
+
+
+Record Job_info_all (CurTime : instant) : Type := JIN {
+(** INHERITED INFO *)
+  job : Job ;
+
+  (* incoming arrival time, inherited from the arrival sequence *)
+  incoming_arrival := job_arrival_time job ; 
+  incoming_core := job_arrival_core job ; 
+
+  (* inherited from task and job records *)  
+  deadline : instant ; (* relative, either task- or job-related *)
+  cost : nat ;         (* either task- or job-related *)
+  slice : nat ;       (* either ... *)
+  budget : nat ;       (* either ... *)
+
+(*******************)
+
+(** SCHEDULER INFO: computer by the schedule manager *)
+  (* scheduling policy: task and job priority, either statically
+     inherited or dynamically set by the scheduler *)
+  priority_info : nat * nat ; 
+
+  core : core_id ;                            
+  
+(** ARRIVAL INFO, by the arrival manager *)  
+  (* job arrival sync. with scheduling cycle *) 
+  sync_arrival : instant ;
+  
+  abs_deadline : nat := sync_arrival + deadline ;
+  jitter := sync_arrival - incoming_arrival ; (* quantum or event related *)
+
+(** SHAPE INFO (PTM): computed by the shape manager *)
+  being_delayed : bool ;
+  
+  present_arrival : option instant := match being_delayed with
+         | true => None
+         | false => Some sync_arrival end ;    
+
+  (* 0 if the job hasn't been delayed *)
+  shape_delay : option duration := match present_arrival with
+                   | Some n => Some (n - sync_arrival)
+                   | None => None end;
+
+(*******************)
+
+  last_ready_enqueued : option instant ;
+
+  active_enqueued_since : option instant ;
+  
+  run_enqueued_since : option instant ;
+
+  blocked_since : option instant ;
+
+  ended : bool ;  
+   
+(** SERVICE INFO (PTM/DTM): computed by the service manager *)
+  (* computation of the received service *)
+  receiving_service : bool :=
+    match (run_enqueued_since, blocked_since) with
+    | (Some _, None) => true
+    | _ => false end ;
+  
+  rec_service : duration ;      
+
+  (* priority for LLF, computed at MSR (PTM); in general PTM/DTM *)
+  due_service := cost - rec_service ;
+  latency := abs_deadline - CurTime ;
+  laxity := latency - due_service ;
+  
+(** BUDGET INFO (PTM/DTM): computed by the budget manager *)
+  (* computation of the remaining budget (PTM/DTM) *)
+  rem_budget : nat := match run_enqueued_since with
+                      | Some n => n + budget - CurTime 
+                      | None => 0 end ;
+
+  (* held (reentrant) locks, if known *)  
+  held_locks : option (list (Resource * nat)) ;
+
+  (* resources needed for next execution slice, if known *)  
+  next_needed_resources : option (list Resource) ;                       
+  }.
+
+(*********************************************************************)
+
+Record Model : Type := {
+  cores : core_id -> option Core ;
+  resources : res_id -> option Resource ;
+  tasks : task_id -> option Task ;
+  }. 
+
+Record SFrame (M: Model) : Type := {
+  CurrentTime : instant ;
+  jobs : job_id -> Job ;
+  }.
+
+
+
+
+
+
+
+
+(****************************************************************************)
+(****************************************************************************)
+(****************************************************************************)
+
+Definition Core : Type := nat.
+Definition Res_id : Type := nat.
+Definition Job_id : Type := nat.
+Definition Task_id : Type := nat.
+
+(** TASKS, JOBS, RESOURCES *)
+
+Record Resource : Type := {
+  res_id : Res_id ;
+  local : option Core ; (* if none, global *)
+  }.
+
+Record Locking : Type := {
+  lock_owner : Job_id ;
+  locking_start : instant ; (* locking start time *)
+  max_locking : duration ; (* max cost of the critical section *)
+  }.
+
+Record Task : Type := {
+  task_id : Task_id ;
+  period : duration ;         (* minimum inter-arrival time *) 
+  task_core : nat ;
+  task_deadline : option duration ; 
+  task_cost : option duration ;   (* worst case execution time, if given *)
+  slice : option duration ;  (* None: non-preemtible task
+                                Some: smallest non-preemptible slice *)
+  task_priority : nat ; 
+  }.
+
+(* job as temporal event and task activation *)
+Record Event : Type := EV {
+  job_id : Job_id ;
+  arrival : instant ;
+  task_ref : Task_id ;                         
+  }.
+
+(* job as event extended with mutable data *)
+Record Job : Type := JD {
+  event : Event ;
+  job_core : Core ;         (* core the job is assigned to *)
+  job_deadline : option nat ; 
+  job_cost : option nat ;    
+  job_budget : option duration ; (* running time before self-suspension 
+                                after release, if assigned *)
+  job_priority : option nat ; 
+  basic_jitter : duration ;
+  }.
+
+(* task activation request as job and associated task *)
+Record TAct : Type := TA {                        
+  jobA : Job ;
+  taskA : Task ;
+  }.
+
+(** INTERRUPTS AND ARRIVAL SEQUENCES *)
+
+(* interrupts: QI (quantum intr.) starts the scheduler; 
+   Boolean parameter says whether the interrupt is maskable *)
+Inductive IntrT : bool -> Type := QI : IntrT false
+              | CSI (c: Core) (j: option TAct) : IntrT false
+              | JTI: forall m (j: TAct), IntrT m
+              | ATI: forall m (i: Job_id) (a: TAct -> list TAct), IntrT m
+              | DI: forall m (r: Resource), IntrT m
+              | IPI: forall m (c: Core) (ls: list (IntrT false)), IntrT m.   
+
+Record Intr := IT {
+                   intr_id : nat ;
+                   masked : bool ;
+                   intr_type : IntrT masked ;
+                   isr_cost : duration ;
+                   }.
+
+(* Prosa-style arrival sequence *)
+Definition Arrival_seq : Type := time -> list Intr.
+
+(** TASK STATES *)
+
+Variant TaskState := SchedTsk | UnschedTsk.
+
+(** JOB STATES *)
+(* Incoming is only for Job, all the others for Job_info *)
+
+Variant Enq := RE | CE.
+
+Variant Arrived := DELAYED | PRESENT | UNMASKED.
+
+Variant Active : Enq -> Type :=
+  | READY : Active RE
+  | RESUMING : Active RE
+  | WAITING : Active RE
+  | YIELDING : Active CE
+  | SWITCH : Active CE.
+
+Variant Running := NORMAL | NONPREEMPT | INHERITING | BOOSTED.
+
+Variant Blocked : Enq -> Type :=
+  | SPINNING : Blocked CE
+  | SUSPENDING : Blocked CE
+  | PREEMPTED : Blocked RE.                                                
+
+Variant Ended := COMPLETED | ABORTED.
+
+Variant JobState := ARRIVED (x: Arrived)
+                  | ACTIVE (y: Enq) (x: Active y)
+                  | RUNNING (x: Running)
+                  | BLOCKED (y: Enq) (x: Blocked y)
+                  | ENDED (x: Ended).
+
+Import ListNotations.
+
+(* active-queue job states (ACTIVE and BLOCKED) *)
+Definition REnqueuedL : list JobState := [ACTIVE RE READY;
+                                         ACTIVE RE RESUMING; 
+                                         ACTIVE RE WAITING;
+                                         BLOCKED RE PREEMPTED].
+
+(* currently executing-queue job states (RUNNING, BLOCKED and ENDED) *)
+Definition CEnqueuedL : list JobState := [RUNNING NORMAL; RUNNING NONPREEMPT;
+                                         RUNNING INHERITING; RUNNING BOOSTED;
+                                         BLOCKED CE SPINNING;
+                                         ACTIVE CE SWITCH; 
+                                         ACTIVE CE YIELDING; 
+                                         BLOCKED CE SUSPENDING;
+                                         ENDED COMPLETED; ENDED ABORTED].
+
+
+(* 
+Variant Evn := A | I.
+
+Definition SchedAction := [ARRIVED DELAYED; ARRIVED PRESENT; ACTIVE READY; 
+                ACTIVE SWITCH; RUNNING _; BLOCKED PREEMPTED].
+
+Definition IntAction := [ARRIVED UNMASKED; ACTIVE YIELDING; BLOCKED SPINNING;
+              ENDED COMPLETED].
+
+Definition ExtAction := [ACTIVE WAITING; ACTIVE RESUMING; 
+              BLOCKED SUSPENDING; ENDED ABORTED].
+
+(* ---------------------------------------------------------- *)
+
+Definition Jitter := [ACTIVE CE YIELDING; BLOCKED CE SUSPENDING; 
+                      ACTIVE CE SWITCH; ENDED COMPLETED; ENDED ABORTED]
+*)
+(*
+signals
+
+Arrived j | Locked r | Unlocked r | Yield j | Abort j 
+
+scheduler actions
+
+Start | Handle s | Add j | Delay j | Schedule (I/N) j | Preempt j | 
+Suspend (A/B) j |  Resume j | Cancel j | Reorder (A/C) | Reschedule | 
+Migrate j c | End  
+
+*)
+
+(** MODEL *)
+
+Variable CurrentTime : instant.
+
+Record Model : Type := {
+  cores : set Core ;
+  tasks : set Task ;
+  resources : set Resource ;
+  }. 
+
+(** JOB INFO *)
+
+(* jobs extended with dynamic and scheduluing info.
+   'priority' will be set according to the policy.
+    FP: priority = task_priority, present_arrival
+    RM: priority = period taskI, present_arrival
+    DM: priority = task_deadline taskI, present_arrival
+    TDMA: priority = task_state, present_arrival 
+    FIFO: priority = none, present_arrival
+    RR: priority = none, last_enqueued 
+    EDF: priority = none, abs_deadline  
+    LLF: priority = none, laxity 
+ *)
+
+(*
+From mathcomp Require Import ssreflect ssrbool eqtype ssrnat seq fintype bigop.
+
+  Variable ProcessorState: Type.
+  
+  Definition arrival_sequence := time -> seq Job.
+  
+  Definition schedule := time -> ProcessorState.
+
+  Definition TimedJobRel := time -> Job -> Job -> Prop.
+  Variable job_priority_rel : TimedJobRel.
+
+  Definition ModelRel := arrival_sequence -> schedule -> Prop.
+  Variable ScheduleRespectJobPrior : ModelRel. 
+*)
+
+Record Job_info : Type := JI {
+(** INHERITED INFO *)
+  task : Task ;
+  job : Job ;
+  
+  (* inherited from task and job records *)  
+  core : nat ;                            
+  deadline : instant ; (* relative, either task- or job-related *)
+  cost : nat ;         (* either task- or job-related *)
+  budget : nat ;       (* either job_budget or slice *)
+
+  (* incoming arrival time, inherited from the arrival sequence *)
+  incoming_arrival := arrival (event job) ; 
+
+(** SCHEDULE INFO: computer by the schedule manager *)
+  (* scheduling policy: task and job priority, either statically
+     inherited or dynamically set by the scheduler *)
+  priority_info : nat * nat ; 
+  
+(** PTM: PERSISTENT TIME INFO: computed by the time manager at 
+       each scheduling quantum (main scheduling routine, MSR) *)
+  CurTime : instant ; (* the schedulig cycle start time *)
+
+(** DTM: DYNAMIC TIME INFO: computed by the time manager throughout
+           a quantum (short scheduling routine, SSR) *)
+(*  SE_time : instant ; (* last time unit for the scheduler time manager *)  
+*)
+
+(** TIME FRAME INFO: PTM or DTM, by the time manager *)   
+  (* the current frame is a start cycle one iff SC_time >= SE_time *) 
+(*  cycle_start_frame : bool := match (compare SC_time SE_time) with
+                        | Lt => false
+                        | _ => true end ;
+*)
+   (* frame current time *)
+(*   CurTime : instant := max SC_time SE_time ; *)
+  
+(** ARRIVAL INFO (PTM/DTM), by the arrival manager *)  
+  (* should historically agree with job_state *)
+(*  just_arrived : bool ; *)
+   
+  (* job becomes ARRIVED.
+         (PTM) PRESENT and DELAYED: arrival sync. with main scheduling cycle 
+         (DTM) UNMASKED: incoming arrival + event jitter *) 
+  sync_arrival : instant ;
+(*
+  := match just_arrived with
+    | false => 0   (* dummy: until the job isn't ARRIVED, no job_info *)
+    | true => CurTime end ;    
+*)
+  abs_deadline : nat := sync_arrival + deadline ;
+  jitter := sync_arrival - incoming_arrival ; (* quantum or event related *)
+
+  being_delayed : bool ;
+  
+(** SHAPE INFO (PTM): computed by the shape manager *)
+  (* job PRESENT for the scheduler *)
+  present_arrival : option instant := match being_delayed with
+         | true => None
+         | false => Some sync_arrival end ;    
+
+  (* 0 if the job hasn't been delayed *)
+  shape_delay : duration := match present_arrival with
+                   | Some n => n - sync_arrival
+                   | None => 0 end;
+
+(************)
+
+  last_ready_enqueued : option instant ;
+
+  active_enqueued_since : option instant ;
+  
+  run_enqueued_since : option instant ;
+
+  blocked_since : option instant ;
+
+  ended : bool ;  
+   
+(*  
+(** TASK/JOB GENERAL STATE INFO (PTM/DTM), by the job manager *)  
+  (* current task and job state, according to scheduler *)  
+  task_state : TaskState ;   (* PTM *)
+  job_state : JobState ;     (* PTM/DTM *)
+*)  
+
+(** SERVICE INFO (PTM/DTM): computed by the service manager *)
+  (* computation of the received service *)
+  receiving_service : bool :=
+    match (run_enqueued_since, blocked_since) with
+    | (Some _, None) => true
+    | _ => false end ;
+  
+  rec_service : duration ;       (* PTM/DTM *)
+
+  (* priority for LLF, computed at MSR (PTM); in general PTM/DTM *)
+  due_service := cost - rec_service ;
+  latency := abs_deadline - CurTime ;
+  laxity := latency - due_service ;
+  
+(** BUDGET INFO (PTM/DTM): computed by the budget manager *)
+  (* computation of the remaining budget (PTM/DTM) *)
+  rem_budget : nat := match run_enqueued_since with
+                      | Some n => n + budget - CurTime 
+                      | None => 0 end ;
+
+(*  (* determined by the locking policy: whether suspension is needed or
+     waiting suffices, with the last blocking *)
+  suspension : option bool ; 
+*)
+
+  (* held (reentrant) locks, if known *)  
+  held_locks : option (list (Resource * nat)) ;
+
+  (* resources needed for next execution slice, if known *)  
+  next_needed_resources : option (list Resource) ;                       
+  }.
+
+(*****************************************************************)
+
+Definition eq_dec A : forall n m : A, {n = m} + {n <> m}.
+Admitted.
+
+Definition in_set A : A -> set A -> bool := set_mem (eq_dec A).
+Definition ins {B} A n : Prop := in_set B n A = true.
+
+Definition h_queues (C: set Core) (T: set Task) : Type := 
+  forall n: nat, ins C n -> forall m: Task, ins T m ->
+             sig (@Forall Job_info (fun x => task x = m
+                  /\ core x = n)).
+
+Definition h_shape (C: set Core) (T: set Task) : Type := 
+  forall n: nat, ins C n -> forall m: Task, ins T m ->
+             sig (fun x => task x = m
+                  /\ core x = n).
+
+Definition h_map {A: Type} (P: set A) (B: Type) : Type :=
+  forall n: A, ins P n -> B.
+
+(***************************************************************)
+
+(** SCHEDULER STATE *)
+
+(*
+Record SchedCycle : Type := SC {
+  active : bool ;  (* true during the scheduling cycle; 
+                      false otherwise *)
+  cycle_start : option instant ;  (* last cycle start *)
+  cycle_cost : option duration ;  (* max cycle duration *)
+}.
+*)
+
+Record SchedState (M : Model) : Type := SST {
+(*  sched_act : SchedCycle ; (* true during the scheduling cycle; 
+                           false otherwise *)
+*)
+  act_time : instant ;  (* last cycle start *)
+  act_cost : duration ;  (* max cycle duration *)
+
+  arrivals : list Intr ; (* arrivals that need immediate service *)
+
+  shape : h_shape (cores M) (tasks M) ; (* used to enforce minimum 
+                                         inter-arrival times *)
+  delayed_jobs : list Job_info ; (* delayed to next cycle (by the shaper) *)
+  
+  present_jobs : list Job_info ; (* active jobs at cycle start *)
+    
+  ready_queues : h_queues (cores M) (tasks M) ; (* ready etc. *)
+  
+  currently_executing : h_map (cores M) Job_id ; (* currently running etc. *) 
+  
+  locked_by : h_map (resources M) (option Locking) ;  (* locked resources *)
+
+  blocking : h_map (resources M) (list Job_id) ; 
+ }. 
+
+(***************************************************************)
+
+Lemma h_queues_nil (C: set nat) (T: set Task) : h_queues C T.
+  unfold h_queues.
+  intros.
+  eexists nil.
+  eauto.
+Defined.
+
+(*
+Variant JobState := ARRIVED | DELAYED | PRESENT
+                    | READY | RUNNING 
+                    | PREEMPTING | SPINNING | SUSPENDING 
+                    | BLOCKED | RESUMING | NEEDY 
+                    | ENDED | ABORTED.
+*)
+(*
+Import ListNotations.
+
+(* not yet on the r-queues:
+   ARRIVED: just arrived ;
+   DELAYED: arrived, but delayed by the shaper ;
+   PRESENT: arrived for the scheduler (scheduling cycle start) 
+*) 
+Definition PreEnqueuingStates := [ARRIVED; DELAYED; PRESENT].
+
+(* on the r-queues:
+   BLOCKED: it has been blocked while running 
+   NEEDY: it has not been blocked, but some resources it needs to run
+          are locked 
+   RESUMED: it has been unblocked, but still waits for the scheduler 
+            to wake up
+   READY: ready to execute if scheduled
+*)
+Definition EnqueuingStates := [BLOCKED; NEEDY; RESUMING; READY].
+
+(* active on the currently executing list: 
+   SPINNING: busy-waiting (spinning) for a resource 
+   RUNNING: receiving service
+   SUSPENDING: waiting for the scheduler to preempt it 
+               as it is blocked
+   PREEMPTING: waiting for the scheduler to preempt it 
+               without being blocked
+*)
+Definition ActiveStates := [SPINNING; RUNNING; SUSPENDING; PREEMPTING].
+
+(* no more active, on the executing list *)
+(* ENDED: need no more service, waiting for the scheduler to delete it
+   ABORTED: will receive no more service, 
+            waiting for the scheduler to delete it 
+*)
+Definition PostActiveStates := [ENDED; ABORTED].
+*)
+
+(*  
+  block_queues : h_queues (cores M) (tasks M) ; 
+  unblock_queues : h_queues (cores M) (tasks M) ;
+*) (* just unblocked, 
+     before rescheduling, which may take place by merging either with 
+     internal_queue or ready_queue *)
+(*
+  ready_job : option time := match blocked with
+                             | Some _ => None
+                             | None => match release with
+                                       | Some _ => None
+                                       | None =>
+                                         match (r_queuing, unblocking) with
+                                         | (Some m, Some n) => Some (max m n)
+                                         | (Some m, None) => Some m
+                                         | (None, _) => None
+                                         end end end ;
+  
+  (* last spinning start time, if waiting *)
+  waiting : option (instant * Resource) := match suspension with
+                              | None => None
+                              | Some true => None
+                              | Some false => blocked
+                              end ;
+  
+  (* last waking time, if running (first waking is release) *)
+  waking : option instant := match released with
+                             | None => None
+                             | Some _ => match blocked with
+                                       | None => None  
+                                       | Some true => None
+                                       | Some false => unblocking
+                                       end end ;
+
+
+  waking : option instant := match blocked with
+                             | Some _ => None
+                             | None => match suspension with
+                                       | None => None  
+                                       | Some true => None
+                                       | Some false => unblocking
+                                       end end ;
+  }.
+*)
+
+(*
+Inductive Intr := QI (t: duration)
+                | CSI (t: duration) (c: Core) (j: option Job)
+                | JTI (m: bool) (t: duration) (j: Job)
+                | ATI (m: bool) (t: duration) (i: Job_id)
+                      (a: Job -> list Job)
+                | DI (m: bool) (t: duration) (r: Resource)
+                | IPI (m: bool) (t: duration) (c: Core) (i: option Job).   
+*)  
+(*
+Definition job_array {A: Type} (P: set A) : Type :=
+  h_array P (option Job_info).
+*)
+
+(*
+Lemma job_queue_nil {A: Type} (P: set A) : job_array P.
+  unfold job_array.
+  unfold h_array.
+  intros.
+  exact None.
+Defined.
+*)
+
+(*  arrival_queue := {| event := j; release := None ;
+                      service := cost (task j) ;
+                      job_priority := None ;
+                      core := core_orig j |} :: arrival_queue M s ;
+*)
+
+(*********************************************************************)
+
+Variable M : Model.
+
+(* job is in the h_queues *)
+Definition inQ (ls: h_queues (cores M) (tasks M)) (j: job_data) : bool.
+Admitted.
+
+(* updates ready_queues, adding a job, checking block and unblock queues *)  
+Definition add_ready_job (j: job_data)
+           (rq bq uq: h_queues (cores M) (tasks M))
+           : h_queues (cores M) (tasks M).
+Admitted.
+
+(* updates block queue, in presence of a blocking event *)
+Definition block_event_update (j: job) (l: lock) 
+           (bq: h_queues (cores M) (tasks M)) :
+                    h_queues (cores M) (tasks M).
+Admitted.
+
+(* updates block queue and unblock queue, in presence of a unblocking
+   event *)
+Definition unblock_event_update (l: lock) 
+           (bq: h_queues (cores M) (tasks M)) (uq: h_queues (cores M) (tasks M)) : 
+  h_queues (cores M) (tasks M) *
+  h_queues (cores M) (tasks M).
+Admitted.
+
+(* updates ready_queues, canceling a job *)  
+Definition cancel_ready_job (j: job_data)
+           (rq: h_queues (cores M) (tasks M))
+           : h_queues (cores M) (tasks M).
+Admitted.
+
+(* updates block_queues, canceling a job *)  
+Definition cancel_blocked_job (j: job_data)
+           (bq: h_queues (cores M) (locks M))
+           : h_queues (cores M) (tasks M).
+Admitted.
+
+(* updates unblock_queues, canceling a job *)  
+Definition cancel_unblocked_job (j: job_data)
+           (rq: h_queues (cores M) (tasks M))
+           : h_queues (cores M) (tasks M).
+Admitted.
+
+(*****************************************************)
+
+(* filter scheduling_queue by the start_queue, put the leftover back in
+  arrival_queue *)
+Definition filter_arrival_queue (aq: list job) 
+           (sa: job_array (tasks M)) : (list job * list job_data).
+Admitted.
+
+Definition start_sched :
+  SchedState M -> time -> time -> SchedState M := fun s t d => match s with     
+  | SST _ sa aq iq sh rj rq bq uq => match sa.(active) with
+     | true => s
+     | false => let (aq', iq') := filter_arrival_queue aq sh in 
+                let sa' := SAC true (Some t) (Some d) in
+                SST M sa' aq' iq' sh rj rq bq uq
+     end
+  end.                                     
+
+Definition update_arrival_queue :
+  SchedState M -> job -> SchedState M := fun s j => match s with
+  | SST _ sa aq iq sh rj rq bq uq => let aq' := j :: aq in
+     SST M sa aq' iq sh rj rq bq uq end.
+
+Definition update_block_event :
+  SchedState M -> job -> lock -> SchedState M := fun s j l => match s with
+  | SST _ sa aq iq sh rj rq bq uq => let bq' := block_event_update j l bq in
+     SST M sa aq iq sh rj rq bq' uq end.
+   
+Definition update_unblock_event :
+  SchedState M -> lock -> SchedState M := fun s l => match s with
+  | SST _ sa aq iq sh rj rq bq uq =>
+     let (bq', uq') := unblock_event_update l bq uq in
+     SST M sa aq iq sh rj rq bq' uq' end.
+   
+
+(******************************************************)
+
+Variable SPolicy : Type.
+
+(* assigns priorities and preemption times to the internal queue,
+   based on a scheduling policy and a preemption one *) 
+Definition assign_priorities (S: SPolicy) (iq: list job_data) :
+  list job_data.
+Admitted.
+
+(* updates the running jobs, removing them from the ready queues,
+   depending on a policy *)
+Definition schedule_jobs (S: SPolicy) (iq: list job_data)
+           (aj: job_array (cores M))
+           (rq: h_queues (cores M) (tasks M)) :
+  job_array (cores M) * h_queues (cores M) (tasks M).
+Admitted.
+
+(**************************************************************)
+
+(* TODO (the actual DSL): MORE TO ADD ...
+
+    SYNTAX: scheduling steps, corresponding to atomic instructions
+    carried out by the scheduler, external instructions (interrupts)
+    processed by the scheduler, and recursive programming constructs
+    (for sequencing and parallelizing). In general, each instruction
+    comes with a timer value and an arriving job (which may an actual
+    job or an interrupt).  *)
+Inductive Exp : Type :=
+                      (* external instructions *)
+                      | StartSCycle (j: job) (t: time)
+                      | NewJobI (j: job) (t: time)
+                      | BlockI (j: job) (l: lock) (t: time)              
+                      | UnblockI (l: lock) (t: time)              
+                      | EndI (j: job) (t: time)              
+                      | CancelI (j: job) (t: time)              
+                      (* internal instructions *)
+                      | Preempt (j: job_data)  
+                      | Sched (c: nat) (j: job_data) (t: time)
+                      (* language constructs *)        
+                      | Seq (i1 i2: Exp)
+                      | Multi (f: h_array (cores M) Exp).
+
+Definition ExpS := list Exp.
+
+Variable SchedStart : task_type -> Prop.
+
+Variable BlockIV : job -> lock -> task_type.
+
+Variable UnblockIV : lock -> task_type.
+
+Variable CancelIV EndIV : task_type.
+(* Parameter TimerAx : ins (intrps M) Timer. *)
+
+(* SMALL STEP SEMANTICS *)
+Inductive SchedStep :
+  forall (s1 s2: SchedState M) (es1 es2: ExpS), Prop :=
+| NewSCycle_rule : forall s1 s2 es j t, 
+    s2 = start_sched s1 t (cost (task j)) -> 
+    SchedStep s1 s2 (StartSCycle j t :: es) es
+| NewJobI_rule : forall s1 s2 es j t,
+    s2 = update_arrival_queue s1 j ->
+    SchedStep s1 s2 (NewJobI j t :: es) es 
+| BlockI_rule : forall s1 s2 es j l t,
+    s2 = update_block_event s1 j l ->
+    SchedStep s1 s2 (BlockI j l t :: es) es 
+| UnblockI_rule : forall s1 s2 es l t,
+    s2 = update_unblock_event s1 l ->
+    SchedStep s1 s2 (UnblockI l t :: es) es. 
+
+
+(* TODO: all the other cases *)
+
+(* Reflexive-transitive closure *)
+Inductive SchedTrans :  
+  forall (s1 s2: SchedState M) (es1 es2: ExpS), Prop :=
+| ST_refl : forall s es, SchedTrans s s es es 
+| ST_trans : forall s0 s1 s2 es0 es1 es2,
+                       SchedStep s0 s1 es0 es1 ->
+                       SchedTrans s1 s2 es1 es2 ->
+                       SchedTrans s0 s2 es0 es2.
+
+(* Labelled transition system: notion of step, e0 is the policy *)
+Variant OuterStep (e0: Exp) : forall
+    (s1 s2: SchedState M) (t: time) (e: option job), Prop :=
+    | NoEvent : forall s1 s2 t es1 es2,
+        SchedTrans s1 s2 es1 es2 -> 
+        OuterStep e0 s1 s2 t None
+    | NewSCycle : forall s1 s2 t j es1 es2,
+        SchedStart (task j) ->
+        SchedTrans s1 s2 (StartSCycle j t :: e0 :: es1) es2 ->           
+        OuterStep e0 s1 s2 t (Some j)        
+    | NewJob : forall s1 s2 t j es,
+        ins (tasks M) (task j) ->
+        SchedTrans s1 s2 (NewJobI j t :: es) es -> 
+        OuterStep e0 s1 s2 t (Some j) 
+    | Block : forall s1 s2 t j j' l es,
+        task j = BlockIV j' l ->
+        SchedTrans s1 s2 (BlockI j' l t :: es) es -> 
+        OuterStep e0 s1 s2 t (Some j) 
+    | Unblock : forall s1 s2 t j l es,
+        task j = UnblockIV l ->
+        SchedTrans s1 s2 (UnblockI l t :: es) es -> 
+        OuterStep e0 s1 s2 t (Some j)
+    | EndJob : forall s1 s2 t j es,
+        task j = EndIV ->
+        SchedTrans s1 s2 (EndI j t :: es) es -> 
+        OuterStep e0 s1 s2 t (Some j)
+    | CancelJob : forall s1 s2 t j es,
+        task j = CancelIV ->
+        SchedTrans s1 s2 (CancelI j t :: es) es -> 
+        OuterStep e0 s1 s2 t (Some j).
+
+(* initial scheduler state *)
+Definition InitSchedState := {|
+  sched_act := SAC false None None ;
+
+  arrival_queue := nil ;
+  internal_queue := nil ; 
+  
+  shape_array := job_queue_nil (tasks M) ;
+  running_jobs := job_queue_nil (cores M) ;
+
+  ready_queues := h_queues_nil (cores M) (tasks M) ;
+  block_queues := h_queues_nil (cores M) (tasks M) ;  
+  unblock_queues := h_queues_nil (cores M) (tasks M) ;  
+ |}. 
+
+(* the scheduler state at time t, starting from the initial state, given 
+   the Prosa-style arrival sequence (monocore, here) *)
+Inductive OuterRun (e: Exp) (aa: arrival_seq) :
+  time -> SchedState M -> Prop :=
+| ZeroStep : OuterRun e aa 0 InitSchedState
+| NextStep : forall n s1 s2, OuterRun e aa n s1 ->
+                       let j := aa n in       
+                       OuterStep e s1 s2 n j ->
+                       OuterRun e aa (S n) s2.
+
+
+(*
+Inductive SchedOuterStep : forall
+    (s1 s2: SchedState M) (es: ExpS) (t: time) (e: option job), Prop :=
+    | NoEvent : forall s1 s2 t es,
+        SchedInnerStep s1 s2 es -> 
+        SchedOuterStep s1 s2 es t None
+    | NewJob : forall s1 s2 t j es,
+        ins (tasks M) (task j) ->
+        SchedInnerStep s1 s2 (NewJobI j t :: es) -> 
+        SchedOuterStep s1 s2 es t (Some j) 
+    | TimerInt : forall s1 s2 t j es,
+        ins (intrps M) (task j) ->
+        SchedInnerStep s1 s2 (StartSCycle t :: es) ->           
+        SchedOuterStep s1 s2 es t (Some j)        
+    | Block : forall s1 s2 t j es,
+        ins (intrps M) (task j) ->
+        SchedInnerStep s1 s2 (BlockI j t :: es) -> 
+        SchedOuterStep s1 s2 es t (Some j) 
+    | Unblock : forall s1 s2 t j es,
+        ins (intrps M) (task j) ->
+        SchedInnerStep s1 s2 (UnblockI j t :: es) -> 
+        SchedOuterStep s1 s2 es t (Some j)
+    | ECancel : forall s1 s2 t j es,
+        ins (intrps M) (task j) ->
+        SchedInnerStep s1 s2 (CancelI j t :: es) -> 
+        SchedOuterStep s1 s2 es t (Some j).
+*)
+
+(*        let s3 := update_arrival_queue s1 j in  
+        SchedOuterStep s1 s3 es t (Some j).*)
+(*        let s3 := start_sched s1 in 
+        SchedInnerStep s3 s2 ->           
+        SchedOuterStep s1 s2 t (Some j) *)
+
+(*
+Definition SchedInnerStep (s1 s2: SchedState M) : Prop.
+Admitted.
+
+Inductive SchedOuterStep : forall
+    (s1 s2: SchedState M) (t: time) (e: option job), Prop :=
+    | NoEvent : forall s1 s2 t,
+        SchedInnerStep s1 s2 -> 
+        SchedOuterStep s1 s2 t None
+    | NewJob : forall s1 s2 t j,
+        ins (tasks M) (task j) ->
+        SchedInnerStep s1 s2 -> 
+        let s3 := update_arrival_queue s1 j in 
+        SchedOuterStep s1 s3 t (Some j)
+    | TimerInt : forall s1 s2 t j,
+        ins (intrps M) (task j) ->
+        let s3 := start_sched s1 in 
+        SchedInnerStep s3 s2 ->           
+        SchedOuterStep s1 s2 t (Some j)
+    | Block : forall s1 s2 t j,
+        ins (intrps M) (task j) ->
+        SchedOuterStep s1 s2 t (Some j)
+    | Unblock : forall s1 s2 t j,
+        ins (intrps M) (task j) ->
+        SchedOuterStep s1 s2 t (Some j)
+    | ECancel : forall s1 s2 t j,
+        ins (intrps M) (task j) ->
+        SchedOuterStep s1 s2 t (Some j).
+*)                       
+
+
+(**********************************************************************)
+
+(*  
+Lemma lift_neq1 {A: Type} (x: A) : Some x <> None.
+  discriminate.
+Defined.
+
+Lemma lift_neq2 {A: Type} (x: A) : None <> Some x.
+  discriminate.
+Defined.
+
+  fun fq m m' => match (m, m') return {_ = _} + {_ <> _} with
+                 | (Some z, Some z') => lift_eq fq z z' 
+                 | (None, None) => left eq_refl
+                 | (Some x, None) => right (lift_neq1 x)
+                 | (None, Some x) => right (lift_neq2 x) 
+
+Definition option_eq_dec {A: Type}
+     : (forall x y : A, {x = y} + {x <> y}) ->
+       forall m m' : option A, {m = m'} + {m <> m'} :=
+  fun fq m m' => match (m, m') return {_ = _} + {_ <> _} with
+                 | (Some z, Some z') => lift_eq fq z z' 
+                 | (None, None) => left eq_refl
+                 | (Some x, None) => right (lift_neq1 x)
+                 | (None, Some x) => right (lift_neq2 x)                        
+                 end.             
+*)
+
+
+(*
+Definition update_rem_task_budget (w: Task_info) : Task_info :=
+  match w with TFI x1 x2 x3 x4 x5 =>
+               TFI x1 x2 x3 x4
+                   (fun c => match (option_eq_dec Nat.eq_dec (Some c) x2) with
+                             | left _ => x4 c
+                             | right _ => x5 c end) end.
+    
+Definition IAM_update_active_task_queues_plus (env: TEnv)
+           (qs: taqs_type) : core_id -> option (task_id * Task_info) *
+                                        list task_id := fun c => 
+  let ls := qs c in 
+  match ls with
+  | nil => (None, nil)
+  | x :: xs => match (findE env x) with
+               | Some y => match (task_rem_budget y c) with
+                           | (Some 0) => match xs with
+                              | nil =>
+                               (Some (x, update_rem_task_budget y), [x])
+                              | z :: zs =>
+                                (Some (z, update_rem_task_budget y),
+                                 ls ++ [x])
+                                   end                              
+                           | (Some _) => (None, ls)
+                           | None => (None, xs) end
+               | None => (None, nil) end
+  end.               
+
+Definition reset_task_rem_budget_aux (env: TEnv)
+           (qs: taqs_type) : core_id -> option (task_id * Task_info) :=
+  fun c => fst (IAM_update_active_task_queues_plus env qs c).
+
+Definition IAM_reset_task_rem_budget (env: TEnv)
+           (qs: taqs_type) : TEnv :=
+  let f := reset_task_rem_budget_aux env qs in
+  let g := fun x => match (current_task_core x) with
+                    | Some c => match (f c) with
+                                | Some w => snd w
+                                | None => x end
+                    | None => x end in             
+  mapE g env.  
+*)  
+(*
+Definition IAM_update_active_task_queues_aux' (env: TEnv)
+           (qs: taqs_type) : core_id -> TEnv * list task_id := fun c => 
+  let ls := qs c in 
+  match ls with
+  | nil => (env, nil)
+  | x :: xs => match (findE env x) with
+               | Some y => match (task_rem_budget y c) with
+                           | (Some 0) => match xs with
+                              | nil =>
+                               (map_updateE env x update_rem_task_budget, [x])
+                              | z :: zs =>
+                                (map_updateE env z update_rem_task_budget,
+                                 ls ++ [x])
+                                   end                              
+                           | (Some _) => (env, ls)
+                           | None => (env, xs) end
+               | None => (env, nil) end
+  end.               
+*)
+(*
+Definition IAM_update_task_rem_budget (env: TEnv)
+           (qs: taqs_type) : TEnv := fun c => 
+  let ls := qs c in 
+  match ls with
+  | nil => (env, nil)
+  | x :: xs => match (findE env x) with
+               | Some y => match (task_rem_budget y c) with
+                           | (Some 0) => match xs with
+                              | nil =>
+                               (map_updateE env x update_rem_task_budget, [x])
+                              | z :: zs =>
+                                (map_updateE env z update_rem_task_budget,
+                                 ls ++ [x])
+                                   end                              
+                           | (Some _) => (env, ls)
+                           | None => (env, xs) end
+               | None => (env, nil) end
+  end.               
+*)
+
+(*
+Definition IQM_job_policy (env: JEnv)
+           (prt: Job_info -> option nat)
+           (bdg: Job_info -> option duration) :
+     job_id -> option nat * option duration := fun j => 
+  let f := opt_bind_env env prt in
+  let g := opt_bind_env env bdg in
+  (f j, g j).                            
+*)  
