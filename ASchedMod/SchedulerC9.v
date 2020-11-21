@@ -849,7 +849,19 @@ Definition Job_policy (JP: JPSpec) (env: JEnv) : job_id -> option nat :=
   | RR _ => generic_job_policy env last_ready_enqueued
   end.                             
 
+
 Definition IQM_update_job_priority (JP: JPSpec) (env: JEnv)
+            (k: job_id) (ki: Job_info) : Job_info :=
+  match ki with
+  | JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 =>
+     JFI x1 x2 x3 x4 (Job_policy JP env k) x6 x7 x8 x9 x10
+  end.
+
+Definition IQM_update_job_priorities (JP: JPSpec) (env: JEnv) : JEnv :=
+  mapE2 (IQM_update_job_priority JP env) env. 
+
+
+Definition IQM_update_job_priority' (JP: JPSpec) (env: JEnv)
             (k: job_id) : option Job_info :=
   let ki := findE env k in
   match ki with
@@ -858,9 +870,9 @@ Definition IQM_update_job_priority (JP: JPSpec) (env: JEnv)
   | None => None       
   end.
 
-Definition IQM_update_job_priorities (JP: JPSpec) (env: JEnv) : JEnv :=
+Definition IQM_update_job_priorities' (JP: JPSpec) (env: JEnv) : JEnv :=
   unoptionE (map (fun x =>
-         (fst x, IQM_update_job_priority JP env (fst x))) env). 
+         (fst x, IQM_update_job_priority' JP env (fst x))) env). 
 
 (* updates job priorities in the job env *)
 Definition QM_update_job_priorities (JP: JPSpec) :
