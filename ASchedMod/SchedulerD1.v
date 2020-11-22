@@ -110,9 +110,6 @@ Definition unoptionE {K V} (ls: GEnvr K (option V)) : GEnvr K V :=
   fold_right 
   (fun x k => match x with | (i, Some y) => (i, y) :: k | _ => k end) nil ls. 
 
-Definition map_opt {A B} (f: A -> option B) (ls: list A) : list (A * B) :=
-  unoptionE (map (fun x => (x, f x)) ls). 
-
 Definition unoption {V: Type} (ls: list (option V)) : list V :=
   @fold_right (list V) (option V)
   (fun x k => match x with | Some y => y :: k | _ => k end) nil ls. 
@@ -134,6 +131,38 @@ Definition compare_option (m1 m2: option nat) :
                 | (Some x1, Some x2) => Some (compare x1 x2)
                 | _ => None
                 end.         
+
+Definition Map_commute {A B} (ls: list (A * B)) : list (B * A) :=
+  map (fun x => (snd x, fst x)) ls.
+
+Definition Map_flip {A B C} (f: A -> B -> C) : B -> A -> C :=
+  fun y x => f x y.
+
+Definition LMap_flatten {A B} (f: A -> list B) (ls: list A) : list B :=
+  fold_right (fun x y => (f x) ++ y) nil ls.
+
+Definition LMap2_flatten {A1 A2 B} (f: A1 -> A2 -> list B)
+           (ls1: list A1) (ls2: list A2) : list B :=
+  concat (map (fun f => LMap_flatten f ls2)
+              (fold_right (fun x y => [f x] ++ y) nil ls1)).
+
+Definition PMapToEnv {A B} (f: A -> option B) (ls: list A) : GEnvr A B :=
+  unoptionE (map (fun x => (x, f x)) ls). 
+
+Definition LMapToLEnv {A B} (f: A -> list B) (ls: list A) :
+  GEnvr A (list B) :=
+  fold_right (fun x y => (x, f x) :: y) nil ls.
+
+Definition LEnvToEnv {A B} (env: GEnvr A (list B)) : GEnvr A B :=
+  concat (map (fun x => map (fun y => ((fst x), y)) (snd x)) env).
+
+Definition LMapToEnv {A B} (f: A -> list B) (ls: list A) : GEnvr A B :=
+  LEnvToEnv (LMapToLEnv f ls).
+
+Definition Map2ToEnv2 {A1 A2 B} (f: A1 -> A2 -> B)
+           (ls1: list A1) (ls2: list A2) : GEnvr A1 (GEnvr A2 B) :=
+  map (fun x => (x, map (fun y => (y, f x y)) ls2)) ls1.
+
 
 (*********************************************************)
 
@@ -1030,7 +1059,7 @@ Definition selec_lock_reqs (cs: list core_id)
 Definition ILM_selec_lock_reqs (cs: list core_id)
            (lqs: lqs_type) (rqs: rqs_type) (cex: cex_type) (rs: list res_id) :
   list (res_id * ((time * job_id) * core_id)) :=
-  map_opt (selec_lock_reqs cs lqs rqs cex) rs. 
+  PMapToEnv (selec_lock_reqs cs lqs rqs cex) rs. 
 
 (* 4. select lock requests with highest FIFO priority *)
 Definition LM_selec_lock_reqs (cs: list core_id) (rs: list res_id) :
@@ -1127,6 +1156,9 @@ Definition flat_lock_reqs (lqs: lqs_type) (rs: list res_id) :
 (*Definition waiting (ls: list (job_id * time)) (j: job_id) : option time :=
   findE ls j.
 *)
+
+
+
 
 Definition compute_rec_service (lqs: lqs_type) (rs: list res_id)
            (cur_t sl_dur: time) (j: job_id) : time :=
