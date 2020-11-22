@@ -76,6 +76,16 @@ Fixpoint findE' {V: Type} (m: Envr V) (k: nat) : option V :=
                             end               
     end.
 
+Fixpoint isInE {V: Type} (m: Envr V) (k: nat) : bool :=
+  match m with
+     | nil => false
+     | cons (k', x) ls => match (Nat.eqb k k') with
+                            | true => true
+                            | false => isInE ls k
+                            end               
+    end.
+
+
 Inductive disjoint {V: Type} (m1 m2: Envr V) : Prop :=
    disjoint1 : (forall x: nat, or (findE m1 x = None) (findE m2 x = None)) -> 
                    disjoint m1 m2.
@@ -110,7 +120,7 @@ Definition unoptionE {K V} (ls: GEnvr K (option V)) : GEnvr K V :=
   fold_right 
   (fun x k => match x with | (i, Some y) => (i, y) :: k | _ => k end) nil ls. 
 
-Definition unoption {V: Type} (ls: list (option V)) : list V :=
+Definition unoptionL {V: Type} (ls: list (option V)) : list V :=
   @fold_right (list V) (option V)
   (fun x k => match x with | Some y => y :: k | _ => k end) nil ls. 
 
@@ -132,7 +142,7 @@ Definition compare_option (m1 m2: option nat) :
                 | _ => None
                 end.         
 
-Definition Map_commute {A B} (ls: list (A * B)) : list (B * A) :=
+Definition Map_permute {A B} (ls: list (A * B)) : list (B * A) :=
   map (fun x => (snd x, fst x)) ls.
 
 Definition Map_flip {A B C} (f: A -> B -> C) : B -> A -> C :=
@@ -163,8 +173,16 @@ Definition Map2ToEnv2 {A1 A2 B} (f: A1 -> A2 -> B)
            (ls1: list A1) (ls2: list A2) : GEnvr A1 (GEnvr A2 B) :=
   map (fun x => (x, map (fun y => (y, f x y)) ls2)) ls1.
 
+Definition findLMap {A B} (f: A -> Envr B) (x: A) (y: nat) : option B :=
+  findE (f x) y.
 
-(*********************************************************)
+Definition findE4PMap {A B} (f: A -> option nat) (env: Envr B) (x: A) :
+  option B := match (f x) with
+              | Some y => findE env y  
+              | _ => None end.
+
+
+(*********************************************************************)
 
 Variant Res (T: Type) := OK (t: T) | Error (s: option nat). 
 
@@ -593,7 +611,7 @@ Definition add_2queue_entry {A}
 
 Definition executing_job_infos (cs: list core_id)
            (cex: core_id -> option job_id) (env: JEnv) :
-  list (core_id * Job_info) :=  mk_graph2 cs cex env.
+  list (core_id * Job_info) := mk_graph2 cs cex env.
 
 Definition executing_task_ids (cs: list core_id)
            (cex: core_id -> option job_id) (env: JEnv) :
@@ -616,12 +634,21 @@ Definition executing_on_core (cex: cex_type) (ji: job_id) (c: core_id) :
                     | Some x => if (Nat.eqb x ji) then true else false
                     | _ => false end.
 
+Fixpoint is_executing (cex: cex_type) (cs: list core_id) (ji: job_id) :
+  bool := match cs with
+          | nil => false
+          | x :: xs => if (executing_on_core cex ji x) then true
+                       else is_executing cex xs ji end.
 
-Fixpoint executing (cex: cex_type) (ji: job_id) (cs: list core_id) :
+Fixpoint executing (cex: cex_type) (cs: list core_id) (ji: job_id) :
   option core_id := match cs with
                     | nil => None
                     | x :: xs => if (executing_on_core cex ji x) then (Some x)
-                                 else executing cex ji xs end.
+                                 else executing cex xs ji end.
+
+(* job j is waiting for resource res (the lock request is queuing) *)
+Definition waiting (lqs: lqs_type) (j: job_id) (res: res_id) : bool :=
+  isInE (Map_permute (lqs res)) j.
 
 Definition select_C (ls: list (res_id * ((time * job_id) * core_id))) :
   list (res_id * job_id) :=
@@ -722,7 +749,7 @@ Definition IAM_job_env_add_news (t: time) (tenv: TEnv) (env: JEnv)
            (arvs: arvs_type) : JEnv :=
   let arvs1 := concat (map snd arvs) in
   let arvs2 := map (init_job_entry tenv t) arvs1 in
-  let arvs3 := unoption arvs2 in
+  let arvs3 := unoptionL arvs2 in
   arvs3 ++ env.
 
 (* Initial update of the job environment, by adding the freshly
@@ -1004,6 +1031,50 @@ Definition LM_add_lock_reqs (larvs: larvs_type):
            SST x1 x2 x3 x4 x5 x6 x7 (ILM_add_lock_reqs larvs x8) x9 end. 
 
 
+(****** Update service ********************************************)
+
+(* flatten lock requests to a list *)
+Definition flatten_lock_reqs (lqs: lqs_type) (rs: list res_id) :
+  list (job_id * time) :=
+  Map_permute (LMap_flatten lqs rs). 
+
+(* computes the service received during the last slice; if the job has
+   queued a request, we assume it has not been receiving service since
+   *)
+Definition compute_rec_service (lqs: lqs_type) 
+           (rs: list res_id)
+           (cur_t sl_dur: time) (j: job_id) : time :=
+  match (findE (flatten_lock_reqs lqs rs) j) with
+  | Some x => sl_dur - (cur_t - x)  
+  | _ => sl_dur end.
+
+(* updates the received service of an executing job *)
+Definition update_rec_service (env: JEnv) (lqs: lqs_type) (cex: cex_type)
+           (rs: list res_id) (cs: list core_id)
+           (sl_dur: time) (j: job_id) (ki: Job_info) : Job_info :=
+  match (is_executing cex cs j) with
+  | true => match ki with
+            | JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 =>
+                 JFI x1 x2 x3 x4 x5 x6 x7 x8
+                     (x9 + (compute_rec_service lqs rs x10 sl_dur j)) x10 end
+  | false => ki                    
+  end.
+
+Definition IQM_update_service (env: JEnv) (lqs: lqs_type) (cex: cex_type)
+           (cs: list core_id) (rs: list res_id)
+           (sl_dur: time) : JEnv :=
+  map (fun x => (fst x, update_rec_service
+                          env lqs cex cs rs sl_dur (fst x) (snd x))) env.
+
+(* 2. update received service *)
+Definition QM_update_service (cs: list core_id) (rs: list res_id) 
+                    : SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
+               SST x1 (IQM_update_service x2 x8 x7 cs rs x4)
+                   x3 x4 x5 x6 x7 x8 x9 end. 
+
+
 (******* Delete resource lockings ***************************************)
 
 Definition filter_rel_notif : LEvent -> list (res_id * option job_id) :=
@@ -1043,7 +1114,7 @@ Fixpoint selec_lock_req (cs: list core_id)
            (cex: cex_type) (ls: list (time * job_id)) :
   option ((time * job_id) * core_id) := match ls with
                    | nil => None  
-                   | x :: xs => match (executing cex (snd x) cs) with
+                   | x :: xs => match (executing cex cs (snd x)) with
                                       | Some c => Some (x, c)
                                       | _ => selec_lock_req cs cex xs end end.
 
@@ -1100,7 +1171,6 @@ Definition LM_delete_lock_reqs
                (ILM_delete_lock_reqs x8 (select_C ls)) x9 end. 
 
 
-
 (******** Add resource lockings *************************************)
 
 Definition add_reling (w: res_id * (time * job_id)) 
@@ -1125,80 +1195,13 @@ Definition LM_add_relings
                (ILM_add_relings x9 (select_D ls)) end. 
 
 
-(*****************)
+(***** Lock manager main *****************************************)
 
 Definition LM_main (cs: list core_id) (rs: list res_id) :
   SchedState -> SchedState := fun sst =>
     let xs := LM_selec_lock_reqs cs rs sst in
     (Seq (LM_delete_lock_reqs cs rs xs)
          (LM_add_relings cs rs xs)) sst.
-
-(*
-Definition LM_add_blocks (cs: list core_id) (rs: list res_id)
-  : SchedState -> SchedState :=
-  fun sst => match sst with
-         | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-           SST x1 x2 x3 x4 x5 x6 x7 x8 
-               (LMI_add_blocks x9 
-                        (LMI_selec_lock_reqs_D cs x8 x9 x7 rs)) end. 
-*)
-(**********************)
-
-(* job j is waiting for resource res (the lock request is queuing) *)
-Definition waiting (lqs: lqs_type) (j: job_id) (res: res_id) : option time :=
-  match (lqs res) with
-  | ls => findE (map (fun x => (snd x, fst x)) ls) j end.
-
-Definition flat_lock_reqs (lqs: lqs_type) (rs: list res_id) :
-  list (job_id * time) :=
-  map (fun x => (snd x, fst x)) (fold_right (fun x y => (lqs x) ++ y) nil rs).
-
-(*Definition waiting (ls: list (job_id * time)) (j: job_id) : option time :=
-  findE ls j.
-*)
-
-
-
-
-Definition compute_rec_service (lqs: lqs_type) (rs: list res_id)
-           (cur_t sl_dur: time) (j: job_id) : time :=
-  match (findE (flat_lock_reqs lqs rs) j) with
-  | Some x => sl_dur - (cur_t - x)  
-  | _ => sl_dur end.
-                         
-
-(*****)
-
-Definition IQM_update_service_B (env: JEnv) (lqs: lqs_type) (rs: list res_id)
-            (sl_dur: time) (k: job_id) : option Job_info :=
-  let ki := findE env k in
-  match ki with
-  | Some (JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10) =>
-    Some (JFI x1 x2 x3 x4 x5 x6 x7 x8
-              (x9 + (compute_rec_service lqs rs x10 sl_dur k)) x10)
-  | None => None       
-  end.
-
-Definition IQM_update_service_A (env: JEnv) (lqs: lqs_type) (rs: list res_id)
-            (sl_dur: time) (j: job_id) (ki: Job_info) : Job_info :=
-  match ki with
-  | JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 =>
-    JFI x1 x2 x3 x4 x5 x6 x7 x8
-              (x9 + (compute_rec_service lqs rs x10 sl_dur j)) x10   
-  end.
-
-Definition IQM_update_service (env: JEnv) (lqs: lqs_type) (rs: list res_id)
-            (sl_dur: time) : JEnv :=
-  map (fun x => (fst x, IQM_update_service_A
-                          env lqs rs sl_dur (fst x) (snd x))) env.
-
-(* 2. compute service *)
-Definition QM_update_service (rs: list res_id) 
-                    : SchedState -> SchedState :=
-  fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-               SST x1 (IQM_update_service x2 x8 rs x4)
-                   x3 x4 x5 x6 x7 x8 x9 end. 
 
 
 (******** Traces ***************************************************)
@@ -1213,7 +1216,7 @@ Seq
      (Seq (QM_update_task_priorities P) 
         (QM_update_rem_budget cs)))
 (Seq (Seq (Seq (LM_add_lock_reqs larvs)
-               (QM_update_service rs))
+               (QM_update_service cs rs))
           (Seq (LM_delete_relings larvs)
                (LM_main cs rs)))
      (QM_update_job_priorities JP)). 
