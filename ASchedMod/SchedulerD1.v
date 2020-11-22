@@ -1302,7 +1302,7 @@ Definition SchedPolicy
   (TaskPolicy * JobPolicy)%type.
 
 (* defines the higher priority relation *)
-Definition HEqPrior (* (TP: TPSpec) (JP: JPSpec) *)
+Definition PriorRel (* (TP: TPSpec) (JP: JPSpec) *)
            (tenv: TEnv) (env: JEnv) (j1 j2: job_id) : option comparison :=
   let mj1 := findE env j1 in
   let mj2 := findE env j2 in
@@ -1325,6 +1325,30 @@ Definition HEqPrior (* (TP: TPSpec) (JP: JPSpec) *)
                        end            
   | _ => None
   end.         
+
+Definition HEqPrior (* (TP: TPSpec) (JP: JPSpec) *)
+           (tenv: TEnv) (env: JEnv) (j1 j2: job_id) : bool :=
+  match (PriorRel tenv env j1 j2) with
+  | Some Eq => true
+  | Some Lt => true
+  | Some Gt => false
+  | None => false               
+  end.          
+  
+
+Fixpoint max_prior (tenv: TEnv) (env: JEnv) (js: list job_id) :
+  option (job_id * Job_info) := match js with
+              | nil => None  
+              | x :: xs => match (max_prior tenv env xs, findE env x) with
+                           | (None, Some y) => Some (x, y) 
+                           | (Some p, None) => Some p
+                           | (None, None) => None                         
+                           | (Some p, Some z) =>
+                             match (HEqPrior tenv env (fst p) x) with
+                             | true => Some p
+                             | false => Some (x, z) end
+                           end
+             end.                
 
 
 (************************************************************************)
