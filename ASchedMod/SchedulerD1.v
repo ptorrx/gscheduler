@@ -1297,6 +1297,84 @@ Inductive SliceSeq (M: Model) (arv: Arrival_seq) :
 (*******************************************************************)
 (***** Priority relation ***)
 
+Definition compareP {A} (f: A -> option nat) (x y: A)
+           (k: comparison) : comparison :=
+  match (f x, f y) with
+  | (Some v, Some w) => compare v w
+  | (Some v, None) => Lt
+  | (None, Some w) => Gt
+  | (None, None) => k
+  end.                    
+  
+Definition comparePP {A} (ff: option (A -> option nat)) (x y: A)
+           (k: comparison) : comparison :=
+  match ff with
+  | None => k
+  | Some f => compareP f x y k
+  end.                   
+
+Definition compareB {A} (f: A -> nat) (x y: A) : comparison :=
+  compare (f x) (f y).                    
+
+Definition compareF {A} (f: A -> nat) (x y: A)
+           (k: comparison) : comparison :=
+  let v := compareB f x y in
+  match v with
+  | Eq => k
+  | _ => v
+  end.         
+
+Definition AbsP4Rel {A} (f1: option (A -> option nat))
+           (f2: A -> option nat) (f3 f4: A -> nat)
+           (x y: A) : comparison :=
+  comparePP f1 x y (compareP f2 x y (compareF f3 x y (compareB f4 x y))). 
+
+
+Definition DPriorRel (TP: TPSpec)  
+           (j1 j2: (job_id * (Task_info * Job_info))) : comparison :=
+  AbsP4Rel (match TP with
+            | NoTP => None  
+            | _ => Some (fun x => task_priority (fst (snd x))
+                                   (current_job_core (snd (snd x)))) end)  
+           (fun x => job_priority_info (snd (snd x)))
+           (fun x => arrival_time (job (snd (snd x))))
+           (fun x => fst x) j1 j2.
+
+(* j1 has higher priority than j2 (higher priority = lower value) *)
+Definition DHEqPrior (TP: TPSpec)    
+           (j1 j2: (job_id * (Task_info * Job_info)))  : bool :=
+  match (DPriorRel TP j1 j2) with
+  | Gt => false
+  | _ => true               
+  end.          
+
+Definition extract (tenv: TEnv) (env: JEnv) (j: job_id) :
+  option (job_id * (Task_info * Job_info)) :=
+  match (findE env j) with
+  | None => None
+  | Some x => match findE tenv (ji_task_id x) with
+              | None => None
+              | Some y => Some (j, (y, x)) end end.            
+
+Fixpoint max_prior (TP: TPSpec)    
+         (tenv: TEnv) (env: JEnv) (js: list job_id) :
+  option (job_id * (Task_info * Job_info)) := match js with
+              | nil => None  
+              | x :: xs => let q := extract tenv env x in
+                           match (max_prior TP tenv env xs,
+                                  q) with
+                           | (None, Some y) => Some y 
+                           | (Some p, None) => Some p
+                           | (None, None) => None                         
+                           | (Some p, Some z) =>
+                             match (DHEqPrior TP p z) with
+                             | true => Some p
+                             | false => Some z end
+                           end
+             end.                
+
+(**********************)
+
 Definition SchedPolicy 
            (TP: TPSpec) (JP: JPSpec) :=
   (TaskPolicy * JobPolicy)%type.
@@ -1326,7 +1404,7 @@ Definition PriorRel (* (TP: TPSpec) (JP: JPSpec) *)
   | _ => None
   end.         
 
-Definition HEqPrior (* (TP: TPSpec) (JP: JPSpec) *)
+Definition HEqPrior  
            (tenv: TEnv) (env: JEnv) (j1 j2: job_id) : bool :=
   match (PriorRel tenv env j1 j2) with
   | Some Eq => true
@@ -1335,11 +1413,10 @@ Definition HEqPrior (* (TP: TPSpec) (JP: JPSpec) *)
   | None => false               
   end.          
   
-
-Fixpoint max_prior (tenv: TEnv) (env: JEnv) (js: list job_id) :
+Fixpoint max_prior' (tenv: TEnv) (env: JEnv) (js: list job_id) :
   option (job_id * Job_info) := match js with
               | nil => None  
-              | x :: xs => match (max_prior tenv env xs, findE env x) with
+              | x :: xs => match (max_prior' tenv env xs, findE env x) with
                            | (None, Some y) => Some (x, y) 
                            | (Some p, None) => Some p
                            | (None, None) => None                         
