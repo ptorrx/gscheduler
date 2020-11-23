@@ -1329,7 +1329,12 @@ Definition AbsP4Rel {A} (f1: option (A -> option nat))
            (x y: A) : comparison :=
   comparePP f1 x y (compareP f2 x y (compareF f3 x y (compareB f4 x y))). 
 
-
+(* comparison function on full job infos.
+   total lexicographic order defined on 
+        1. optional task priority, 
+        2. job priority, 
+        3. arrival order, 
+        4. job id order *)
 Definition DPriorRel (TP: TPSpec)  
            (j1 j2: (job_id * (Task_info * Job_info))) : comparison :=
   AbsP4Rel (match TP with
@@ -1348,7 +1353,10 @@ Definition DHEqPrior (TP: TPSpec)
   | _ => true               
   end.          
 
-Definition extract (tenv: TEnv) (env: JEnv) (j: job_id) :
+(**** Sorting jobs ***************************************************)
+
+(* job full info (includes task info) *)
+Definition Full_info (tenv: TEnv) (env: JEnv) (j: job_id) :
   option (job_id * (Task_info * Job_info)) :=
   match (findE env j) with
   | None => None
@@ -1356,11 +1364,50 @@ Definition extract (tenv: TEnv) (env: JEnv) (j: job_id) :
               | None => None
               | Some y => Some (j, (y, x)) end end.            
 
+(* job id list, without duplicates *)
+Definition job_id_list  (env: JEnv): list job_id :=
+  nodup Nat.eq_dec (map fst env).
+
+(* job full info list.
+   requires removing duplicates from env *)
+Definition FEnv (tenv: TEnv) (env: JEnv) :
+  list (job_id * (Task_info * Job_info)) :=
+  unoptionL (map (Full_info tenv env) (job_id_list env)).
+
+(* quick sort *)
+Fixpoint qsort {A} (f: A -> A -> bool) (ls: list A) : list A :=
+  match ls with
+  | nil => nil
+  | x :: xs => let ys := qsort f xs in 
+               let xs1 := filter (fun y => Bool.eqb (f x y) true) ys in
+               let xs2 := filter (fun y => Bool.eqb (f x y) false) ys in
+               xs1 ++ (x :: xs2) end.
+
+(*
+Fixpoint qsort {A} (f: A -> A -> bool) (ls: list A) : list A :=
+  match ls with
+  | nil => nil
+  | x :: xs => let xs1 := filter (fun y => Bool.eqb (f x y) true) xs in
+               let xs2 := filter (fun y => Bool.eqb (f x y) false) xs in
+               (qsort f xs1) ++ (x :: qsort f xs2) end.
+ *)
+
+(* sorted job full infos *)
+Definition SortedFEnv (TP: TPSpec) (tenv: TEnv) (env: JEnv) : 
+  list (job_id * (Task_info * Job_info)) :=
+  qsort (DHEqPrior TP) (FEnv tenv env).
+
+(* need to delete completed jobs from the env *)
+
+
+(**** Selection functions *****************************************)
+
+(* select job with highest proprity from list js *)
 Fixpoint max_prior (TP: TPSpec)    
          (tenv: TEnv) (env: JEnv) (js: list job_id) :
   option (job_id * (Task_info * Job_info)) := match js with
               | nil => None  
-              | x :: xs => let q := extract tenv env x in
+              | x :: xs => let q := Full_info tenv env x in
                            match (max_prior TP tenv env xs,
                                   q) with
                            | (None, Some y) => Some y 
@@ -1373,7 +1420,10 @@ Fixpoint max_prior (TP: TPSpec)
                            end
              end.                
 
-(**********************)
+
+(************************************************************************)
+(*************************************************************************)
+(**********************************************************************)
 
 Definition SchedPolicy 
            (TP: TPSpec) (JP: JPSpec) :=
@@ -1430,7 +1480,6 @@ Fixpoint max_prior' (tenv: TEnv) (env: JEnv) (js: list job_id) :
 
 (************************************************************************)
 (*************************************************************************)
-(**********************************************************************)
 
 
 Definition FCFS_job_policy (env: JEnv) :
