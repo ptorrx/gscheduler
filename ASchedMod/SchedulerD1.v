@@ -1399,6 +1399,82 @@ Definition SortedFEnv (TP: TPSpec) (tenv: TEnv) (env: JEnv) :
 
 (* need to delete completed jobs from the env *)
 
+Definition job_continue_exec 
+           (xs: list (job_id * (Task_info * Job_info)))
+           (cex: cex_type) (c: core_id) : bool :=
+  match (cex c) with
+  | Some j => match (findE xs j) with
+              | Some _ => true
+              | _ => false end
+  | _ => false end.
+
+Definition continue_cores (cs: list core_id)
+           (xs: list (job_id * (Task_info * Job_info)))
+           (cex: cex_type) : list core_id :=
+  filter (job_continue_exec xs cex) cs.
+
+Definition switch_cores (cs: list core_id)
+           (xs: list (job_id * (Task_info * Job_info)))
+           (cex: cex_type) : list core_id :=
+  filter (fun x => negb (job_continue_exec xs cex x)) cs.
+
+Fixpoint zip {A B} (ls1: list A) (ls2: list B) : list (A * B) :=
+  match (ls1, ls2) with
+  | (x :: xs, y :: ys) => (x, y) :: zip xs ys
+  | _ => nil
+  end.         
+
+Definition Scheduled (cs: list core_id)
+           (xs: list (job_id * (Task_info * Job_info)))
+           (ws: list (job_id * (Task_info * Job_info)))
+           (cex: cex_type) :
+  list (core_id * job_id) :=
+  zip (switch_cores cs xs cex) (map fst ws).
+
+Definition Global_SchedAndPreempt 
+           (ls: list (core_id * job_id)) (cex: cex_type) (c: core_id) :
+  (option job_id * option (job_id * core_id)) :=
+  match (cex c, findE ls c) with
+           | (Some j1, Some j2) => (Some j2, Some (j1, c))
+           | (Some j, None) => (Some j, None)
+           | _ => (None, None) end.            
+
+(*
+Definition Global_SchedAndPreempt (cs: list core_id) 
+           (xs: list (job_id * (Task_info * Job_info)))
+           (ws: list (job_id * (Task_info * Job_info)))
+           (cex: cex_type)  :
+  core_id -> (option job_id * option job_id) :=
+  let ls := Scheduled cs xs ws cex in
+  fun c => match (cex c, findE ls c) with
+           | (x, Some j2) => (Some j2, x)
+           | (Some j, None) => (Some j, None)
+           | _ => (None, None) end.            
+*)
+
+Definition Global_updateExec
+           (f: core_id -> (option job_id * option (job_id * core_id))) :
+  cex_type := fun c => fst (f c).
+  
+Definition Global_preempt (cs: list core_id)
+           (f: core_id -> (option job_id * option (job_id * core_id))) :
+  list (job_id * core_id) :=
+          unoptionL (map (fun c => snd (f c)) cs).
+
+(* xs: higher-priority running jobs.
+   ws: higher-priority ready jobs. 
+   returns updated currently executing and list of preempted jobs *)
+Definition ScheduleAndPreempt (cs: list core_id)
+           (xs: list (job_id * (Task_info * Job_info)))
+           (ws: list (job_id * (Task_info * Job_info)))
+           (cex: cex_type) : cex_type *  list (job_id * core_id) :=
+  let ls := Scheduled cs xs ws cex in
+  let f := Global_SchedAndPreempt ls cex in
+  let x1 := Global_updateExec f in
+  let x2 := Global_preempt cs f in
+  (x1, x2).
+
+
 
 (**** Selection functions *****************************************)
 
