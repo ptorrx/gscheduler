@@ -1204,98 +1204,7 @@ Definition LM_main (cs: list core_id) (rs: list res_id) :
          (LM_add_relings cs rs xs)) sst.
 
 
-(******** Traces ***************************************************)
-
-Definition SchedStateUpdate 
-  (P: TPSpec) (JP: JPSpec) (cs: list core_id) (rs: list res_id) (t: time) 
-  (arvs: arvs_type) (larvs: larvs_type) :
-  SchedState -> SchedState := 
-Seq 
-  (Seq (Seq (AM_main_seq arvs t)
-            (AM_TDMA_main_seq cs))
-     (Seq (QM_update_task_priorities P) 
-        (QM_update_rem_budget cs)))
-(Seq (Seq (Seq (LM_add_lock_reqs larvs)
-               (QM_update_service cs rs))
-          (Seq (LM_delete_relings larvs)
-               (LM_main cs rs)))
-     (QM_update_job_priorities JP)). 
-
-Definition ModelFrameUpdate
-           (M: Model) (F: ModelFrame) : ModelFrame :=
-  match M with
-  | MM tp jp ce te re =>
-    let cs := map fst ce in
-    let rs := map fst re in
-    match F with
-    | MF x1 x2 x3 x4 => let t := x1 + 1 in 
-      MF t nil nil
-          (SchedStateUpdate tp jp cs rs t x2 x3 x4) end end.
-
-Variables jobs_in : 
-  time -> list Event -> (time * list (job_id * TJob)).
-Variables res_int_in : 
-  time -> list Event -> (time * list LEvent).
-Variable QI_in no_QI_in : list Event -> Prop.
-
-
-Inductive BuildSlice (arv: Arrival_seq) : forall
-    (n: duration) (mf1 mf2: ModelFrame), Prop :=
-| StartState : forall scs t ls ls1 ls2 mf,
-    t = SchedTime scs ->
-    ls = arv t -> 
-    QI_in ls ->
-    ls1 = jobs_in t ls ->
-    ls2 = res_int_in t ls -> 
-    mf = MF t [ls1] [ls2] scs ->  
-    BuildSlice arv 0 mf mf
-| InnerState : forall n t ls ls1 ls2 mf mf1 mf2,
-    t = ModelTime mf1 -> 
-    ls = arv t -> 
-    no_QI_in ls ->
-    ls1 = jobs_in t ls ->
-    ls2 = res_int_in t ls ->
-    mf2 = MF (t + 1)
-               (job_arrivals mf1 ++ [ls1])
-               (res_int_arrivals mf1 ++ [ls2])
-               (sched_state mf1) ->  
-    BuildSlice arv n mf mf1 ->
-    BuildSlice arv (n + 1) mf mf2.
-
-Variant CompleteSlice 
-        (M: Model) (arv: Arrival_seq) :   
-  forall (s0 s2: ModelFrame), Prop :=
-  Build : forall n (mf1 mf2 mf3: ModelFrame) ls1 ls2,
-    BuildSlice arv n mf1 mf2 ->
-    mf3 = ModelFrameUpdate M mf2 ->
-    ls1 = job_arrivals mf2 ->
-    ls2 = res_int_arrivals mf2 ->
-    CompleteSlice M arv mf1 mf3.
-
-
-Record Slice (M: Model) (arv: Arrival_seq) : Type := SL {
-  slice_start : ModelFrame ;
-  slice_end : ModelFrame ;
-  slice_job_trace : arvs_type := job_arrivals slice_start ;
-  slice_lock_trace : larvs_type := res_int_arrivals slice_end ;
-  slice_sched_state : SchedState := sched_state slice_start ;
-  slice : CompleteSlice M arv slice_start slice_end ;
-}.
-
-Inductive SliceSeq (M: Model) (arv: Arrival_seq) :  
-  list (Slice M arv) -> Prop :=
-| SliceSeqNil : forall sl, SliceSeq M arv [sl]
-| SliceSeqCons : forall sl1 sl2 sls0 sls1 sls2 s,
-    SliceSeq M arv sls1 ->
-    sls1 = sls0 ++ [sl1] ->
-    sls2 = sls1 ++ [sl2] ->
-    s = slice_end M arv sl1 ->
-    s = slice_start M arv sl2 ->
-    SliceSeq M arv sls2.
-
-
-(*******************************************************************)
-(***** Priority relation ***)
+(***** Priority relation *********************************************)
 
 Definition compareP {A} (f: A -> option nat) (x y: A)
            (k: comparison) : comparison :=
@@ -1397,6 +1306,14 @@ Definition SortedFEnv (TP: TPSpec) (tenv: TEnv) (env: JEnv) :
   list (job_id * (Task_info * Job_info)) :=
   qsort (DHEqPrior TP) (FEnv tenv env).
 
+Definition GlobalSelectedFEnv (TP: TPSpec)
+           (tenv: TEnv) (env: JEnv)
+           (cex: cex_type) (cs: list core_id) :
+  list (job_id * (Task_info * Job_info)) *
+      list (job_id * (Task_info * Job_info)):=
+  partition (fun x => is_executing cex cs (fst x)) (SortedFEnv TP tenv env).
+
+
 (* need to delete completed jobs from the env *)
 
 Definition job_continue_exec 
@@ -1430,6 +1347,30 @@ Definition Scheduled (cs: list core_id)
            (cex: cex_type) :
   list (core_id * job_id) :=
   zip (switch_cores cs xs cex) (map fst ws).
+
+
+(**** Selection function (for partitioned) *************)
+
+(* select job with highest proprity from list js *)
+Fixpoint max_prior (TP: TPSpec)    
+         (tenv: TEnv) (env: JEnv) (js: list job_id) :
+  option (job_id * (Task_info * Job_info)) := match js with
+              | nil => None  
+              | x :: xs => let q := Full_info tenv env x in
+                           match (max_prior TP tenv env xs,
+                                  q) with
+                           | (None, Some y) => Some y 
+                           | (Some p, None) => Some p
+                           | (None, None) => None                         
+                           | (Some p, Some z) =>
+                             match (DHEqPrior TP p z) with
+                             | true => Some p
+                             | false => Some z end
+                           end
+             end.                
+
+
+(**** Scheduling manager (Global) ***************************************)
 
 Definition Global_SchedAndPreempt 
            (ls: list (core_id * job_id)) (cex: cex_type) (c: core_id) :
@@ -1474,27 +1415,102 @@ Definition ScheduleAndPreempt (cs: list core_id)
   let x2 := Global_preempt cs f in
   (x1, x2).
 
+Definition ISM_ScheduleAndPreempt (TP: TPSpec) (cs: list core_id)
+           (tenv: TEnv) (env: JEnv)
+           (cex: cex_type) : cex_type *  list (job_id * core_id) :=
+  let pr := GlobalSelectedFEnv TP tenv env cex cs in
+  ScheduleAndPreempt cs (fst pr) (snd pr) cex.
 
 
-(**** Selection functions *****************************************)
 
-(* select job with highest proprity from list js *)
-Fixpoint max_prior (TP: TPSpec)    
-         (tenv: TEnv) (env: JEnv) (js: list job_id) :
-  option (job_id * (Task_info * Job_info)) := match js with
-              | nil => None  
-              | x :: xs => let q := Full_info tenv env x in
-                           match (max_prior TP tenv env xs,
-                                  q) with
-                           | (None, Some y) => Some y 
-                           | (Some p, None) => Some p
-                           | (None, None) => None                         
-                           | (Some p, Some z) =>
-                             match (DHEqPrior TP p z) with
-                             | true => Some p
-                             | false => Some z end
-                           end
-             end.                
+(******** Traces ***************************************************)
+
+Definition SchedStateUpdate 
+  (P: TPSpec) (JP: JPSpec) (cs: list core_id) (rs: list res_id) (t: time) 
+  (arvs: arvs_type) (larvs: larvs_type) :
+  SchedState -> SchedState := 
+Seq 
+  (Seq (Seq (AM_main_seq arvs t)
+            (AM_TDMA_main_seq cs))
+     (Seq (QM_update_task_priorities P) 
+        (QM_update_rem_budget cs)))
+(Seq (Seq (Seq (LM_add_lock_reqs larvs)
+               (QM_update_service cs rs))
+          (Seq (LM_delete_relings larvs)
+               (LM_main cs rs)))
+     (QM_update_job_priorities JP)). 
+
+Definition ModelFrameUpdate
+           (M: Model) (F: ModelFrame) : ModelFrame :=
+  match M with
+  | MM tp jp ce te re =>
+    let cs := map fst ce in
+    let rs := map fst re in
+    match F with
+    | MF x1 x2 x3 x4 => let t := x1 + 1 in 
+      MF t nil nil
+          (SchedStateUpdate tp jp cs rs t x2 x3 x4) end end.
+
+Variables jobs_in : 
+  time -> list Event -> (time * list (job_id * TJob)).
+Variables res_int_in : 
+  time -> list Event -> (time * list LEvent).
+Variable QI_in no_QI_in : list Event -> Prop.
+
+
+Inductive BuildSlice (arv: Arrival_seq) : forall
+    (n: duration) (mf1 mf2: ModelFrame), Prop :=
+| StartState : forall scs t ls ls1 ls2 mf,
+    t = SchedTime scs ->
+    ls = arv t -> 
+    QI_in ls ->
+    ls1 = jobs_in t ls ->
+    ls2 = res_int_in t ls -> 
+    mf = MF t [ls1] [ls2] scs ->  
+    BuildSlice arv 0 mf mf
+| InnerState : forall n t ls ls1 ls2 mf mf1 mf2,
+    t = ModelTime mf1 -> 
+    ls = arv t -> 
+    no_QI_in ls ->
+    ls1 = jobs_in t ls ->
+    ls2 = res_int_in t ls ->
+    mf2 = MF (t + 1)
+               (job_arrivals mf1 ++ [ls1])
+               (res_int_arrivals mf1 ++ [ls2])
+               (sched_state mf1) ->  
+    BuildSlice arv n mf mf1 ->
+    BuildSlice arv (n + 1) mf mf2.
+
+Variant CompleteSlice 
+        (M: Model) (arv: Arrival_seq) :   
+  forall (s0 s2: ModelFrame), Prop :=
+  Build : forall n (mf1 mf2 mf3: ModelFrame) ls1 ls2,
+    BuildSlice arv n mf1 mf2 ->
+    mf3 = ModelFrameUpdate M mf2 ->
+    ls1 = job_arrivals mf2 ->
+    ls2 = res_int_arrivals mf2 ->
+    CompleteSlice M arv mf1 mf3.
+
+
+Record Slice (M: Model) (arv: Arrival_seq) : Type := SL {
+  slice_start : ModelFrame ;
+  slice_end : ModelFrame ;
+  slice_job_trace : arvs_type := job_arrivals slice_start ;
+  slice_lock_trace : larvs_type := res_int_arrivals slice_end ;
+  slice_sched_state : SchedState := sched_state slice_start ;
+  slice : CompleteSlice M arv slice_start slice_end ;
+}.
+
+Inductive SliceSeq (M: Model) (arv: Arrival_seq) :  
+  list (Slice M arv) -> Prop :=
+| SliceSeqNil : forall sl, SliceSeq M arv [sl]
+| SliceSeqCons : forall sl1 sl2 sls0 sls1 sls2 s,
+    SliceSeq M arv sls1 ->
+    sls1 = sls0 ++ [sl1] ->
+    sls2 = sls1 ++ [sl2] ->
+    s = slice_end M arv sl1 ->
+    s = slice_start M arv sl2 ->
+    SliceSeq M arv sls2.
 
 
 (************************************************************************)
