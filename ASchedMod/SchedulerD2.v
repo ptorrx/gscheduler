@@ -65,6 +65,11 @@ Definition map_updateE {V: Type} (g: Envr V) (z: nat) (f: V -> V) :
 Definition updateE {V: Type} (g: Envr V) (z: nat) (t: V) :
     Envr V := map (fun x => if (Nat.eqb (fst x) z) then (fst x, t) else x) g.
 
+Definition updateEO {V: Type} (g: Envr V) (z: nat) (t: option V) :
+  Envr V := map (fun x => match (Nat.eqb (fst x) z, t) with
+                          | (true, Some v) => (fst x, v)
+                          | _ => x end) g.                      
+
 Definition singleE {V: Type} (z: nat) (t: V) : 
    Envr V := cons (z, t) emptyE. 
 
@@ -97,6 +102,10 @@ Fixpoint isInE {V: Type} (m: Envr V) (k: nat) : bool :=
 
 Definition map_updateE {V: Type} (g: Envr V) (zs: list nat) (f: nat -> V) :
   Envr V := fold_right (fun z env => updateE env z (f z)) g zs.    
+
+Definition map_updateEO {V: Type} (g: Envr V) (zs: list nat)
+           (f: nat -> option V) :
+  Envr V := fold_right (fun z env => updateEO env z (f z)) g zs.    
 
 Inductive disjoint {V: Type} (m1 m2: Envr V) : Prop :=
    disjoint1 : (forall x: nat, or (findE m1 x = None) (findE m2 x = None)) -> 
@@ -477,12 +486,11 @@ Definition TEnv : Type := list (task_id * Task_info).
 Definition JEnv : Type := list (job_id * Job_info).
 
 Record FInfo : Type := FI {
-                            JId : job_id ;
                             TInf : Task_info ;
                             JInf : Job_info ;
                          }.
 
-Definition FEnv : Type := list FInfo.
+Definition FEnv : Type := Envr FInfo.
 
 Definition taqs_type := core_id -> list task_id.
 
@@ -499,12 +507,12 @@ Definition lrqq_type := res_id -> list (job_id * time).
 
 (* job full info (includes task info) *)
 Definition Full_info (tenv: TEnv) (env: JEnv) (j: job_id) :
-  option FInfo :=
+  option (job_id * FInfo) :=
   match (findE env j) with
   | None => None
   | Some x => match findE tenv (ji_task_id x) with
               | None => None
-              | Some y => Some (FI j y x) end end.            
+              | Some y => Some (j, (FI y x)) end end.            
 
 (* job id list, without duplicates *)
 Definition job_id_list  (env: JEnv): list job_id :=
@@ -520,20 +528,20 @@ Fixpoint nodupE {A} (env: Envr A) : Envr A :=
   unoptionE (map (fun x => (x, findE env x)) ls).
 
 Definition destFEnv (fenv: FEnv) : JEnv * TEnv :=
-  (map (fun x => (JId x, JInf x)) fenv,
-  nodupE (map (fun x => (ji_task_id (JInf x), TInf x)) fenv)).
+  (map (fun x => (fst x, JInf (snd x))) fenv,
+  nodupE (map (fun x => (ji_task_id (JInf (snd x)), TInf (snd x))) fenv)).
 
 
 Definition ActJobQs (fenv: FEnv) : jaqs_type :=
-  fun c tsk => map JId 
-    (filter (fun x => andb (Nat.eqb (designated_core (JInf x)) c)
-                           (Nat.eqb (ji_task_id (JInf x)) tsk)) fenv).
+  fun c tsk => map fst 
+    (filter (fun x => andb (Nat.eqb (designated_core (JInf (snd x))) c)
+                           (Nat.eqb (ji_task_id (JInf (snd x))) tsk)) fenv).
 
 Definition LockReqQs (fenv: FEnv) : lrqq_type :=
   fun res => unoptionL
-               (map (fun x => let ls := lock_reqs (JInf x)
+               (map (fun x => let ls := lock_reqs (JInf (snd x))
                in match findE ls res with
-                  | Some t => Some (JId x, t)
+                  | Some t => Some (fst x, t)
                   | _ => None end) fenv).              
 
 
@@ -1135,14 +1143,274 @@ Definition QM_update_job_priorities (JP: JPSpec) :
        | SST x1 x2 x3 x4 x5 x6 x7 =>
          SST x1 (IQM_update_job_priorities JP x2) x3 x4 x5 x6 x7 end. 
 
-                       
+
+(***** Priority relation *********************************************)
+
+Definition compareP {A} (f: A -> option nat) (x y: A)
+           (k: comparison) : comparison :=
+  match (f x, f y) with
+  | (Some v, Some w) => compare v w
+  | (Some v, None) => Lt
+  | (None, Some w) => Gt
+  | (None, None) => k
+  end.                    
+  
+Definition comparePP {A} (ff: option (A -> option nat)) (x y: A)
+           (k: comparison) : comparison :=
+  match ff with
+  | None => k
+  | Some f => compareP f x y k
+  end.                   
+
+Definition compareB {A} (f: A -> nat) (x y: A) : comparison :=
+  compare (f x) (f y).                    
+
+Definition compareF {A} (f: A -> nat) (x y: A)
+           (k: comparison) : comparison :=
+  let v := compareB f x y in
+  match v with
+  | Eq => k
+  | _ => v
+  end.         
+
+Definition AbsP4Rel {A} (f1: option (A -> option nat))
+           (f2: A -> option nat) (f3 f4: A -> nat)
+           (x y: A) : comparison :=
+  comparePP f1 x y (compareP f2 x y (compareF f3 x y (compareB f4 x y))). 
+
+(* comparison function on full job infos.
+   total lexicographic order defined on 
+        1. optional task priority, 
+        2. job priority, 
+        3. arrival order, 
+        4. job id order *)
+Definition DPriorRel (TP: TPSpec)  
+           (j1 j2: (job_id * FInfo)) : comparison :=
+  AbsP4Rel (match TP with
+            | NoTP => None  
+            | _ => Some (fun x => task_priority (TInf (snd x))
+                                   (designated_core (JInf (snd x)))) end) 
+           (fun x => job_info_priority (JInf (snd x)))
+           (fun x => arrival_time (job (JInf (snd x))))
+           (fun x => fst x) j1 j2.
+
+(* j1 has higher priority than j2 (higher priority = lower value) *)
+Definition DHEqPrior (TP: TPSpec)    
+           (j1 j2: (job_id * FInfo))  : bool :=
+  match (DPriorRel TP j1 j2) with
+  | Gt => false
+  | _ => true               
+  end.          
+
+(**** Sorting jobs ***************************************************)
+(*
+(* job full info (includes task info) *)
+Definition Full_info (tenv: TEnv) (env: JEnv) (j: job_id) :
+  option FInfo :=
+  match (findE env j) with
+  | None => None
+  | Some x => match findE tenv (ji_task_id x) with
+              | None => None
+              | Some y => Some (j, (y, x)) end end.            
+
+(* job id list, without duplicates *)
+Definition job_id_list  (env: JEnv): list job_id :=
+  nodup Nat.eq_dec (map fst env).
+
+(* job full info list.
+   requires removing duplicates from env *)
+Definition FEnv (tenv: TEnv) (env: JEnv) :
+  list (job_id * (Task_info * Job_info)) :=
+  unoptionL (map (Full_info tenv env) (job_id_list env)).
+*)
+
+(* quick sort *)
+Fixpoint qsort {A} (f: A -> A -> bool) (ls: list A) : list A :=
+  match ls with
+  | nil => nil
+  | x :: xs => let ys := qsort f xs in 
+               let xs1 := filter (fun y => Bool.eqb (f x y) true) ys in
+               let xs2 := filter (fun y => Bool.eqb (f x y) false) ys in
+               xs1 ++ (x :: xs2) end.
+
+(*
+Fixpoint qsort {A} (f: A -> A -> bool) (ls: list A) : list A :=
+  match ls with
+  | nil => nil
+  | x :: xs => let xs1 := filter (fun y => Bool.eqb (f x y) true) xs in
+               let xs2 := filter (fun y => Bool.eqb (f x y) false) xs in
+               (qsort f xs1) ++ (x :: qsort f xs2) end.
+ *)
+
+(* sorted job full infos *)
+Definition SortedFEnv (TP: TPSpec) (tenv: TEnv) (env: JEnv) : 
+  FEnv :=
+  qsort (DHEqPrior TP) (mkFEnv tenv env).
+
+Definition GlobalSelectedFEnv (TP: TPSpec)
+           (tenv: TEnv) (env: JEnv)
+           (cex: cex_type) (cs: list core_id) :
+  FEnv * FEnv :=
+  partition (fun x => is_executing cex cs (fst x)) (SortedFEnv TP tenv env).
+
+
+(* need to delete completed jobs from the env *)
+
+Definition job_continue_exec 
+           (xs: FEnv)
+           (cex: cex_type) (c: core_id) : bool :=
+  match (cex c) with
+  | Some (j, _) => match (findE xs j) with
+              | Some _ => true
+              | _ => false end
+  | _ => false end.
+
+Definition continue_cores (cs: list core_id)
+           (xs: FEnv)
+           (cex: cex_type) : list core_id :=
+  filter (job_continue_exec xs cex) cs.
+
+Definition switch_cores (cs: list core_id)
+           (xs: FEnv)
+           (cex: cex_type) : list core_id :=
+  filter (fun x => negb (job_continue_exec xs cex x)) cs.
+
+Fixpoint zip {A B} (ls1: list A) (ls2: list B) : list (A * B) :=
+  match (ls1, ls2) with
+  | (x :: xs, y :: ys) => (x, y) :: zip xs ys
+  | _ => nil
+  end.         
+
+Definition Scheduled (cs: list core_id)
+           (xs ws: FEnv)
+           (cex: cex_type) :
+  list (core_id * (task_id * job_id)) :=
+  zip (switch_cores cs xs cex)
+      (map (fun x => (ji_task_id (JInf (snd x)), (fst x))) ws).
+
+
+(**** Selection function (for partitioned) *************)
+
+(* select job with highest proprity from list js *)
+Fixpoint max_prior (TP: TPSpec)    
+         (tenv: TEnv) (env: JEnv) (js: list job_id) :
+  option (job_id * FInfo) := match js with
+              | nil => None  
+              | x :: xs => let q := Full_info tenv env x in
+                           match (max_prior TP tenv env xs,
+                                  q) with
+                           | (None, Some y) => Some y 
+                           | (Some p, None) => Some p
+                           | (None, None) => None                         
+                           | (Some p, Some z) =>
+                             match (DHEqPrior TP p z) with
+                             | true => Some p
+                             | false => Some z end
+                           end
+             end.                
+
+
+(**** Scheduling manager (Global) ***************************************)
+
+Definition Global_SchedAndPreempt 
+           (ls: list (core_id * (job_id * task_id)))
+           (cex: cex_type) (c: core_id) :
+  (option (job_id * task_id) * option (job_id * core_id)) :=
+  match (cex c, findE ls c) with
+           | (Some (j1, _), Some j2) => (Some j2, Some (j1, c))
+           | (Some j, None) => (Some j, None)
+           | _ => (None, None) end.            
+
+(*
+Definition Global_SchedAndPreempt (cs: list core_id) 
+           (xs: list (job_id * (Task_info * Job_info)))
+           (ws: list (job_id * (Task_info * Job_info)))
+           (cex: cex_type)  :
+  core_id -> (option job_id * option job_id) :=
+  let ls := Scheduled cs xs ws cex in
+  fun c => match (cex c, findE ls c) with
+           | (x, Some j2) => (Some j2, x)
+           | (Some j, None) => (Some j, None)
+           | _ => (None, None) end.            
+*)
+
+Definition Global_updateExec
+           (f: core_id -> (option (job_id * task_id) *
+                           option (job_id * core_id))) :
+  cex_type := fun c => fst (f c).
+  
+Definition Global_preempt (cs: list core_id)
+           (f: core_id -> (option (job_id * task_id)
+                           * option (job_id * core_id))) :
+  list (job_id * core_id) :=
+          unoptionL (map (fun c => snd (f c)) cs).
+
+(* xs: higher-priority running jobs.
+   ws: higher-priority ready jobs. 
+   returns updated currently executing and list of preempted jobs *)
+Definition ScheduleAndPreempt (cs: list core_id)
+           (xs ws: FEnv)
+           (cex: cex_type) : cex_type *  list (job_id * core_id) :=
+  let ls := Scheduled cs xs ws cex in
+  let f := Global_SchedAndPreempt ls cex in
+  let x1 := Global_updateExec f in
+  let x2 := Global_preempt cs f in
+  (x1, x2).
+
+Definition ISM_ScheduleAndPreempt (TP: TPSpec) (cs: list core_id)
+           (tenv: TEnv) (env: JEnv)
+           (cex: cex_type) : cex_type * list (job_id * core_id) :=
+  let pr := GlobalSelectedFEnv TP tenv env cex cs in
+  ScheduleAndPreempt cs (fst pr) (snd pr) cex.
+
+Definition update_et_and_rb (JP: JPSpec) (rb fb: option nat) (et0 et: option time) (b: bool) :
+  option nat * option time :=
+  match (JP, rb) with
+  | (RR _, Some x) => if (Nat.eqb x 0) then (fb, et) else (rb, et0)
+  | _ => if b then (rb, et0) else (rb, et) end.                                                      
+                                                                
+
+Definition update_enq_time_and_rem_budg (JP: JPSpec) (t: time) (ji: Job_info) : Job_info :=
+  match ji with
+  | JFI x1 x2 x3 x4 x5 fb et rb x9 x10 x11 =>
+    let p := update_et_and_rb JP rb fb et (Some t) (blocked ji) in
+    let n_rb := fst p in
+    let n_et := snd p in 
+    JFI x1 x2 x3 x4 x5 fb n_et n_rb x9 x10 x11 end.
+
+Definition update_enq_time_and_rem_budg_A (JP: JPSpec) (t: time) (env: JEnv) (j: job_id) : option Job_info :=
+  match (findE env j) with
+  | Some x => Some (update_enq_time_and_rem_budg JP t x)
+  | _ => None end.                                  
+
+Definition update_info_preempted (JP: JPSpec) (t: time) (env: JEnv) (ls: list job_id) : JEnv :=
+  map_updateEO env ls (update_enq_time_and_rem_budg_A JP t env). 
+  
+Definition ISM_schedule (TP: TPSpec) (JP: JPSpec) (cs: list core_id) (t: time)
+           (tenv: TEnv) (env: JEnv)
+           (cex: cex_type) : (cex_type * JEnv) :=
+  let pp :=  ISM_ScheduleAndPreempt TP cs tenv env cex in
+  let env1 := update_info_preempted JP t env (map fst (snd pp)) in
+  (fst pp, env1).
+
+Definition SM_schedule (TP: TPSpec) (JP: JPSpec) (cs: list core_id) :
+  SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 =>
+               let pp := ISM_schedule TP JP cs x3 x1 x2 x6 in
+               SST x1 (snd pp) x3 x4 x5 (fst pp) x7 end. 
+
+
+
 (********* Lock manager ************************************************)
 
 (*** adding lock requests *)
 
-Definition filter_lock_req : LEvent -> list (res_id * job_id) :=
+Definition disc_levent : LEvenv -> 
+
+Definition filter_lock_req : LEvent -> (job_id * list res_id) :=
   fun lev => match lev with
-             | LR r j => [(r, j)]
+             | LR rs j => [(j, rs)]
              | _ => [] end.              
 
 (* filter lock request from the events *)
@@ -1342,225 +1610,6 @@ Definition LM_main (cs: list core_id) (rs: list res_id) :
     (Seq (LM_delete_lock_reqs cs rs xs)
          (LM_add_relings cs rs xs)) sst.
 
-
-(***** Priority relation *********************************************)
-
-Definition compareP {A} (f: A -> option nat) (x y: A)
-           (k: comparison) : comparison :=
-  match (f x, f y) with
-  | (Some v, Some w) => compare v w
-  | (Some v, None) => Lt
-  | (None, Some w) => Gt
-  | (None, None) => k
-  end.                    
-  
-Definition comparePP {A} (ff: option (A -> option nat)) (x y: A)
-           (k: comparison) : comparison :=
-  match ff with
-  | None => k
-  | Some f => compareP f x y k
-  end.                   
-
-Definition compareB {A} (f: A -> nat) (x y: A) : comparison :=
-  compare (f x) (f y).                    
-
-Definition compareF {A} (f: A -> nat) (x y: A)
-           (k: comparison) : comparison :=
-  let v := compareB f x y in
-  match v with
-  | Eq => k
-  | _ => v
-  end.         
-
-Definition AbsP4Rel {A} (f1: option (A -> option nat))
-           (f2: A -> option nat) (f3 f4: A -> nat)
-           (x y: A) : comparison :=
-  comparePP f1 x y (compareP f2 x y (compareF f3 x y (compareB f4 x y))). 
-
-(* comparison function on full job infos.
-   total lexicographic order defined on 
-        1. optional task priority, 
-        2. job priority, 
-        3. arrival order, 
-        4. job id order *)
-Definition DPriorRel (TP: TPSpec)  
-           (j1 j2: (job_id * (Task_info * Job_info))) : comparison :=
-  AbsP4Rel (match TP with
-            | NoTP => None  
-            | _ => Some (fun x => task_priority (fst (snd x))
-                                   (current_job_core (snd (snd x)))) end)  
-           (fun x => job_priority_info (snd (snd x)))
-           (fun x => arrival_time (job (snd (snd x))))
-           (fun x => fst x) j1 j2.
-
-(* j1 has higher priority than j2 (higher priority = lower value) *)
-Definition DHEqPrior (TP: TPSpec)    
-           (j1 j2: (job_id * (Task_info * Job_info)))  : bool :=
-  match (DPriorRel TP j1 j2) with
-  | Gt => false
-  | _ => true               
-  end.          
-
-(**** Sorting jobs ***************************************************)
-
-(* job full info (includes task info) *)
-Definition Full_info (tenv: TEnv) (env: JEnv) (j: job_id) :
-  option (job_id * (Task_info * Job_info)) :=
-  match (findE env j) with
-  | None => None
-  | Some x => match findE tenv (ji_task_id x) with
-              | None => None
-              | Some y => Some (j, (y, x)) end end.            
-
-(* job id list, without duplicates *)
-Definition job_id_list  (env: JEnv): list job_id :=
-  nodup Nat.eq_dec (map fst env).
-
-(* job full info list.
-   requires removing duplicates from env *)
-Definition FEnv (tenv: TEnv) (env: JEnv) :
-  list (job_id * (Task_info * Job_info)) :=
-  unoptionL (map (Full_info tenv env) (job_id_list env)).
-
-(* quick sort *)
-Fixpoint qsort {A} (f: A -> A -> bool) (ls: list A) : list A :=
-  match ls with
-  | nil => nil
-  | x :: xs => let ys := qsort f xs in 
-               let xs1 := filter (fun y => Bool.eqb (f x y) true) ys in
-               let xs2 := filter (fun y => Bool.eqb (f x y) false) ys in
-               xs1 ++ (x :: xs2) end.
-
-(*
-Fixpoint qsort {A} (f: A -> A -> bool) (ls: list A) : list A :=
-  match ls with
-  | nil => nil
-  | x :: xs => let xs1 := filter (fun y => Bool.eqb (f x y) true) xs in
-               let xs2 := filter (fun y => Bool.eqb (f x y) false) xs in
-               (qsort f xs1) ++ (x :: qsort f xs2) end.
- *)
-
-(* sorted job full infos *)
-Definition SortedFEnv (TP: TPSpec) (tenv: TEnv) (env: JEnv) : 
-  list (job_id * (Task_info * Job_info)) :=
-  qsort (DHEqPrior TP) (FEnv tenv env).
-
-Definition GlobalSelectedFEnv (TP: TPSpec)
-           (tenv: TEnv) (env: JEnv)
-           (cex: cex_type) (cs: list core_id) :
-  list (job_id * (Task_info * Job_info)) *
-      list (job_id * (Task_info * Job_info)):=
-  partition (fun x => is_executing cex cs (fst x)) (SortedFEnv TP tenv env).
-
-
-(* need to delete completed jobs from the env *)
-
-Definition job_continue_exec 
-           (xs: list (job_id * (Task_info * Job_info)))
-           (cex: cex_type) (c: core_id) : bool :=
-  match (cex c) with
-  | Some j => match (findE xs j) with
-              | Some _ => true
-              | _ => false end
-  | _ => false end.
-
-Definition continue_cores (cs: list core_id)
-           (xs: list (job_id * (Task_info * Job_info)))
-           (cex: cex_type) : list core_id :=
-  filter (job_continue_exec xs cex) cs.
-
-Definition switch_cores (cs: list core_id)
-           (xs: list (job_id * (Task_info * Job_info)))
-           (cex: cex_type) : list core_id :=
-  filter (fun x => negb (job_continue_exec xs cex x)) cs.
-
-Fixpoint zip {A B} (ls1: list A) (ls2: list B) : list (A * B) :=
-  match (ls1, ls2) with
-  | (x :: xs, y :: ys) => (x, y) :: zip xs ys
-  | _ => nil
-  end.         
-
-Definition Scheduled (cs: list core_id)
-           (xs: list (job_id * (Task_info * Job_info)))
-           (ws: list (job_id * (Task_info * Job_info)))
-           (cex: cex_type) :
-  list (core_id * (task_id * job_id)) :=
-  zip (switch_cores cs xs cex)
-      (map (fun x => (ji_task_id (snd (snd x)), (fst x))) ws).
-
-
-(**** Selection function (for partitioned) *************)
-
-(* select job with highest proprity from list js *)
-Fixpoint max_prior (TP: TPSpec)    
-         (tenv: TEnv) (env: JEnv) (js: list job_id) :
-  option (job_id * (Task_info * Job_info)) := match js with
-              | nil => None  
-              | x :: xs => let q := Full_info tenv env x in
-                           match (max_prior TP tenv env xs,
-                                  q) with
-                           | (None, Some y) => Some y 
-                           | (Some p, None) => Some p
-                           | (None, None) => None                         
-                           | (Some p, Some z) =>
-                             match (DHEqPrior TP p z) with
-                             | true => Some p
-                             | false => Some z end
-                           end
-             end.                
-
-
-(**** Scheduling manager (Global) ***************************************)
-
-Definition Global_SchedAndPreempt 
-           (ls: list (core_id * (task_id * job_id)))
-           (cex: cex_type) (c: core_id) :
-  (option job_id * option (job_id * core_id)) :=
-  match (cex c, findE ls c) with
-           | (Some j1, Some j2) => (Some j2, Some (j1, c))
-           | (Some j, None) => (Some j, None)
-           | _ => (None, None) end.            
-
-(*
-Definition Global_SchedAndPreempt (cs: list core_id) 
-           (xs: list (job_id * (Task_info * Job_info)))
-           (ws: list (job_id * (Task_info * Job_info)))
-           (cex: cex_type)  :
-  core_id -> (option job_id * option job_id) :=
-  let ls := Scheduled cs xs ws cex in
-  fun c => match (cex c, findE ls c) with
-           | (x, Some j2) => (Some j2, x)
-           | (Some j, None) => (Some j, None)
-           | _ => (None, None) end.            
-*)
-
-Definition Global_updateExec
-           (f: core_id -> (option job_id * option (job_id * core_id))) :
-  cex_type := fun c => fst (f c).
-  
-Definition Global_preempt (cs: list core_id)
-           (f: core_id -> (option job_id * option (job_id * core_id))) :
-  list (job_id * core_id) :=
-          unoptionL (map (fun c => snd (f c)) cs).
-
-(* xs: higher-priority running jobs.
-   ws: higher-priority ready jobs. 
-   returns updated currently executing and list of preempted jobs *)
-Definition ScheduleAndPreempt (cs: list core_id)
-           (xs: list (job_id * (Task_info * Job_info)))
-           (ws: list (job_id * (Task_info * Job_info)))
-           (cex: cex_type) : cex_type *  list (job_id * core_id) :=
-  let ls := Scheduled cs xs ws cex in
-  let f := Global_SchedAndPreempt ls cex in
-  let x1 := Global_updateExec f in
-  let x2 := Global_preempt cs f in
-  (x1, x2).
-
-Definition ISM_ScheduleAndPreempt (TP: TPSpec) (cs: list core_id)
-           (tenv: TEnv) (env: JEnv)
-           (cex: cex_type) : cex_type *  list (job_id * core_id) :=
-  let pr := GlobalSelectedFEnv TP tenv env cex cs in
-  ScheduleAndPreempt cs (fst pr) (snd pr) cex.
 
 
 
