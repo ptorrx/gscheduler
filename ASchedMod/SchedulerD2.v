@@ -355,7 +355,8 @@ Definition ifdefelse {A} (p: option A) (y: A) : A :=
     | None => y end.
 
 
-(***********************************************************************************)
+(******************************************************************************)
+(******************************************************************************)
 
 (*** BASIC MODEL COMPONENTS *)
 
@@ -455,16 +456,38 @@ Record Lock_info : Type := LFI {
             | _ => true end ;
   }.                               
 
+Record Sched_info : Type := SFI {
+  (* 3: core on which the job is either executing or due to execute *)
+  si_designated_core : core_id ;
+                                
+  (* 5: *)
+  si_job_info_priority : option nat ; 
+
+  (* 6: *)
+  si_job_info_budget : option duration ;  
+  }.                              
+
+Record Time_info : Type := MFI {
+  (* 7: *)
+  ti_last_ready_enqueued : option instant ;
+
+  (* 8: *)
+  ti_rem_budget : option duration ;
+
+  (* 9: *)
+  ti_rec_service : duration ;      
+
+  (* 10: *)
+  ti_CurTime : instant ;
+  }.
+                               
+
 Record Task_dep_info : Type := TDI { 
   td_deadline : duration ;
   td_cost : duration ;
 
   td_np_slices : list (time * time) ;
   td_cr_secs : list (list res_id * time * time) ; 
-  
-(*  td_jtask_priority : core_id -> option nat ; 
-  td_jtask_budget : core_id -> option duration ;
-*)
   }.
                                    
 Record Job_info : Type := JFI {
@@ -474,38 +497,37 @@ Record Job_info : Type := JFI {
   (* 2: job arrival synchronised with scheduling cycle *) 
   sync_arrival : instant ;
 
-  (** MUTABLE INFO *)
-  (* 3: core on which the job is either executing or due to execute *)
-  designated_core : core_id ;                            
+  (* MUTABLE *)
+  (* 3: SCHEDULING MANAGER *)
+  sched_info : Sched_info ;                            
 
-  (* 4: LOCK MANAGED INFO *)
+  (* 4: LOCK MANAGED *)
   locking_info : Lock_info ;
  
-  (** SCHEDULING MANAGER INFO *)
-  (* 5: *)
-  job_info_priority : option nat ; 
-
-  (* 6: *)
-  job_info_budget : option duration ;  
-
-  (** TIME MANAGER INFO *)
-  (* 7: *)
-  last_ready_enqueued : option instant ;
-
-  (* 8: *)
-  rem_budget : option duration ;
-
-  (* 9: *)
-  rec_service : duration ;      
-
-  (* 10: *)
-  CurTime : instant ;
-
-  (* 11: INFO DEPENDING ON TASK ENVIRONMENT *)
+  (* 5: TIME MANAGER *)
+  time_info : Time_info ; 
+  
+  (* 6:: INFO DEPENDING ON TASK ENVIRONMENT *)
   td_info : Task_dep_info ;
   
   (** DERIVED *)
+  (* scheduling manager *)
+  designated_core : core_id := si_designated_core sched_info ;
+                                
+  job_info_priority : option nat := si_job_info_priority sched_info ; 
 
+  job_info_budget : option duration := si_job_info_budget sched_info ;  
+
+  (* time manager *)
+  last_ready_enqueued : option instant := ti_last_ready_enqueued time_info ;
+
+  rem_budget : option duration := ti_rem_budget time_info ;
+
+  rec_service : duration := ti_rec_service time_info ;      
+
+  CurTime : instant := ti_CurTime time_info ;
+
+  (* lock manager *)
   lock_reqs : list (res_id * time) := li_lock_reqs locking_info ;
                                
   has_locks : list (res_id * time) := li_has_locks locking_info ;  
@@ -517,17 +539,19 @@ Record Job_info : Type := JFI {
   
   blocking : bool := li_blocking locking_info ;
 
-  (* inherited from task and job records *)
+  (* inherited job records *)
   incoming_core : core_id := arrival_core job ;
 
   ji_task_id : task_id := x_task (xjob job) ;
-  
+
+  (* task dependent *)
   deadline : duration := td_deadline td_info ;
   cost : duration := td_cost td_info ;
 
   np_slices : list (time * time) := td_np_slices td_info ;
   cr_secs : list (list res_id * time * time) := td_cr_secs td_info ; 
-  
+
+  (* computed *)
   abs_deadline : nat := sync_arrival + deadline ;
   jitter := sync_arrival - arrival_time job ; 
 
@@ -537,7 +561,6 @@ Record Job_info : Type := JFI {
                   | 0 => true
                   | _ => false end ;           
 
-  (* priority for LLF (DTM) *)
   latency : duration := abs_deadline - CurTime ;
   laxity : duration := latency - due_service ;  
   }.
@@ -691,6 +714,9 @@ Record SchedState : Type := SST {
 (* 7: locked resources *)  
   locked_res : lrss_type ;
 
+(* 8: task policy *)
+  task_pspec : TPSpec ;   
+
 (* DERIVED *)  
 
 (* full environment *)  
@@ -707,9 +733,12 @@ Record SchedState : Type := SST {
 (* active task queues (for TDMA) *)  
   active_task_queues : taqs_type := act_task_qs task_env ;
 
-(* TDMA task priority *)  
-  tdma_priority : task_id -> core_id -> option nat :=
-    comp_TDMA_priority active_task_queues active_tasks ;
+(* TDMA or FP task priority *)  
+  tsk_priority : task_id -> core_id -> option nat :=
+    match task_pspec with
+    | TDMA _ => comp_TDMA_priority active_task_queues active_tasks
+    | FP prt => prt
+    | NoTP => No2Map end ;
     
 (* lock requests *)  
   lock_req_queues : lrqq_type := LockReqQs full_env ; 
@@ -731,7 +760,7 @@ Record ModelFrame : Type := MF {
   sched_state : SchedState ;
   }.
 
-(****************************************************************)
+(***********************************************************************)
 
 (*** Sequencing *)
 
@@ -847,25 +876,25 @@ Definition IMODEL_init_task_policy
            (env: TEnv) : TEnv :=
     mapE2 (init_task_info_policy w) env. 
 
-Definition IMODEL_init_TaskPolicy (sst : SchedState) (P: PSpec) :
+Definition IMODEL_init_TaskPolicy (sst : SchedState) (P: TPSpec) :
   TaskPolicy :=
+  let tp := tsk_priority sst in 
   match P with
-  | TP (TDMA bdg) => TSP (tdma_priority sst) bdg 
-  | TP (FP prt) => TSP prt No2Map
-  | JP (RR bdg) => TSP No2Map bdg
+  | TDMA bdg => TSP tp bdg 
+  | FP prt => TSP tp No2Map
   | _ => NoTaskPolicy                
   end.                           
 
 (* MODEL: initialize the model with a task scheduling policy, by
   updating the task environment with it. Only for the initialisation
   of the scheduler, with task policies or RR *) 
-Definition MODEL_init_task_policy (P: PSpec) :
+Definition MODEL_init_task_policy :
   SchedState -> SchedState := fun sst =>
-      let tp := IMODEL_init_TaskPolicy sst P in
-      let f := IMODEL_init_task_policy tp in                           
+      let tp := IMODEL_init_TaskPolicy sst in
+      let f := fun P => IMODEL_init_task_policy (tp P) in                           
       match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 =>
-               SST (f x1) x2 x3 x4 x5 x6 x7 end.    
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+               SST (f x8 x1) x2 x3 x4 x5 x6 x7 x8 end.    
 
 
 (******* Time manager *********************************************)
@@ -873,8 +902,8 @@ Definition MODEL_init_task_policy (P: PSpec) :
 Definition TM_update_time (t: time) :
   SchedState -> SchedState :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 =>
-               SST x1 x2 t (t - x3) x5 x6 x7 end. 
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+               SST x1 x2 t (t - x3) x5 x6 x7 x8 end. 
 
 (******** Arrival manager *****************************************)
 
@@ -884,12 +913,12 @@ Definition TM_update_time (t: time) :
 
 Definition fill_in_td_info' (ti: Task_info) (ji: Job_info) : Job_info :=
   match (ti, ji) with
-  | (TFI y1 y2 y3 y4 y5 y6, JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 tdi) =>
+  | (TFI y1 y2 y3 y4 y5 y6, JFI x1 x2 x3 x4 x5 tdi) =>
     match (y1, x1) with
     | (XT w1 w2 w3 w4 w5, TJ z1 z2 (XJ v1 v2 v3 v4 v5)) => 
         let tdi' := TDI (ifdefelse v2 w2)
                         (ifdefelse v3 w3) (ifdefelse v4 w4) (ifdefelse v5 w5) in
-        JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 tdi' end end.
+        JFI x1 x2 x3 x4 x5 tdi' end end.
 
 Definition fill_in_td_info (tsk: Task) (j: XJob) : Task_dep_info :=
     match (tsk, j) with
@@ -900,35 +929,44 @@ Definition fill_in_td_info (tsk: Task) (j: XJob) : Task_dep_info :=
 (* Job_info initialisation for each job: arrival time is t (the
    activation time), current core is the arrival core, copying in task
    info from the task env, no priority, no budget, enqueing time is t,
-   no remaining budget, 0 received service, current time is t *)
-Definition init_job_entry (tenv: TEnv) (t: time) 
+   no remaining budget, 0 received service, current time is t 
+    RR !!!!
+ *)
+
+Definition CorePol : Type := FEnv -> task_id -> core_id -> core_id.
+
+Definition init_job_entry (P: JPSpec) (C: CorePol) (tenv: TEnv) (env: JEnv) (t: time) 
            (x: job_id * TJob) : option (job_id * Job_info) :=
   let tj := snd x in
-  let c := arrival_core tj in
   let tid := tjob_task_id tj in
+  let c := C (mkFEnv tenv env) tid (arrival_core tj) in
   let mt := findE tenv tid in
   let li := LFI nil nil nil in
+  let fbf := match P with
+            | RR bdg => bdg
+            | _ => fun _ _ => None end in              
   match mt with
-  | Some tsk => let tdi := fill_in_td_info (basic_task tsk) (xjob tj) in  
-         Some (fst x, JFI tj t c li None None (Some t) None 0 t tdi)
+  | Some tsk => let tdi := fill_in_td_info (basic_task tsk) (xjob tj) in
+                let fb := fbf tid c in  
+         Some (fst x, JFI tj t (SFI c None fb) li (MFI (Some t) fb 0 t) tdi)
   | _ => None end.
                      
 (* updates the job environment with the new arrivals;
    NOTE: needs to be checked that there are no id conflicts *)
-Definition IAM_job_env_add_news (t: time) (tenv: TEnv) (env: JEnv)
+Definition IAM_job_env_add_news (P: JPSpec) (C: CorePol) (t: time) (tenv: TEnv) (env: JEnv)
            (arvs: arvs_type) : JEnv :=
   let arvs1 := concat (map snd arvs) in
-  let arvs2 := map (init_job_entry tenv t) arvs1 in
+  let arvs2 := map (init_job_entry P C tenv env t) arvs1 in
   let arvs3 := unoptionL arvs2 in
   arvs3 ++ env.
 
 (* Initial update of the job environment, by adding the freshly
    initialised new arrivals *)
-Definition AM_job_env_add_news (arvs: arvs_type) :
+Definition AM_job_env_add_news (P: JPSpec) (C: CorePol) (arvs: arvs_type) :
   SchedState -> SchedState :=
   fun sst => match sst with
-       | SST x1 x2 x3 x4 x5 x6 x7 =>
-         SST x1 (IAM_job_env_add_news x3 x1 x2 arvs) x3 x4 x5 x6 x7 end. 
+       | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+         SST x1 (IAM_job_env_add_news P C x3 x1 x2 arvs) x3 x4 x5 x6 x7 x8 end. 
 
 
 (******** TDMA budget manager ***************************************)
@@ -1037,13 +1075,13 @@ Definition update_job_rem_budget
            (d: duration) (js: list job_id) 
            (j: job_id) (ji: Job_info) :
   Job_info := match ji with
-               | JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 =>
-                 JFI x1 x2 x3 x4 x5 x6 x7 
-                     (match x8 with
+               | JFI x1 x2 x3 x4 (MFI w1 w2 w3 w4) x6 =>
+                 JFI x1 x2 x3 x4 (MFI w1  
+                     (match w2 with
                                 | Some y => match (inList js j) with
                                             | true => Some (y - d)
                                             | _ => Some y end
-                                | _ => None end) x9 x10 x11 end.
+                                | _ => None end) w3 w4) x6 end.
 
 Definition IQM_update_rem_budget (cs: list core_id)
            (lastSl: duration) (env: JEnv)
@@ -1116,8 +1154,8 @@ Definition Job_policy (JP: JPSpec) (env: JEnv) : job_id -> option nat :=
 Definition IQM_update_job_priority (JP: JPSpec) (env: JEnv)
             (k: job_id) (ki: Job_info) : Job_info :=
   match ki with
-  | JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 x11 =>
-     JFI x1 x2 x3 x4 (Job_policy JP env k) x6 x7 x8 x9 x10 x11
+  | JFI x1 x2 (SFI w1 w2 w3) x4 x5 x6 =>
+     JFI x1 x2 (SFI w1 (Job_policy JP env k) w3) x4 x5 x6 
   end.
 
 Definition IQM_update_job_priorities (JP: JPSpec) (env: JEnv) : JEnv :=
@@ -1279,11 +1317,11 @@ Definition update_et_and_rb (JP: JPSpec) (rb fb: option nat) (et0 et: option tim
 
 Definition update_enq_time_and_rem_budg (JP: JPSpec) (t: time) (ji: Job_info) : Job_info :=
   match ji with
-  | JFI x1 x2 x3 x4 x5 fb et rb x9 x10 x11 =>
+  | JFI x1 x2 (SFI w1 w2 fb) x4 (MFI et rb z1 z2) x6 =>
     let p := update_et_and_rb JP rb fb et (Some t) (blocked ji) in
     let n_rb := fst p in
     let n_et := snd p in 
-    JFI x1 x2 x3 x4 x5 fb n_et n_rb x9 x10 x11 end.
+    JFI x1 x2 (SFI w1 w2 fb) x4 (MFI n_et n_rb z1 z2) x6 end.
 
 Definition update_enq_time_and_rem_budg_A (JP: JPSpec) (t: time) (env: JEnv) (j: job_id) : option Job_info :=
   match (findE env j) with
