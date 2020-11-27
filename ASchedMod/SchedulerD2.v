@@ -49,19 +49,6 @@ Definition Envr (V: Type) : Type := list (nat * V).
 
 Definition emptyE {V: Type}: Envr V := nil.
 
-(*
-Definition overrideE {V: Type}  
-    (f1 f2: Envr V) : Envr V := app f1 f2.
-
-Definition updateE {V: Type} (g: Envr V) (z: nat) (t: V) :
-    Envr V := cons (z, t) g.
-
-Definition map_updateE {V: Type} (g: Envr V) (z: nat) (f: V -> V) :
-  Envr V := match findE g z with
-            | Some x => updateE g z (f x)
-            | None => g end.               
-*)
-
 Definition updateE {V: Type} (g: Envr V) (z: nat) (t: V) :
     Envr V := map (fun x => if (Nat.eqb (fst x) z) then (fst x, t) else x) g.
 
@@ -116,7 +103,7 @@ Inductive includeEnv {V: Type} (m1 m2: Envr V) : Prop :=
                                  (findE m1 x = findE m2 x)) -> 
                    includeEnv m1 m2.
 
-(* Check list_eq_dec. *)
+(* Check list_eq_dec *)
 Definition env_OK {V: Type} (m: Envr V) : bool :=
   let ls := map fst m in
   let ms := nodup Nat.eq_dec ls in
@@ -144,6 +131,10 @@ Definition unoptionE {K V} (ls: GEnvr K (option V)) : GEnvr K V :=
 Definition unoptionL {V: Type} (ls: list (option V)) : list V :=
   @fold_right (list V) (option V)
   (fun x k => match x with | Some y => y :: k | _ => k end) nil ls. 
+
+Definition nodupE {A} (env: Envr A) : Envr A :=
+  let ls := map fst env in
+  unoptionE (map (fun x => (x, findE env x)) ls).
 
 Definition opt_bind_env {V1 V2: Type} (env: Envr V1)
            (f: V1 -> option V2) : job_id -> (option V2) :=
@@ -198,6 +189,48 @@ Definition findE4PMap {A B} (f: A -> option nat) (env: Envr B) (x: A) :
               | _ => None end.
 
 
+Fixpoint zip {A B} (ls1: list A) (ls2: list B) : list (A * B) :=
+  match (ls1, ls2) with
+  | (x :: xs, y :: ys) => (x, y) :: zip xs ys
+  | _ => nil
+  end.         
+
+(* quick sort *)
+Fixpoint qsort {A} (f: A -> A -> bool) (ls: list A) : list A :=
+  match ls with
+  | nil => nil
+  | x :: xs => let ys := qsort f xs in 
+               let xs1 := filter (fun y => Bool.eqb (f x y) true) ys in
+               let xs2 := filter (fun y => Bool.eqb (f x y) false) ys in
+               xs1 ++ (x :: xs2) end.
+
+Definition compareP {A} (f: A -> option nat) (x y: A)
+           (k: comparison) : comparison :=
+  match (f x, f y) with
+  | (Some v, Some w) => compare v w
+  | (Some v, None) => Lt
+  | (None, Some w) => Gt
+  | (None, None) => k
+  end.                    
+  
+Definition comparePP {A} (ff: option (A -> option nat)) (x y: A)
+           (k: comparison) : comparison :=
+  match ff with
+  | None => k
+  | Some f => compareP f x y k
+  end.                   
+
+Definition compareB {A} (f: A -> nat) (x y: A) : comparison :=
+  compare (f x) (f y).                    
+
+Definition compareF {A} (f: A -> nat) (x y: A)
+           (k: comparison) : comparison :=
+  let v := compareB f x y in
+  match v with
+  | Eq => k
+  | _ => v
+  end.         
+
 (*********************************************************************)
 
 Variant Res (T: Type) := OK (t: T) | Error (s: option nat). 
@@ -222,7 +255,6 @@ Fixpoint mapR {A B : Type} (f: A -> Res B) (ls: list A) : Res (list B) :=
   | nil => OK (list B) nil
   | x :: xs => liftR cons (f x) (mapR f xs)
   end.                   
-
 
 (************************************************************************)
 
@@ -322,7 +354,8 @@ Definition ifdefelse {A} (p: option A) (y: A) : A :=
     | Some x => x
     | None => y end.
 
-(********************************************************************)
+
+(***********************************************************************************)
 
 (*** BASIC MODEL COMPONENTS *)
 
@@ -435,18 +468,17 @@ Record Task_dep_info : Type := TDI {
   }.
                                    
 Record Job_info : Type := JFI {
-  (* 1: *)
+  (* 1: the job as it arrived *)
   job : TJob ;
 
-  (* 2: job arrival sync. with scheduling cycle *) 
+  (* 2: job arrival synchronised with scheduling cycle *) 
   sync_arrival : instant ;
 
   (** MUTABLE INFO *)
-  (* 3: *)
+  (* 3: core on which the job is either executing or due to execute *)
   designated_core : core_id ;                            
 
-  (* 4: *)
-(*  task_info : Task_info ; *)
+  (* 4: LOCK MANAGED INFO *)
   locking_info : Lock_info ;
  
   (** SCHEDULING MANAGER INFO *)
@@ -469,10 +501,10 @@ Record Job_info : Type := JFI {
   (* 10: *)
   CurTime : instant ;
 
-  (* 11: *)
+  (* 11: INFO DEPENDING ON TASK ENVIRONMENT *)
   td_info : Task_dep_info ;
   
-  (** derived *)
+  (** DERIVED *)
 
   lock_reqs : list (res_id * time) := li_lock_reqs locking_info ;
                                
@@ -496,10 +528,6 @@ Record Job_info : Type := JFI {
   np_slices : list (time * time) := td_np_slices td_info ;
   cr_secs : list (list res_id * time * time) := td_cr_secs td_info ; 
   
-(*  jtask_priority : option nat := td_jtask_priority td_info ; 
-  jtask_budget : option duration := td_jtask_budget td_info ;
-*)
-
   abs_deadline : nat := sync_arrival + deadline ;
   jitter := sync_arrival - arrival_time job ; 
 
@@ -514,26 +542,6 @@ Record Job_info : Type := JFI {
   laxity : duration := latency - due_service ;  
   }.
 
-(*
-  deadline : duration := ifdefelse 
-                          (x_deadline (xjob job))
-                          (task_deadline (basic_task task_info)) ;
-  cost : duration := ifdefelse 
-                       (x_cost (xjob job))
-                       (task_cost (basic_task task_info)) ;
-
-  np_slices : list (time * time) := ifdefelse
-             (job_np_slices (xjob job))                         
-             (task_np_slices (basic_task task_info) ;
-  cr_secs : list (list res_id * time * time) :=
-    task_cr_secs (basic_task task_info); 
-  
-  jtask_priority : option nat :=
-    task_priority task_info current_job_core ;
-  
-  jtask_budget : option duration :=
-    task_budget task_info current_job_core ;
-*)
 
 (*********************************************************************)
 
@@ -555,6 +563,13 @@ Record JobPolicy := JSP {
        job_priority_asgnm : job_id -> option nat ;
        job_budget_asgnm : job_id -> option nat ;
 }.       
+
+Definition No2Map : task_id -> core_id -> option nat := fun _ _ => None.
+
+Definition NoMap : job_id -> option nat := fun _ => None.
+
+Definition NoTaskPolicy : TaskPolicy := TSP No2Map No2Map.
+
 
 Record Model : Type := MM {
   model_ts_policy : TPSpec ;
@@ -603,7 +618,6 @@ Definition lrss_type := res_id -> option (job_id * time).
 
 Definition lrqq_type := res_id -> list (job_id * time).
 
-
 (* job full info (includes task info) *)
 Definition Full_info (tenv: TEnv) (env: JEnv) (j: job_id) :
   option (job_id * FInfo) :=
@@ -622,14 +636,10 @@ Definition job_id_list  (env: JEnv): list job_id :=
 Definition mkFEnv (tenv: TEnv) (env: JEnv) : FEnv :=
   unoptionL (map (Full_info tenv env) (job_id_list env)).
 
-Fixpoint nodupE {A} (env: Envr A) : Envr A :=
-  let ls := map fst env in
-  unoptionE (map (fun x => (x, findE env x)) ls).
 
 Definition destFEnv (fenv: FEnv) : JEnv * TEnv :=
   (map (fun x => (fst x, JInf (snd x))) fenv,
   nodupE (map (fun x => (ji_task_id (JInf (snd x)), TInf (snd x))) fenv)).
-
 
 Definition ActJobQs (fenv: FEnv) : jaqs_type :=
   fun c tsk => map fst 
@@ -645,11 +655,6 @@ Definition LockReqQs (fenv: FEnv) : lrqq_type :=
 
 Definition act_task_qs (tenv: TEnv) : taqs_type := fun c =>
      map fst (filter (fun x => inList (cluster (snd x)) c) tenv).
-
-(*
-Definition act_task_rembs (tenv: TEnv) : task_id  := fun c =>
-   map fst (filter (fun x => inList (cluster (snd x)) c) tenv).   
-*)
 
 Definition comp_TDMA_priority (g: core_id -> list task_id)
            (f: core_id -> option task_id) 
@@ -677,8 +682,7 @@ Record SchedState : Type := SST {
 (* 4: preceeding slice duration *)
   LastSlice : duration ;
   
-(* Scheduling manager *)
-(* 5: active task for TDMA *)  
+(* 5: active tasks (for TDMA) *)  
   active_tasks : core_id -> option task_id ;
 
 (* 6: currently executing jobs *)  
@@ -687,7 +691,7 @@ Record SchedState : Type := SST {
 (* 7: locked resources *)  
   locked_res : lrss_type ;
 
-(* derived *)  
+(* DERIVED *)  
 
 (* full environment *)  
   full_env : FEnv := mkFEnv task_env job_env ;
@@ -700,20 +704,17 @@ Record SchedState : Type := SST {
              | Some x => Some (fst x)
              | _ => None end ;
   
-(* active task queues for TDMA *)  
+(* active task queues (for TDMA) *)  
   active_task_queues : taqs_type := act_task_qs task_env ;
 
+(* TDMA task priority *)  
   tdma_priority : task_id -> core_id -> option nat :=
     comp_TDMA_priority active_task_queues active_tasks ;
-  
-(*  tasks_mod : core_id -> nat :=
-    fun c => length (active_task_queues c) ; *)
-  
+    
 (* lock requests *)  
   lock_req_queues : lrqq_type := LockReqQs full_env ; 
 
 }.
-
 
 
 Record ModelFrame : Type := MF {
@@ -783,12 +784,6 @@ Definition executing_task_ids (cs: list core_id)
   list (core_id * task_id) :=
  mapE ji_task_id (executing_job_infos cs cex env).  
 
-
-Definition No2Map : task_id -> core_id -> option nat := fun _ _ => None.
-
-Definition NoMap : job_id -> option nat := fun _ => None.
-
-
 Definition executing_on_core_opt (cex: cex_type) (ji: job_id) (c: core_id) :
   option core_id := match (cex c) with
                     | Some x => if (Nat.eqb (fst x) ji) then (Some c) else None
@@ -815,19 +810,6 @@ Fixpoint executing (cex: cex_type) (cs: list core_id) (ji: job_id) :
 Definition waiting (lqs: lrqq_type) (j: job_id) (res: res_id) : bool :=
   isInE (lqs res) j.
 
-Definition select_C (ls: list (res_id * ((time * job_id) * core_id))) :
-  list (res_id * job_id) :=
-  map (fun x => (fst x, fst (fst (snd x)))) ls.  
-
-Definition select_D (ls: list (res_id * ((time * job_id) * core_id))) :
-  list (res_id * (time * job_id)) :=
-  map (fun x => (fst x, fst (snd x))) ls.  
-
-
-(***** task scheduling policies *************************************)
-
-Definition NoTaskPolicy : TaskPolicy := TSP No2Map No2Map.
-
 Fixpoint next_rec (ms: list nat) (k0 k1: nat) : nat :=
   match ms with
   | nil => k0 
@@ -840,33 +822,14 @@ Definition next (ls: list task_id) (x: task_id) : option task_id :=
   | nil => None
   end.           
 
+Definition select_C (ls: list (res_id * ((time * job_id) * core_id))) :
+  list (res_id * job_id) :=
+  map (fun x => (fst x, fst (fst (snd x)))) ls.  
 
-(*
-(* computes the TDMA priorities from the order in the task ready queue.
-  the head of the list has the highest priority (lowest number) *)
-Definition comp_TDMA_priority' (f: core_id -> list task_id) 
-  (k: task_id) (c: core_id) : option nat :=
-  let ls := f c in
-  match ls with
-  | nil => None
-  | x :: xs => match (Nat.eqb x k) with
-               | true => Some 0
-               | _ => Some 1
-               end
-  end.               
+Definition select_D (ls: list (res_id * ((time * job_id) * core_id))) :
+  list (res_id * (time * job_id)) :=
+  map (fun x => (fst x, fst (snd x))) ls.  
 
-Definition comp_TDMA_priority (g: core_id -> option nat)
-           (f: core_id -> list task_id) 
-           (k: task_id) (c: core_id) : option nat :=
-  match (g c) with
-  | None => None
-  | Some n => let ls := f c in
-              match (nth_error ls n) with
-              | None => None
-              | Some x => if (Nat.eqb x k) then (Some 0) else (Some 1)
-              end
-  end.              
-*)  
 
 (***** INIT phase ********************************************)
 
@@ -967,34 +930,6 @@ Definition AM_job_env_add_news (arvs: arvs_type) :
        | SST x1 x2 x3 x4 x5 x6 x7 =>
          SST x1 (IAM_job_env_add_news x3 x1 x2 arvs) x3 x4 x5 x6 x7 end. 
 
-(*
-(** Initial active job queues update (add new arrivals) *)
-
-Definition IAM_job_queue_add_new_entry (env: JEnv)
-           (j: job_id) (qs: jaqs_type) : jaqs_type :=   
-  let ji0 := findE env j in
-  match ji0 with
-  | Some x => let k := job_info_task_id x in
-              let c := current_job_core x in
-              let qs1 := add_2queue_entry qs c k j in
-              qs1
-  | None => qs
-  end.            
-
-Definition IAM_job_queue_add_news (env: JEnv)
-           (qs: jaqs_type) (arvs: arvs_type) : jaqs_type :=  
-  let js := map fst (concat (map snd arvs)) in
-  fold_right (IAM_job_queue_add_new_entry env) qs js. 
-
-(* Initial update of the active queue, by enqueuing the new arrivals
-   (no job_info update needed) *)
-Definition AM_job_queue_add_news (arvs: arvs_type) :
-             SchedState -> SchedState :=
-  fun sst => match sst with
-       | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-         SST x1 x2 x3 x4 x5 (IAM_job_queue_add_news x2 x6 arvs)
-             x7 x8 x9 end. 
-*)
 
 (******** TDMA budget manager ***************************************)
 (*
@@ -1041,54 +976,23 @@ Definition AM_update_task_rem_budget (cs: list core_id) :
                    x2 x3 x4 x5 x6 x7 end. 
 
 
-(** Rotate active task queues *)
+(** Switch active task *)
 
-Definition IAM_rotate_act_tasks (tenv: TEnv)
+Definition IAM_switch_act_tasks (tenv: TEnv)
            (qs: taqs_type)
            (nts: core_id -> option task_id) : core_id -> option task_id := fun c =>
    match (nts c) with
    | Some x => let ls := qs c in next ls x
    | None => None end.                                   
                                                                      
-(*
-Definition IAM_rotate_act_task_queues' (env: TEnv)
-           (qs: taqs_type) : taqs_type := fun c => 
-  let ls := qs c in 
-  match ls with
-  | nil => nil
-  | x :: xs => match (findE env x) with
-               | Some y => match (task_rem_budget y c) with
-                           | (Some 0) => xs ++ [x]                             
-                           | (Some _) => ls
-                           | None => xs end
-               | None => nil end
-  end.               
-
-Definition IAM_rotate_act_tasks (tenv: TEnv)
-           (qs: taqs_type)
-           (nts: core_id -> option nat) : core_id -> option nat := fun c =>
-  match (nts c) with
-  | None => None                                                                     
-  | Some n => match (nth_error (qs c) n) with
-              | Some x => match (findE tenv x) with
-                          | Some y => match (task_rem_budget y c) with
-                                      | (Some 0) => Some (Nat.modulo (n + 1) (length (qs c)))
-                                      | (Some _) => Some n
-                                      | None => None end                  
-                           | None => None end
-               | None => None end
-  end.               
-*)
-
-
 (** TDMA-related: 
-  updates the task active queue, rotating when the head has 0 
+  updates the scheduled task, switching when the current one has 0 
   remaining budget *)
-Definition AM_rotate_act_task_queues : SchedState -> SchedState :=
+Definition AM_switch_act_tasks : SchedState -> SchedState :=
   fun sst =>match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 =>
                SST x1 x2 x3 x4
-                   (IAM_rotate_act_tasks x1 (active_task_queues sst) x5) x6 x7 end. 
+                   (IAM_switch_act_tasks x1 (active_task_queues sst) x5) x6 x7 end. 
 
 
 (** Initial reset of the task remaining budget *)
@@ -1121,7 +1025,7 @@ Definition AM_main_seq (arvs: arvs_type) (t: time) :
 Definition AM_TDMA_main_seq (cs: list core_id) :
   SchedState -> SchedState :=
   Seq (AM_update_task_rem_budget cs)
-      (Seq (AM_rotate_act_task_queues)
+      (Seq (AM_switch_act_tasks)
            AM_reset_task_budget).
 
 
@@ -1230,32 +1134,6 @@ Definition QM_update_job_priorities (JP: JPSpec) :
 
 (***** Priority relation *********************************************)
 
-Definition compareP {A} (f: A -> option nat) (x y: A)
-           (k: comparison) : comparison :=
-  match (f x, f y) with
-  | (Some v, Some w) => compare v w
-  | (Some v, None) => Lt
-  | (None, Some w) => Gt
-  | (None, None) => k
-  end.                    
-  
-Definition comparePP {A} (ff: option (A -> option nat)) (x y: A)
-           (k: comparison) : comparison :=
-  match ff with
-  | None => k
-  | Some f => compareP f x y k
-  end.                   
-
-Definition compareB {A} (f: A -> nat) (x y: A) : comparison :=
-  compare (f x) (f y).                    
-
-Definition compareF {A} (f: A -> nat) (x y: A)
-           (k: comparison) : comparison :=
-  let v := compareB f x y in
-  match v with
-  | Eq => k
-  | _ => v
-  end.         
 
 Definition AbsP4Rel {A} (f1: option (A -> option nat))
            (f2: A -> option nat) (f3 f4: A -> nat)
@@ -1287,44 +1165,6 @@ Definition DHEqPrior (TP: TPSpec)
   end.          
 
 (**** Sorting jobs ***************************************************)
-(*
-(* job full info (includes task info) *)
-Definition Full_info (tenv: TEnv) (env: JEnv) (j: job_id) :
-  option FInfo :=
-  match (findE env j) with
-  | None => None
-  | Some x => match findE tenv (ji_task_id x) with
-              | None => None
-              | Some y => Some (j, (y, x)) end end.            
-
-(* job id list, without duplicates *)
-Definition job_id_list  (env: JEnv): list job_id :=
-  nodup Nat.eq_dec (map fst env).
-
-(* job full info list.
-   requires removing duplicates from env *)
-Definition FEnv (tenv: TEnv) (env: JEnv) :
-  list (job_id * (Task_info * Job_info)) :=
-  unoptionL (map (Full_info tenv env) (job_id_list env)).
-*)
-
-(* quick sort *)
-Fixpoint qsort {A} (f: A -> A -> bool) (ls: list A) : list A :=
-  match ls with
-  | nil => nil
-  | x :: xs => let ys := qsort f xs in 
-               let xs1 := filter (fun y => Bool.eqb (f x y) true) ys in
-               let xs2 := filter (fun y => Bool.eqb (f x y) false) ys in
-               xs1 ++ (x :: xs2) end.
-
-(*
-Fixpoint qsort {A} (f: A -> A -> bool) (ls: list A) : list A :=
-  match ls with
-  | nil => nil
-  | x :: xs => let xs1 := filter (fun y => Bool.eqb (f x y) true) xs in
-               let xs2 := filter (fun y => Bool.eqb (f x y) false) xs in
-               (qsort f xs1) ++ (x :: qsort f xs2) end.
- *)
 
 (* sorted job full infos *)
 Definition SortedFEnv (TP: TPSpec) (tenv: TEnv) (env: JEnv) : 
@@ -1359,11 +1199,6 @@ Definition switch_cores (cs: list core_id)
            (cex: cex_type) : list core_id :=
   filter (fun x => negb (job_continue_exec xs cex x)) cs.
 
-Fixpoint zip {A B} (ls1: list A) (ls2: list B) : list (A * B) :=
-  match (ls1, ls2) with
-  | (x :: xs, y :: ys) => (x, y) :: zip xs ys
-  | _ => nil
-  end.         
 
 Definition Scheduled (cs: list core_id)
            (xs ws: FEnv)
@@ -1405,18 +1240,6 @@ Definition Global_SchedAndPreempt
            | (Some j, None) => (Some j, None)
            | _ => (None, None) end.            
 
-(*
-Definition Global_SchedAndPreempt (cs: list core_id) 
-           (xs: list (job_id * (Task_info * Job_info)))
-           (ws: list (job_id * (Task_info * Job_info)))
-           (cex: cex_type)  :
-  core_id -> (option job_id * option job_id) :=
-  let ls := Scheduled cs xs ws cex in
-  fun c => match (cex c, findE ls c) with
-           | (x, Some j2) => (Some j2, x)
-           | (Some j, None) => (Some j, None)
-           | _ => (None, None) end.            
-*)
 
 Definition Global_updateExec
            (f: core_id -> (option (job_id * task_id) *
