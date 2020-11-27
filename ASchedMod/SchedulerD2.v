@@ -651,6 +651,17 @@ Definition act_task_rembs (tenv: TEnv) : task_id  := fun c =>
    map fst (filter (fun x => inList (cluster (snd x)) c) tenv).   
 *)
 
+Definition comp_TDMA_priority (g: core_id -> list task_id)
+           (f: core_id -> option task_id) 
+  (k: task_id) (c: core_id) : option nat :=
+  let m := f c in
+  let ls := g c in
+  let nn := match m with
+            | None => None
+            | Some x => if (Nat.eqb x k) then (Some 0) else (Some 1)
+            end
+  in if (inList ls k) then nn else None.           
+
 
 Record SchedState : Type := SST {
 
@@ -668,7 +679,7 @@ Record SchedState : Type := SST {
   
 (* Scheduling manager *)
 (* 5: active task for TDMA *)  
-  active_tasks : core_id -> option nat ;
+  active_tasks : core_id -> option task_id ;
 
 (* 6: currently executing jobs *)  
   currently_executing : cex_type ;  
@@ -692,6 +703,9 @@ Record SchedState : Type := SST {
 (* active task queues for TDMA *)  
   active_task_queues : taqs_type := act_task_qs task_env ;
 
+  tdma_priority : task_id -> core_id -> option nat :=
+    comp_TDMA_priority active_task_queues active_tasks ;
+  
 (*  tasks_mod : core_id -> nat :=
     fun c => length (active_task_queues c) ; *)
   
@@ -826,15 +840,8 @@ Definition next (ls: list task_id) (x: task_id) : option task_id :=
   | nil => None
   end.           
 
-Definition comp_TDMA_priority'' (f: core_id -> option task_id) 
-  (k: task_id) (c: core_id) : option nat :=
-  let m := f c in
-  match m with
-  | None => None
-  | Some x => if (Nat.eqb x k) then (Some 0) else (Some 1)
-  end.                
 
-
+(*
 (* computes the TDMA priorities from the order in the task ready queue.
   the head of the list has the highest priority (lowest number) *)
 Definition comp_TDMA_priority' (f: core_id -> list task_id) 
@@ -859,7 +866,7 @@ Definition comp_TDMA_priority (g: core_id -> option nat)
               | Some x => if (Nat.eqb x k) then (Some 0) else (Some 1)
               end
   end.              
-    
+*)  
 
 (***** INIT phase ********************************************)
 
@@ -880,9 +887,7 @@ Definition IMODEL_init_task_policy
 Definition IMODEL_init_TaskPolicy (sst : SchedState) (P: PSpec) :
   TaskPolicy :=
   match P with
-  | TP (TDMA bdg) => TSP (comp_TDMA_priority
-                            (active_tasks sst) 
-                            (active_task_queues sst)) bdg 
+  | TP (TDMA bdg) => TSP (tdma_priority sst) bdg 
   | TP (FP prt) => TSP prt No2Map
   | JP (RR bdg) => TSP No2Map bdg
   | _ => NoTaskPolicy                
@@ -1038,6 +1043,14 @@ Definition AM_update_task_rem_budget (cs: list core_id) :
 
 (** Rotate active task queues *)
 
+Definition IAM_rotate_act_tasks (tenv: TEnv)
+           (qs: taqs_type)
+           (nts: core_id -> option task_id) : core_id -> option task_id := fun c =>
+   match (nts c) with
+   | Some x => let ls := qs c in next ls x
+   | None => None end.                                   
+                                                                     
+(*
 Definition IAM_rotate_act_task_queues' (env: TEnv)
            (qs: taqs_type) : taqs_type := fun c => 
   let ls := qs c in 
@@ -1065,7 +1078,7 @@ Definition IAM_rotate_act_tasks (tenv: TEnv)
                            | None => None end
                | None => None end
   end.               
-
+*)
 
 
 (** TDMA-related: 
@@ -1075,7 +1088,7 @@ Definition AM_rotate_act_task_queues : SchedState -> SchedState :=
   fun sst =>match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 =>
                SST x1 x2 x3 x4
-                   (IAM_rotate_act_task_queues x1 x5) x6 x7 end. 
+                   (IAM_rotate_act_tasks x1 (active_task_queues sst) x5) x6 x7 end. 
 
 
 (** Initial reset of the task remaining budget *)
@@ -1163,7 +1176,7 @@ Definition IQM_task_env_update_prior
 Definition IQM_recomp_task_prior (sst : SchedState) (P: TPSpec) :
   option (task_id -> core_id -> option nat) :=
   match P with
-  | TDMA bdg => Some (comp_TDMA_priority (active_task_queues sst))
+  | TDMA bdg => Some (tdma_priority sst)
   | _ => None           
   end.                           
 
