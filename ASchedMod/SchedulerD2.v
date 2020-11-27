@@ -225,6 +225,105 @@ Fixpoint mapR {A B : Type} (f: A -> Res B) (ls: list A) : Res (list B) :=
 
 
 (************************************************************************)
+
+Definition in_dom {T1 T2} (x: T1) (f: T1 -> option T2) : bool :=
+  match (f x) with
+  | Some _ => true
+  | None => false
+  end.            
+
+Definition InD {T} (x: nat) (f: nat -> option T) : Prop :=
+  @in_dom nat T x f = true.
+Fixpoint inList (ls: list nat) (n: nat) : bool :=
+  match ls with
+  | nil => false
+  | x :: xs => match (Nat.eq_dec x n) with
+               | left _ => true
+               | _ => inList xs n end end.
+
+(* turns partial function into a list of pairs (association list) *)
+Fixpoint mk_graph {A B} (cs: list A) (cex: A -> option B) :
+  list (A * B) :=
+  match cs with
+  | nil => nil
+  | x :: xs => let ws := mk_graph xs cex in
+               match (cex x) with
+               | Some y => (x, y) :: ws
+               | _ => ws end end.                   
+
+(* turns partial function into an association list, while threading it
+   through an environment *)
+Fixpoint mk_graph2 {A B} (cs: list A) (cex: A -> option nat) (env: Envr B) :
+  list (A * B) :=
+  match cs with
+  | nil => nil
+  | x :: xs => let ws := mk_graph2 xs cex env in
+               let v := cex x in 
+               match v with
+               | Some y => match (findE env y) with
+                           | Some z => (x, z) :: ws
+                           | _ => ws end                   
+               | _ => ws end end.                   
+
+(* given an association lists, returns the list of the values
+   that have a given key *)
+Definition k_filter_vs {A} (ws: list (nat * A)) (k: nat) : list A  :=
+  map snd (filter (fun x => Nat.eqb (fst x) k) ws).
+
+(* given an association lists, returns the list of the keys
+   that have a given value *)
+Definition v_filter_ks {A} (ws: list (A * nat)) (j: nat) : list A :=
+  map fst (filter (fun x => Nat.eqb j (snd x)) ws).
+
+(* delates all the entries with value j from the list *) 
+Definition v_delete_entry {A} (ls: list (A * nat)) (j: job_id) :
+  list (A * nat) :=
+  filter (fun x => negb (Nat.eqb j (snd x))) ls.
+
+Definition curry2 {A B C} (f: A * B -> C) : A -> B -> C :=
+  fun x y => f (x, y).
+
+Definition uncurry2 {A B C} (f: A -> B -> C) : A * B -> C :=
+  fun x => f (fst x) (snd x).
+
+
+(*******************************************************************)
+
+Definition update_partial_function {A B: Type}
+           (f: B -> option A) (b: bool) (d: A) (c: B) : option A :=
+  match f c with
+  | Some y => match b with
+              | true => Some d
+              | _ => Some y end
+  | _ => None end.  
+
+Definition add_1queue_entry {A}
+           (qs: nat -> list A) (c1: nat) (j1: A) :
+              nat -> list A := fun c =>
+             match qs c with
+             | js => match (Nat.eq_dec c c1) with
+                         | left _ => j1 :: js
+                         | _ => js
+                         end 
+             end.               
+
+Definition add_2queue_entry {A}
+           (qs: nat -> nat -> list A) (c1 k1: nat) (j1: A) :
+              nat -> nat -> list A := fun c k =>
+             match qs c k with
+             | js => match (Nat.eq_dec c c1, Nat.eq_dec k k1) with
+                         | (left _, left _) => j1 :: js
+                         | _ => js
+                         end 
+             end.               
+
+Definition ifdefelse {A} (p: option A) (y: A) : A :=
+  match p with
+    | Some x => x
+    | None => y end.
+
+(********************************************************************)
+
 (*** BASIC MODEL COMPONENTS *)
 
 Record Core : Type := {
@@ -544,6 +643,14 @@ Definition LockReqQs (fenv: FEnv) : lrqq_type :=
                   | Some t => Some (fst x, t)
                   | _ => None end) fenv).              
 
+Definition act_task_qs (tenv: TEnv) : taqs_type := fun c =>
+     map fst (filter (fun x => inList (cluster (snd x)) c) tenv).
+
+(*
+Definition act_task_rembs (tenv: TEnv) : task_id  := fun c =>
+   map fst (filter (fun x => inList (cluster (snd x)) c) tenv).   
+*)
+
 
 Record SchedState : Type := SST {
 
@@ -552,10 +659,7 @@ Record SchedState : Type := SST {
 
 (* 2: job environment *)  
   job_env : JEnv ;
-
-  full_env : FEnv := mkFEnv task_env job_env ;
   
-(* Time manager *)  
 (* 3: clock *)
   SchedTime : instant ;
 
@@ -563,27 +667,38 @@ Record SchedState : Type := SST {
   LastSlice : duration ;
   
 (* Scheduling manager *)
-(* 5: active task queues for TDMA *)  
-  active_task_queues : taqs_type ;
-
-(* active job queues  XX *) 
-  active_job_queues : jaqs_type := ActJobQs full_env ; 
+(* 5: active task for TDMA *)  
+  active_tasks : core_id -> option nat ;
 
 (* 6: currently executing jobs *)  
   currently_executing : cex_type ;  
+  
+(* 7: locked resources *)  
+  locked_res : lrss_type ;
+
+(* derived *)  
+
+(* full environment *)  
+  full_env : FEnv := mkFEnv task_env job_env ;
+
+(* active job queues *) 
+  active_job_queues : jaqs_type := ActJobQs full_env ; 
 
   cur_ex : core_id -> option job_id :=
     fun c => match (currently_executing c) with
              | Some x => Some (fst x)
-             | _ => None end ;  
+             | _ => None end ;
+  
+(* active task queues for TDMA *)  
+  active_task_queues : taqs_type := act_task_qs task_env ;
 
-(* Lock manager *)
-(* lock requests  XX *)  
+(*  tasks_mod : core_id -> nat :=
+    fun c => length (active_task_queues c) ; *)
+  
+(* lock requests *)  
   lock_req_queues : lrqq_type := LockReqQs full_env ; 
 
-(* 7: locked resources *)  
-  locked_res : lrss_type ;
-  }.
+}.
 
 
 
@@ -635,14 +750,6 @@ Definition strict_core_asgnm (M: Model) (T: Type) (f: nat -> T) :
              | _ => None
              end.         
 
-Definition in_dom {T1 T2} (x: T1) (f: T1 -> option T2) : bool :=
-  match (f x) with
-  | Some _ => true
-  | None => false
-  end.            
-
-Definition InD {T} (x: nat) (f: nat -> option T) : Prop :=
-  @in_dom nat T x f = true.
 
 Definition job_info_task_id (ji: Job_info) : task_id := 
            x_task (xjob (job ji)).
@@ -650,94 +757,6 @@ Definition job_info_task_id (ji: Job_info) : task_id :=
 Definition tjob_task_id (ji: TJob) : task_id := 
            x_task (xjob ji).
 
-
-Fixpoint inList (ls: list nat) (n: nat) : bool :=
-  match ls with
-  | nil => false
-  | x :: xs => match (Nat.eq_dec x n) with
-               | left _ => true
-               | _ => inList xs n end end.
-
-(* turns partial function into a list of pairs (association list) *)
-Fixpoint mk_graph {A B} (cs: list A) (cex: A -> option B) :
-  list (A * B) :=
-  match cs with
-  | nil => nil
-  | x :: xs => let ws := mk_graph xs cex in
-               match (cex x) with
-               | Some y => (x, y) :: ws
-               | _ => ws end end.                   
-
-(* turns partial function into an association list, while threading it
-   through an environment *)
-Fixpoint mk_graph2 {A B} (cs: list A) (cex: A -> option nat) (env: Envr B) :
-  list (A * B) :=
-  match cs with
-  | nil => nil
-  | x :: xs => let ws := mk_graph2 xs cex env in
-               let v := cex x in 
-               match v with
-               | Some y => match (findE env y) with
-                           | Some z => (x, z) :: ws
-                           | _ => ws end                   
-               | _ => ws end end.                   
-
-(* given an association lists, returns the list of the values
-   that have a given key *)
-Definition k_filter_vs {A} (ws: list (nat * A)) (k: nat) : list A  :=
-  map snd (filter (fun x => Nat.eqb (fst x) k) ws).
-
-(* given an association lists, returns the list of the keys
-   that have a given value *)
-Definition v_filter_ks {A} (ws: list (A * nat)) (j: nat) : list A :=
-  map fst (filter (fun x => Nat.eqb j (snd x)) ws).
-
-(* delates all the entries with value j from the list *) 
-Definition v_delete_entry {A} (ls: list (A * nat)) (j: job_id) :
-  list (A * nat) :=
-  filter (fun x => negb (Nat.eqb j (snd x))) ls.
-
-Definition curry2 {A B C} (f: A * B -> C) : A -> B -> C :=
-  fun x y => f (x, y).
-
-Definition uncurry2 {A B C} (f: A -> B -> C) : A * B -> C :=
-  fun x => f (fst x) (snd x).
-
-
-(*******************************************************************)
-
-Definition update_partial_function {A B: Type}
-           (f: B -> option A) (b: bool) (d: A) (c: B) : option A :=
-  match f c with
-  | Some y => match b with
-              | true => Some d
-              | _ => Some y end
-  | _ => None end.  
-
-Definition add_1queue_entry {A}
-           (qs: nat -> list A) (c1: nat) (j1: A) :
-              nat -> list A := fun c =>
-             match qs c with
-             | js => match (Nat.eq_dec c c1) with
-                         | left _ => j1 :: js
-                         | _ => js
-                         end 
-             end.               
-
-Definition add_2queue_entry {A}
-           (qs: nat -> nat -> list A) (c1 k1: nat) (j1: A) :
-              nat -> nat -> list A := fun c k =>
-             match qs c k with
-             | js => match (Nat.eq_dec c c1, Nat.eq_dec k k1) with
-                         | (left _, left _) => j1 :: js
-                         | _ => js
-                         end 
-             end.               
-
-Definition ifdefelse {A} (p: option A) (y: A) : A :=
-  match p with
-    | Some x => x
-    | None => y end.
 
 (*****************************************************************)
 
@@ -795,9 +814,30 @@ Definition select_D (ls: list (res_id * ((time * job_id) * core_id))) :
 
 Definition NoTaskPolicy : TaskPolicy := TSP No2Map No2Map.
 
+Fixpoint next_rec (ms: list nat) (k0 k1: nat) : nat :=
+  match ms with
+  | nil => k0 
+  | x :: xs => if (Nat.eqb x k1) then (hd k0 xs) else (next_rec xs k0 k1)
+  end.                                                        
+
+Definition next (ls: list task_id) (x: task_id) : option task_id :=
+  match ls with
+  | y :: ys => Some (next_rec ls y x)
+  | nil => None
+  end.           
+
+Definition comp_TDMA_priority'' (f: core_id -> option task_id) 
+  (k: task_id) (c: core_id) : option nat :=
+  let m := f c in
+  match m with
+  | None => None
+  | Some x => if (Nat.eqb x k) then (Some 0) else (Some 1)
+  end.                
+
+
 (* computes the TDMA priorities from the order in the task ready queue.
   the head of the list has the highest priority (lowest number) *)
-Definition comp_TDMA_priority (f: core_id -> list task_id) 
+Definition comp_TDMA_priority' (f: core_id -> list task_id) 
   (k: task_id) (c: core_id) : option nat :=
   let ls := f c in
   match ls with
@@ -808,6 +848,18 @@ Definition comp_TDMA_priority (f: core_id -> list task_id)
                end
   end.               
 
+Definition comp_TDMA_priority (g: core_id -> option nat)
+           (f: core_id -> list task_id) 
+           (k: task_id) (c: core_id) : option nat :=
+  match (g c) with
+  | None => None
+  | Some n => let ls := f c in
+              match (nth_error ls n) with
+              | None => None
+              | Some x => if (Nat.eqb x k) then (Some 0) else (Some 1)
+              end
+  end.              
+    
 
 (***** INIT phase ********************************************)
 
@@ -828,7 +880,9 @@ Definition IMODEL_init_task_policy
 Definition IMODEL_init_TaskPolicy (sst : SchedState) (P: PSpec) :
   TaskPolicy :=
   match P with
-  | TP (TDMA bdg) => TSP (comp_TDMA_priority (active_task_queues sst)) bdg 
+  | TP (TDMA bdg) => TSP (comp_TDMA_priority
+                            (active_tasks sst) 
+                            (active_task_queues sst)) bdg 
   | TP (FP prt) => TSP prt No2Map
   | JP (RR bdg) => TSP No2Map bdg
   | _ => NoTaskPolicy                
@@ -984,7 +1038,7 @@ Definition AM_update_task_rem_budget (cs: list core_id) :
 
 (** Rotate active task queues *)
 
-Definition IAM_rotate_act_task_queues (env: TEnv)
+Definition IAM_rotate_act_task_queues' (env: TEnv)
            (qs: taqs_type) : taqs_type := fun c => 
   let ls := qs c in 
   match ls with
@@ -996,6 +1050,23 @@ Definition IAM_rotate_act_task_queues (env: TEnv)
                            | None => xs end
                | None => nil end
   end.               
+
+Definition IAM_rotate_act_tasks (tenv: TEnv)
+           (qs: taqs_type)
+           (nts: core_id -> option nat) : core_id -> option nat := fun c =>
+  match (nts c) with
+  | None => None                                                                     
+  | Some n => match (nth_error (qs c) n) with
+              | Some x => match (findE tenv x) with
+                          | Some y => match (task_rem_budget y c) with
+                                      | (Some 0) => Some (Nat.modulo (n + 1) (length (qs c)))
+                                      | (Some _) => Some n
+                                      | None => None end                  
+                           | None => None end
+               | None => None end
+  end.               
+
+
 
 (** TDMA-related: 
   updates the task active queue, rotating when the head has 0 
