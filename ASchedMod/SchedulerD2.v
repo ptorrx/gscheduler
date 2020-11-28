@@ -116,9 +116,15 @@ Definition env_OK_prop {V: Type} (m: Envr V) : Prop :=
   let ls := map fst m in
   NoDup ls.
 
+Definition mapE {A V1 V2: Type} (f: V1 -> V2) (m: GEnvr A V1) : GEnvr A V2 :=
+  let f1 := fun x : A * V1 => (fst x, f (snd x)) in   
+  map f1 m. 
+
+(*
 Definition mapE {V1 V2: Type} (f: V1 -> V2) (m: Envr V1) : Envr V2 :=
   let f1 := fun x : nat * V1 => (fst x, f (snd x)) in   
   map f1 m. 
+*)
 
 Definition mapE2 {V1 V2: Type} (f: nat -> V1 -> V2) (m: Envr V1) : Envr V2 :=
   let f1 := fun x : nat * V1 => (fst x, f (fst x) (snd x)) in   
@@ -162,6 +168,11 @@ Definition LMap2_flatten {A1 A2 B} (f: A1 -> A2 -> list B)
            (ls1: list A1) (ls2: list A2) : list B :=
   concat (map (fun f => LMap_flatten f ls2)
               (fold_right (fun x y => [f x] ++ y) nil ls1)).
+
+Definition opt_map {A B} (f: A -> option B) (env: GEnvr A B) : GEnvr A B :=
+  map (fun x => match (f (fst x)) with
+                       | Some y => (fst x, y)
+                       | _ => x end) env.
 
 Definition PMapToEnv {A B} (f: A -> option B) (ls: list A) : GEnvr A B :=
   unoptionE (map (fun x => (x, f x)) ls). 
@@ -932,14 +943,11 @@ Definition fill_in_td_info (tsk: Task) (j: XJob) : Task_dep_info :=
    no remaining budget, 0 received service, current time is t 
     RR !!!!
  *)
-
-Definition CorePol : Type := FEnv -> task_id -> core_id -> core_id.
-
-Definition init_job_entry (P: JPSpec) (C: CorePol) (tenv: TEnv) (env: JEnv) (t: time) 
+Definition init_job_entry (P: JPSpec) (tenv: TEnv) (t: time) 
            (x: job_id * TJob) : option (job_id * Job_info) :=
   let tj := snd x in
   let tid := tjob_task_id tj in
-  let c := C (mkFEnv tenv env) tid (arrival_core tj) in
+  let c := arrival_core tj in
   let mt := findE tenv tid in
   let li := LFI nil nil nil in
   let fbf := match P with
@@ -953,21 +961,86 @@ Definition init_job_entry (P: JPSpec) (C: CorePol) (tenv: TEnv) (env: JEnv) (t: 
                      
 (* updates the job environment with the new arrivals;
    NOTE: needs to be checked that there are no id conflicts *)
-Definition IAM_job_env_add_news (P: JPSpec) (C: CorePol) (t: time) (tenv: TEnv) (env: JEnv)
+Definition IAM_job_env_add_news (P: JPSpec) (t: time)
+           (tenv: TEnv) (env: JEnv)
            (arvs: arvs_type) : JEnv :=
   let arvs1 := concat (map snd arvs) in
-  let arvs2 := map (init_job_entry P C tenv env t) arvs1 in
+  let arvs2 := map (init_job_entry P tenv t) arvs1 in
   let arvs3 := unoptionL arvs2 in
   arvs3 ++ env.
 
+Definition CoreEnv (env: JEnv) :
+  list (core_id * (task_id * job_id)) :=
+  map (fun x =>
+         (designated_core (snd x), (ji_task_id (snd x), fst x))) env.
+
+Definition collectE {A} (cs: list nat) (ls: list (nat * A)) :
+  list (nat * list A) :=
+  map (fun x => (x, map snd (filter (fun y => Nat.eqb x (fst y)) ls))) cs.
+
+Definition collectE2 {A B} (ls: list (A * list (nat * B)))
+           (ts: list nat) : list (A * list (nat * list B)) :=
+  mapE (collectE ts) ls.
+(* map (fun x => (fst x, collectE ts (snd x))) ls. *)
+
+Definition countE2 {A B} (ls: list (A * list (nat * list B))) :
+             list (A * list (nat * nat)) :=
+  mapE (mapE (fun zs => length zs)) ls.
+(*
+  map (fun x => (fst x, mapE (fun zs => length zs) (snd x))) ls.
+  map (fun x => (fst x, map (fun y => (fst y, length (snd y))) (snd x))) ls.
+*)
+
+Definition SCoreEnv (env: JEnv) (cs: list core_id) (ts: list task_id) : 
+  list (core_id * list (task_id * list job_id)) :=
+  collectE2 (collectE cs (CoreEnv env)) ts.
+
+Definition CoreCount (env: JEnv) (cs: list core_id) (ts: list task_id) :
+   list (core_id * list (task_id * nat)) :=
+  countE2 (SCoreEnv env cs ts).
+
+Definition TaskCores (tenv: TEnv) : list (task_id * list core_id) :=
+  mapE cluster tenv.
+
+Definition CoreAssgn (env: JEnv) : list (job_id * (task_id * core_id)) :=
+  mapE (fun x => (ji_task_id x, designated_core x)) env.
+
+Definition CoreMigrate (env: JEnv) (f: job_id -> option core_id) : JEnv :=
+  let g := (fun x => match (f x, findE env x) with
+                    | (Some y, Some (JFI x1 x2 (SFI y0 w1 w2) x4 x5 x6)) =>
+                      Some (JFI x1 x2 (SFI y w1 w2) x4 x5 x6)
+                    | _ => None end) in       
+  opt_map g env.
+
+Definition CorePol : Type := forall (TC: list (task_id * list core_id))
+           (CC: list (core_id * list (task_id * nat)))
+           (ls: list (job_id * (task_id * core_id))), job_id -> option core_id.
+           
+
+(*
+Definition CoreAssgn2b (ls: list (core_id * (task_id * job_id)))
+           (cs: list core_id) :
+  list (core_id * list (task_id * job_id)) :=
+  collectE ls cs.
+
+Definition CoreAssgn2 (ls: list (core_id * (task_id * job_id)))
+           (cs: list core_id) :
+  list (core_id * list (task_id * job_id)) :=
+  map (fun x => (x, map snd (filter (fun y => Nat.eqb x (fst y)) ls))) cs.
+
+Definition CoreAssgn3 (ls: list (core_id * list (task_id * job_id)))
+           (ts: list task_id) :
+  list (core_id * (task_id * list job_id)) :=
+*)  
+     
+
 (* Initial update of the job environment, by adding the freshly
    initialised new arrivals *)
-Definition AM_job_env_add_news (P: JPSpec) (C: CorePol) (arvs: arvs_type) :
+Definition AM_job_env_add_news (P: JPSpec) (arvs: arvs_type) :
   SchedState -> SchedState :=
   fun sst => match sst with
        | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-         SST x1 (IAM_job_env_add_news P C x3 x1 x2 arvs) x3 x4 x5 x6 x7 x8 end. 
-
+         SST x1 (IAM_job_env_add_news P x3 x1 x2 arvs) x3 x4 x5 x6 x7 x8 end. 
 
 (******** TDMA budget manager ***************************************)
 (*
