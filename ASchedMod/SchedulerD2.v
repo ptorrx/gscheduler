@@ -1046,7 +1046,7 @@ Definition AM_job_env_add_news (P: JPSpec) (arvs: arvs_type) :
 (*
   for TDMA: 
   1. update remaining task budgets
-  2. rotate task queues
+  2. switch tasks
   3. reset task budgets
 *)
 
@@ -1074,7 +1074,7 @@ Definition IAM_update_task_rem_budget (cs: list core_id)
              TI_update_task_rem_budget lastSl tinf (f tid)) tenv. 
 
 
-(* TDMA-related: updates remaining task budgets, by subtracting the
+(* 1: TDMA-related: updates remaining task budgets, by subtracting the
   last slice duration.
   NOTE: the update needs to be done only for the currently executing 
   tasks; cs comes from Model 
@@ -1082,9 +1082,9 @@ Definition IAM_update_task_rem_budget (cs: list core_id)
 Definition AM_update_task_rem_budget (cs: list core_id) :
   SchedState -> SchedState :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 =>
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
                SST (IAM_update_task_rem_budget cs x4 x2 (cur_ex sst) x1)
-                   x2 x3 x4 x5 x6 x7 end. 
+                   x2 x3 x4 x5 x6 x7 x8 end. 
 
 
 (** Switch active task *)
@@ -1096,14 +1096,15 @@ Definition IAM_switch_act_tasks (tenv: TEnv)
    | Some x => let ls := qs c in next ls x
    | None => None end.                                   
                                                                      
-(** TDMA-related: 
+(** 2: TDMA-related: 
   updates the scheduled task, switching when the current one has 0 
   remaining budget *)
 Definition AM_switch_act_tasks : SchedState -> SchedState :=
   fun sst =>match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 =>
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
                SST x1 x2 x3 x4
-                   (IAM_switch_act_tasks x1 (active_task_queues sst) x5) x6 x7 end. 
+                   (IAM_switch_act_tasks x1 (active_task_queues sst) x5)
+                   x6 x7 x8 end. 
 
 
 (** Initial reset of the task remaining budget *)
@@ -1117,20 +1118,20 @@ Definition IAM_reset_task_rem_budget (ti: Task_info) : Task_info :=
   match ti with TFI x1 x2 x3 x4 x5 x6 =>
                 TFI x1 x2 x3 x4 x5 (reset_task_rem_budget x4 x5) end.  
 
-(* TDMA-related: after rotating the task queue, resets the remaining
-   budget from 0 to full *)
+(* 3: TDMA-related: after rotating the task queue, resets the remaining
+   budget of the preempted tasks from 0 to full *)
 Definition AM_reset_task_budget : SchedState -> SchedState :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 =>
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
                SST (mapE IAM_reset_task_rem_budget x1)
-                   x2 x3 x4 x5 x6 x7 end. 
+                   x2 x3 x4 x5 x6 x7 x8 end. 
 
 
 (************ Main arrival manager functions *)
 
-Definition AM_main_seq (arvs: arvs_type) (t: time) :
+Definition AM_main_seq (P: JPSpec) (arvs: arvs_type) (t: time) :
   SchedState -> SchedState :=
-  Seq (TM_update_time t) (AM_job_env_add_news arvs). 
+  Seq (TM_update_time t) (AM_job_env_add_news P arvs). 
 
 
 Definition AM_TDMA_main_seq (cs: list core_id) :
@@ -1166,9 +1167,9 @@ Definition IQM_update_rem_budget (cs: list core_id)
 Definition QM_update_rem_budget (cs: list core_id) :
   SchedState -> SchedState :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 =>
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
                SST x1 (IQM_update_rem_budget cs x4 x2 (cur_ex sst))
-                    x3 x4 x5 x6 x7 end. 
+                    x3 x4 x5 x6 x7 x8 end. 
 
 
 (***** TDMA prioriry update *************************************)
@@ -1181,28 +1182,34 @@ Definition update_task_info_prior
   TFI x1 x2 x3 x4 x5 x6 => TFI x1 x2 x3 (pr tid) x5 x6 end.
 
 Definition IQM_task_env_update_prior
+           (pr: task_id -> core_id -> option nat)
+           (env: TEnv) : TEnv :=
+  mapE2 (update_task_info_prior pr) env.                   
+
+(*
+(* computes the update for TDMA, based on the active task queues *)
+Definition IQM_recomp_task_prior (sst : SchedState) (P: TPSpec) :
+  option (task_id -> core_id -> option nat) :=
+  match P with
+  | TDMA bdg => Some (tsk_priority sst)
+  | _ => None           
+  end.                           
+
+Definition IQM_task_env_update_prior
            (mpr: option (task_id -> core_id -> option nat))
            (env: TEnv) : TEnv :=
   match mpr with
   | Some pr => mapE2 (update_task_info_prior pr) env
   | _ => env end.                   
-
-(* computes the update for TDMA, based on the active task queues *)
-Definition IQM_recomp_task_prior (sst : SchedState) (P: TPSpec) :
-  option (task_id -> core_id -> option nat) :=
-  match P with
-  | TDMA bdg => Some (tdma_priority sst)
-  | _ => None           
-  end.                           
+*)
 
 (* updates TDMA priorities in the task env *) 
 Definition QM_update_task_priorities (P: TPSpec) :
   SchedState -> SchedState := fun sst =>
-      let tp := IQM_recomp_task_prior sst P in
-      let f := IQM_task_env_update_prior tp in                           
+      let f := IQM_task_env_update_prior (tsk_priority sst) in  
       match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 =>
-               SST (f x1) x2 x3 x4 x5 x6 x7 end.    
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+               SST (f x1) x2 x3 x4 x5 x6 x7 x8 end.    
 
 
 (***** Job priority update *********************************************)
@@ -1217,7 +1224,7 @@ Definition generic_job_policy (env: JEnv) (ff: Job_info -> option nat) :
 
 Definition Job_policy (JP: JPSpec) (env: JEnv) : job_id -> option nat :=
   match JP with
-  | FCFS => generic_job_policy env last_ready_enqueued
+  | FCFS => generic_job_policy env (fun x => Some (sync_arrival x))
   | EDF => generic_job_policy env (fun x => Some (abs_deadline x))
   | LLF => generic_job_policy env (fun x => Some (laxity x))
   | RR _ => generic_job_policy env last_ready_enqueued
@@ -1239,8 +1246,8 @@ Definition IQM_update_job_priorities (JP: JPSpec) (env: JEnv) : JEnv :=
 Definition QM_update_job_priorities (JP: JPSpec) :
   SchedState -> SchedState :=
   fun sst => match sst with
-       | SST x1 x2 x3 x4 x5 x6 x7 =>
-         SST x1 (IQM_update_job_priorities JP x2) x3 x4 x5 x6 x7 end. 
+       | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+         SST x1 (IQM_update_job_priorities JP x2) x3 x4 x5 x6 x7 x8 end. 
 
 
 (***** Priority relation *********************************************)
@@ -1414,9 +1421,9 @@ Definition ISM_schedule (TP: TPSpec) (JP: JPSpec) (cs: list core_id) (t: time)
 Definition SM_schedule (TP: TPSpec) (JP: JPSpec) (cs: list core_id) :
   SchedState -> SchedState :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 =>
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
                let pp := ISM_schedule TP JP cs x3 x1 x2 x6 in
-               SST x1 (snd pp) x3 x4 x5 (fst pp) x7 end. 
+               SST x1 (snd pp) x3 x4 x5 (fst pp) x7 x8 end. 
 
 
 
