@@ -1760,46 +1760,7 @@ Definition red_uns_by_ress (tus: list (time * uns_type)) (r: res_id) :
   red_uns_by_res_R (filter_uns_by_res r tus) r.   
 
 
-(*
-Definition filter_lrs_by_job (j: job_id) (tls: list (time * lrs_type)) :
-  (job_id * list (time * list sec_id)) :=
-  let f := (fun lrs => filter (fun x => Nat.eqb (fst x) j) lrs) in
-  (j, concat (map (fun y => f (snd y)) tls)).
-
-Definition filter_lrs_by_job (j: job_id) (tls: list (time * lrs_type)) :
-  list (time * lrs_type) := 
-  let f := (fun lrs => filter (fun x => Nat.eqb (fst x) j) lrs) in
-  map (fun y => (fst y, f (snd y))) tls.
-
-
-Definition filter_lrs_by_jobs (js: list job_id) :
-  list (time * lrs_type) := 
-  fold_right filter_lrs_by_job nil js.
-*)
-
-(*
-Definition filter_lock_req : LEvent -> (job_id * list res_id) :=
-  fun lev => match lev with
-             | LR rs j => [(j, rs)]
-             | _ => [] end.              
-
-Definition filter_rel_notif : LEvent -> list (res_id * option job_id) :=
-  fun lev => match lev with
-             | UN r mj => [(r, mj)]
-             | _ => [] end.              
-*)
-
 (*** adding lock requests *********************************************)
-(*
-(* filter lock request from the events *)
-Definition filter_lock_reqs : list LEvent -> list (res_id * job_id) :=
-  fun ls => concat (map filter_lock_req ls).
-
-Definition filter_lock_reqs_by_res (res: res_id) 
-  (tl: time * list LEvent) : list (time * job_id) :=
-  let tl1 := k_filter_vs (filter_lock_reqs (snd tl)) res in
-  map (fun x => (fst tl, x)) tl1. 
-*)
 
 Definition all_new_lock_reqs (env: JEnv) (larvs: larvs_type) :
   list (job_id * (option time * list sec_id)) :=
@@ -1822,14 +1783,6 @@ Definition ILM_add_lock_reqs (env: JEnv) (larvs: larvs_type) :
   JEnv :=
   map (fun x => (fst x, add_lock_reqs larvs (fst x) (snd x))) env.
 
-
-(*
-fun res => concat (map (filter_lock_reqs_by_res res) larvs).  
-
-Definition ILM_add_lock_reqs 
-           (larvs: larvs_type) (lqs: lqs_type) : lqs_type :=
-  fun res => lqs res ++ (new_lock_reqs larvs res).
-*)
 
 (* 1. adding new lock requests to the lock request queue *)
 Definition LM_add_lock_reqs (larvs: larvs_type):
@@ -1877,7 +1830,7 @@ Definition LM_delete_relings (rs: list res_id) (larvs: larvs_type)
          | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
            SST x1 x2 x3 x4 x5 x6 (ILM_delete_relings rs larvs x7) x8 end. 
 
-
+(*
 (***** select lock requests *****************************************)
 
 (* given a list of requests (ls), select the first one from an
@@ -1975,7 +1928,7 @@ Definition LM_main (cs: list core_id) (rs: list res_id) :
     (Seq (LM_delete_lock_reqs cs rs xs)
          (LM_add_relings cs rs xs)) sst.
 
-
+*)
 
 
 (******** Traces ***************************************************)
@@ -1985,20 +1938,21 @@ Definition SchedStateUpdate
   (arvs: arvs_type) (larvs: larvs_type) :
   SchedState -> SchedState := 
 Seq 
-  (Seq (Seq (AM_main_seq arvs t)
+  (Seq (Seq (AM_main_seq JP arvs t)
             (AM_TDMA_main_seq cs))
      (Seq (QM_update_task_priorities P) 
         (QM_update_rem_budget cs)))
 (Seq (Seq (Seq (LM_add_lock_reqs larvs)
                (QM_update_service cs rs))
-          (Seq (LM_delete_relings larvs)
-               (LM_main cs rs)))
+                     (LM_delete_relings rs larvs))
+(*          (Seq (LM_delete_relings rs larvs)
+               (LM_main cs rs))) *)
      (QM_update_job_priorities JP)). 
 
 Definition ModelFrameUpdate
            (M: Model) (F: ModelFrame) : ModelFrame :=
   match M with
-  | MM tp jp ce te re =>
+  | MM tp jp cp ce te re =>
     let cs := map fst ce in
     let rs := map fst re in
     match F with
