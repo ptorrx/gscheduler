@@ -11,6 +11,7 @@ Definition core_id := nat.
 Definition res_id := nat.
 Definition task_id := nat.
 Definition job_id := nat.
+Definition sec_id := nat.
 
 (*******************************************************************)
 
@@ -400,6 +401,12 @@ Record Resource : Type := {
   long_section : bool ;  (* preempt-resume: true by default *)
   }.
 
+Record CSec : Type := {
+  cs_locks : list res_id ;
+  cs_start : duration ;
+  cs_end : duration ;
+  }.
+
 Record Task : Type := XT {
   period : duration ;         (* minimum inter-arrival time *) 
   
@@ -410,7 +417,7 @@ Record Task : Type := XT {
                                       durations are relative to cost;  
                                   duration 1: from job start to slice start; 
                                   duration 2: slice duration *)
-  task_cr_secs : list (list res_id * duration * duration) ;
+  task_cr_secs : list (sec_id * CSec) ;
   }.
 
 (* 'external' definition of job (external w.r.t the scheduler);
@@ -422,7 +429,7 @@ Record XJob : Type := XJ {
   x_cost : option duration ;    
 
   x_np_slices : option (list (time * time)) ;
-  x_cr_secs : option (list (list res_id * time * time)) ;
+  x_cr_secs : option (list (sec_id * CSec)) ;
 }.
 
 
@@ -439,14 +446,14 @@ Record IJob : Type := IJ {
          notification: resource becomes unlocked (optionally, released
          by job) *)
 Variant LEvent : Type := 
-              | LR : forall (r: list res_id) (j: job_id), LEvent
-              | UN : forall (r: list res_id) (j: option job_id), LEvent.
+       | LR : forall (j: job_id) (z: sec_id), LEvent
+       | UN : forall (r: res_id) (j: job_id) (zs: list sec_id), LEvent.
 
 (* events: QI- activates the scheduler at time; JA- job arrival on
    core at time; LE- timed locking events for job *)
 Variant Event : Type := QI : forall (t: instant), Event
               | JA : forall (t: instant) (c: core_id) (j: IJob), Event
-              | LE : forall (j: job_id) (js: list (time * LEvent)), Event. 
+              | LE : forall (le: (time * LEvent)), Event. 
 
 (* job including arrival info (time and core) *)
 Record TJob : Type := TJ {
@@ -485,13 +492,13 @@ Record Task_info : Type := TFI {
 
 (* lock manager info *)
 Record Lock_info : Type := LFI {
-  li_lock_reqs : list (res_id * time) ;
+  li_lock_reqs : (option time * list sec_id) ; (* list (res_id * time) ; *)
                                
   li_has_locks : list (res_id * time) ;  
 
   li_crs_history : list (list res_id * time * time) ;
   
-  li_blocked : bool := match li_lock_reqs with
+  li_blocked : bool := match (snd li_lock_reqs) with
             | nil => false
             | _ => true end ;
   
@@ -534,7 +541,7 @@ Record Task_dep_info : Type := TDI {
   td_cost : duration ;
 
   td_np_slices : list (time * time) ;
-  td_cr_secs : list (list res_id * time * time) ; 
+  td_cr_secs : list (sec_id * CSec) ; 
   }.
 
 (* Job extended with scheduling info *)
@@ -576,7 +583,7 @@ Record Job_info : Type := JFI {
   CurTime : instant := ti_CurTime time_info ;
 
   (* lock manager *)
-  lock_reqs : list (res_id * time) := li_lock_reqs locking_info ;
+  lock_reqs : (option time * list sec_id) := li_lock_reqs locking_info ;
                                
   has_locks : list (res_id * time) := li_has_locks locking_info ;  
 
@@ -597,7 +604,7 @@ Record Job_info : Type := JFI {
   cost : duration := td_cost td_info ;
 
   np_slices : list (time * time) := td_np_slices td_info ;
-  cr_secs : list (list res_id * time * time) := td_cr_secs td_info ; 
+  cr_secs : list (sec_id * CSec) := td_cr_secs td_info ; 
 
   (* computed *)
   abs_deadline : nat := sync_arrival + deadline ;
@@ -710,10 +717,10 @@ Definition cex_type := core_id -> option job_id.
 
 (* Definition lrss_type := res_id -> option (job_id * list time). *)
 
-(* lock request queue type *)
+(* locked resource array type *)
 Definition lrss_type := res_id -> option (job_id * time).
 
-(* locked resource array type *)
+(* lock request queue type *)
 Definition lrqq_type := res_id -> list (job_id * time).
 
 (* for each job id, combines job and task info *)
@@ -725,8 +732,8 @@ Definition Full_info (tenv: TEnv) (env: JEnv) (j: job_id) :
               | None => None
               | Some y => Some (j, (FI y x)) end end.            
 
-(* job id list, without duplicates *)
-Definition job_id_list  (env: JEnv): list job_id :=
+ (* job id list, without duplicates *)
+Definition job_id_list (env: JEnv) : list job_id :=
   nodupN (map fst env).
 
 (* construct the full environment;
@@ -745,13 +752,44 @@ Definition ActJobQs (fenv: FEnv) : jaqs_type :=
     (filter (fun x => andb (Nat.eqb (designated_core (JInf (snd x))) c)
                            (Nat.eqb (ji_task_id (JInf (snd x))) tsk)) fenv).
 
+(* resources demanded by a job critical section *)
+Definition csec_to_locks (ji: Job_info) (cc: sec_id) : list res_id :=
+  let ls := cr_secs ji in
+  match (findE ls cc) with
+  | Some x => cs_locks x
+  | None => nil
+  end.            
+
+(*
+(* all the possible demanded resources - not useful *)
+Definition map_csec_to_locksF (ji: Job_info) : list res_id := 
+  concat (map (csec_to_locks ji) (map fst (cr_secs ji))).
+*)
+
+(* resources demanded by a list critical sections in a job *)
+Definition map_csec_to_locks (ji: Job_info) (ls: list sec_id) :
+  list res_id := 
+  concat (map (csec_to_locks ji) ls).
+
 (* construct the lock request queue *)
+Definition LockReqQs (fenv: FEnv) : lrqq_type :=
+  fun res => unoptionL
+      (map (fun x => let ji := JInf (snd x) in 
+                     let pp := lock_reqs ji in
+                     let tm := fst pp in
+                     let ls := map_csec_to_locks ji (snd pp) in
+                 match (tm, inList ls res) with
+                  | (Some t, true) => Some (fst x, t)
+                  | _ => None end) fenv).              
+
+(*
 Definition LockReqQs (fenv: FEnv) : lrqq_type :=
   fun res => unoptionL
                (map (fun x => let ls := lock_reqs (JInf (snd x))
                in match findE ls res with
                   | Some t => Some (fst x, t)
-                  | _ => None end) fenv).              
+                  | _ => None end) fenv).             
+*) 
 
 (* construct the TDMA active task queue *) 
 Definition act_task_qs (tenv: TEnv) : taqs_type := fun c =>
@@ -824,6 +862,9 @@ Record SchedState : Type := SST {
 (* lock requests *)  
   lock_req_queues : lrqq_type := LockReqQs full_env ; 
 
+(* job id list *)
+  job_ids : list job_id := nodupN (map fst job_env) ;
+ 
 }.
 
 
@@ -941,6 +982,7 @@ Definition select_D (ls: list (res_id * ((time * job_id) * core_id))) :
   list (res_id * (time * job_id)) :=
   map (fun x => (fst x, fst (snd x))) ls.  
 
+
 (**********************************************************************)
 
 (* Boolean predicates on jobs *)
@@ -1053,7 +1095,7 @@ Definition init_job_entry (P: JPSpec) (tenv: TEnv) (t: time)
   let tid := tjob_task_id tj in
   let c := arrival_core tj in
   let mt := findE tenv tid in
-  let li := LFI nil nil nil in
+  let li := LFI (None, nil) nil nil in
   let fbf := match P with
             | RR bdg => bdg
             | _ => fun _ _ => None end in              
@@ -1396,12 +1438,14 @@ Definition IQM_preempt_completed_jobs (env: JEnv)
                        | None => None end
            | None => None end.              
 
+(* 1: delete from env *)
 Definition QM_delete_completed_jobs :
   SchedState -> SchedState :=
   fun sst => match sst with
        | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
          SST x1 (IQM_delete_completed_jobs x2) x3 x4 x5 x6 x7 x8 end. 
 
+(* 2: preempt *)
 Definition QM_preempt_completed_jobs :
   SchedState -> SchedState :=
   fun sst => match sst with
@@ -1592,53 +1636,28 @@ Definition SM_global_schedule (TP: TPSpec) (JP: JPSpec) (cs: list core_id) :
                SST x1 (snd pp) x3 x4 x5 (fst pp) x7 x8 end. 
 
 
-(********* Lock manager ************************************************)
+(********* Lock manager phase *********************************************)
 
-(*** adding lock requests *)
-
-Definition disc_levent : LEvenv -> 
-
-Definition filter_lock_req : LEvent -> (job_id * list res_id) :=
-  fun lev => match lev with
-             | LR rs j => [(j, rs)]
-             | _ => [] end.              
-
-(* filter lock request from the events *)
-Definition filter_lock_reqs : list LEvent -> list (res_id * job_id) :=
-  fun ls => concat (map filter_lock_req ls).
-
-Definition filter_lock_reqs_by_res (res: res_id) 
-  (tl: time * list LEvent) : list (time * job_id) :=
-  let tl1 := k_filter_vs (filter_lock_reqs (snd tl)) res in
-  map (fun x => (fst tl, x)) tl1. 
-
-Definition new_lock_reqs
-  (larvs: larvs_type) : lqs_type :=
-  fun res => concat (map (filter_lock_reqs_by_res res) larvs).  
-
-Definition ILM_add_lock_reqs 
-           (larvs: larvs_type) (lqs: lqs_type) : lqs_type :=
-  fun res => lqs res ++ (new_lock_reqs larvs res).
-
-(* 1. adding new lock requests to the lock request queue *)
-Definition LM_add_lock_reqs (larvs: larvs_type):
-  SchedState -> SchedState :=
-  fun sst => match sst with
-         | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-           SST x1 x2 x3 x4 x5 x6 x7 (ILM_add_lock_reqs larvs x8) x9 end. 
-
+(*
+1. ok add lock requests
+2. ok update service
+3. ok unblock resources (cancel blockings)
+4. ok select lock request
+5. ok delete selected requests from queue
+6. ok update block info (add blockings)
+*)
 
 (****** Update service ********************************************)
 
 (* flatten lock requests to a list *)
-Definition flatten_lock_reqs (lqs: lqs_type) (rs: list res_id) :
+Definition flatten_lock_reqs (lqs: lrqq_type) (rs: list res_id) :
   list (job_id * time) :=
-  Map_permute (LMap_flatten lqs rs). 
+  LMap_flatten lqs rs. 
 
 (* computes the service received during the last slice; if the job has
    queued a request, we assume it has not been receiving service since
-   *)
-Definition compute_rec_service (lqs: lqs_type) 
+   then *)
+Definition compute_rec_service (lqs: lrqq_type) 
            (rs: list res_id)
            (cur_t sl_dur: time) (j: job_id) : time :=
   match (findE (flatten_lock_reqs lqs rs) j) with
@@ -1646,18 +1665,18 @@ Definition compute_rec_service (lqs: lqs_type)
   | _ => sl_dur end.
 
 (* updates the received service of an executing job *)
-Definition update_rec_service (env: JEnv) (lqs: lqs_type) (cex: cex_type)
+Definition update_rec_service (env: JEnv) (lqs: lrqq_type) (cex: cex_type)
            (rs: list res_id) (cs: list core_id)
            (sl_dur: time) (j: job_id) (ki: Job_info) : Job_info :=
   match (is_executing cex cs j) with
   | true => match ki with
-            | JFI x1 x2 x3 x4 x5 x6 x7 x8 x9 x10 =>
-                 JFI x1 x2 x3 x4 x5 x6 x7 x8
-                     (x9 + (compute_rec_service lqs rs x10 sl_dur j)) x10 end
+            | JFI x1 x2 x3 x4 (MFI w1 w2 rcs ct) x6 =>
+              let nrcs := rcs + (compute_rec_service lqs rs ct sl_dur j) in
+                 JFI x1 x2 x3 x4 (MFI w1 w2 nrcs ct) x6 end
   | false => ki                    
   end.
 
-Definition IQM_update_service (env: JEnv) (lqs: lqs_type) (cex: cex_type)
+Definition IQM_update_service (env: JEnv) (lqs: lrqq_type) (cex: cex_type)
            (cs: list core_id) (rs: list res_id)
            (sl_dur: time) : JEnv :=
   map (fun x => (fst x, update_rec_service
@@ -1667,40 +1686,196 @@ Definition IQM_update_service (env: JEnv) (lqs: lqs_type) (cex: cex_type)
 Definition QM_update_service (cs: list core_id) (rs: list res_id) 
                     : SchedState -> SchedState :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-               SST x1 (IQM_update_service x2 x8 x7 cs rs x4)
-                   x3 x4 x5 x6 x7 x8 x9 end. 
+             | SST x1 env0 x3 x4 x5 x6 x7 x8 =>
+               let env := (IQM_update_service env0 (lock_req_queues sst)
+                                          x6 cs rs x4) in 
+               SST x1 env x3 x4 x5 x6 x7 x8 end. 
+
+(*** partition lock envents *******************************************)
+
+Definition lr_type : Type := job_id * sec_id.
+Definition un_type : Type := res_id * (job_id * (list sec_id)).
+Definition lrs_type : Type := list lr_type.
+Definition uns_type : Type := list un_type.
+
+(* partition lock events in lock requests and release notifications *)
+Definition disc_levent (l: LEvent) (ls: lrs_type * uns_type) :
+  lrs_type * uns_type :=
+  match l with
+  | LR j z => ((j, z) :: (fst ls), snd ls)
+  | UN r j zs => (fst ls, ((r, (j, zs)) :: (snd ls))) end.                
+
+Definition part_levent (ls : list LEvent) : lrs_type * uns_type :=
+  fold_right disc_levent (nil, nil) ls.
+
+Definition LRs (ls: larvs_type) : list (time * lrs_type) :=
+  map (fun x => (fst x, fst (part_levent (snd x)))) ls.
+
+Definition UNs (ls: larvs_type) : list (time * uns_type) :=
+  map (fun x => (fst x, snd (part_levent (snd x)))) ls.
+
+(* full information about lrs per job (apply to LRs) *)
+Definition filter_lrs_by_job (j: job_id) (tls: list (time * lrs_type)) :
+  list (time * lrs_type) := 
+  let f := (fun lrs => filter (fun x => Nat.eqb (fst x) j) lrs) in
+  map (fun y => (fst y, f (snd y))) tls.
+
+(* reduced info; we can assume that all the lock requests from a job
+come at the same time (apply to LRs) *)
+Definition red_lrs_by_job (tls: list (time * lrs_type)) (j: job_id) :
+  (job_id * (option time * list sec_id)) :=
+  let tls' := filter_lrs_by_job j tls in 
+  match tls' with
+  | nil => (j, (None, nil))
+  | w :: ws =>
+    let t := fst w in
+    let ls := concat (map (fun x => map snd (snd x)) tls') in
+    (j, (Some t, ls)) end.
+
+(* associates jobs to the critical sections it wants to access, 
+  corresponding to a list of lock requests (apply to LRs) *)
+Definition red_lrs_by_jobs (tls: list (time * lrs_type))
+           (js: list job_id) : list (job_id * (option time * list sec_id)) :=
+  map (red_lrs_by_job tls) js.
+
+(* full info about nus per resource (apply to UNs) *)
+Definition filter_uns_by_res (r: res_id) (tus: list (time * uns_type)) :
+  list (time * uns_type) := 
+  let f := (fun uns => filter (fun x => Nat.eqb (fst x) r) uns) in
+  map (fun y => (fst y, f (snd y))) tus.
+
+(* we can assume there is at most a release notification for each
+resource *)
+Fixpoint red_uns_by_res_R (tus: list (time * uns_type)) (r: res_id) :
+  (res_id * option (time * (job_id * list sec_id))) :=
+  match tus with
+  | nil => (r, None)
+  | w :: ws => match (snd w) with
+               | nil => red_uns_by_res_R ws r
+               | z :: zs => (r, Some (fst w, snd z)) end end.           
+
+(* reduced info (apply to UNs) *)
+Definition red_uns_by_ress (tus: list (time * uns_type)) (r: res_id) :
+  (res_id * option (time * (job_id * list sec_id))) :=
+  red_uns_by_res_R (filter_uns_by_res r tus) r.   
 
 
-(******* Delete resource lockings ***************************************)
+(*
+Definition filter_lrs_by_job (j: job_id) (tls: list (time * lrs_type)) :
+  (job_id * list (time * list sec_id)) :=
+  let f := (fun lrs => filter (fun x => Nat.eqb (fst x) j) lrs) in
+  (j, concat (map (fun y => f (snd y)) tls)).
+
+Definition filter_lrs_by_job (j: job_id) (tls: list (time * lrs_type)) :
+  list (time * lrs_type) := 
+  let f := (fun lrs => filter (fun x => Nat.eqb (fst x) j) lrs) in
+  map (fun y => (fst y, f (snd y))) tls.
+
+
+Definition filter_lrs_by_jobs (js: list job_id) :
+  list (time * lrs_type) := 
+  fold_right filter_lrs_by_job nil js.
+*)
+
+(*
+Definition filter_lock_req : LEvent -> (job_id * list res_id) :=
+  fun lev => match lev with
+             | LR rs j => [(j, rs)]
+             | _ => [] end.              
 
 Definition filter_rel_notif : LEvent -> list (res_id * option job_id) :=
   fun lev => match lev with
              | UN r mj => [(r, mj)]
              | _ => [] end.              
+*)
 
-(* filter release notifications from the events *)
-Definition filter_rel_notifs (larvs: larvs_type) :
-                                  list (res_id * option job_id) :=
-  concat (map filter_rel_notif (concat (map snd larvs))).
+(*** adding lock requests *********************************************)
+(*
+(* filter lock request from the events *)
+Definition filter_lock_reqs : list LEvent -> list (res_id * job_id) :=
+  fun ls => concat (map filter_lock_req ls).
+
+Definition filter_lock_reqs_by_res (res: res_id) 
+  (tl: time * list LEvent) : list (time * job_id) :=
+  let tl1 := k_filter_vs (filter_lock_reqs (snd tl)) res in
+  map (fun x => (fst tl, x)) tl1. 
+*)
+
+Definition all_new_lock_reqs (env: JEnv) (larvs: larvs_type) :
+  list (job_id * (option time * list sec_id)) :=
+  let js := job_id_list env in
+  red_lrs_by_jobs (LRs larvs) js.
+
+Definition new_lock_reqs (larvs: larvs_type) (j: job_id) :
+  (option time * list sec_id) :=
+  snd (red_lrs_by_job (LRs larvs) j).
+
+Definition add_lock_reqs (larvs: larvs_type) 
+           (j: job_id) (ji: Job_info) : Job_info :=
+  match ji with 
+  | JFI x1 x2 x3 (LFI _ w2 w3) x5 x6 =>
+    let nlrs := new_lock_reqs larvs j in
+    let rs := map_csec_to_locks ji (snd nlrs) in
+         JFI x1 x2 x3 (LFI (fst nlrs, rs) w2 w3) x5 x6 end. 
+
+Definition ILM_add_lock_reqs (env: JEnv) (larvs: larvs_type) :
+  JEnv :=
+  map (fun x => (fst x, add_lock_reqs larvs (fst x) (snd x))) env.
+
+
+(*
+fun res => concat (map (filter_lock_reqs_by_res res) larvs).  
+
+Definition ILM_add_lock_reqs 
+           (larvs: larvs_type) (lqs: lqs_type) : lqs_type :=
+  fun res => lqs res ++ (new_lock_reqs larvs res).
+*)
+
+(* 1. adding new lock requests to the lock request queue *)
+Definition LM_add_lock_reqs (larvs: larvs_type):
+  SchedState -> SchedState :=
+  fun sst => match sst with
+         | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+           SST x1 (ILM_add_lock_reqs x2 larvs) x3 x4 x5 x6 x7 x8 end. 
+
+
+(******* Delete resource lockings ***************************************)
+
+
+(* map res_ids to optional release notifications *)
+Definition map_rel_notif (larvs: larvs_type) (res: res_id) :
+  (res_id * option (job_id * time)) :=
+  let ms := UNs larvs in
+  let w := snd (red_uns_by_ress ms res) in
+  match w with
+  | Some (a, (b, c)) => (res, Some (b, a))
+  | _ => (res, None) end.                           
+
+(* NOTE: double check *)
+Definition map_rel_notifs (larvs: larvs_type) (rs: list res_id) :
+  list (res_id * option (job_id * time)) :=
+  map (map_rel_notif larvs) rs.
 
 (* delete a reling (resource locking) *) 
-Definition delete_reling (w: res_id * option job_id) (rqs: rqs_type) :
-  rqs_type :=
+Definition delete_reling 
+           (w: res_id * option (job_id * time))
+           (rqs: lrss_type) :
+  lrss_type :=
   fun res => match (Nat.eqb res (fst w)) with
              | true => None
              | false => rqs res end.            
 
-Definition ILM_delete_relings (larvs: larvs_type) (rqs: rqs_type) :
-  rqs_type := let ws := filter_rel_notifs larvs in
+Definition ILM_delete_relings (rs: list res_id)
+           (larvs: larvs_type) (rqs: lrss_type) :
+  lrss_type := let ws := map_rel_notifs larvs rs in
               fold_right delete_reling rqs ws.
 
 (* 3. delete resource lockings *)
-Definition LM_delete_relings (larvs: larvs_type) 
+Definition LM_delete_relings (rs: list res_id) (larvs: larvs_type) 
   : SchedState -> SchedState :=
   fun sst => match sst with
-         | SST x1 x2 x3 x4 x5 x6 x7 x8 x9 =>
-           SST x1 x2 x3 x4 x5 x6 x7 x8 (ILM_delete_relings larvs x9) end. 
+         | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+           SST x1 x2 x3 x4 x5 x6 (ILM_delete_relings rs larvs x7) x8 end. 
 
 
 (***** select lock requests *****************************************)
