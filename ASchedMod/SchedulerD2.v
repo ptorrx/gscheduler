@@ -366,6 +366,24 @@ Definition ifdefelse {A} (p: option A) (y: A) : A :=
     | Some x => x
     | None => y end.
 
+(**********************************************************************)
+
+Definition collectE {A} (cs: list nat) (ls: list (nat * A)) :
+  list (nat * list A) :=
+  map (fun x => (x, map snd (filter (fun y => Nat.eqb x (fst y)) ls))) cs.
+
+Definition collectE2 {A B} (ls: list (A * list (nat * B)))
+           (ts: list nat) : list (A * list (nat * list B)) :=
+  mapE (collectE ts) ls.
+(* map (fun x => (fst x, collectE ts (snd x))) ls. *)
+
+Definition countE2 {A B} (ls: list (A * list (nat * list B))) :
+             list (A * list (nat * nat)) :=
+  mapE (mapE (fun zs => length zs)) ls.
+(*
+  map (fun x => (fst x, mapE (fun zs => length zs) (snd x))) ls.
+  map (fun x => (fst x, map (fun y => (fst y, length (snd y))) (snd x))) ls.
+*)
 
 (******************************************************************************)
 (******************************************************************************)
@@ -378,26 +396,29 @@ Record Core : Type := {
 
 Record Resource : Type := {
   local : option (list core_id) ; (* if none, global *)
-  blocking_res : bool ;
-  long_section : bool ;
+  blocking_res : bool ;  (* write-access: true by default *)
+  long_section : bool ;  (* preempt-resume: true by default *)
   }.
 
 Record Task : Type := XT {
   period : duration ;         (* minimum inter-arrival time *) 
   
-  task_deadline : duration ; 
+  task_deadline : duration ; (* relative *)
   task_cost : duration ;   (* worst case execution time *)
 
-  task_np_slices : list (duration * duration) ;
+  task_np_slices : list (duration * duration) ; (* non-preemptive segments;
+                                      durations are relative to cost;  
+                                  duration 1: from job start to slice start; 
+                                  duration 2: slice duration *)
   task_cr_secs : list (list res_id * duration * duration) ;
   }.
 
-(* 'external' definition of job (external w.r.t the scheduler)
-   without arrival info *)
+(* 'external' definition of job (external w.r.t the scheduler);
+    optional info can override the corresponding task info *)
 Record XJob : Type := XJ {
   x_task : task_id ;                         
   
-  x_deadline : option duration ;   (* relative *)
+  x_deadline : option duration ;   
   x_cost : option duration ;    
 
   x_np_slices : option (list (time * time)) ;
@@ -414,44 +435,55 @@ Record IJob : Type := IJ {
   i_xjob : XJob ;                            
   }.
 
-(* locking events: LR- job locks resource, UL- job unlocks resource *)
+(* locking events: LR- lock request: job locks resource; UN- unlocking
+         notification: resource becomes unlocked (optionally, released
+         by job) *)
 Variant LEvent : Type := 
               | LR : forall (r: list res_id) (j: job_id), LEvent
               | UN : forall (r: list res_id) (j: option job_id), LEvent.
 
-(* events: QI- starts the scheduler at time; JA- job arrival on core at time; 
-   LE- timed locking events for job *)
+(* events: QI- activates the scheduler at time; JA- job arrival on
+   core at time; LE- timed locking events for job *)
 Variant Event : Type := QI : forall (t: instant), Event
               | JA : forall (t: instant) (c: core_id) (j: IJob), Event
               | LE : forall (j: job_id) (js: list (time * LEvent)), Event. 
 
-(* job including arrival info *)
+(* job including arrival info (time and core) *)
 Record TJob : Type := TJ {
   arrival_time : instant ;
   arrival_core : core_id ;
   xjob : XJob ;                            
   }.
 
-(* Prosa-style arrival sequence *)
+(* Prosa-style arrival sequence (enhanced with locking events) *)
 Definition Arrival_seq : Type := time -> list Event.
 
 (*************************************************)
 
+(* task extended with scheduling info *)
 Record Task_info : Type := TFI {
   basic_task : Task ;
 
-(** Scheduling manager *)
+  (* core cluster associated with the task, 
+      for cluster-based scheduling policies; 
+      default (global scheduling), all cores *)
   cluster : list core_id ;
-  
+
+  (* currently not used.
+   designated core can be overridden by job info *)
   task_designated_core : option core_id ;
 
+  (* used for task-based policies *)
   task_priority : core_id -> option nat ; 
-  
+
+  (* full budget (for TDMA) *)
   task_budget : core_id -> option duration ;   
 
+  (* remaining budget (for TDMA) *)
   task_rem_budget : core_id -> option duration ;
   }.
 
+(* lock manager info *)
 Record Lock_info : Type := LFI {
   li_lock_reqs : list (res_id * time) ;
                                
@@ -468,32 +500,35 @@ Record Lock_info : Type := LFI {
             | _ => true end ;
   }.                               
 
+(* scheduling manager info *)
 Record Sched_info : Type := SFI {
-  (* 3: core on which the job is either executing or due to execute *)
+  (* core on which the job is either executing or due to execute *)
   si_designated_core : core_id ;
                                 
-  (* 5: *)
+  (* 5: used for job-based policies *)
   si_job_info_priority : option nat ; 
 
-  (* 6: *)
+  (* 6: full budget (for RR) *)
   si_job_info_budget : option duration ;  
   }.                              
 
+(* time manager info *)
 Record Time_info : Type := MFI {
-  (* 7: *)
+  (* 7: last enqueing time (for RR) *)
   ti_last_ready_enqueued : option instant ;
 
-  (* 8: *)
+  (* 8: remaining budget (for RR) *)
   ti_rem_budget : option duration ;
 
-  (* 9: *)
+  (* 9: received service (for LLF) *)
   ti_rec_service : duration ;      
 
-  (* 10: *)
+  (* 10: currently, alias of the scheduler time *)
   ti_CurTime : instant ;
   }.
                                
-
+(* default info provided by the task, possibly overridden by the job
+*)
 Record Task_dep_info : Type := TDI { 
   td_deadline : duration ;
   td_cost : duration ;
@@ -501,7 +536,8 @@ Record Task_dep_info : Type := TDI {
   td_np_slices : list (time * time) ;
   td_cr_secs : list (list res_id * time * time) ; 
   }.
-                                   
+
+(* Job extended with scheduling info *)
 Record Job_info : Type := JFI {
   (* 1: the job as it arrived *)
   job : TJob ;
@@ -563,7 +599,7 @@ Record Job_info : Type := JFI {
   np_slices : list (time * time) := td_np_slices td_info ;
   cr_secs : list (list res_id * time * time) := td_cr_secs td_info ; 
 
-  (* DERIVED *)
+  (* computed *)
   abs_deadline : nat := sync_arrival + deadline ;
   jitter := sync_arrival - arrival_time job ; 
 
@@ -589,6 +625,7 @@ Variant TPSpec := TDMA (bdg: task_id -> core_id -> option duration)
 Variant JPSpec := FCFS | EDF
                    | LLF | RR (bdg: task_id -> core_id -> option duration). 
 
+(* various wrappers and auxiliary definitions *)
 Variant PSpec := TP (tp: TPSpec) | JP (jp: JPSpec).
   
 Record TaskPolicy := TSP {
@@ -616,6 +653,10 @@ Definition CorePol : Type := forall (TC: list (task_id * list core_id))
            (ls: list (job_id * (task_id * core_id))),
     job_id -> option core_id.
 
+(* model providing the immutable information about the policies, and
+   by associating identifiers with values (for cores, tasks, and
+   resources). environments should be key-value association lists (we
+   assume no duplicates). *)
 Record Model : Type := MM {
   model_ts_policy : TPSpec ;
   model_js_policy : JPSpec ;                         
@@ -632,17 +673,22 @@ Record Model : Type := MM {
 
 (********************************************************************)
 
+(* job arrivals at a given time *)
 Definition arv_type : Type :=
   (time * list (job_id * TJob)).
 
+(* list of job arrivals *)
 Definition arvs_type :=
   list arv_type.
 
+(* lock events arrivals *)
 Definition larvs_type :=
   list (time * list LEvent).
 
+(* task environment *)
 Definition TEnv : Type := list (task_id * Task_info).
 
+(* job environment *)
 Definition JEnv : Type := list (job_id * Job_info).
 
 Record FInfo : Type := FI {
@@ -650,21 +696,27 @@ Record FInfo : Type := FI {
                             JInf : Job_info ;
                          }.
 
-Definition FEnv : Type := Envr FInfo.
+(* full environment, conbining job and task info *)
+Definition FEnv : Type := list (job_id * FInfo).
 
+(* TDMA active task queue type *)
 Definition taqs_type := core_id -> list task_id.
 
+(* active job queue type *)
 Definition jaqs_type := core_id -> task_id -> list job_id.
 
+(* executing job array type *)
 Definition cex_type := core_id -> option job_id.
 
 (* Definition lrss_type := res_id -> option (job_id * list time). *)
 
+(* lock request queue type *)
 Definition lrss_type := res_id -> option (job_id * time).
 
+(* locked resource array type *)
 Definition lrqq_type := res_id -> list (job_id * time).
 
-(* job full info (includes task info) *)
+(* for each job id, combines job and task info *)
 Definition Full_info (tenv: TEnv) (env: JEnv) (j: job_id) :
   option (job_id * FInfo) :=
   match (findE env j) with
@@ -677,8 +729,8 @@ Definition Full_info (tenv: TEnv) (env: JEnv) (j: job_id) :
 Definition job_id_list  (env: JEnv): list job_id :=
   nodupN (map fst env).
 
-(* job full info list.
-   requires removing duplicates from env *)
+(* construct the full environment;
+   (also removes duplicates from env, but there should be noone) *)
 Definition mkFEnv (tenv: TEnv) (env: JEnv) : FEnv :=
   unoptionL (map (Full_info tenv env) (job_id_list env)).
 
@@ -687,11 +739,13 @@ Definition destFEnv (fenv: FEnv) : JEnv * TEnv :=
   (map (fun x => (fst x, JInf (snd x))) fenv,
   nodupE (map (fun x => (ji_task_id (JInf (snd x)), TInf (snd x))) fenv)).
 
+(* construct the active job queue *)
 Definition ActJobQs (fenv: FEnv) : jaqs_type :=
   fun c tsk => map fst 
     (filter (fun x => andb (Nat.eqb (designated_core (JInf (snd x))) c)
                            (Nat.eqb (ji_task_id (JInf (snd x))) tsk)) fenv).
 
+(* construct the lock request queue *)
 Definition LockReqQs (fenv: FEnv) : lrqq_type :=
   fun res => unoptionL
                (map (fun x => let ls := lock_reqs (JInf (snd x))
@@ -699,13 +753,15 @@ Definition LockReqQs (fenv: FEnv) : lrqq_type :=
                   | Some t => Some (fst x, t)
                   | _ => None end) fenv).              
 
+(* construct the TDMA active task queue *) 
 Definition act_task_qs (tenv: TEnv) : taqs_type := fun c =>
      map fst (filter (fun x => inList (cluster (snd x)) c) tenv).
 
+(* computes the TDMA priority from the active task array *)
 Definition comp_TDMA_priority (g: core_id -> list task_id)
-           (f: core_id -> option task_id) 
+           (ata: core_id -> option task_id) 
   (k: task_id) (c: core_id) : option nat :=
-  let m := f c in
+  let m := ata c in
   let ls := g c in
   let nn := match m with
             | None => None
@@ -714,8 +770,8 @@ Definition comp_TDMA_priority (g: core_id -> list task_id)
   in if (inList ls k) then nn else None.           
 
 
+(* scheduler state type; updated at scheduler activation time *)
 Record SchedState : Type := SST {
-
 (* 1: task environment *)                                
   task_env : TEnv ; 
 
@@ -754,11 +810,6 @@ Record SchedState : Type := SST {
 
 (* active job queues *) 
   active_job_queues : jaqs_type := ActJobQs full_env ; 
-
-  cur_ex : core_id -> option job_id :=
-    fun c => match (currently_executing c) with
-             | Some x => Some x
-             | _ => None end ;
   
 (* active task queues (for TDMA) *)  
   active_task_queues : taqs_type := act_task_qs task_env ;
@@ -776,6 +827,7 @@ Record SchedState : Type := SST {
 }.
 
 
+(* system state *)
 Record ModelFrame : Type := MF {
   (* Prosa time *)                                         
   ModelTime : instant ;
@@ -889,22 +941,45 @@ Definition select_D (ls: list (res_id * ((time * job_id) * core_id))) :
   list (res_id * (time * job_id)) :=
   map (fun x => (fst x, fst (snd x))) ls.  
 
+(**********************************************************************)
 
-(***** INIT phase ********************************************)
+(* Boolean predicates on jobs *)
+
+Definition executing_cond (cex: cex_type) (cs: list core_id)
+           (j: job_id) : bool := is_executing cex cs j.
+
+Definition blocked_cond (ji: Job_info) : bool :=
+    blocked ji.
+
+Definition completed_cond (ji: Job_info) : bool :=
+    negb (Nat.ltb (rec_service ji) (cost ji)).
+   
+Fixpoint outside_intvs (t: nat) (ls: list (nat * nat)) : bool :=
+  match ls with
+  | nil => true
+  | (x1, x2) :: xs => if (andb (Nat.leb x1 t) (Nat.leb t x2)) then false
+                      else outside_intvs t xs end.                                                                                                     
+Definition preemptible_cond (ji: Job_info) : bool :=
+  let ls := np_slices ji in
+  let t := rec_service ji in
+  outside_intvs t ls.
+
+
+(***** Scheduler INITIALISATION phase **********************************)
 
 (* for FP, TDMA and RR: resets policy, budget and remaining budget *)
 Definition init_task_info_policy
-           (w: TaskPolicy)
+           (P: TaskPolicy)
            (tid: task_id) (tinf: Task_info) : Task_info := 
   match tinf with 
-  TFI x1 x2 x3 x4 x5 x6 => TFI x1 x2 x3 (task_priority_asgnm w tid)  
-                            (task_budget_asgnm w tid)
-                            (task_budget_asgnm w tid) end.
+  TFI x1 x2 x3 x4 x5 x6 => TFI x1 x2 x3 (task_priority_asgnm P tid)  
+                            (task_budget_asgnm P tid)
+                            (task_budget_asgnm P tid) end.
 
 Definition IMODEL_init_task_policy
-           (w: TaskPolicy)
+           (P: TaskPolicy)
            (env: TEnv) : TEnv :=
-    mapE2 (init_task_info_policy w) env. 
+    mapE2 (init_task_info_policy P) env. 
 
 Definition IMODEL_init_TaskPolicy (sst : SchedState) (P: TPSpec) :
   TaskPolicy :=
@@ -916,8 +991,8 @@ Definition IMODEL_init_TaskPolicy (sst : SchedState) (P: TPSpec) :
   end.                           
 
 (* MODEL: initialize the model with a task scheduling policy, by
-  updating the task environment with it. Only for the initialisation
-  of the scheduler, with task policies or RR *) 
+  updating the task environment. Only needed for the initialisation
+  of the scheduler with task policies *) 
 Definition MODEL_init_task_policy :
   SchedState -> SchedState := fun sst =>
       let tp := IMODEL_init_TaskPolicy sst in
@@ -927,20 +1002,27 @@ Definition MODEL_init_task_policy :
                SST (f (task_pspec sst) x1) x2 x3 x4 x5 x6 x7 x8 end.    
 
 
+(****** POST-INITIALISATION, arrival phase ****************************)
+
 (******* Time manager *********************************************)
 
+(* updates the scheduler clock, by the system given one, and computes
+   the duration of the last slice *)
 Definition TM_update_time (t: time) :
   SchedState -> SchedState :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+             | SST x1 x2 x3 _ x5 x6 x7 x8 =>
                SST x1 x2 t (t - x3) x5 x6 x7 x8 end. 
 
-(******** Arrival manager *****************************************)
 
-(* 1. add new arrivals to the job environment 
-   2. add the new arrivals to the active job queues
+(******** Job arrival manager ***************************************)
+
+(* 1. add new arrivals to the job environment. 
+   The active job queues is implcitly updated
 *)
 
+(* XT is the task constructor, TJ is the job constructor.
+   Job values prevail, if defined. *)
 Definition fill_in_td_info' (ti: Task_info) (ji: Job_info) : Job_info :=
   match (ti, ji) with
   | (TFI y1 y2 y3 y4 y5 y6, JFI x1 x2 x3 x4 x5 tdi) =>
@@ -952,18 +1034,19 @@ Definition fill_in_td_info' (ti: Task_info) (ji: Job_info) : Job_info :=
                         (ifdefelse v5 w5) in
         JFI x1 x2 x3 x4 x5 tdi' end end.
 
+(* resolves the ambiguity between task and job settings (job bias). *)
 Definition fill_in_td_info (tsk: Task) (j: XJob) : Task_dep_info :=
     match (tsk, j) with
     | (XT w1 w2 w3 w4 w5, XJ v1 v2 v3 v4 v5) => 
-        TDI (ifdefelse v2 w2) (ifdefelse v3 w3) (ifdefelse v4 w4) (ifdefelse v5 w5) end.
+      TDI (ifdefelse v2 w2) (ifdefelse v3 w3)
+          (ifdefelse v4 w4) (ifdefelse v5 w5) end.
 
 (** Initial job environment update (add new arrivals) *)
 (* Job_info initialisation for each job: arrival time is t (the
-   activation time), current core is the arrival core, copying in task
-   info from the task env, no priority, no budget, enqueing time is t,
-   no remaining budget, 0 received service, current time is t 
-    RR !!!!
- *)
+   activation time); SInfo: designated core is the arrival core, no
+   priority, no budget; TInfo: enqueing time is t, remaining budget
+   set to full if RR else none, 0 received service, current time is t;
+   TDInfo: filled in from the task *)
 Definition init_job_entry (P: JPSpec) (tenv: TEnv) (t: time) 
            (x: job_id * TJob) : option (job_id * Job_info) :=
   let tj := snd x in
@@ -990,32 +1073,29 @@ Definition IAM_job_env_add_news (P: JPSpec) (t: time)
   let arvs3 := unoptionL arvs2 in
   arvs3 ++ env.
 
-Definition CoreEnv (env: JEnv) :
+(* Initial update of the job environment, by adding the freshly
+   initialised new arrivals *)
+Definition AM_job_env_add_news (P: JPSpec) (arvs: arvs_type) :
+  SchedState -> SchedState :=
+  fun sst => match sst with
+       | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+         SST x1 (IAM_job_env_add_news P x3 x1 x2 arvs) x3 x4 x5 x6 x7 x8 end. 
+
+
+(******* Migration manager ******************************************)
+
+(* not integrated yet *)
+
+(* plain association of cores to jobs *)
+Definition CoreMap (env: JEnv) :
   list (core_id * (task_id * job_id)) :=
   map (fun x =>
          (designated_core (snd x), (ji_task_id (snd x), fst x))) env.
 
-Definition collectE {A} (cs: list nat) (ls: list (nat * A)) :
-  list (nat * list A) :=
-  map (fun x => (x, map snd (filter (fun y => Nat.eqb x (fst y)) ls))) cs.
-
-Definition collectE2 {A B} (ls: list (A * list (nat * B)))
-           (ts: list nat) : list (A * list (nat * list B)) :=
-  mapE (collectE ts) ls.
-(* map (fun x => (fst x, collectE ts (snd x))) ls. *)
-
-Definition countE2 {A B} (ls: list (A * list (nat * list B))) :
-             list (A * list (nat * nat)) :=
-  mapE (mapE (fun zs => length zs)) ls.
-(*
-  map (fun x => (fst x, mapE (fun zs => length zs) (snd x))) ls.
-  map (fun x => (fst x, map (fun y => (fst y, length (snd y))) (snd x))) ls.
-*)
-
 (* gives the list of jobs of each tasks scheduled on a core *)
 Definition SCoreEnv (env: JEnv) (cs: list core_id) (ts: list task_id) : 
   list (core_id * list (task_id * list job_id)) :=
-  collectE2 (collectE cs (CoreEnv env)) ts.
+  collectE2 (collectE cs (CoreMap env)) ts.
 
 (* gives the number of jobs of each tasks scheduled on a core *)
 Definition CoreCount (env: JEnv) (cs: list core_id) (ts: list task_id) :
@@ -1050,49 +1130,14 @@ Definition CoreMigrate (P: CorePol) (tenv: TEnv) (env: JEnv)
            (cs: list core_id) (ts: list task_id) : JEnv :=
   AbsCoreMigrate env (CoreReAssgn P tenv env cs ts).
 
-(*
-(* migrate jobs according to partial policy f (currently not used) *)
-Definition CoreMigrate (env: JEnv)
-           (f: job_id -> core_id -> option core_id) : JEnv :=
-  let g := (fun h => match (f (fst h) (designated_core (snd h)),
-                            findE env (fst h)) with
-                    | (Some y, Some (JFI x1 x2 (SFI _ w1 w2) x4 x5 x6)) =>
-                         Some (fst h, JFI x1 x2 (SFI y w1 w2) x4 x5 x6)
-                    | _ => None end) in       
-  opt_map g env.
-*)
-           
-(*
-Definition CoreAssgn2b (ls: list (core_id * (task_id * job_id)))
-           (cs: list core_id) :
-  list (core_id * list (task_id * job_id)) :=
-  collectE ls cs.
-
-Definition CoreAssgn2 (ls: list (core_id * (task_id * job_id)))
-           (cs: list core_id) :
-  list (core_id * list (task_id * job_id)) :=
-  map (fun x => (x, map snd (filter (fun y => Nat.eqb x (fst y)) ls))) cs.
-
-Definition CoreAssgn3 (ls: list (core_id * list (task_id * job_id)))
-           (ts: list task_id) :
-  list (core_id * (task_id * list job_id)) :=
-*)  
-     
-
-(* Initial update of the job environment, by adding the freshly
-   initialised new arrivals *)
-Definition AM_job_env_add_news (P: JPSpec) (arvs: arvs_type) :
-  SchedState -> SchedState :=
-  fun sst => match sst with
-       | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-         SST x1 (IAM_job_env_add_news P x3 x1 x2 arvs) x3 x4 x5 x6 x7 x8 end. 
 
 (******** TDMA budget manager ***************************************)
 (*
-  for TDMA: 
+  updares the TDMA task budgets. 
+  This involves three sequential actions.
   1. update remaining task budgets
-  2. switch tasks
-  3. reset task budgets
+  2. switch active tasks, if needed (for zeroed budgets)
+  3. reset zeroed budgets
 *)
 
 (* update of the task remaining budget; only the budgets for the cores 
@@ -1118,14 +1163,6 @@ Definition IAM_update_task_rem_budget (cs: list core_id)
   mapE2 (fun tid tinf =>   
              TI_update_task_rem_budget lastSl tinf (f tid)) tenv. 
 
-(*
-Definition IAM_update_task_rem_budget (cs: list core_id)
-           (lastSl: duration) (env: JEnv)
-           (cex: core_id -> option (task_id * job_id))
-           (tenv: TEnv) : TEnv :=
-  mapE2 (fun tid tinf =>   
-             TI_update_task_rem_budget lastSl tinf (f tid)) tenv. 
-*)
 
 (* 1: TDMA-related: updates remaining task budgets, by subtracting the
   last slice duration.
@@ -1136,7 +1173,8 @@ Definition AM_update_task_rem_budget (cs: list core_id) :
   SchedState -> SchedState :=
   fun sst => match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-               SST (IAM_update_task_rem_budget cs x4 x2 (cur_ex sst) x1)
+               SST (IAM_update_task_rem_budget cs x4 x2
+                               (currently_executing sst) x1)
                    x2 x3 x4 x5 x6 x7 x8 end. 
 
 
@@ -1144,7 +1182,8 @@ Definition AM_update_task_rem_budget (cs: list core_id) :
 
 Definition IAM_switch_act_tasks (tenv: TEnv)
            (qs: taqs_type)
-           (nts: core_id -> option task_id) : core_id -> option task_id := fun c =>
+           (nts: core_id -> option task_id) :
+  core_id -> option task_id := fun c =>
    match (nts c) with
    | Some x => let ls := qs c in next ls x
    | None => None end.                                   
@@ -1180,7 +1219,7 @@ Definition AM_reset_task_budget : SchedState -> SchedState :=
                    x2 x3 x4 x5 x6 x7 x8 end. 
 
 
-(************ Main arrival manager functions *)
+(************ Main arrival phase functions **************************)
 
 Definition AM_main_seq (P: JPSpec) (arvs: arvs_type) (t: time) :
   SchedState -> SchedState :=
@@ -1194,10 +1233,11 @@ Definition AM_TDMA_main_seq (cs: list core_id) :
            AM_reset_task_budget).
 
 
-(*********** Queueing manager (computes budgets and priorities) ********)
+(*********** Queueing phase (computation of budgets and priorities) *****)
 
-(******* update remaining budget ****************************************)
+(******* update job remaining budget ************************************)
 
+(* the remaining budget is decreased by the last slice duration *)
 Definition update_job_rem_budget 
            (d: duration) (js: list job_id) 
            (j: job_id) (ji: Job_info) :
@@ -1210,24 +1250,26 @@ Definition update_job_rem_budget
                                             | _ => Some y end
                                 | _ => None end) w3 w4) x6 end.
 
+(* the update is made only in the executing jobs *)
 Definition IQM_update_rem_budget (cs: list core_id)
            (lastSl: duration) (env: JEnv)
            (cex: core_id -> option job_id) : JEnv :=
   let ls := map fst (mk_graph cs cex) in
   mapE2 (update_job_rem_budget lastSl ls) env. 
 
-(* updates job remaining budget (only for executing jobs) *)
+(* updates the job remaining budget in the currently executing jobs)*)
 Definition QM_update_rem_budget (cs: list core_id) :
   SchedState -> SchedState :=
   fun sst => match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-               SST x1 (IQM_update_rem_budget cs x4 x2 (cur_ex sst))
+               SST x1 (IQM_update_rem_budget cs x4 x2
+                                (currently_executing sst))
                     x3 x4 x5 x6 x7 x8 end. 
 
 
-(***** TDMA prioriry update *************************************)
+(***** Task prioriry update (for TDMA) ***********************************)
 
-(* for TDMA: update task priority according to the pr parameter *)
+(* needed for TDMA: update task priority according to the pr parameter *)
 Definition update_task_info_prior
            (pr: task_id -> core_id -> option nat)
            (tid: task_id) (tinf: Task_info) : Task_info := 
@@ -1238,23 +1280,6 @@ Definition IQM_task_env_update_prior
            (pr: task_id -> core_id -> option nat)
            (env: TEnv) : TEnv :=
   mapE2 (update_task_info_prior pr) env.                   
-
-(*
-(* computes the update for TDMA, based on the active task queues *)
-Definition IQM_recomp_task_prior (sst : SchedState) (P: TPSpec) :
-  option (task_id -> core_id -> option nat) :=
-  match P with
-  | TDMA bdg => Some (tsk_priority sst)
-  | _ => None           
-  end.                           
-
-Definition IQM_task_env_update_prior
-           (mpr: option (task_id -> core_id -> option nat))
-           (env: TEnv) : TEnv :=
-  match mpr with
-  | Some pr => mapE2 (update_task_info_prior pr) env
-  | _ => env end.                   
-*)
 
 (* updates TDMA priorities in the task env *) 
 Definition QM_update_task_priorities (P: TPSpec) :
@@ -1275,6 +1300,7 @@ Definition generic_job_policy (env: JEnv) (ff: Job_info -> option nat) :
                       | None => None
                       end.                            
 
+(* specializes the job policy to each sort *)
 Definition Job_policy (JP: JPSpec) (env: JEnv) : job_id -> option nat :=
   match JP with
   | FCFS => generic_job_policy env (fun x => Some (sync_arrival x))
@@ -1282,7 +1308,6 @@ Definition Job_policy (JP: JPSpec) (env: JEnv) : job_id -> option nat :=
   | LLF => generic_job_policy env (fun x => Some (laxity x))
   | RR _ => generic_job_policy env last_ready_enqueued
   end.                             
-
 
 Definition IQM_update_job_priority (JP: JPSpec) (env: JEnv)
             (k: job_id) (ki: Job_info) : Job_info :=
@@ -1294,7 +1319,6 @@ Definition IQM_update_job_priority (JP: JPSpec) (env: JEnv)
 Definition IQM_update_job_priorities (JP: JPSpec) (env: JEnv) : JEnv :=
   mapE2 (IQM_update_job_priority JP env) env. 
 
-
 (* updates job priorities in the job env *)
 Definition QM_update_job_priorities (JP: JPSpec) :
   SchedState -> SchedState :=
@@ -1303,9 +1327,7 @@ Definition QM_update_job_priorities (JP: JPSpec) :
          SST x1 (IQM_update_job_priorities JP x2) x3 x4 x5 x6 x7 x8 end. 
 
 
-
-(***** Priority relation *********************************************)
-
+(***** Priority comparison ***********************************************)
 
 Definition AbsP4Rel {A} (f1: option (A -> option nat))
            (f2: A -> option nat) (f3 f4: A -> nat)
@@ -1336,29 +1358,32 @@ Definition DHEqPrior (TP: TPSpec)
   | _ => true               
   end.          
 
-(**** Sorting jobs ***************************************************)
-
-Definition executing_cond (cex: cex_type) (cs: list core_id)
-           (j: job_id) : bool := is_executing cex cs j.
-
-Definition blocked_cond (ji: Job_info) : bool :=
-    blocked ji.
-
-Definition completed_cond (ji: Job_info) : bool :=
-    negb (Nat.ltb (rec_service ji) (cost ji)).
-   
-Fixpoint outside_intvs (t: nat) (ls: list (nat * nat)) : bool :=
-  match ls with
-  | nil => true
-  | (x1, x2) :: xs => if (andb (Nat.leb x1 t) (Nat.leb t x2)) then false
-                      else outside_intvs t xs end.                                                                                                     
-Definition preemptible_cond (ji: Job_info) : bool :=
-  let ls := np_slices ji in
-  let t := rec_service ji in
-  outside_intvs t ls.
+(* select job with highest proprity from list js *)
+Fixpoint max_prior (TP: TPSpec)    
+         (tenv: TEnv) (env: JEnv) (js: list job_id) :
+  option (job_id * FInfo) := match js with
+              | nil => None  
+              | x :: xs => let q := Full_info tenv env x in
+                           match (max_prior TP tenv env xs,
+                                  q) with
+                           | (None, Some y) => Some y 
+                           | (Some p, None) => Some p
+                           | (None, None) => None                         
+                           | (Some p, Some z) =>
+                             match (DHEqPrior TP p z) with
+                             | true => Some p
+                             | false => Some z end
+                           end
+             end.                
 
 
-(**** delete completed jobs ************)
+(**** Delete completed jobs ****************************************)
+
+(* needs to be applied *after* received service update. 
+   1. remove the completed jobs from the environment
+   2. preempt them from the executing jobs 
+*)
+
 
 Definition IQM_delete_completed_jobs (env: JEnv) : JEnv :=
   filter (fun x => completed_cond (snd x)) env.  
@@ -1384,26 +1409,7 @@ Definition QM_preempt_completed_jobs :
          SST x1 x2 x3 x4 x5 (IQM_preempt_completed_jobs x2 x6) x7 x8 end. 
 
 
-(**** Selection function (for partitioned) *************)
-
-(* select job with highest proprity from list js *)
-Fixpoint max_prior (TP: TPSpec)    
-         (tenv: TEnv) (env: JEnv) (js: list job_id) :
-  option (job_id * FInfo) := match js with
-              | nil => None  
-              | x :: xs => let q := Full_info tenv env x in
-                           match (max_prior TP tenv env xs,
-                                  q) with
-                           | (None, Some y) => Some y 
-                           | (Some p, None) => Some p
-                           | (None, None) => None                         
-                           | (Some p, Some z) =>
-                             match (DHEqPrior TP p z) with
-                             | true => Some p
-                             | false => Some z end
-                           end
-             end.                
-
+(**** Auxiliary job partitioning functions  *************************)
 
 (* partition the full environment btwn executing and not *)
 Definition Part_exec 
@@ -1470,30 +1476,16 @@ Definition reschedulable_jobs
   let ls2 := may_continue fenv cex cs in
   ls1 ++ ls2.
 
-(*
-Definition completed_jobs (fenv: FEnv) : FEnv :=
-  filter (fun x => let y := JInf (snd x) in
-            (Nat.eqb (rec_service y) (cost y))) fenv.  
 
-Record Sched (fenv: FEnv) : SCH {
-                  exec : complted_jobs fenv ;
-*)
-                                     
+(**** Sorting jobs ***************************************************)
+
 (* sorted full environment *)
 Definition SortedFEnv (TP: TPSpec) (tenv: TEnv) (env: JEnv) : 
   FEnv :=
   qsort (DHEqPrior TP) (mkFEnv tenv env).
 
-(*
-(* partition the full environment btwn executing and not *)
-Definition GlobalSelectedFEnv (TP: TPSpec)
-           (tenv: TEnv) (env: JEnv)
-           (cex: cex_type) (cs: list core_id) :
-  FEnv * FEnv :=
-  partition (fun x => is_executing cex cs (fst x)) (SortedFEnv TP tenv env).
-*)
-
-(* true of the cores that run jobs in xs (those that must continue) *)
+(* true of the cores that run jobs in xs 
+   (in fact, xs will be used for those that must continue) *)
 Definition job_continue_exec 
            (xs: FEnv)
            (cex: cex_type) (c: core_id) : bool :=
@@ -1503,27 +1495,30 @@ Definition job_continue_exec
               | _ => false end
   | _ => false end.
 
-(* the list of the cores that cannot be preempted *)
+(* used with appropriate xs, 
+  for the list of the cores that cannot be preempted *)
 Definition continue_cores (cs: list core_id)
            (xs: FEnv)
            (cex: cex_type) : list core_id :=
   filter (job_continue_exec xs cex) cs.
 
-(* the list of the cores that can switch *)
+(* used with appropriate xs, 
+   for the list of the cores that can switch *)
 Definition switch_cores (cs: list core_id)
            (xs: FEnv)
            (cex: cex_type) : list core_id :=
   filter (fun x => negb (job_continue_exec xs cex x)) cs.
 
-(* Global partitioning, every job can run on any core: returns the
-   continue list and the switch list, (jobs are given as
-   'task_id*job_id' pairs). 
-NOTE: problem with zip, when the second list is too short
-*)
-Definition globalSwitchList (cs: list core_id)
+
+(******** Global scheduling *****************************************)
+
+(* Global partitioning, each job can run on any core.  takes the
+   sorted full environment and the currently executing, returns the
+   updated executing and the list of the preempted jobs.  
+NOTE: possible problem with zip, when the second list is too short *)
+Definition globalScheduling (cs: list core_id)
            (fenv: FEnv)
            (cex: cex_type) : cex_type * (list job_id) := 
-(*  list (job_id * task_id) * list (job_id * task_id) := *)
   let xs := must_continue fenv cex cs in
   let ys := map fst (may_continue fenv cex cs) in
   let ws := reschedulable_jobs fenv cex cs in
@@ -1539,97 +1534,17 @@ Definition globalSwitchList (cs: list core_id)
   (fun c => findE (xx1 ++ yy) c, pp1).
 
 
-(*
-Definition update_cex (cs: list core_id)
-           (ls: list (job_id * task_id))
-           (p: job_id * task_id) (cex: cex_type) : cex_type :=
-  fun c => match (cex c) with
-           | Some (j, t) => match (findE ls j) with
-                            | Some t => Some (j, t)
-                            | None => p end
-           | None => None end                    
-*)
-
-(*
-Definition clusterSwitchList (cs: list core_id)
-           (xs ws: FEnv)
-           (cex: cex_type) :
-  list (core_id * (task_id * job_id)) :=
-  let ls := switch_cores cs xs cex in
-  match ls with
-  | nil => nil
-  | x :: xs =>            
-
-  zip (switch_cores cs xs cex)
-      (map (fun x => (ji_task_id (JInf (snd x)), (fst x))) ws).
-*)
-(**** Scheduling manager (Global) ***************************************)
-(*
-(* given the switch list, maps each core to the scheduled job
-(represented as 'option (task_id * job_id)') and the preempted one *)
-Definition SchedAndPreempt 
-           (ls: list (job_id * task_id))
-           (cex: cex_type) (c: core_id) :
-  (option (job_id * task_id) * option job_id) :=
-  let xs := map fst ls in
-  let w := cex c in 
-  match w with
-  | Some (j1, _) => if (inList j1 xs) then w else 
-
-
-         Some j2) => (Some j2, Some j1)
-           | (Some j, None) => (Some j, None)
-           | _ => (None, None) end.            
-
-(*
-Definition SchedAndPreempt 
-           (ls: list (core_id * (job_id * task_id)))
-           (cex: cex_type) (c: core_id) :
-  (option (job_id * task_id) * option (job_id * core_id)) :=
-  match (cex c, findE ls c) with
-           | (Some (j1, _), Some j2) => (Some j2, Some (j1, c))
-           | (Some j, None) => (Some j, None)
-           | _ => (None, None) end.            
-*)
-
-Definition updateExec
-           (f: core_id -> (option (task_id * job_id) *
-                           option job_id)) :
-  cex_type := fun c => fst (f c).
-  
-Definition preempted (cs: list core_id)
-           (f: core_id -> (option (task_id * job_id)
-                           * option job_id)) :
-  list job_id :=
-          unoptionL (map (fun c => snd (f c)) cs).
-
-(* xs: higher-priority running jobs.
-   ws: higher-priority ready jobs. 
-   returns updated currently executing and list of preempted jobs *)
-Definition ScheduleAndPreempt (cs: list core_id)
-           (xs ws: FEnv)
-           (cex: cex_type) : cex_type *  list job_id :=
-  let ls := globalSwitchList cs xs ws cex in
-  let f := SchedAndPreempt ls cex in
-  let x1 := updateExec f in
-  let x2 := preempted cs f in
-  (x1, x2).
-*)
-
-Definition ISM_ScheduleAndPreempt (TP: TPSpec) (cs: list core_id)
+(* applies global scheduling to the sorted environment *)
+Definition ISM_global_ScheduleAndPreempt (TP: TPSpec) (cs: list core_id)
            (tenv: TEnv) (env: JEnv)
            (cex: cex_type) : cex_type * list job_id :=
   let fenv := SortedFEnv TP tenv env in
-   globalSwitchList cs fenv cex.
+   globalScheduling cs fenv cex.
 
-(*
-Definition update_et_and_rb (JP: JPSpec) (rb fb: option nat)
-           (et0 et: option time) (b: bool) :
-  option nat * option time :=
-  match (JP, rb) with
-  | (RR _, Some x) => if (Nat.eqb x 0) then (fb, et) else (rb, et0)
-  | _ => if b then (rb, et0) else (rb, et) end.                                 *)  
-                   
+
+(****** time manager info update (for RR) *****************************)
+
+(* updates enqueing time and remaining budget (for RR) *)                   
 Definition update_et_and_rb (JP: JPSpec) (rb fb: option nat)
            (et0 et: option time) :
   option nat * option time :=
@@ -1653,24 +1568,28 @@ Definition update_enq_time_and_rem_budg_A (JP: JPSpec) (t: time)
   | Some x => Some (update_enq_time_and_rem_budg JP t x)
   | _ => None end.                                  
 
-Definition update_info_preempted (JP: JPSpec) (t: time)
+Definition ISM_update_info_preempted (JP: JPSpec) (t: time)
            (env: JEnv) (ls: list job_id) : JEnv :=
   map_updateEO env ls (update_enq_time_and_rem_budg_A JP t env). 
-  
-Definition ISM_schedule (TP: TPSpec) (JP: JPSpec) (cs: list core_id) (t: time)
+
+
+(****** Global scheduling top level *******************************)
+
+(* applies global scheduling and updates RR-related time info *)
+Definition ISM_global_schedule (TP: TPSpec) (JP: JPSpec)
+           (cs: list core_id) (t: time)
            (tenv: TEnv) (env: JEnv)
            (cex: cex_type) : (cex_type * JEnv) :=
-  let pp :=  ISM_ScheduleAndPreempt TP cs tenv env cex in
-  let env1 := update_info_preempted JP t env (snd pp) in
+  let pp :=  ISM_global_ScheduleAndPreempt TP cs tenv env cex in
+  let env1 := ISM_update_info_preempted JP t env (snd pp) in
   (fst pp, env1).
 
-Definition SM_schedule (TP: TPSpec) (JP: JPSpec) (cs: list core_id) :
+Definition SM_global_schedule (TP: TPSpec) (JP: JPSpec) (cs: list core_id) :
   SchedState -> SchedState :=
   fun sst => match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-               let pp := ISM_schedule TP JP cs x3 x1 x2 x6 in
+               let pp := ISM_global_schedule TP JP cs x3 x1 x2 x6 in
                SST x1 (snd pp) x3 x4 x5 (fst pp) x7 x8 end. 
-
 
 
 (********* Lock manager ************************************************)
