@@ -122,12 +122,6 @@ Definition mapE {A V1 V2: Type} (f: V1 -> V2) (m: GEnvr A V1) : GEnvr A V2 :=
   let f1 := fun x : A * V1 => (fst x, f (snd x)) in   
   map f1 m. 
 
-(*
-Definition mapE {V1 V2: Type} (f: V1 -> V2) (m: Envr V1) : Envr V2 :=
-  let f1 := fun x : nat * V1 => (fst x, f (snd x)) in   
-  map f1 m. 
-*)
-
 Definition mapE2 {V1 V2: Type} (f: nat -> V1 -> V2) (m: Envr V1) : Envr V2 :=
   let f1 := fun x : nat * V1 => (fst x, f (fst x) (snd x)) in   
   map f1 m. 
@@ -171,7 +165,12 @@ Definition LMap2_flatten {A1 A2 B} (f: A1 -> A2 -> list B)
   concat (map (fun f => LMap_flatten f ls2)
               (fold_right (fun x y => [f x] ++ y) nil ls1)).
 
-Definition opt_map {A B} (f: A -> option B) (env: GEnvr A B) : GEnvr A B :=
+Definition opt_map {A} (f: A -> option A) (ls: list A) : list A :=
+  map (fun x => match (f x) with
+                       | Some y => y
+                       | _ => x end) ls.
+
+Definition opt_mapE {A B} (f: A -> option B) (env: GEnvr A B) : GEnvr A B :=
   map (fun x => match (f (fst x)) with
                        | Some y => (fst x, y)
                        | _ => x end) env.
@@ -564,7 +563,7 @@ Record Job_info : Type := JFI {
   np_slices : list (time * time) := td_np_slices td_info ;
   cr_secs : list (list res_id * time * time) := td_cr_secs td_info ; 
 
-  (* computed *)
+  (* DERIVED *)
   abs_deadline : nat := sync_arrival + deadline ;
   jitter := sync_arrival - arrival_time job ; 
 
@@ -581,10 +580,12 @@ Record Job_info : Type := JFI {
 
 (*********************************************************************)
 
+(* task scheduling policies *)
 Variant TPSpec := TDMA (bdg: task_id -> core_id -> option duration)
                 | FP (prt: task_id -> core_id -> option nat)
                 | NoTP.
 
+(* job scheduling policies *)
 Variant JPSpec := FCFS | EDF
                    | LLF | RR (bdg: task_id -> core_id -> option duration). 
 
@@ -606,11 +607,20 @@ Definition NoMap : job_id -> option nat := fun _ => None.
 
 Definition NoTaskPolicy : TaskPolicy := TSP No2Map No2Map.
 
+(* core balancing policy, mapping jobs to cores, relying on TC (env
+that associates each task with its cluster, derivable from TEnv) and
+CC (associates each core with the number of scheduled jobs for each
+task), and the current core assignment *)
+Definition CorePol : Type := forall (TC: list (task_id * list core_id))
+           (CC: list (core_id * list (task_id * nat)))
+           (ls: list (job_id * (task_id * core_id))),
+    job_id -> option core_id.
 
 Record Model : Type := MM {
   model_ts_policy : TPSpec ;
   model_js_policy : JPSpec ;                         
-                           
+  model_core_pol : CorePol ;
+  
   core_env : Envr Core ;
   model_task_env : Envr Task ;
   resource_env : Envr Resource ;
@@ -672,7 +682,7 @@ Definition job_id_list  (env: JEnv): list job_id :=
 Definition mkFEnv (tenv: TEnv) (env: JEnv) : FEnv :=
   unoptionL (map (Full_info tenv env) (job_id_list env)).
 
-
+(* back from full environment to job and taks envs *)
 Definition destFEnv (fenv: FEnv) : JEnv * TEnv :=
   (map (fun x => (fst x, JInf (snd x))) fenv,
   nodupE (map (fun x => (ji_task_id (JInf (snd x)), TInf (snd x))) fenv)).
@@ -937,7 +947,9 @@ Definition fill_in_td_info' (ti: Task_info) (ji: Job_info) : Job_info :=
     match (y1, x1) with
     | (XT w1 w2 w3 w4 w5, TJ z1 z2 (XJ v1 v2 v3 v4 v5)) => 
         let tdi' := TDI (ifdefelse v2 w2)
-                        (ifdefelse v3 w3) (ifdefelse v4 w4) (ifdefelse v5 w5) in
+                        (ifdefelse v3 w3)
+                        (ifdefelse v4 w4)
+                        (ifdefelse v5 w5) in
         JFI x1 x2 x3 x4 x5 tdi' end end.
 
 Definition fill_in_td_info (tsk: Task) (j: XJob) : Task_dep_info :=
@@ -1000,32 +1012,56 @@ Definition countE2 {A B} (ls: list (A * list (nat * list B))) :
   map (fun x => (fst x, map (fun y => (fst y, length (snd y))) (snd x))) ls.
 *)
 
+(* gives the list of jobs of each tasks scheduled on a core *)
 Definition SCoreEnv (env: JEnv) (cs: list core_id) (ts: list task_id) : 
   list (core_id * list (task_id * list job_id)) :=
   collectE2 (collectE cs (CoreEnv env)) ts.
 
+(* gives the number of jobs of each tasks scheduled on a core *)
 Definition CoreCount (env: JEnv) (cs: list core_id) (ts: list task_id) :
    list (core_id * list (task_id * nat)) :=
   countE2 (SCoreEnv env cs ts).
 
+(* maps tasks to their core clusters *)
 Definition TaskCores (tenv: TEnv) : list (task_id * list core_id) :=
   mapE cluster tenv.
 
+(* current assignment of cores to job *)
 Definition CoreAssgn (env: JEnv) : list (job_id * (task_id * core_id)) :=
   mapE (fun x => (ji_task_id x, designated_core x)) env.
 
-Definition CoreMigrate (env: JEnv) (f: job_id -> option core_id) : JEnv :=
+(* specialization of the core balancing policy *)
+Definition CoreReAssgn (P: CorePol) (tenv: TEnv) (env: JEnv)
+           (cs: list core_id) (ts: list task_id) :
+  job_id -> option core_id :=
+  P (TaskCores tenv) (CoreCount env cs ts) (CoreAssgn env).
+
+(* migrate jobs according to partial policy f (currently not used) *)
+Definition AbsCoreMigrate (env: JEnv)
+           (f: job_id -> option core_id) : JEnv :=
   let g := (fun x => match (f x, findE env x) with
-                    | (Some y, Some (JFI x1 x2 (SFI y0 w1 w2) x4 x5 x6)) =>
-                      Some (JFI x1 x2 (SFI y w1 w2) x4 x5 x6)
+                    | (Some y, Some (JFI x1 x2 (SFI _ w1 w2) x4 x5 x6)) =>
+                         Some (JFI x1 x2 (SFI y w1 w2) x4 x5 x6)
+                    | _ => None end) in       
+  opt_mapE g env.
+
+(* concrete application of the balancing policiy P *)
+Definition CoreMigrate (P: CorePol) (tenv: TEnv) (env: JEnv)
+           (cs: list core_id) (ts: list task_id) : JEnv :=
+  AbsCoreMigrate env (CoreReAssgn P tenv env cs ts).
+
+(*
+(* migrate jobs according to partial policy f (currently not used) *)
+Definition CoreMigrate (env: JEnv)
+           (f: job_id -> core_id -> option core_id) : JEnv :=
+  let g := (fun h => match (f (fst h) (designated_core (snd h)),
+                            findE env (fst h)) with
+                    | (Some y, Some (JFI x1 x2 (SFI _ w1 w2) x4 x5 x6)) =>
+                         Some (fst h, JFI x1 x2 (SFI y w1 w2) x4 x5 x6)
                     | _ => None end) in       
   opt_map g env.
-
-Definition CorePol : Type := forall (TC: list (task_id * list core_id))
-           (CC: list (core_id * list (task_id * nat)))
-           (ls: list (job_id * (task_id * core_id))), job_id -> option core_id.
+*)
            
-
 (*
 Definition CoreAssgn2b (ls: list (core_id * (task_id * job_id)))
            (cs: list core_id) :
