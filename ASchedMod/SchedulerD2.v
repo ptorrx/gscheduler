@@ -1941,13 +1941,14 @@ Seq
   (Seq (Seq (AM_main_seq JP arvs t)
             (AM_TDMA_main_seq cs))
      (Seq (QM_update_task_priorities P) 
-        (QM_update_rem_budget cs)))
+          (QM_update_rem_budget cs)))
 (Seq (Seq (Seq (LM_add_lock_reqs larvs)
                (QM_update_service cs rs))
-                     (LM_delete_relings rs larvs))
+          (LM_delete_relings rs larvs))
 (*          (Seq (LM_delete_relings rs larvs)
-               (LM_main cs rs))) *)
-     (QM_update_job_priorities JP)). 
+               (LM_main cs rs))) *)     
+     (Seq (QM_update_job_priorities JP)
+          (SM_global_schedule P JP cs))). 
 
 Definition ModelFrameUpdate
            (M: Model) (F: ModelFrame) : ModelFrame :=
