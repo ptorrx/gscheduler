@@ -141,15 +141,15 @@ Module ResponseTimeIterationFP.
           per_task_rta ts tsk = Some R.
         Proof.
           rename H_analysis_succeeds into SOME, H_tsk_R_computed into IN.
-          move: SOME; rewrite /fp_claimed_bounds.
+          move: SOME; rewrite /fp_claimed_bounds.          
           case: all; [case => SOME | by done].
+          Show Proof.
           move: IN; rewrite -SOME mem_pmap.
           move => /mapP [[tsk' someR]].
           rewrite /is_valid_bound; case: someR; last by done.
           move => R'; case: (R' <= _); last by done.
           move => IN; case => EQ1 EQ2; subst tsk' R'.
-          by move: IN => /mapP [tsk' IN]; case; move => EQ1 ->; subst tsk'.
-        Qed. 
+          by move: IN => /mapP [tsk' IN]; case; move => EQ1 ->; subst tsk'.             Qed. 
 
         (* ...which implies that R is also a fixed point of the recurrence. *)
         Lemma fp_claimed_bounds_yields_fixed_point :

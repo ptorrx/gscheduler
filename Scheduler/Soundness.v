@@ -19,14 +19,14 @@ Variable Type2eqType : Type -> eqType.
 
 Definition JJ : JobType := Type2eqType TIJob.
 
-Variable JJx : JJ -> TIJob.
+Variable JJext : JJ -> TIJob.
 
-Definition map_JJx (sq: seq JJ) : list TIJob :=
-  map JJx sq.
+Definition map_JJext (sq: seq JJ) : list TIJob :=
+  map JJext sq.
 
 Definition aseq_transl (arvs: arrival_sequence JJ) : Arrival_seq :=
   fun t =>
-    let tjs := map_JJx (arvs t) in
+    let tjs := map_JJext (arvs t) in
     map (fun x => JA (arrival_time x) (arrival_core x) (ijob x)) tjs.
 
 Instance PPState : ProcessorState JJ SchedState.
