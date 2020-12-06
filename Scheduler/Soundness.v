@@ -7,7 +7,7 @@ Require Export prosa.behavior.all.
 Require Import prosa.model.task.concept. 
 
 Require Import AuxLib.
-Require Import FuncSpec2.
+Require Import FuncSpec.
 Require Import Traces.
 
 
