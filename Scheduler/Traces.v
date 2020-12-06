@@ -38,12 +38,16 @@ Definition ModelFrameUpdate
       MF t nil nil
           (SchedStateUpdate tp jp cs rs t x2 x3 x4) end end.
 
-Variables jobs_in : 
+Definition jobs_in : 
   time -> list Event -> list (time * list (job_id * TJob)).
-Variables res_int_in : 
+Admitted.
+Definition res_int_in : 
   time -> list Event -> list (time * list LEvent).
-Variable QI_in no_QI_in : list Event -> Prop.
-
+Admitted.
+Definition QI_in : list Event -> Prop.
+Admitted.  
+Definition no_QI_in : list Event -> Prop.
+Admitted.
 
 (* jobs arrived at t are queued at t+1.  Each slice starts (and ends)
    with a scheduler activation event. The start state of a slice
@@ -94,16 +98,16 @@ Record Slice (M: Model) (arv: Arrival_seq) : Type := SL {
   slice : CompleteSlice M arv slice_start slice_end ;
 }.
 
-Inductive SliceSeq (M: Model) (arv: Arrival_seq) :  
+Inductive SliceSeq0 (M: Model) (arv: Arrival_seq) :  
   list (Slice M arv) -> Prop :=
-| SliceSeqNil : forall sl, SliceSeq M arv [sl]
-| SliceSeqCons : forall sl1 sl2 sls0 sls1 sls2 s,
-    SliceSeq M arv sls1 ->
+| SliceSeqNil0 : forall sl, SliceSeq0 M arv [sl]
+| SliceSeqCons0 : forall sl1 sl2 sls0 sls1 sls2 s,
+    SliceSeq0 M arv sls1 ->
     sls1 = sls0 ++ [sl1] ->
     sls2 = sls1 ++ [sl2] ->
     s = slice_end M arv sl1 ->
     s = slice_start M arv sl2 ->
-    SliceSeq M arv sls2.
+    SliceSeq0 M arv sls2.
 
 (** Initialisation ****************************************************)
 
@@ -165,3 +169,14 @@ Definition InitSlice (M: Model) (arv: Arrival_seq)
 
 (************************************************************************)
 
+Inductive SliceSeq (M: Model) (arv: Arrival_seq)
+       (p: QI_in (arv (ModelTime (InitModelFrame M)))) :  
+  list (Slice M arv) -> Prop :=
+| SliceSeqNil : SliceSeq M arv p [InitSlice M arv p]
+| SliceSeqCons : forall sl1 sl2 sls0 sls1 sls2 s,
+    SliceSeq M arv p sls1 ->
+    sls1 = sls0 ++ [sl1] ->
+    sls2 = sls1 ++ [sl2] ->
+    s = slice_end M arv sl1 ->
+    s = slice_start M arv sl2 ->
+    SliceSeq M arv p sls2.
