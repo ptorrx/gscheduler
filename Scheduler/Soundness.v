@@ -7,7 +7,9 @@ Require Export prosa.behavior.all.
 Require Import prosa.model.task.concept. 
 
 Require Import AuxLib.
-Require Import FuncSpec. 
+Require Import FuncSpec2.
+Require Import Traces.
+
 
 Record TIJob : Type := TJ {
   arrival_time : instant ;
@@ -29,8 +31,13 @@ Definition aseq_transl (arvs: arrival_sequence JJ) : Arrival_seq :=
     let tjs := map_JJext (arvs t) in
     map (fun x => JA (arrival_time x) (arrival_core x) (ijob x)) tjs.
 
-Instance PPState : ProcessorState JJ SchedState.
+Instance SStState : ProcessorState JJ SchedState.
 Admitted.
 
-Definition PSchedule := schedule SchedState.
+Definition SStSchedule := schedule SchedState.
+
+Instance MFrState : ProcessorState JJ ModelFrame.
+Admitted.
+
+Definition MFrSchedule := schedule ModelFrame.
 
