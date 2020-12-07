@@ -30,7 +30,7 @@ Seq
 Definition ModelFrameUpdate
            (M: Model) (F: ModelFrame) : ModelFrame :=
   match M with
-  | MM tp jp cp ce te re =>
+  | MM tp jp cp ap ce te re =>
     let cs := map fst ce in
     let rs := map fst re in
     match F with
@@ -180,3 +180,6 @@ Inductive SliceSeq (M: Model) (arv: Arrival_seq)
     s = slice_end M arv sl1 ->
     s = slice_start M arv sl2 ->
     SliceSeq M arv p sls2.
+
+(************************************************************************)
+

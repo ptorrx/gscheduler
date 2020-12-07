@@ -321,6 +321,11 @@ Definition CorePol : Type := forall (TC: list (task_id * list core_id))
            (ls: list (job_id * (task_id * core_id))),
     job_id -> option core_id.
 
+(* Architectural policy: Clustered is a generalisation of global 
+   (when clusters include all cores). Partitioned requires that
+   the core is designed just one for each job. *)
+Variant ArchPol : Type := Clustered | Partitioned.
+
 (* model providing the immutable information about the policies, and
    by associating identifiers with values (for cores, tasks, and
    resources). environments should be key-value association lists (we
@@ -329,11 +334,16 @@ Record Model : Type := MM {
   model_ts_policy : TPSpec ;
   model_js_policy : JPSpec ;                         
   model_core_pol : CorePol ;
+  model_arch_pol : ArchPol ;
   
   model_core_env : Envr Core ;
   model_task_env : Envr Task ;
   model_resource_env : Envr Resource ;
 
+  model_cores : list core_id := map fst model_core_env ;
+  model_tasks : list task_id := map fst model_task_env ;
+  model_resources : list res_id := map fst model_resource_env ;
+  
   cores : core_id -> option Core := findE model_core_env ;
   tasks : task_id -> option Task := findE model_task_env ;
   resources : res_id -> option Resource := findE model_resource_env ;
@@ -697,6 +707,20 @@ Definition preemptible_cond (ji: Job_info) : bool :=
   let ls := np_slices ji in
   let t := rec_service ji in
   outside_intvs t ls.
+
+(********************************************************************)
+
+Definition target_cores (A: ArchPol) (fenv: FEnv) 
+           (j: job_id) : list core_id :=
+  match (findE fenv j) with
+  | Some fi => match A with
+               | Clustered => cluster (TInf fi)
+               | Partitioned => [designated_core (JInf fi)] end
+  | _ => nil end.               
+
+Definition can_run_on (M: Model) (fenv: FEnv) 
+           (j: job_id) (c: core_id) : bool :=
+  inList (target_cores (model_arch_pol M) fenv j) c.
 
 
 (***** Scheduler INITIALISATION phase **********************************)
