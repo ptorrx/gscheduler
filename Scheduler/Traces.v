@@ -38,17 +38,6 @@ Definition ModelFrameUpdate
       MF t nil nil
           (SchedStateUpdate tp jp cs rs t x2 x3 x4) end end.
 
-Definition jobs_in : 
-  time -> list Event -> list (time * list (job_id * TJob)).
-Admitted.
-Definition res_int_in : 
-  time -> list Event -> list (time * list LEvent).
-Admitted.
-Definition QI_in : list Event -> Prop.
-Admitted.  
-Definition no_QI_in : list Event -> Prop.
-Admitted.
-
 (* jobs arrived at t are queued at t+1.  Each slice starts (and ends)
    with a scheduler activation event. The start state of a slice
    coincides with the end state of the previous slice (or with the
@@ -59,20 +48,18 @@ Admitted.
    [t0, t]. *)
 Inductive BuildSlice (arv: Arrival_seq) : forall
     (n: duration) (mf1 mf2: ModelFrame), Prop :=
-| StartState : forall t ls mf, 
+| StartState : forall t mf, 
     t = ModelTime mf ->
-    ls = arv t -> 
-    QI_in ls ->  
+    QI_in arv t ->  
     BuildSlice arv 0 mf mf
-| InnerState : forall n t ls ls1 ls2 mf mf1 mf2,
+| InnerState : forall n t ls1 ls2 mf mf1 mf2,
     t = ModelTime mf1 -> 
-    ls = arv t -> 
-    no_QI_in ls ->
-    ls1 = jobs_in t ls ->
-    ls2 = res_int_in t ls ->
+    no_QI_in arv t ->
+    ls1 = jobs_in arv t ->
+    ls2 = res_int_in arv t ->
     mf2 = MF (t + 1)
-             (job_arrivals mf1 ++ ls1)
-             (res_int_arrivals mf1 ++ ls2)
+             (job_arrivals mf1 ++ [ls1])
+             (res_int_arrivals mf1 ++ [ls2])
              (sched_state mf1) ->  
     BuildSlice arv n mf mf1 ->
     BuildSlice arv (n + 1) mf mf2.
@@ -83,9 +70,8 @@ Variant CompleteSlice
   Build : forall n (mf1 mf2 mf3: ModelFrame),
     BuildSlice arv n mf1 mf2 ->
     mf3 = ModelFrameUpdate M mf2 ->
-    QI_in (arv (ModelTime mf2)) ->
+    QI_in arv (ModelTime mf2) ->
     CompleteSlice M arv mf1 mf3.
-
 
 Record Slice (M: Model) (arv: Arrival_seq) : Type := SL {
   slice_start : ModelFrame ;
@@ -143,15 +129,14 @@ Definition InitModelFrame (M: Model) : ModelFrame :=
   GenInitModelFrame M (InitSchedState M).
 
 Definition InitBuildSlice (M: Model) (arv: Arrival_seq)
-           (p: QI_in (arv (ModelTime (InitModelFrame M)))) :
+           (p: QI_in arv (ModelTime (InitModelFrame M))) :
   BuildSlice arv 0 (InitModelFrame M) (InitModelFrame M) :=
   let mf := InitModelFrame M in
   let sst := sched_state mf in 
-    StartState arv (ModelTime mf) (arv (ModelTime mf)) mf
-               eq_refl eq_refl p. 
+    StartState arv (ModelTime mf) mf eq_refl p. 
 
 Definition InitCompleteSlice (M: Model) (arv: Arrival_seq)
-  (p: QI_in (arv (ModelTime (InitModelFrame M)))) :
+  (p: QI_in arv (ModelTime (InitModelFrame M))) :
   CompleteSlice M arv (InitModelFrame M)
                 (ModelFrameUpdate M (InitModelFrame M)) :=
   let mf := InitModelFrame M in
@@ -160,17 +145,24 @@ Definition InitCompleteSlice (M: Model) (arv: Arrival_seq)
         (InitBuildSlice M arv p) eq_refl p. 
 
 Definition InitSlice (M: Model) (arv: Arrival_seq)
-           (p: QI_in (arv (ModelTime (InitModelFrame M)))) :
+           (p: QI_in arv (ModelTime (InitModelFrame M))) :
   Slice M arv :=
   {| slice_start := InitModelFrame M ;
      slice_end := ModelFrameUpdate M (InitModelFrame M) ;
      slice := InitCompleteSlice M arv p ;
   |}.   
 
+Lemma QI_in_simpl (M: Model) (arv: Arrival_seq) :
+   QI_in arv 0 ->
+   QI_in arv (ModelTime (InitModelFrame M)).
+  simpl; auto.
+Qed.
+
+
 (************************************************************************)
 
 Inductive SliceSeq (M: Model) (arv: Arrival_seq)
-       (p: QI_in (arv (ModelTime (InitModelFrame M)))) :  
+       (p: QI_in arv (ModelTime (InitModelFrame M))) :  
   list (Slice M arv) -> Prop :=
 | SliceSeqNil : SliceSeq M arv p [InitSlice M arv p]
 | SliceSeqCons : forall sl1 sl2 sls0 sls1 sls2 s,
@@ -183,3 +175,9 @@ Inductive SliceSeq (M: Model) (arv: Arrival_seq)
 
 (************************************************************************)
 
+Fixpoint end_seq_time (M: Model) (arv: Arrival_seq)
+         (sls: list (Slice M arv)) : time :=
+  match sls with
+  | nil => 0
+  | [x] => ModelTime (slice_end M arv x)           
+  | _ :: xs => end_seq_time M arv xs end.           

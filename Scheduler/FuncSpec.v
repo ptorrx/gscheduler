@@ -708,6 +708,53 @@ Definition preemptible_cond (ji: Job_info) : bool :=
   let t := rec_service ji in
   outside_intvs t ls.
 
+(*******************************************************************)
+
+Definition is_not_blocked (sst: SchedState) (j: job_id) : Prop :=
+  forall x: Job_info, findE (job_env sst) j = Some x ->
+                      blocked x = false.
+
+Definition is_blocked (sst: SchedState) (j: job_id) : Prop :=
+  forall x: Job_info, findE (job_env sst) j = Some x ->
+                      blocked x = true.
+
+Definition is_preemptible (sst: SchedState) (j: job_id) : Prop :=
+  forall x: Job_info, findE (job_env sst) j = Some x ->
+                      preemptible_cond x = true.
+
+(* partition events in job arrivals and lock events *)
+Definition disc_event (l: Event) (ls: list (job_id * TJob) *
+                                        list LEvent) :
+  list (job_id * TJob) * list LEvent :=
+  match l with
+  | QI _ => ls  
+  | JA t c (IJ i j) => ((i, TJ t c j) :: (fst ls), snd ls)
+  | LE le => (fst ls, ((snd le) :: (snd ls))) end.                
+
+Definition disc_events (ls: list Event) :
+  list (job_id * TJob) * list LEvent :=
+  fold_right disc_event (nil, nil) ls.
+
+Definition timed_disc_events (arv: Arrival_seq) (t: time) :
+  (time * list (job_id * TJob)) * (time * list LEvent) :=
+  let pp := disc_events (arv t) in
+  ((t, fst pp), (t, snd pp)).
+
+Definition jobs_in (arv: Arrival_seq) (t: time) : 
+  (time * list (job_id * TJob)) :=
+  fst (timed_disc_events arv t).
+
+Definition res_int_in  (arv: Arrival_seq) (t: time) : 
+  (time * list LEvent) :=
+  snd (timed_disc_events arv t).
+
+Definition QI_in : Arrival_seq -> time -> Prop :=
+  fun arv t => In (QI t) (arv t).
+
+Definition no_QI_in : Arrival_seq -> time -> Prop :=
+  fun arv t => not (QI_in arv t).
+
+
 (********************************************************************)
 
 Definition target_cores (A: ArchPol) (fenv: FEnv) 
