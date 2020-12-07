@@ -40,7 +40,12 @@ Definition HrPrior (M: Model) (sst: SchedState) (j1 j2: job_id) : Prop :=
 
 (* The scheduler state is correct from the point of view of
    scheduling: each scheduled job, if preemptible, has higher priority
-   than all the ready jobs which are runnable on the same core. *)
+   than all the ready jobs which are runnable on the same core. This
+   simple definition has a snag: it would allow scheduling a lower
+   priority non-preemptible job. A direct fix of the definition
+   requires taking into consideration the previous state, somehow. But
+   it seems also possible to assume, without loss, that every job is
+   instantly preemptible at the start of its execution. *)
 Definition SchedState_correct (M: Model) (sst: SchedState) : Prop :=
   forall c: core_id, inList (mcores sst) c = true ->
   forall j1: job_id, currently_executing sst c = Some j1 ->
@@ -82,8 +87,9 @@ Record TIJob : Type := TJ {
   ijob : IJob ;                            
   }.
 
-(* FIXME: dummy (inconsistent!) cast function from Type (CC) to eqType
-(ssreflect). Needs to be replaced with an actual cast for TIjob. *)
+(* FIXME: fantasy cast function from Type to eqType (ssreflect). In
+fact, we need to define a cast for TIjob, first defining decidable
+equality, etc.. *)
 Variable Type2eqType : Type -> eqType.
 
 (* The matching 'concrete' Prosa classic-style Job type *)
@@ -111,44 +117,46 @@ Definition aseq_transl (arvs: arrival_sequence JJ) : Arrival_seq :=
     | nil => nil
     | _ => QI t :: tjs end.
 
+(* FIXME: to be replaced with a cast for (list core_id). *)
+Variable Type2finType : forall A: Type, list A -> finType.
 
-(* FIXME: another fluffy cast function, to be replaced with a serious
-cast for (list core_id). *)
-Variable Type2finType : Type -> finType.
+Definition CoreI (M: Model) := Type2finType core_id (model_cores M).
 
-Definition CoreI := Type2finType (list core_id).
-
-(* FIXME: to be replaced with a definition *)
-Variable CoreIext : CoreI -> core_id.
-Variable CoreIin : core_id -> CoreI.
+(* FIXME: to be replaced with definitions *)
+Variable CoreIext : forall M: Model, CoreI M -> core_id.
+Variable CoreIin : forall M: Model, core_id -> option (CoreI M).
 
 (* instantiation of ProcessorState *)
 
-Definition scheduled_onI (j: JJ) (cenv: CEnv) (k: CoreI) : bool :=
+Definition scheduled_onI (M: Model) (j: JJ) (cenv: CEnv)
+           (k: CoreI M) : bool :=
   let i := i_id (ijob (JJext j)) in
-  let c := CoreIext k in   
+  let c := CoreIext M k in   
   match (findE cenv c) with
   | Some x => Nat.eqb i (xjob_id x)
   | _ => false end.                
 
-Definition service_inI_aux (j: JJ) (cenv: CEnv) (c: core_id) 
-  (w: work) : work := match scheduled_onI j cenv (CoreIin c) with
+Definition service_inI_aux (M: Model) (j: JJ) (cenv: CEnv)
+           (c: core_id) (w: work) : work :=
+  match (CoreIin M c) with
+  | Some x => match scheduled_onI M j cenv x with
                       | true => w + 1
-                      | false => w end.                
+                      | false => w end
+  | _ => w end.              
 
-Definition service_inI (j: JJ) (cenv: CEnv) : work :=
-  fold_right (service_inI_aux j cenv) 0 (map fst cenv).
+Definition service_inI (M: Model) (j: JJ) (cenv: CEnv) : work :=
+  fold_right (service_inI_aux M j cenv) 0 (map fst cenv).
 
 
 (* The concrete processor state is given by the core environment, 
    associating core ids with core info: 
       CEnv := list (core_id * Core_info)
 *)
-Program Instance CState : ProcessorState JJ CEnv :=
+Program Instance CState (M: Model) : ProcessorState JJ CEnv :=
         {
-           Core := CoreI ;  
-           scheduled_on := scheduled_onI ; 
-           service_in := service_inI ;  
+           Core := CoreI M ;  
+           scheduled_on := scheduled_onI M ; 
+           service_in := service_inI M ;  
         }.
 Next Obligation.
 Admitted.
@@ -172,14 +180,15 @@ Definition sched_transl (M: Model) (arv: Arrival_seq)
 Variable TimedRel : Model -> arrival_sequence JJ -> CSchedule -> time -> Prop.
 
 (* Once TimedRel is appropriately instantiated, this gives the
-statement of the refinement relation: for each scheduler trace, there
-is a Prosa schedule which corresponds to the trace, and which
-satisfies the relation of interest. This means that the behaviour of
-the scheduler is included in the behaviour of the Prosa model,
-i.e. that Prosa can always simulate the scheduler, or equivalently,
-that the scheduler backward-simulates the Prosa model. Once the
-Correctness therem is proved, this should be proved on its top, using
-the translation definitions. *)
+statement of the refinement relation: for each Prosa arrival sequence
+and for each scheduler trace relaed to its translation, there is a
+Prosa schedule which corresponds to the trace, and which satisfies the
+relation of interest. This means that the behaviour of the scheduler
+is included in the behaviour of the Prosa model, i.e. that Prosa can
+always simulate the scheduler, or equivalently, that the scheduler
+backward-simulates the Prosa model. Once the Correctness therem is
+proved, this one could be proved on its top, using the translation
+definitions. *)
 Definition Refinement (M: Model) (arv: arrival_sequence JJ) : Prop :=
      let arvT := aseq_transl arv in  
      forall sls: list (Slice M arvT),  
