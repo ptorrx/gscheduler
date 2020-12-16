@@ -36,7 +36,7 @@ Definition HrPrior (M: Model) (sst: SchedState) (j1 j2: job_id) : Prop :=
   let m1 := findE fenv j1 in
   let m2 := findE fenv j2 in
   forall (fi1 fi2: FInfo), (m1 = Some fi1) -> (m2 = Some fi2) ->
-              DHEqPrior (model_ts_policy M) (j1, fi1) (j2, fi2) = true.
+              DHEqPrior (model_task_pol M) (j1, fi1) (j2, fi2) = true.
 
 (* The scheduler state is correct from the point of view of
    scheduling: each scheduled job, if preemptible, has higher priority
@@ -80,11 +80,10 @@ Definition Correctness (M: Model) (arv: Arrival_seq)
 (** Relation with Prosa *)
 
 (* The job definition that corresponds more closely to the Prosa one
-*)
-Record TIJob : Type := TJ {
-  arrival_time : instant ;
-  arrival_core : core_id ;
-  ijob : IJob ;                            
+ *)
+Record IJob : Type := IJ {
+  jid : job_id ;
+  inc_job : Job ;                            
   }.
 
 (* FIXME: fantasy cast function from Type to eqType (ssreflect). In
@@ -93,12 +92,12 @@ equality, etc.. *)
 Variable Type2eqType : Type -> eqType.
 
 (* The matching 'concrete' Prosa classic-style Job type *)
-Definition JJ : JobType := Type2eqType TIJob.
+Definition JJ : JobType := Type2eqType IJob.
 
 (* FIXME: to be replaced with a definition *)
-Variable JJext : JJ -> TIJob.
+Variable JJext : JJ -> IJob.
 
-Definition map_JJext (sq: seq JJ) : list TIJob :=
+Definition map_JJext (sq: seq JJ) : list IJob :=
   map JJext sq.
 
 (* basic translation of a Prosa arrival sequence into a scheduler one,
@@ -106,7 +105,8 @@ Definition map_JJext (sq: seq JJ) : list TIJob :=
 Definition aseq_transl0 (arvs: arrival_sequence JJ) : Arrival_seq :=
   fun t =>
     let tjs := map_JJext (arvs t) in
-    map (fun x => JA (arrival_time x) (arrival_core x) (ijob x)) tjs.
+    map (fun x => JA (arrival_time (inc_job x)) (arrival_core (inc_job x))
+                     (jid x) (base_job (inc_job x))) tjs.
 
 (* translation with the trivial activation model: the scheduler is
 activated by each job arrival. *)
@@ -130,10 +130,10 @@ Variable CoreIin : forall M: Model, core_id -> option (CoreI M).
 
 Definition scheduled_onI (M: Model) (j: JJ) (cenv: CEnv)
            (k: CoreI M) : bool :=
-  let i := i_id (ijob (JJext j)) in
+  let i := jid (JJext j) in
   let c := CoreIext M k in   
   match (findE cenv c) with
-  | Some x => Nat.eqb i (xjob_id x)
+  | Some x => Nat.eqb i (ci_job x)
   | _ => false end.                
 
 Definition service_inI_aux (M: Model) (j: JJ) (cenv: CEnv)

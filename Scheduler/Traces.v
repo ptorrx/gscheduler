@@ -11,21 +11,22 @@ Import ListNotations.
 (******** Traces ***************************************************)
 
 Definition SchedStateUpdate 
-  (P: TPSpec) (JP: JPSpec) (cs: list core_id) (rs: list res_id) (t: time) 
-  (arvs: arvs_type) (larvs: larvs_type) :
+           (P: TPSpec) (JP: JPSpec) (A: ArchPol)
+           (cs: list core_id) (rs: list res_id) (t: time) 
+           (arvs: arvs_type) (larvs: larvs_type) :
   SchedState -> SchedState := 
 Seq 
   (Seq (Seq (AM_main_seq JP arvs t)
-            (AM_TDMA_main_seq cs))
-     (Seq (QM_update_task_priorities P) 
-          (QM_update_rem_budget cs)))
+            AM_TDMA_main_seq)
+       (QM_update_task_priorities))
+(*          (QM_update_rem_budget cs))) *)
 (Seq (Seq (Seq (LM_add_lock_reqs larvs)
                (QM_update_service cs rs))
           (LM_delete_relings rs larvs))
 (*          (Seq (LM_delete_relings rs larvs)
                (LM_main cs rs))) *)     
      (Seq (QM_update_job_priorities JP)
-          (SM_global_schedule P JP cs))). 
+          (SM_global_schedule P A))). 
 
 Definition ModelFrameUpdate
            (M: Model) (F: ModelFrame) : ModelFrame :=
@@ -36,7 +37,7 @@ Definition ModelFrameUpdate
     match F with
     | MF x1 x2 x3 x4 => let t := x1 + 1 in 
       MF t nil nil
-          (SchedStateUpdate tp jp cs rs t x2 x3 x4) end end.
+          (SchedStateUpdate tp jp ap cs rs t x2 x3 x4) end end.
 
 (* jobs arrived at t are queued at t+1.  Each slice starts (and ends)
    with a scheduler activation event. The start state of a slice
@@ -98,9 +99,9 @@ Inductive SliceSeq0 (M: Model) (arv: Arrival_seq) :
 (** Initialisation ****************************************************)
 
 Definition init_Task_info (tsk: Task) : Task_info :=
-  TFI tsk nil None (fun _ => None) (fun _ => None) (fun _ => None).
+  TKI tsk nil (fun _ => None) (fun _ => None).
 Definition init_Core_info (c: Core) : Core_info :=
-  CFI c nil None None None.
+  CFI c nil None (CTI None None None 0) None.
 Definition init_Res_info (r: Resource) : Res_info :=
   RFI r None.
 
