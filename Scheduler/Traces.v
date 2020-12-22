@@ -101,7 +101,7 @@ Inductive SliceSeq0 (M: Model) (arv: Arrival_seq) :
 Definition init_Task_info (tsk: Task) : Task_info :=
   TKI tsk nil (fun _ => None) (fun _ => None).
 Definition init_Core_info (c: Core) : Core_info :=
-  CFI c nil None (CTI None None None 0) None.
+  CFI c nil (TJI None None) (CTI nil None 0) None.
 Definition init_Res_info (r: Resource) : Res_info :=
   RFI r None.
 
