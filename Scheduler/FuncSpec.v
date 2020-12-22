@@ -762,7 +762,7 @@ Definition mk_state_task_priority (TP: TPSpec)
     | NoTP => No2Map end.
 
 (***** !!! SUPERSEDED *****)
-
+(*
 (* computes the TDMA priority from the active tasks;
 exts gives the executing tasks; clts gives the cluster tasks *)
 Definition comp_TDMA_priority (clts: core_id -> list task_id)
@@ -776,6 +776,15 @@ Definition comp_TDMA_priority (clts: core_id -> list task_id)
              end
   in if (inList ls k) then prt else None.           
 
+Definition mk_state_task_priority1 (TP: TPSpec) (tcs: taqs_type)
+    (ats: core_id -> option task_id) :
+  task_id -> core_id -> option nat :=
+    match TP with
+    | TDMA _ => comp_TDMA_priority tcs ats
+    | FP prt => prt
+    | NoTP => No2Map end.
+*)
+
 Definition mk_exec_tasks (cenv: CEnv) : core_id -> option task_id :=
     fun c => match (findE cenv c) with
              | Some x => ci_task x
@@ -785,14 +794,6 @@ Definition mk_locked_res (renv: REnv) : lrss_type :=
     fun r => match (findE renv r) with
              | Some x => ri_locked x
              | _ => None end.
-
-Definition mk_state_task_priority1 (TP: TPSpec) (tcs: taqs_type)
-    (ats: core_id -> option task_id) :
-  task_id -> core_id -> option nat :=
-    match TP with
-    | TDMA _ => comp_TDMA_priority tcs ats
-    | FP prt => prt
-    | NoTP => No2Map end.
 
 (* construct the lock request queue *)
 Definition LockReqQs (fenv: FEnv) : lrqq_type :=
