@@ -145,12 +145,24 @@ computational condition for the worst-case response time analysis to
 be preserved, in face of drifts.
 \end{abstract}
 
-\section{Introduction}
+\begin{itemize}
+\item Let $C$ denote a partition of the system resources (processors, buses) into time zones.
+\item Timing parameters (execution time bounds, periods etc.) are consistent within one time zone
+\item When there are dependencies between time zones, e.g. task dependencies, then drifts must be considered
+\item In particular, regarding the CAN bus: the model is ``incorrect''
+  in the sense that the periods are in fact determined by the period
+  of the sending ECU
+\item One simple, first way to model clock variations would be to pair all timing parameters with a clock.
+\item Each clock would yield one arrival sequence and one schedule
+\item Relations between clocks could be relative or absolute
+\end{itemize}
+
+\section{Context and motivation}
 
 In Prosa, the model of a RT system can be abstractly defined by a
 relation between arrival sequences and schedules, as functions of
 discrete time, given a signature that includes (periodic) tasks and
-processor states. This relation can also be reagarded as specification
+processor states. This relation can also be regarded as specification
 of a scheduling policy.
 
 We want to extend this notion of \emph{plain} RT model to one that
@@ -165,6 +177,7 @@ other, by margins which may be negligible in the short run, but that
 are going to take increasing weight in the long one, as the drifts
 monotonically accumulates.
 
+\section{Problem statement}
 An \emph{abstract drift model} is obtained by extending the signature
 of a plain model (the \emph{base model}) with clocks (or transaction
 identifiers), and a map from clocks to drift factors. Any drift model
