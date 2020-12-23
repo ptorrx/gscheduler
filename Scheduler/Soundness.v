@@ -61,7 +61,7 @@ Definition SchedState_correct (M: Model) (sst: SchedState) : Prop :=
                      is_not_blocked sst j2 ->
                      task_is_not_blocked (core_env sst) c j2 ->  
                      HrPrior M sst j2 j1 ->
-                     is_executingJ (core_env sst) j2.
+                     is_executing (core_env sst) j2.
 
 (* Basic work conservation property: if no job is scheduled on a core,
    then all the jobs that are runnable on that core must be blocked. *)
@@ -71,7 +71,7 @@ Definition SchedState_wconserv (M: Model) (sst: SchedState) : Prop :=
   forall j: job_id, can_run_on M (full_env sst) j c ->
                     is_blocked sst j \/
                     task_is_not_blocked (core_env sst) c j \/
-                    is_executingJ (core_env sst) j.
+                    is_executing (core_env sst) j.
 
 (* The correctness statement for the scheduler: every scheduler state
 in the trace is correct and work conserving. This definition should be

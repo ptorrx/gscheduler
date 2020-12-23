@@ -819,16 +819,6 @@ Definition executing_on_core (cex: cex_type) (ji: job_id) (c: core_id) :
                     | Some x => if (Nat.eqb x ji) then true else false
                     | _ => false end.
 
-Fixpoint is_executing (cex: cex_type) (cs: list core_id) (ji: job_id) :
-  bool := match cs with
-          | nil => false
-          | x :: xs => if (executing_on_core cex ji x) then true
-                       else is_executing cex xs ji end.
-
-
-Definition executing_cond (cex: cex_type) (cs: list core_id)
-           (j: job_id) : bool := is_executing cex cs j.
-
 Definition blocked_cond (ji: Job_info) : bool :=
     blocked ji.
 
@@ -842,16 +832,6 @@ Definition preemptible_cond (ji: Job_info) : bool :=
   let ls := np_slices ji in
   let t := rec_service ji in
   outside_intvs t ls.
-
-Definition just_scheduled_cond (cenv: CEnv) (i: job_id)
-           (ji: Job_info) : bool :=
-  match (findE cenv (designated_core ji)) with
-  | Some x => match ci_job x with
-              | Some n => if (andb (Nat.eqb i n)
-                                   (Nat.eqb 0 (ci_rec_service x)))
-                          then true else false
-              | _ => false end                              
-  | _ => false end.                             
 
 (* the task id is not included in the cluster of the tasks allowed on
    the core *)
@@ -883,21 +863,6 @@ Definition just_arrived (j: Job_info) : bool :=
   Nat.eqb (rec_service j) 0.
 
 (*****************************************************************)
-
-Definition executing_on_core_opt (cex: cex_type)
-           (ji: job_id) (c: core_id) :
-  option core_id := match (cex c) with
-                    | Some x => if (Nat.eqb x ji) then (Some c) else None
-                    | _ => None end.
-
-
-Fixpoint executing (cex: cex_type) (cs: list core_id) (ji: job_id) :
-  option core_id := match cs with
-                    | nil => None
-                    | x :: xs => if (executing_on_core cex ji x) then (Some x)
-                                 else executing cex xs ji end.
-  
-(**********************************************************************)
 
 (* plain association of cores to jobs, based on designated_core *)
 Definition CoreMap (env: JEnv) :
@@ -983,61 +948,21 @@ Fixpoint collect_just_preempted (cenv: CEnv) : list job_id :=
 
 (******************************************************************)
 
-Definition is_executingJ (cenv: CEnv) (j: job_id) : bool :=
+Definition is_executing (cenv: CEnv) (j: job_id) : bool :=
   inList (executing_jobs cenv) j.
 
-Definition is_nom_executingJ (cenv: CEnv) (j: job_id) : bool :=
+Definition is_nom_executing (cenv: CEnv) (j: job_id) : bool :=
   inList (nom_executing_jobs cenv) j.
 
 
 (**** Auxiliary job partitioning functions  *************************)
 
-(* partition any environment into executing and not *)
-Definition Part_exec (fenv: FEnv) (cenv: CEnv) : FEnv * FEnv :=
-  partition (fun x => is_executingJ cenv (fst x)) fenv.
-
-Definition Part_nom_exec (fenv: FEnv) (cenv: CEnv) : FEnv * FEnv :=
-  partition (fun x => is_nom_executingJ cenv (fst x)) fenv.
-
-(* partition any environment into blocked and not *)
-Definition Part_blocked (fenv: FEnv) : FEnv * FEnv :=
-  partition (fun x => blocked (JInf (snd x))) fenv.
-
-(* partition any environment into task-blocked and not *)
-Definition Part_task_blocked
-           (fenv: FEnv) (cenv: CEnv) :
-  FEnv * FEnv :=
-  partition (fun x => inList (collect_task_blocked cenv) (fst x)) fenv.
-
-(* partition the executing jobs into preemptible and not; 
-   notice that a job that has a non-zero budget is not preemptible *)
-Definition Part_preempt (fenv: FEnv) (cenv: CEnv) : FEnv * FEnv :=
-  let xs := fst (Part_exec fenv cenv) in 
-  partition (fun x => preemptible_cond (JInf (snd x))) xs.
-
-Definition part_cores (xs: list job_id) (cenv: CEnv)  : CEnv * CEnv :=
-  partition (fun x => inListP xs (ci_job (snd x))) cenv.
 
 Definition part_idle_cores (cenv: CEnv)  : CEnv * CEnv :=
   partition (fun x => match (ci_job (snd x)) with
                       | Some _ => false | None => true end) cenv.
 
-(* partition any environment into blocked and not *)
-Definition Part_blockedJ (env: JEnv) : JEnv * JEnv :=
-  partition (fun x => blocked (snd x)) env.
-
 (**********************************************************************)
-
-(* blocked executing jobs that should be preempted; we assume
-   task_blocked have already been removed from executing but are still
-   nominally executing, and that completed jobs have already been
-   deleted from env; in the case of RR, it's not must preempt, because
-   they may be rescheduled *)
-Definition must_preempt (fenv: FEnv) (cenv: CEnv) : FEnv :=
-  let fv := Part_nom_exec fenv cenv in 
-  let fv1 := fst (Part_blocked (fst fv)) in
-  let fv2 := fst (Part_task_blocked (fst fv) cenv) in
-  fv1 ++ fv2.
 
 (* reorder the cores, by putting the idle ones first (these includes those
    that are preempted by task-blocking) *)
@@ -1045,10 +970,6 @@ Definition reorder_cores (cenv: CEnv) : CEnv :=
   let pcs := part_idle_cores cenv in
   fst pcs ++ snd pcs.     
 
-(* should be applied to unblocked jobs: 
-   jobs on the ready queue, not task blocked *)
-Definition ready_to_exec (fenv: FEnv) (cenv: CEnv) : FEnv :=
-  snd (Part_nom_exec fenv cenv).
 
 (*********************************************************************)
 
@@ -1123,7 +1044,7 @@ Record SchedState : Type := SST {
 
 (* job id list *)
   job_ids : list job_id := nodupN (map fst job_env) ;
- 
+
 }.
 
 
@@ -1155,11 +1076,7 @@ Definition is_blocked (sst: SchedState) (j: job_id) : Prop :=
 
 Definition is_preemptible (sst: SchedState) (j: job_id) : Prop :=
   forall x: Job_info, findE (job_env sst) j = Some x ->
-                      preemptible_cond x = true.
-
-Definition is_not_just_scheduled (sst: SchedState) (j: job_id) : Prop := 
-  forall x: Job_info, findE (job_env sst) j = Some x ->
-    just_scheduled_cond (core_env sst) j x = false.
+         preemptible_cond x = true \/ just_arrived x = true.
 
 Definition is_task_blocked (sst: SchedState) (j: job_id) : Prop := 
   forall x: FInfo, findE (full_env sst) j = Some x ->
@@ -1169,27 +1086,6 @@ Definition is_task_blocked (sst: SchedState) (j: job_id) : Prop :=
 (***********************************************************************)
 
 (*** Auxiliary functions *)
-
-Definition strict_asgnm (M: Model) (T: Type) (f: nat -> nat -> T) :
-  core_id -> task_id -> option T :=
-  fun c t => match (cores M c, tasks M t) with
-             | (Some _, Some _) => Some (f c t)
-             | _ => None
-             end.         
-
-Definition strict_global_asgnm (M: Model) (T: Type) (f: nat -> T) :
-  core_id -> task_id -> option T :=
-  fun c t => match (cores M c, tasks M t) with
-             | (Some _, Some _) => Some (f t)
-             | _ => None
-             end.         
-
-Definition strict_core_asgnm (M: Model) (T: Type) (f: nat -> T) :
-  core_id -> task_id -> option T :=
-  fun c t => match (cores M c, tasks M t) with
-             | (Some _, Some _) => Some (f c)
-             | _ => None
-             end.         
 
 Definition target_cores (A: APol) (fenv: FEnv) 
            (j: job_id) : list core_id :=
@@ -1517,7 +1413,7 @@ Definition compute_rec_service
 (* updates the received service of an executing job *)
 Definition update_rec_service (cenv: CEnv) (cur_t sl_dur: time)
            (j: job_id) (ji: Job_info) : Job_info :=
-  match (is_executingJ cenv j) with
+  match (is_executing cenv j) with
   | false => ji 
   | true => match ji with
             | JFI x1 x2 x3 x4 (TMI w1 w2 rs0) x6 =>   
@@ -1723,7 +1619,6 @@ Fixpoint max_prior (TP: TPSpec)
                            end
              end.                
 
-
 (* j1 has higher priority than j2 (higher priority = lower value) *)
 Definition HEqPrior (TP: TPSpec) (tenv: TEnv) (env: JEnv)   
            (j1 j2: job_id) : bool :=
@@ -1865,8 +1760,9 @@ Definition BuildSchedule (TP: TPSpec) (b0 bN: APol) (tenv: TEnv) (env: JEnv)
   let fenv := SortedFEnv TP tenv env in
   let pp := destFEnv fenv in
   let env := fst pp in
-  let ls := map fst env in 
-  let qq := buildSchedule TP b0 bN tenv t ls env cenv renv in
+  let ls := map fst env in
+  let cenv0 := reorder_cores cenv in 
+  let qq := buildSchedule TP b0 bN tenv t ls env cenv0 renv in
   let env1 := fst (fst qq) in
   let cenv1 := snd (fst qq) in
   let renv1 := snd qq in
@@ -1910,6 +1806,99 @@ Definition AM_TDMA_main_seq :
 (******************************************************************)
 (**** NOT USED *****************************************************)
 
+(* partition any environment into executing and not *)
+Definition Part_exec (fenv: FEnv) (cenv: CEnv) : FEnv * FEnv :=
+  partition (fun x => is_executing cenv (fst x)) fenv.
+
+Definition Part_nom_exec (fenv: FEnv) (cenv: CEnv) : FEnv * FEnv :=
+  partition (fun x => is_nom_executing cenv (fst x)) fenv.
+
+(* partition any environment into blocked and not *)
+Definition Part_blocked (fenv: FEnv) : FEnv * FEnv :=
+  partition (fun x => blocked (JInf (snd x))) fenv.
+
+(* partition any environment into task-blocked and not *)
+Definition Part_task_blocked
+           (fenv: FEnv) (cenv: CEnv) :
+  FEnv * FEnv :=
+  partition (fun x => inList (collect_task_blocked cenv) (fst x)) fenv.
+
+(* partition the executing jobs into preemptible and not; 
+   notice that a job that has a non-zero budget is not preemptible *)
+Definition Part_preempt (fenv: FEnv) (cenv: CEnv) : FEnv * FEnv :=
+  let xs := fst (Part_exec fenv cenv) in 
+  partition (fun x => preemptible_cond (JInf (snd x))) xs.
+
+Definition part_cores (xs: list job_id) (cenv: CEnv)  : CEnv * CEnv :=
+  partition (fun x => inListP xs (ci_job (snd x))) cenv.
+
+(* partition any environment into blocked and not *)
+Definition Part_blockedJ (env: JEnv) : JEnv * JEnv :=
+  partition (fun x => blocked (snd x)) env.
+
+(* blocked executing jobs that should be preempted; we assume
+   task_blocked have already been removed from executing but are still
+   nominally executing, and that completed jobs have already been
+   deleted from env; in the case of RR, it's not must preempt, because
+   they may be rescheduled *)
+Definition must_preempt (fenv: FEnv) (cenv: CEnv) : FEnv :=
+  let fv := Part_nom_exec fenv cenv in 
+  let fv1 := fst (Part_blocked (fst fv)) in
+  let fv2 := fst (Part_task_blocked (fst fv) cenv) in
+  fv1 ++ fv2.
+
+(* should be applied to unblocked jobs: 
+   jobs on the ready queue, not task blocked *)
+Definition ready_to_exec (fenv: FEnv) (cenv: CEnv) : FEnv :=
+  snd (Part_nom_exec fenv cenv).
+
+Definition strict_asgnm (M: Model) (T: Type) (f: nat -> nat -> T) :
+  core_id -> task_id -> option T :=
+  fun c t => match (cores M c, tasks M t) with
+             | (Some _, Some _) => Some (f c t)
+             | _ => None
+             end.         
+
+Definition strict_global_asgnm (M: Model) (T: Type) (f: nat -> T) :
+  core_id -> task_id -> option T :=
+  fun c t => match (cores M c, tasks M t) with
+             | (Some _, Some _) => Some (f t)
+             | _ => None
+             end.         
+
+Definition strict_core_asgnm (M: Model) (T: Type) (f: nat -> T) :
+  core_id -> task_id -> option T :=
+  fun c t => match (cores M c, tasks M t) with
+             | (Some _, Some _) => Some (f c)
+             | _ => None
+             end.         
+
+Definition just_scheduled_cond (cenv: CEnv) (i: job_id)
+           (ji: Job_info) : bool :=
+  match (findE cenv (designated_core ji)) with
+  | Some x => match ci_job x with
+              | Some n => if (andb (Nat.eqb i n)
+                                   (Nat.eqb 0 (ci_rec_service x)))
+                          then true else false
+              | _ => false end                              
+  | _ => false end.                             
+
+Definition is_not_just_scheduled (sst: SchedState) (j: job_id) : Prop := 
+  forall x: Job_info, findE (job_env sst) j = Some x ->
+    just_scheduled_cond (core_env sst) j x = false.
+
+Fixpoint executing (cex: cex_type) (cs: list core_id) (ji: job_id) :
+  option core_id := match cs with
+                    | nil => None
+                    | x :: xs => if (executing_on_core cex ji x) then (Some x)
+                                 else executing cex xs ji end.
+
+Definition executing_on_core_opt (cex: cex_type)
+           (ji: job_id) (c: core_id) :
+  option core_id := match (cex c) with
+                    | Some x => if (Nat.eqb x ji) then (Some c) else None
+                    | _ => None end.
+
 (* associates jobs to the critical sections they want to access, 
   given the list tls of lock requests *)
 Definition map_lrs_by_job (tls: list (time * lrs_type))
@@ -1921,6 +1910,16 @@ Definition all_new_lock_reqs (env: JEnv) (larvs: larvs_type) :
   list (job_id * (option time * list sec_id)) :=
   let js := job_id_list env in
   map_lrs_by_job (LRs larvs) js.
+
+Fixpoint is_executingX (cex: cex_type) (cs: list core_id) (ji: job_id) :
+  bool := match cs with
+          | nil => false
+          | x :: xs => if (executing_on_core cex ji x) then true
+                       else is_executingX cex xs ji end.
+
+
+Definition executing_cond (cex: cex_type) (cs: list core_id)
+           (j: job_id) : bool := is_executingX cex cs j.
 
 
 (**********************************************************************)
