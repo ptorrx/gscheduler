@@ -38,6 +38,13 @@ Definition HrPrior (M: Model) (sst: SchedState) (j1 j2: job_id) : Prop :=
   forall (fi1 fi2: FInfo), (m1 = Some fi1) -> (m2 = Some fi2) ->
               DHEqPrior (model_task_pol M) (j1, fi1) (j2, fi2) = true.
 
+Definition SchedState_safe (M: Model) (sst: SchedState) : Prop :=
+  forall c: core_id, inList (mcores sst) c = true ->
+  forall j: job_id, currently_executing sst c = Some j ->
+            can_run_on M (full_env sst) j c /\ 
+            is_not_blocked sst j /\ 
+            task_is_not_blocked (core_env sst) c j.
+
 (* The scheduler state is correct from the point of view of
    scheduling: each scheduled job, if preemptible, has higher priority
    than all the ready jobs which are runnable on the same core. This
@@ -51,8 +58,10 @@ Definition SchedState_correct (M: Model) (sst: SchedState) : Prop :=
   forall j1: job_id, currently_executing sst c = Some j1 ->
              is_preemptible sst j1 ->                                       
   forall j2: job_id, can_run_on M (full_env sst) j2 c ->
-                     is_not_blocked sst j2 ->                                   
-  HrPrior M sst j1 j2.                                    
+                     is_not_blocked sst j2 ->
+                     task_is_not_blocked (core_env sst) c j2 ->  
+                     HrPrior M sst j2 j1 ->
+                     is_executingJ (core_env sst) j2.
 
 (* Basic work conservation property: if no job is scheduled on a core,
    then all the jobs that are runnable on that core must be blocked. *)
@@ -60,7 +69,9 @@ Definition SchedState_wconserv (M: Model) (sst: SchedState) : Prop :=
   forall c: core_id,  inList (mcores sst) c = true ->
                       currently_executing sst c = None ->
   forall j: job_id, can_run_on M (full_env sst) j c ->
-                     is_blocked sst j.                                    
+                    is_blocked sst j \/
+                    task_is_not_blocked (core_env sst) c j \/
+                    is_executingJ (core_env sst) j.
 
 (* The correctness statement for the scheduler: every scheduler state
 in the trace is correct and work conserving. This definition should be
@@ -72,7 +83,8 @@ Definition Correctness (M: Model) (arv: Arrival_seq)
   forall sl: Slice M arv, In sl sls ->
                           let sst := slice_sched_state M arv sl in
                           SchedState_correct M sst /\
-                          SchedState_wconserv M sst.
+                          SchedState_wconserv M sst /\
+                          SchedState_safe M sst.
 
 
 (********************************************************************)
