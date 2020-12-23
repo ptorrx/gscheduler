@@ -1642,6 +1642,16 @@ Definition max_priority (TP: TPSpec) (tenv: TEnv) (env: JEnv) :
   max_prior TP tenv env (map fst env).
 
 
+(******* update designated core ************************************)
+
+Definition update_des_core (c: core_id) (ji: Job_info) : Job_info :=
+  match ji with
+  | JFI x1 x2 (SFI _ y2 y3) x4 x5 x6 =>
+    JFI x1 x2 (SFI c y2 y3) x4 x5 x6 end.
+
+Definition env_update_des_core (env: JEnv) (i: job_id) (c: core_id) :
+  JEnv := updateF env i (update_des_core c). 
+
 (******** Generalised scheduling *************************************)
 
 Definition update_blocking (env: JEnv) (i: job_id) (t: time)
