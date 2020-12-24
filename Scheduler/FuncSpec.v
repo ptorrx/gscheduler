@@ -839,6 +839,10 @@ Definition task_is_not_blocked_on_core (ci: Core_info)
            (t: task_id) : bool :=
   inList (active_tasks ci) t.
 
+Definition task_is_blocked_on_core (ci: Core_info)
+           (t: task_id) : bool :=
+  negb (task_is_not_blocked_on_core ci t).
+
 Definition task_is_not_blocked (cenv: CEnv) (i: core_id)
            (t: task_id) : bool :=
   match (findE cenv i) with
@@ -849,7 +853,7 @@ Definition task_is_not_blocked (cenv: CEnv) (i: core_id)
    of the tasks allowed on the core *)
 Definition core_is_task_blocked (ci: Core_info) : bool :=
   match (ci_task ci) with
-  | Some ti => negb (task_is_not_blocked_on_core ci ti)
+  | Some ti => task_is_blocked_on_core ci ti
   | _ => false end.                  
 (* 
 Definition core_is_task_blocked (ci: Core_info) : bool :=
@@ -1082,7 +1086,6 @@ Definition is_task_blocked (sst: SchedState) (j: job_id) : Prop :=
   forall x: FInfo, findE (full_env sst) j = Some x ->
     task_blocked_cond (TInf x) (JInf x) = true.              
 
-
 (***********************************************************************)
 
 (*** Auxiliary functions *)
@@ -1095,16 +1098,63 @@ Definition target_cores (A: APol) (fenv: FEnv)
                | PRT => [designated_core (JInf fi)] end
   | _ => nil end.               
 
-Definition can_run_on (M: Model) (fenv: FEnv) 
+Definition can_run_on_aux (A: ArchPol) (fenv: FEnv) 
            (j: job_id) (c: core_id) : bool :=
-  match (model_arch_pol M) with
+  match A with
   | AP b0 bN =>
     let f := fun x => inList (target_cores x fenv j) c in
     match findE fenv j with
     | None => false
     | Some fi => if (just_arrived (JInf fi))
                  then f b0 else f bN end end.
+
+Definition can_run_on (M: Model) (fenv: FEnv) 
+           (j: job_id) (c: core_id) : bool :=
+  can_run_on_aux (model_arch_pol M) fenv j c. 
+
+
+(**************************************************************)
+
+(* partition any environment into blocked and not *)
+Definition Part_blocked (fenv: FEnv) : FEnv * FEnv :=
+  partition (fun x => blocked (JInf (snd x))) fenv.
+
+(* partition any environment into task-blocked and not *)
+Definition Part_task_blocked_on_core
+           (fenv: FEnv) (cenv: CEnv) (ci: core_id) :
+  FEnv * FEnv :=
+  partition (fun x => task_is_not_blocked cenv ci
+                                   (ji_task_id (JInf (snd x)))) fenv. 
+  
+Definition Part_can_run_on_core (A: ArchPol)
+           (fenv: FEnv) (ci: core_id) :
+  FEnv * FEnv :=
+  partition (fun x => can_run_on_aux A fenv (fst x) ci) fenv. 
+  
+Definition Part_good_on_core (A: ArchPol)
+           (fenv: FEnv) (cenv: CEnv) (ci: core_id) :
+  FEnv * FEnv :=
+  partition (fun x =>
+               andb (can_run_on_aux A fenv (fst x) ci)
+                    (task_is_not_blocked cenv ci
+                                   (ji_task_id (JInf (snd x))))) fenv. 
+  
+Definition Part_schedulable_on_core (A: ArchPol)
+           (fenv: FEnv) (cenv: CEnv) (ci: core_id) :
+  FEnv * FEnv :=
+  partition (fun x =>
+               andb (andb (can_run_on_aux A fenv (fst x) ci)
+                          (task_is_not_blocked cenv ci
+                                         (ji_task_id (JInf (snd x)))))
+                    (negb (blocked (JInf (snd x))))) fenv.  
                  
+Definition schedulable_on_core (A: ArchPol)
+           (tenv: TEnv) (env: JEnv) (cenv: CEnv) (ci: core_id)
+           (x: job_id) : bool :=
+  let ls := map fst (fst (Part_schedulable_on_core
+                            A (mkFEnv tenv env) cenv ci)) in
+  inList ls x.
+
 
 (***** Scheduler INITIALISATION phase **********************************)
 
@@ -1662,7 +1712,8 @@ Definition update_blocking (env: JEnv) (i: job_id) (t: time)
       let ji := (JFI x1 x2 x3 (LFI (None, nil) (zs ++ ls) y3) x5 x6) in
       updateE env i ji
   | None => env end.
-
+(* add a stronger notion of blocked job, determined by the locks 
+   already assigned? !!!!!!!!!!!!!!!!!!! *)
 
 Definition update_res_env1 (i: job_id) (t: time) (r: res_id) (renv: REnv) :
   option REnv :=
@@ -1691,6 +1742,7 @@ Definition locks_assign (TP: TPSpec) (tenv: TEnv) (env: JEnv)
       let env2 := update_blocking env i t rs in
       Some (env2, renv2) end.
 
+(*
 Definition core_select (x: core_id)
            (ti: Task_info) (ji: Job_info) (b: APol) : bool := 
                    match b with
@@ -1701,9 +1753,11 @@ Definition core_select_2 (x: core_id)
            (ti: Task_info) (ji: Job_info) (b0 bN: APol) : bool :=
   let f :=  core_select x ti ji in 
   if (just_arrived ji) then f b0 else f bN.
+*)
 
-Fixpoint core_assignR (TP: TPSpec)   
-         (b0 bN: APol)
+(* tries to assign a core to job i, recursing through the core list *)
+Fixpoint core_assignR (TP: TPSpec) (A: ArchPol)  
+(*         (b0 bN: APol)  *)
          (tenv: TEnv) (env: JEnv) (cenv: CEnv) 
          (i: job_id)
          (ti: Task_info) (ji: Job_info) (cs: list core_id) :
@@ -1711,14 +1765,16 @@ Fixpoint core_assignR (TP: TPSpec)
   let tsk := ji_task_id ji in
   match cs with
   | nil => None
-  | x :: xs => match findE cenv x with
+  | x :: xs => let RR := core_assignR TP A tenv env cenv i ti ji xs in
+               if (negb (schedulable_on_core A tenv env cenv x i)) then
+               RR else   
+               match findE cenv x with
                | None => None   
                | Some (CFI v1 v2 v3 (CTI w1 w2 w3) v5) =>
-                 let cnd := core_select_2 x ti ji b0 bN in
-                 if andb (andb cnd (negb (task_is_not_blocked cenv x
-                                                        tsk)))
+(*              let cnd := core_select_2 x ti ji b0 bN in
+              if andb (andb cnd (negb (task_is_not_blocked cenv x tsk)))  *)
     (* notice that if x0 is task-blocked, it has already been preempted *)    
-                         (match (tj_job v3) with
+                 if (match (tj_job v3) with
                           | None => true
                           | Some x0 => HEqPrior TP tenv env x x0 end)  
                  then Some (updateE cenv x
@@ -1728,21 +1784,22 @@ Fixpoint core_assignR (TP: TPSpec)
       case of TDMA, it has already been at preemption; in other cases
       it is irrelevant. PROBLEM (FIXED) with job_rem_budget: in the case of
       blocked jobs (reintroduced rem_budget in Job_info) *)               
-                 else core_assignR TP b0 bN tenv env cenv i ti ji xs         
+                 else RR (* core_assignR TP b0 bN tenv env cenv i ti ji xs *)
    end end.                     
 
-Definition core_assign (TP: TPSpec) (b0 bN: APol) (tenv: TEnv) (env: JEnv)
+(* tries to assign a core to job i, top level *)
+Definition core_assign (TP: TPSpec) (A: ArchPol)  
+           (* b0 bN: APol *) (tenv: TEnv) (env: JEnv)
            (cenv: CEnv) (renv: REnv) 
            (i: job_id) : option CEnv :=
   let fenv := mkFEnv tenv env in
   match (findE fenv i) with
   | None => None
   | Some fi =>
-    core_assignR TP b0 bN tenv env cenv i
+    core_assignR TP A tenv env cenv i
                  (TInf fi) (JInf fi) (map fst cenv) end.
 
-  
-Fixpoint buildSchedule (TP: TPSpec) (b0 bN: APol)
+Fixpoint buildSchedule (TP: TPSpec) (A: ArchPol) (* b0 bN: APol *)
          (tenv: TEnv) (t: time) (ls: list job_id)
      (env: JEnv) (cenv: CEnv) (renv: REnv) :
   JEnv * CEnv * REnv :=
@@ -1752,42 +1809,44 @@ Fixpoint buildSchedule (TP: TPSpec) (b0 bN: APol)
     match (findE env i) with
     | None => (nil, nil, nil)
     | Some ji =>
-      let FF := buildSchedule TP b0 bN tenv t ws env cenv renv in 
+      (* check that i is not blocked ... *)
+      let FF := buildSchedule TP A tenv t ws env cenv renv in 
       let qq := locks_assign TP tenv env cenv renv i ji t in
       match qq with
       | None => FF
       | Some pp =>             
         let env2 := fst pp in
         let renv2 := snd pp in
-        let cc := core_assign TP b0 bN tenv env2 cenv renv2 i in
+        let cc := core_assign TP A tenv env2 cenv renv2 i in
         match cc with
         | None => FF 
-        | Some cenv3 => buildSchedule TP b0 bN tenv t ws env2 cenv3 renv2  
+        | Some cenv3 => buildSchedule TP A tenv t ws env2 cenv3 renv2  
       end end end end.                
 
-Definition BuildSchedule (TP: TPSpec) (b0 bN: APol) (tenv: TEnv) (env: JEnv)
+(* build the generic schedule: order the jobs by priority, then build
+   the schedule and update the environments (jobs, cores and
+   resources) *)
+Definition BuildSchedule (TP: TPSpec) (A: ArchPol) (tenv: TEnv) (env: JEnv)
            (cenv: CEnv) (renv: REnv) (t: time) : JEnv * CEnv * REnv :=
   let fenv := SortedFEnv TP tenv env in
   let pp := destFEnv fenv in
   let env := fst pp in
   let ls := map fst env in
-  let cenv0 := reorder_cores cenv in 
-  let qq := buildSchedule TP b0 bN tenv t ls env cenv0 renv in
+(*  let cenv0 := reorder_cores cenv in *)
+  let qq := buildSchedule TP A tenv t ls env cenv renv in
   let env1 := fst (fst qq) in
   let cenv1 := snd (fst qq) in
   let renv1 := snd qq in
   (env1, cenv1, renv1).
 
-
-Definition SM_global_schedule (TP: TPSpec) (A: ArchPol) :
+(* apply generic scheduling to the scheduler state *)
+Definition SM_gen_schedule (TP: TPSpec) (A: ArchPol) :
   SchedState -> SchedState :=
-  fun sst => match A with
-             | AP b0 bN =>   
-               match sst with
-               | SST x1 x2 x3 x4 x5 x6 x7 =>
-                 let pp := BuildSchedule TP b0 bN x1 x2 x3 x4 x5 in
-                 SST x1 (fst (fst pp)) (snd (fst pp)) (snd pp)
-                     x5 x6 x7 end end. 
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 =>
+               let pp := BuildSchedule TP A x1 x2 x3 x4 x5 in
+               SST x1 (fst (fst pp)) (snd (fst pp)) (snd pp)
+                   x5 x6 x7 end. 
 
 
 (************ Sequencing ********************************************)
@@ -1824,9 +1883,9 @@ Definition Part_nom_exec (fenv: FEnv) (cenv: CEnv) : FEnv * FEnv :=
   partition (fun x => is_nom_executing cenv (fst x)) fenv.
 
 (* partition any environment into blocked and not *)
-Definition Part_blocked (fenv: FEnv) : FEnv * FEnv :=
+(*Definition Part_blocked (fenv: FEnv) : FEnv * FEnv :=
   partition (fun x => blocked (JInf (snd x))) fenv.
-
+*)
 (* partition any environment into task-blocked and not *)
 Definition Part_task_blocked
            (fenv: FEnv) (cenv: CEnv) :
