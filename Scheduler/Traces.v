@@ -26,7 +26,7 @@ Seq
 (*          (Seq (LM_delete_relings rs larvs)
                (LM_main cs rs))) *)     
      (Seq (QM_update_job_priorities JP)
-          (SM_global_schedule P A))). 
+          (SM_gen_schedule P A))). 
 
 Definition ModelFrameUpdate
            (M: Model) (F: ModelFrame) : ModelFrame :=
