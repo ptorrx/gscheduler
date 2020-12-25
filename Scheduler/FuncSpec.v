@@ -1707,33 +1707,45 @@ Definition env_update_des_core (env: JEnv) (i: job_id) (c: core_id) :
 
 (******** Generalised scheduling *************************************)
 
+(* updates the job environment, by updating Lock_info for job j,
+   implicitly assuming the lock requests for rs at time t can be
+   satisfied *)
 Definition update_blocking (env: JEnv) (i: job_id) (t: time)
   (rs: list res_id) : JEnv :=
   let ls := map (fun x => (x, t)) rs in
   match (findE env i) with
+    (* OK; updates the Lock_info associated with i *)
   | Some (JFI x1 x2 x3 (LFI y1 zs y3) x5 x6) =>
       let ji := (JFI x1 x2 x3 (LFI (None, nil) (zs ++ ls) y3) x5 x6) in
       updateE env i ji
+    (* error (silent!): i not in environment *)           
   | None => env end.
-(* add a stronger notion of blocked job, determined by the locks 
-   already assigned? !!!!!!!!!!!!!!!!!!! *)
 
 (* updates the resource environment with a locking by i for r at t;
    returns None if r is already locked by another job *)
 Definition update_res_env1 (i: job_id) (t: time) (r: res_id) (renv: REnv) :
   option REnv :=
   match (findE renv r) with
+   (* OK: r is in environment *) 
   | Some (RFI x1 x2) => match x2 with
+                (* r is already locked *)          
                | Some (j, _) =>   
-                   if Nat.eqb i j then (Some renv) else None
+                 if Nat.eqb i j
+                   (* r is already locked by i *)
+                 then (Some renv)
+                   (* r is locked by another job; it implies that i is
+                      strongly blocked *)
+                 else None
+                  (* r is available, and gets locked by i *)      
                | None => Some (updateE renv r (RFI x1 (Some (i, t))))
-               end                              
+               end
+   (* error (ambiguous): r is not in environment *)                       
   | None => None                         
   end.
 
 (* updates the resource environment with a list of lockings by i for
    resources rs at t; returns None if any of the resources is already
-   locked by another job *)
+   locked by another job (or if there is an error) *)
 Definition update_res_env (renv: REnv) (i: job_id) (t: time)
            (rs: list res_id) : option REnv :=
   fold_rightP (update_res_env1 i t) renv rs.  
@@ -1741,32 +1753,25 @@ Definition update_res_env (renv: REnv) (i: job_id) (t: time)
 (* tries to satisfy the lock requests for the job (i, ji). If it
    succeds, return the updated environments (resources and jobs); if
    it fails, returns None (this means that the job is blocked, in the
-   strong sense, i.e. some other job is locking a resource it needs)
-   *)
+   strong sense, i.e. some other job is locking a resource it needs -
+   unless there has been an error) *)
 Definition locks_assign (TP: TPSpec) (tenv: TEnv) (env: JEnv)
            (cenv: CEnv) (renv: REnv) 
            (i: job_id) (ji: Job_info) (t: time) : option (JEnv * REnv) :=
-    let rs := resource_reqs ji in
-    let gg := update_res_env renv i t rs in
-    match gg with
-    | None => None
-    | Some renv2 =>             
-      let env2 := update_blocking env i t rs in
-      Some (env2, renv2) end.
+   (* extracts the lock requests from the job info *)
+  let rs := resource_reqs ji in
+   (* try to update the resource environment *)
+  let gg := update_res_env renv i t rs in
+  match gg with
+  | None => None
+  | Some renv2 =>
+   (* update the job environment *) 
+  let env2 := update_blocking env i t rs in
+  Some (env2, renv2) end.
 
-(*
-Definition core_select (x: core_id)
-           (ti: Task_info) (ji: Job_info) (b: APol) : bool := 
-                   match b with
-                   | DCA => Nat.eqb x (designated_core ji)
-                   | CLS => inList (cluster ti) x end.
-
-Definition core_select_2 (x: core_id)
-           (ti: Task_info) (ji: Job_info) (b0 bN: APol) : bool :=
-  let f :=  core_select x ti ji in 
-  if (just_arrived ji) then f b0 else f bN.
-*)
-
+(* provides the truth condition for x to preempt the optional
+   executing job j (assuming x can run on the same core); returns None
+   only in case of error *)
 Definition preempt_condition (TP: TPSpec) (tenv: TEnv) (env: JEnv)
            (j: option job_id) (x: job_id) : option bool := 
     (* notice that if j is task-blocked, it has already been preempted *)    
@@ -1782,23 +1787,29 @@ Definition preempt_condition (TP: TPSpec) (tenv: TEnv) (env: JEnv)
                                         (HEqPrior TP tenv env x x0))
    end end.
 
-(* tries to assign a core to job i, recursing through the core list *)
+(* tries to assign a core to job i, recursing through the core list;
+   returns an updated core environment if the scheduling is possible;
+   return None in case the scheduling is not possible, or of error *)
 Fixpoint core_assignR (TP: TPSpec) (A: ArchPol)  
          (tenv: TEnv) (env: JEnv) (cenv: CEnv) 
          (i: job_id) (ti: Task_info) (ji: Job_info)
-         (cs: list core_id) :
-  option CEnv :=
+         (cs: list core_id) : option CEnv :=
   let tsk := ji_task_id ji in
   match cs with
-  | nil => Some cenv 
-  | x :: xs => let RR := core_assignR TP A tenv env cenv i ti ji xs in
+   (* there are no more cores to try with: the job i cannot be
+      scheduled *) 
+  | nil => None
+   (* try to schedule job i on core x *)          
+  | x :: xs => (* recursive call, if i cannot be scheduled in x *) 
+    let RR := core_assignR TP A tenv env cenv i ti ji xs in
                (* checks that (i,ji) is good for core x; it also
                   checks that (i,ji) is not blocked (though this is
                   redundant, because of buildSchedule). *)
                if (negb (schedulable_on_core A tenv env cenv x i)) then
                RR else   
                match findE cenv x with
-                 (* error: the core is not in the environment *)    
+                 (* error (ambiguous): the core is not in the
+                    environment *)    
                | None => None
                  (* OK: the core is in the environment *)          
                | Some (CFI v1 v2 v3 (CTI w1 w2 w3) v5) =>
@@ -1818,19 +1829,23 @@ Fixpoint core_assignR (TP: TPSpec) (A: ArchPol)
                  else RR 
    end end.                     
 
-(* tries to assign a core to job i, top level *)
+(* tries to assign a core to job i, top level; None means i cannot be
+   scheduled, or an error *)
 Definition core_assign (TP: TPSpec) (A: ArchPol)  
-           (* b0 bN: APol *) (tenv: TEnv) (env: JEnv)
+           (tenv: TEnv) (env: JEnv)
            (cenv: CEnv) (renv: REnv) 
            (i: job_id) : option CEnv :=
   let fenv := mkFEnv tenv env in
   match (findE fenv i) with
+   (* error: i not in the environment *) 
   | None => None
+   (* OK: i in the environment *)           
   | Some fi =>
     core_assignR TP A tenv env cenv i
                  (TInf fi) (JInf fi) (map fst cenv) end.
 
-Fixpoint buildSchedule (TP: TPSpec) (A: ArchPol) (* b0 bN: APol *)
+(* builds a schedule for the highest priority jobs in the list ls *)
+Fixpoint buildSchedule (TP: TPSpec) (A: ArchPol) 
          (tenv: TEnv) (t: time) (ls: list job_id)
      (env: JEnv) (cenv: CEnv) (renv: REnv) :
   JEnv * CEnv * REnv :=
@@ -1855,7 +1870,7 @@ Fixpoint buildSchedule (TP: TPSpec) (A: ArchPol) (* b0 bN: APol *)
       let FF := buildSchedule TP A tenv t ws env cenv renv in
       (* try to satisfy the (i,ji) lock requests *)
       let qq := locks_assign TP tenv env cenv renv i ji t in
-      (* qq is None iff (i,ji) is blocked *)
+      (* qq is None iff (i,ji) is blocked - save for errors *)
       match qq with
         (* (i,ji) is blocked, and so it cannot be scheduled *)
       | None => FF
@@ -1873,7 +1888,7 @@ Fixpoint buildSchedule (TP: TPSpec) (A: ArchPol) (* b0 bN: APol *)
         else let cc := core_assign TP A tenv env2 cenv renv2 i in
             (* cc is None iff i cannot be scheduled on any available core,
                given the current scheduling of the higher-priority jobs
-               (no backtracking!) *)
+               (no backtracking!) - save for errors *)
              match cc with
                (* i cannot be scheduled *)
              | None => FF
@@ -1886,10 +1901,12 @@ Fixpoint buildSchedule (TP: TPSpec) (A: ArchPol) (* b0 bN: APol *)
    resources) *)
 Definition BuildSchedule (TP: TPSpec) (A: ArchPol) (tenv: TEnv) (env: JEnv)
            (cenv: CEnv) (renv: REnv) (t: time) : JEnv * CEnv * REnv :=
+  (* order jobs by priority *)
   let fenv := SortedFEnv TP tenv env in
   let pp := destFEnv fenv in
   let env := fst pp in
   let ls := map fst env in
+  (* builds the schedule *)
   let qq := buildSchedule TP A tenv t ls env cenv renv in
   let env1 := fst (fst qq) in
   let cenv1 := snd (fst qq) in
