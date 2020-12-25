@@ -123,7 +123,7 @@ Definition GenInitModelFrame (M: Model)
     ModelTime := tm ;
     job_arrivals := nil ;
     res_int_arrivals := nil ;
-    sched_state := InitSchedState M ;
+    sched_state := MODEL_init_task_policy (InitSchedState M) ;
   |}.
 
 Definition InitModelFrame (M: Model) : ModelFrame :=

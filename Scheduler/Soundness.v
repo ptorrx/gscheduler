@@ -56,7 +56,7 @@ Definition SchedState_safe (M: Model) (sst: SchedState) : Prop :=
 Definition SchedState_correct (M: Model) (sst: SchedState) : Prop :=
   forall c: core_id, inList (mcores sst) c = true ->
   forall j1: job_id, currently_executing sst c = Some j1 ->
-             is_preemptible sst j1 ->                                       
+             is_preemptible_prop sst j1 ->          
   forall j2: job_id, can_run_on M (full_env sst) j2 c ->
                      is_not_blocked sst j2 ->
                      task_is_not_blocked (core_env sst) c j2 ->  

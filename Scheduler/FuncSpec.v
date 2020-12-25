@@ -637,7 +637,6 @@ Record ArchPol : Type := AP { ACP : APol ;
                               JMP : APol ;
                             }.
 
-
 (* THE MODEL including the static information *)
 
 (* model providing the immutable information about the policies, and
@@ -1161,15 +1160,19 @@ Definition schedulable_on_core (A: ArchPol)
 
 (***** Scheduler INITIALISATION phase **********************************)
 
-(* TDMA initialisation *)
+(* used to set the active tasks in TDMA initialisation, 
+   to the head of the task cluster *)
 Definition init_tasks_on_core (ci: Core_info) : list task_id :=
   let ts := task_cluster ci in
   match ts with
   | x :: xs => [x] | _ => nil end.
 
+(* map each core to its TDMA inititial active task; use nil also for
+   error *)
 Definition map_init_tasks_on_core (cenv: CEnv) (c: core_id) :
   list task_id := findL (mapE init_tasks_on_core cenv) c. 
 
+(* check: the resulting list < cluster in task info *)
 Definition init_current_cores (cenv: CEnv) (i: task_id) :
   (list core_id) :=
   map fst (filter (fun x => inList (init_tasks_on_core (snd x)) i) cenv). 
@@ -1178,7 +1181,6 @@ Definition init_current_cores (cenv: CEnv) (i: task_id) :
 Definition comp_init_TaskPolicy (sst : SchedState) (P: TPSpec) :
   TaskPolicy :=
   let tp := state_task_priority sst in
-(*  let mcc := init_current_cores (core_env sst) in *)
   let mcc := map_init_tasks_on_core (core_env sst) in
   let fc := fun _ => mcores sst in
   match P with
@@ -1193,18 +1195,19 @@ Definition init_task_info_policy
            (P: TaskPolicy)
            (tid: task_id) (tinf: Task_info) : Task_info := 
   match tinf with 
-  TKI x1 x2 _ _ x5 => TKI x1 x2 (task_priority_asgnm P tid)  
-                          (task_budget_asgnm P tid)
-                           end.
+    TKI x1 x2 _ _ x5 =>
+    TKI x1 x2 (task_priority_asgnm P tid)  
+              (task_budget_asgnm P tid) end.
 
 Definition init_core_info_policy
            (P: TaskPolicy)
            (cid: core_id) (cinf: Core_info) : Core_info := 
   match cinf with
     CFI x1 x2 _ _ _ =>
+    (* need to check that cure_current_task < task_cluster,
+       otherwise error *)
     CFI x1 x2 (TJI None None)
-        (CTI (core_current_tasks P cid) None 0)
-        None end.
+              (CTI (core_current_tasks P cid) None 0) None end.
 
 Definition IMODEL_init_task_policy
            (P: TaskPolicy)
@@ -1654,7 +1657,8 @@ Definition DHEqPrior (TP: TPSpec)
   | _ => true               
   end.          
 
-(* select job with highest proprity from list js *)
+(* select job with highest proprity from list js; None in case js is
+   empty or of error *)
 Fixpoint max_prior (TP: TPSpec)    
          (tenv: TEnv) (env: JEnv) (js: list job_id) :
   option (job_id * FInfo) := match js with
@@ -1662,8 +1666,10 @@ Fixpoint max_prior (TP: TPSpec)
               | x :: xs => let q := Full_info tenv env x in
                            match (max_prior TP tenv env xs,
                                   q) with
-                           | (None, Some y) => Some y 
+                           | (None, Some y) => Some y
+                            (* error, on q *)                        
                            | (Some p, None) => Some p
+                            (* error, on q *)                        
                            | (None, None) => None                         
                            | (Some p, Some z) =>
                              match (DHEqPrior TP p z) with
@@ -1672,13 +1678,17 @@ Fixpoint max_prior (TP: TPSpec)
                            end
              end.                
 
-(* j1 has higher priority than j2 (higher priority = lower value) *)
+(* j1 has higher priority than j2 (higher priority = lower value);
+   false in case j1 gives an error *)
 Definition HEqPrior (TP: TPSpec) (tenv: TEnv) (env: JEnv)   
            (j1 j2: job_id) : bool :=
   let fenv := mkFEnv tenv env in
   match (findE fenv j1, findE fenv j2) with
+   (* OK *) 
   | (Some fi1, Some fi2) => DHEqPrior TP (j1, fi1) (j2, fi2)
+   (* error, irrelevant *)                                   
   | (Some fi, None) => true
+   (* error *)                      
   | (None, _) => false
   end.                 
  
@@ -1690,6 +1700,7 @@ Definition SortedFEnv (TP: TPSpec) (tenv: TEnv) (env: JEnv) :
   FEnv :=
   qsort (DHEqPrior TP) (mkFEnv tenv env).
 
+(* maximum priority job in the environment *)
 Definition max_priority (TP: TPSpec) (tenv: TEnv) (env: JEnv) :
   option (job_id * FInfo) :=
   max_prior TP tenv env (map fst env).
@@ -1906,7 +1917,7 @@ Definition BuildSchedule (TP: TPSpec) (A: ArchPol) (tenv: TEnv) (env: JEnv)
   let pp := destFEnv fenv in
   let env := fst pp in
   let ls := map fst env in
-  (* builds the schedule *)
+  (* build the schedule *)
   let qq := buildSchedule TP A tenv t ls env cenv renv in
   let env1 := fst (fst qq) in
   let cenv1 := snd (fst qq) in
