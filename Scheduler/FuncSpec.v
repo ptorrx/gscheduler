@@ -1078,9 +1078,12 @@ Definition is_blocked (sst: SchedState) (j: job_id) : Prop :=
   forall x: Job_info, findE (job_env sst) j = Some x ->
                       blocked x = true.
 
-Definition is_preemptible (sst: SchedState) (j: job_id) : Prop :=
+Definition is_preemptible_prop (sst: SchedState) (j: job_id) : Prop :=
   forall x: Job_info, findE (job_env sst) j = Some x ->
          preemptible_cond x = true \/ just_arrived x = true.
+
+Definition is_preemptible (x: Job_info) : bool :=
+         orb (preemptible_cond x) (just_arrived x).
 
 Definition is_task_blocked (sst: SchedState) (j: job_id) : Prop := 
   forall x: FInfo, findE (full_env sst) j = Some x ->
@@ -1764,39 +1767,55 @@ Definition core_select_2 (x: core_id)
   if (just_arrived ji) then f b0 else f bN.
 *)
 
+Definition preempt_condition (TP: TPSpec) (tenv: TEnv) (env: JEnv)
+           (j: option job_id) (x: job_id) : option bool := 
+    (* notice that if j is task-blocked, it has already been preempted *)    
+   match j with
+    (* core is currently idle *)
+   | None => Some true
+    (* x0 currently running on core *)           
+   | Some x0 => match (findE env x0) with
+                 (* error: x0 is not in the environment *) 
+                | None => None  
+                 (* OK: x0 is in the environment *)  
+                | Some yi => Some (andb (is_preemptible yi)
+                                        (HEqPrior TP tenv env x x0))
+   end end.
+
 (* tries to assign a core to job i, recursing through the core list *)
 Fixpoint core_assignR (TP: TPSpec) (A: ArchPol)  
-(*         (b0 bN: APol)  *)
          (tenv: TEnv) (env: JEnv) (cenv: CEnv) 
-         (i: job_id)
-         (ti: Task_info) (ji: Job_info) (cs: list core_id) :
+         (i: job_id) (ti: Task_info) (ji: Job_info)
+         (cs: list core_id) :
   option CEnv :=
   let tsk := ji_task_id ji in
   match cs with
-  | nil => None
+  | nil => Some cenv 
   | x :: xs => let RR := core_assignR TP A tenv env cenv i ti ji xs in
-               (* this checks that (i,ji) is good for core x.  
-                  It also checks that (i,ji) is not blocked; this is 
-                  redundant because of buildSchedule. *)
+               (* checks that (i,ji) is good for core x; it also
+                  checks that (i,ji) is not blocked (though this is
+                  redundant, because of buildSchedule). *)
                if (negb (schedulable_on_core A tenv env cenv x i)) then
                RR else   
                match findE cenv x with
-               | None => None   
+                 (* error: the core is not in the environment *)    
+               | None => None
+                 (* OK: the core is in the environment *)          
                | Some (CFI v1 v2 v3 (CTI w1 w2 w3) v5) =>
-(*              let cnd := core_select_2 x ti ji b0 bN in
-              if andb (andb cnd (negb (task_is_not_blocked cenv x tsk)))  *)
-    (* notice that if x0 is task-blocked, it has already been preempted *)    
-                 if (match (tj_job v3) with
-                          | None => true
-                          | Some x0 => HEqPrior TP tenv env x x0 end)  
+                 if (preempt_condition TP tenv env (tj_job v3) i) 
+   (* either the core is idle, or it is occupied by a preemptible,
+      lower-priority job; then job i can be scheduled on core x *)
                  then Some (updateE cenv x
                                (CFI v1 v2 (TJI (Some i) (Some tsk))
                                     (CTI w1 w2 0) None))
-   (* notice that task_rem_budget does not need to be updated; in the
-      case of TDMA, it has already been at preemption; in other cases
-      it is irrelevant. PROBLEM (FIXED) with job_rem_budget: in the case of
-      blocked jobs (reintroduced rem_budget in Job_info) *)               
-                 else RR (* core_assignR TP b0 bN tenv env cenv i ti ji xs *)
+   (* the core is occupied by a job that is either non-preemptible or
+      higher-priority; then we can only try to schedule job i on
+      another core. Notice that task_rem_budget does not need to be
+      updated; in the case of TDMA, it has already been at
+      pre-preemption; in other cases it is None anyway. Also notice
+      that last_ready does not need to be updated here: together with
+      rem_budget and rec_service, it has been already. *)               
+                 else RR 
    end end.                     
 
 (* tries to assign a core to job i, top level *)
@@ -1871,7 +1890,6 @@ Definition BuildSchedule (TP: TPSpec) (A: ArchPol) (tenv: TEnv) (env: JEnv)
   let pp := destFEnv fenv in
   let env := fst pp in
   let ls := map fst env in
-(*  let cenv0 := reorder_cores cenv in *)
   let qq := buildSchedule TP A tenv t ls env cenv renv in
   let env1 := fst (fst qq) in
   let cenv1 := snd (fst qq) in
