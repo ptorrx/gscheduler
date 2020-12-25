@@ -1946,10 +1946,12 @@ Definition BindS {A: Type} (x: SchedState -> A)
 
 (************ Main arrival phase functions **************************)
 
-Definition AM_main_seq (P: JPSpec) (arvs: arvs_type) (t: time) :
-  SchedState -> SchedState :=
-  Seq (TM_update_time t) (AM_job_env_add_news P arvs). 
-
+Definition AM_main_seq (P: JPSpec)
+           (arvs: arvs_type) (larvs: larvs_type) (t: time) :
+  SchedState -> SchedState := fun sst => 
+  let rs := mresources sst in Seq 
+  (Seq (TM_update_time t) (AM_job_env_add_news P arvs)) 
+  (Seq (LM_add_lock_reqs larvs) (LM_delete_relings rs larvs)) sst.
 
 Definition AM_TDMA_main_seq :
   SchedState -> SchedState :=

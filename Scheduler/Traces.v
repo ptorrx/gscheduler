@@ -16,7 +16,7 @@ Definition SchedStateUpdate
            (arvs: arvs_type) (larvs: larvs_type) :
   SchedState -> SchedState := 
 Seq 
-  (Seq (Seq (AM_main_seq JP arvs t)
+  (Seq (Seq (AM_main_seq JP arvs larvs t)
             AM_TDMA_main_seq)
        (QM_update_task_priorities))
 (*          (QM_update_rem_budget cs))) *)
