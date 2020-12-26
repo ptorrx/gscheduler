@@ -25,16 +25,28 @@ Definition SchedStateUpdate
 Seq 
   (Seq (Seq (AM_main_seq JP arvs larvs t)
             AM_TDMA_main_seq)
-       (QM_update_task_priorities))
+       (QM_update_task_priorities))  (* not needed *) 
+  (Seq (QM_update_service cs)
+       (Seq (QM_update_rem_budget cs)
+           (Seq (QM_update_job_priorities JP)
+                (SM_gen_schedule P A)))). 
+
+(* 
+ SchedState -> SchedState := 
+Seq 
+  (Seq (Seq (AM_main_seq JP arvs larvs t)
+            AM_TDMA_main_seq)
+       (QM_update_task_priorities))  (* not needed *) 
 (*          (QM_update_rem_budget cs))) *)
-(Seq (Seq (Seq (LM_add_lock_reqs larvs)
-               (QM_update_service cs))
-          (LM_delete_relings rs larvs))
+(Seq (* Seq (Seq (LM_add_lock_reqs larvs) *)
+               (QM_update_service cs)
+          (* LM_delete_relings rs larvs) *)
 (*          (Seq (LM_delete_relings rs larvs)
                (LM_main cs rs))) *)     
      (Seq (QM_update_job_priorities JP)
-          (SM_gen_schedule P A))). 
-
+          (SM_gen_schedule P A)). 
+ *)
+ 
 Definition ModelFrameUpdate
            (M: Model) (F: ModelFrame) : ModelFrame :=
   match M with

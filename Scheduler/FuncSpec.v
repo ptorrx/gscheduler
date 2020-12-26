@@ -1667,9 +1667,10 @@ Definition QM_update_rem_budget (cs: list core_id) :
                                 (currently_executing sst))
                     x3 x4 x5 x6 x7 end. 
 
-(***** Task prioriry update (for TDMA) ***********************************)
+(***** Task prioriry update ***********************************)
 
-(* needed for TDMA: update task priority according to the pr parameter *)
+(* CURRENTLY NOT USED :
+update task priority according to the pr parameter *)
 Definition update_task_priority
            (pr: task_id -> core_id -> option nat)
            (tid: task_id) (tinf: Task_info) : Task_info := 
@@ -1681,7 +1682,7 @@ Definition map_update_task_priority
            (env: TEnv) : TEnv :=
   mapE2 (update_task_priority pr) env.                   
 
-(* updates TDMA priorities in the task env (or confirms FP priorities) *) 
+(* updates priorities in the task env *) 
 Definition QM_update_task_priorities :
   SchedState -> SchedState := fun sst =>
       let f := map_update_task_priority (state_task_priority sst) in  
