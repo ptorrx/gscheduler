@@ -45,7 +45,7 @@ Seq
                (LM_main cs rs))) *)     
      (Seq (QM_update_job_priorities JP)
           (SM_gen_schedule P A)). 
- *)
+*)
  
 Definition ModelFrameUpdate
            (M: Model) (F: ModelFrame) : ModelFrame :=
