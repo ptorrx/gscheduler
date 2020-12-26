@@ -8,6 +8,13 @@ Require Import FuncSpec.
 
 Import ListNotations.
 
+(*
+  1. update remaining task budget in Core_info
+ 
+  2. switch active tasks and refill task budgets
+  
+*)
+
 (******** Traces ***************************************************)
 
 Definition SchedStateUpdate 
@@ -21,7 +28,7 @@ Seq
        (QM_update_task_priorities))
 (*          (QM_update_rem_budget cs))) *)
 (Seq (Seq (Seq (LM_add_lock_reqs larvs)
-               (QM_update_service cs rs))
+               (QM_update_service cs))
           (LM_delete_relings rs larvs))
 (*          (Seq (LM_delete_relings rs larvs)
                (LM_main cs rs))) *)     
