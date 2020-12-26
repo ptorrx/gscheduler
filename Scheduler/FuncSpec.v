@@ -123,6 +123,11 @@ Definition mapP {A B} (f: A -> option B) (ls: list A) : list B :=
                     | Some y => [y] | _ => nil end in  
   concat (map g ls).
 
+Definition lift_eqb (x y: option nat) : bool :=
+  match (x,y) with
+  | (Some v, Some w) => eqb v w
+  | _ => false end.                          
+
 
 (*******************************************************************)
 
@@ -1667,6 +1672,54 @@ Definition QM_update_rem_budget (cs: list core_id) :
                                 (currently_executing sst))
                     x3 x4 x5 x6 x7 end. 
 
+(***** Enq time ***********************************************)
+
+(* updates enqueing time and remaining budget (for RR) *)                   
+Definition update_et (JP: JPSpec) 
+           (et0 et: option time) : option time :=
+  match JP with
+  | RR _ => et
+  | _ => et0 end.                                                      
+                                                                 
+Definition update_info_enq_time (JP: JPSpec) (t: time)
+           (ji: Job_info) : Job_info :=
+  match ji with
+  | JFI x1 x2 (SFI w1 w2 fb) x4 (TMI et z1 z2) x6 =>
+    let n_et := update_et JP et (Some t) in
+    JFI x1 x2 (SFI w1 w2 fb) x4 (TMI n_et z1 z2) x6 end.
+
+Definition update_enq (JP: JPSpec) (t: time)
+            (j: job_id) (env: JEnv) : JEnv :=
+  updateF env j (update_info_enq_time JP t). 
+
+Definition preempt_and_update_enq (JP: JPSpec) (t: time) (c: core_id)
+           (cenv: CEnv) (env: JEnv) : CEnv * JEnv :=
+  match (findE cenv c) with
+  | None => (cenv, env)  
+  | Some ci => let mi := ci_job ci in
+               match mi with
+               | None => (cenv, env)
+               | Some j => match (findE env j) with
+                            (* error *) 
+                           | None => (nil, nil)  
+                           | Some ji => if (lift_eqb (rem_budget ji) (Some 0))
+                                        then (updateF cenv c preempt_job,
+                                              update_enq JP t j env)
+                                        else (cenv, env)       
+                            end end end.                                          
+Definition IQM_preempt_and_update_enq (JP: JPSpec) (t: time) 
+           (cenv: CEnv) (env: JEnv) (cs: list core_id) : CEnv * JEnv :=
+  let f := (fun y x => preempt_and_update_enq JP t y (fst x) (snd x)) in
+  fold_right f (cenv, env) cs.
+
+Definition QM_preempt_and_update_enq (JP: JPSpec) (cs: list core_id) 
+                    : SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 env0 cenv0 x4 x5 x6 x7 =>
+               let w := (IQM_preempt_and_update_enq JP x6 cenv0 env0 cs) in 
+               SST x1 (snd w) (fst w) x4 x5 x6 x7 end. 
+
+
 (***** Task prioriry update ***********************************)
 
 (* CURRENTLY NOT USED :
@@ -1805,6 +1858,7 @@ Definition max_priority (TP: TPSpec) (tenv: TEnv) (env: JEnv) :
 
 
 (******* update designated core ************************************)
+(* NOT INTEGRATED *)
 
 Definition update_des_core (c: core_id) (ji: Job_info) : Job_info :=
   match ji with

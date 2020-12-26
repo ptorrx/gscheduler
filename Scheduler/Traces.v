@@ -11,7 +11,7 @@ Import ListNotations.
 (*
   1. update remaining task budget in Core_info
  
-  2. switch active tasks and refill task budgets
+  2. switch active tasks and refill task budgets (with preemption)
   
 *)
 
@@ -23,40 +23,31 @@ Definition SchedStateUpdate
            (arvs: arvs_type) (larvs: larvs_type) :
   SchedState -> SchedState := 
 Seq 
-  (Seq (Seq (AM_main_seq JP arvs larvs t)
-            AM_TDMA_main_seq)
-       (QM_update_task_priorities))  (* not needed *) 
+  (Seq (AM_main_seq JP arvs larvs t)
+       AM_TDMA_main_seq)
   (Seq (QM_update_service cs)
-       (Seq (QM_update_rem_budget cs)
-           (Seq (QM_update_job_priorities JP)
-                (SM_gen_schedule P A)))). 
+       (Seq (Seq (QM_update_rem_budget cs)
+                 (QM_preempt_and_update_enq JP cs))
+            (Seq (Seq QM_update_task_priorities  (* not needed *) 
+                      (QM_update_job_priorities JP))
+                 (SM_gen_schedule P A)))). 
 
-(* 
- SchedState -> SchedState := 
-Seq 
-  (Seq (Seq (AM_main_seq JP arvs larvs t)
-            AM_TDMA_main_seq)
-       (QM_update_task_priorities))  (* not needed *) 
-(*          (QM_update_rem_budget cs))) *)
-(Seq (* Seq (Seq (LM_add_lock_reqs larvs) *)
-               (QM_update_service cs)
-          (* LM_delete_relings rs larvs) *)
-(*          (Seq (LM_delete_relings rs larvs)
-               (LM_main cs rs))) *)     
-     (Seq (QM_update_job_priorities JP)
-          (SM_gen_schedule P A)). 
-*)
+(* TODO: preempt blocked, preempt and delete completed, eliminate
+pre-preemption, fix problem with designated_core *)
+
+(* SchedState -> SchedState := Seq (Seq (Seq (AM_main_seq JP arvs
+ larvs t) AM_TDMA_main_seq) (QM_update_task_priorities)) (* not needed
+ *) (* (QM_update_rem_budget cs))) *) (Seq (* Seq (Seq
+ (LM_add_lock_reqs larvs) *) (QM_update_service cs) (*
+ LM_delete_relings rs larvs) *) (* (Seq (LM_delete_relings rs larvs)
+ (LM_main cs rs))) *) (Seq (QM_update_job_priorities JP)
+ (SM_gen_schedule P A)).  *)
  
-Definition ModelFrameUpdate
-           (M: Model) (F: ModelFrame) : ModelFrame :=
-  match M with
-  | MM tp jp cp ap ce te re =>
-    let cs := map fst ce in
-    let rs := map fst re in
-    match F with
-    | MF x1 x2 x3 x4 => let t := x1 + 1 in 
-      MF t nil nil
-          (SchedStateUpdate tp jp ap cs rs t x2 x3 x4) end end.
+Definition ModelFrameUpdate (M: Model) (F: ModelFrame) : ModelFrame :=
+           match M with | MM tp jp cp ap ce te re => let cs := map fst
+           ce in let rs := map fst re in match F with | MF x1 x2 x3 x4
+           => let t := x1 + 1 in MF t nil nil (SchedStateUpdate tp jp
+           ap cs rs t x2 x3 x4) end end.
 
 (* jobs arrived at t are queued at t+1.  Each slice starts (and ends)
    with a scheduler activation event. The start state of a slice
@@ -65,139 +56,94 @@ Definition ModelFrameUpdate
    updating the scheduler and emptying the arrival queues. Notice that
    if the slice starts at t0 and ends at time t+1, the scheduler
    activated at t+1 adds all the jobs arrived in the closed interval
-   [t0, t]. *)
-Inductive BuildSlice (arv: Arrival_seq) : forall
-    (n: duration) (mf1 mf2: ModelFrame), Prop :=
-| StartState : forall t mf, 
-    t = ModelTime mf ->
-    QI_in arv t ->  
-    BuildSlice arv 0 mf mf
-| InnerState : forall n t ls1 ls2 mf mf1 mf2,
-    t = ModelTime mf1 -> 
-    no_QI_in arv t ->
-    ls1 = jobs_in arv t ->
-    ls2 = res_int_in arv t ->
-    mf2 = MF (t + 1)
-             (job_arrivals mf1 ++ [ls1])
-             (res_int_arrivals mf1 ++ [ls2])
-             (sched_state mf1) ->  
-    BuildSlice arv n mf mf1 ->
-    BuildSlice arv (n + 1) mf mf2.
+   [t0, t]. *) Inductive BuildSlice (arv: Arrival_seq) : forall (n:
+   duration) (mf1 mf2: ModelFrame), Prop := | StartState : forall t
+   mf, t = ModelTime mf -> QI_in arv t -> BuildSlice arv 0 mf mf |
+   InnerState : forall n t ls1 ls2 mf mf1 mf2, t = ModelTime mf1 ->
+   no_QI_in arv t -> ls1 = jobs_in arv t -> ls2 = res_int_in arv t ->
+   mf2 = MF (t + 1) (job_arrivals mf1 ++ [ls1]) (res_int_arrivals mf1
+   ++ [ls2]) (sched_state mf1) -> BuildSlice arv n mf mf1 ->
+   BuildSlice arv (n + 1) mf mf2.
 
-Variant CompleteSlice 
-        (M: Model) (arv: Arrival_seq) :   
-  forall (s0 s2: ModelFrame), Prop :=
-  Build : forall n (mf1 mf2 mf3: ModelFrame),
-    BuildSlice arv n mf1 mf2 ->
-    mf3 = ModelFrameUpdate M mf2 ->
-    QI_in arv (ModelTime mf2) ->
-    CompleteSlice M arv mf1 mf3.
+Variant CompleteSlice (M: Model) (arv: Arrival_seq) : forall (s0 s2:
+        ModelFrame), Prop := Build : forall n (mf1 mf2 mf3:
+        ModelFrame), BuildSlice arv n mf1 mf2 -> mf3 =
+        ModelFrameUpdate M mf2 -> QI_in arv (ModelTime mf2) ->
+        CompleteSlice M arv mf1 mf3.
 
-Record Slice (M: Model) (arv: Arrival_seq) : Type := SL {
-  slice_start : ModelFrame ;
-  slice_end : ModelFrame ;
-  slice_start_time : time := ModelTime slice_start ;
-  slice_end_time : time := ModelTime slice_end ;
-  slice_job_trace : arvs_type := job_arrivals slice_start ;
+Record Slice (M: Model) (arv: Arrival_seq) : Type := SL { slice_start
+  : ModelFrame ; slice_end : ModelFrame ; slice_start_time : time :=
+  ModelTime slice_start ; slice_end_time : time := ModelTime slice_end
+  ; slice_job_trace : arvs_type := job_arrivals slice_start ;
   slice_lock_trace : larvs_type := res_int_arrivals slice_end ;
-  slice_sched_state : SchedState := sched_state slice_start ;
-  slice : CompleteSlice M arv slice_start slice_end ;
-}.
+  slice_sched_state : SchedState := sched_state slice_start ; slice :
+  CompleteSlice M arv slice_start slice_end ; }.
 
-Inductive SliceSeq0 (M: Model) (arv: Arrival_seq) :  
-  list (Slice M arv) -> Prop :=
-| SliceSeqNil0 : forall sl, SliceSeq0 M arv [sl]
-| SliceSeqCons0 : forall sl1 sl2 sls0 sls1 sls2 s,
-    SliceSeq0 M arv sls1 ->
-    sls1 = sls0 ++ [sl1] ->
-    sls2 = sls1 ++ [sl2] ->
-    s = slice_end M arv sl1 ->
-    s = slice_start M arv sl2 ->
-    SliceSeq0 M arv sls2.
+Inductive SliceSeq0 (M: Model) (arv: Arrival_seq) : list (Slice M arv)
+  -> Prop := | SliceSeqNil0 : forall sl, SliceSeq0 M arv [sl] |
+  SliceSeqCons0 : forall sl1 sl2 sls0 sls1 sls2 s, SliceSeq0 M arv
+  sls1 -> sls1 = sls0 ++ [sl1] -> sls2 = sls1 ++ [sl2] -> s =
+  slice_end M arv sl1 -> s = slice_start M arv sl2 -> SliceSeq0 M arv
+  sls2.
 
-(** Initialisation ****************************************************)
+(** Initialisation
+****************************************************)
 
-Definition init_Task_info (tsk: Task) : Task_info :=
-  TKI tsk nil (fun _ => None) (fun _ => None).
-Definition init_Core_info (c: Core) : Core_info :=
-  CFI c nil (TJI None None) (CTI nil None 0) None.
-Definition init_Res_info (r: Resource) : Res_info :=
-  RFI r None.
+Definition init_Task_info (tsk: Task) : Task_info := TKI tsk nil (fun
+  _ => None) (fun _ => None).  Definition init_Core_info (c: Core) :
+  Core_info := CFI c nil (TJI None None) (CTI nil None 0) None.
+  Definition init_Res_info (r: Resource) : Res_info := RFI r None.
 
-Definition InitSchedState (M: Model) : SchedState :=
-  {|
-    job_env := nil ;
-    task_env := mapE init_Task_info (model_task_env M) ;
-    core_env := mapE init_Core_info (model_core_env M) ;
-    res_env := mapE init_Res_info (model_resource_env M) ;
+Definition InitSchedState (M: Model) : SchedState := {| job_env := nil
+  ; task_env := mapE init_Task_info (model_task_env M) ; core_env :=
+  mapE init_Core_info (model_core_env M) ; res_env := mapE
+  init_Res_info (model_resource_env M) ;
 
-    SchedTime := 0 ;
-    LastSlice := 0 ;
-    model := M ;
-  |}.
+    SchedTime := 0 ; LastSlice := 0 ; model := M ; |}.
 
-Definition GenInitModelFrame (M: Model)
-           (sst: SchedState) : ModelFrame := let tm := SchedTime sst in 
-  {|
-    ModelTime := tm ;
-    job_arrivals := nil ;
-    res_int_arrivals := nil ;
-    sched_state := MODEL_init_task_policy (InitSchedState M) ;
-  |}.
+Definition GenInitModelFrame (M: Model) (sst: SchedState) : ModelFrame
+           := let tm := SchedTime sst in {| ModelTime := tm ;
+           job_arrivals := nil ; res_int_arrivals := nil ; sched_state
+           := MODEL_init_task_policy (InitSchedState M) ; |}.
 
-Definition InitModelFrame (M: Model) : ModelFrame :=
-  GenInitModelFrame M (InitSchedState M).
+Definition InitModelFrame (M: Model) : ModelFrame := GenInitModelFrame
+  M (InitSchedState M).
 
-Definition InitBuildSlice (M: Model) (arv: Arrival_seq)
-           (p: QI_in arv (ModelTime (InitModelFrame M))) :
-  BuildSlice arv 0 (InitModelFrame M) (InitModelFrame M) :=
-  let mf := InitModelFrame M in
-  let sst := sched_state mf in 
-    StartState arv (ModelTime mf) mf eq_refl p. 
+Definition InitBuildSlice (M: Model) (arv: Arrival_seq) (p: QI_in arv
+           (ModelTime (InitModelFrame M))) : BuildSlice arv 0
+           (InitModelFrame M) (InitModelFrame M) := let mf :=
+           InitModelFrame M in let sst := sched_state mf in StartState
+           arv (ModelTime mf) mf eq_refl p.
 
-Definition InitCompleteSlice (M: Model) (arv: Arrival_seq)
-  (p: QI_in arv (ModelTime (InitModelFrame M))) :
-  CompleteSlice M arv (InitModelFrame M)
-                (ModelFrameUpdate M (InitModelFrame M)) :=
-  let mf := InitModelFrame M in
-  let mf1 := ModelFrameUpdate M mf in
-  Build M arv 0 mf mf mf1
-        (InitBuildSlice M arv p) eq_refl p. 
+Definition InitCompleteSlice (M: Model) (arv: Arrival_seq) (p: QI_in
+  arv (ModelTime (InitModelFrame M))) : CompleteSlice M arv
+  (InitModelFrame M) (ModelFrameUpdate M (InitModelFrame M)) := let mf
+  := InitModelFrame M in let mf1 := ModelFrameUpdate M mf in Build M
+  arv 0 mf mf mf1 (InitBuildSlice M arv p) eq_refl p.
 
-Definition InitSlice (M: Model) (arv: Arrival_seq)
-           (p: QI_in arv (ModelTime (InitModelFrame M))) :
-  Slice M arv :=
-  {| slice_start := InitModelFrame M ;
-     slice_end := ModelFrameUpdate M (InitModelFrame M) ;
-     slice := InitCompleteSlice M arv p ;
-  |}.   
+Definition InitSlice (M: Model) (arv: Arrival_seq) (p: QI_in arv
+           (ModelTime (InitModelFrame M))) : Slice M arv := {|
+           slice_start := InitModelFrame M ; slice_end :=
+           ModelFrameUpdate M (InitModelFrame M) ; slice :=
+           InitCompleteSlice M arv p ; |}.
 
-Lemma QI_in_simpl (M: Model) (arv: Arrival_seq) :
-   QI_in arv 0 ->
-   QI_in arv (ModelTime (InitModelFrame M)).
-  simpl; auto.
-Qed.
+Lemma QI_in_simpl (M: Model) (arv: Arrival_seq) : QI_in arv 0 -> QI_in
+   arv (ModelTime (InitModelFrame M)).  simpl; auto.  Qed.
 
 
 (************************************************************************)
 
-Inductive SliceSeq (M: Model) (arv: Arrival_seq)
-       (p: QI_in arv (ModelTime (InitModelFrame M))) :  
-  list (Slice M arv) -> Prop :=
-| SliceSeqNil : SliceSeq M arv p [InitSlice M arv p]
-| SliceSeqCons : forall sl1 sl2 sls0 sls1 sls2 s,
-    SliceSeq M arv p sls1 ->
-    sls1 = sls0 ++ [sl1] ->
-    sls2 = sls1 ++ [sl2] ->
-    s = slice_end M arv sl1 ->
-    s = slice_start M arv sl2 ->
-    SliceSeq M arv p sls2.
+Inductive SliceSeq (M: Model) (arv: Arrival_seq) (p: QI_in arv
+       (ModelTime (InitModelFrame M))) : list (Slice M arv) -> Prop :=
+       | SliceSeqNil : SliceSeq M arv p [InitSlice M arv p] |
+       SliceSeqCons : forall sl1 sl2 sls0 sls1 sls2 s, SliceSeq M arv
+       p sls1 -> sls1 = sls0 ++ [sl1] -> sls2 = sls1 ++ [sl2] -> s =
+       slice_end M arv sl1 -> s = slice_start M arv sl2 -> SliceSeq M
+       arv p sls2.
 
 (************************************************************************)
 
-Fixpoint end_seq_time (M: Model) (arv: Arrival_seq)
-         (sls: list (Slice M arv)) : time :=
-  match sls with
-  | nil => 0
-  | [x] => ModelTime (slice_end M arv x)           
-  | _ :: xs => end_seq_time M arv xs end.           
+Fixpoint end_seq_time (M: Model) (arv: Arrival_seq) (sls: list (Slice
+         M arv)) : time := match sls with | nil => 0 | [x] =>
+         ModelTime (slice_end M arv x) | _ :: xs => end_seq_time M arv
+         xs end.
