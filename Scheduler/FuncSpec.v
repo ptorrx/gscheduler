@@ -1719,6 +1719,32 @@ Definition QM_preempt_and_update_enq (JP: JPSpec) (cs: list core_id)
                let w := (IQM_preempt_and_update_enq JP x6 cenv0 env0 cs) in 
                SST x1 (snd w) (fst w) x4 x5 x6 x7 end. 
 
+(***** preempt blocked and completed (final) *********************)
+
+Definition filter_blocked_or_completed (env: JEnv) : JEnv :=
+  filter (fun x => orb (blocked (snd x)) (negb (pending (snd x)))) env.
+
+Definition preempt_bac (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv :=
+  let ls := map fst (filter_blocked_or_completed env) in
+  match (findE cenv c) with
+  | None => cenv
+  | Some x => match (ci_job x) with
+              | None => cenv
+              | Some j => if (inList ls j)
+                          then updateF cenv c preempt_job
+                          else cenv end end.                              
+
+Definition IQM_preempt_bac (env: JEnv) (cenv: CEnv)
+           (cs: list core_id) : CEnv :=
+  fold_right (preempt_bac env) cenv cs.
+
+(* updates job priorities in the job env *)
+Definition QM_preempt_blocked_and_completed (cs: list core_id) :
+  SchedState -> SchedState :=
+  fun sst => match sst with
+       | SST x1 x2 x3 x4 x5 x6 x7 =>
+         SST x1 x2 (IQM_preempt_bac x2 x3 cs) x4 x5 x6 x7 end. 
+
 
 (***** Task prioriry update ***********************************)
 

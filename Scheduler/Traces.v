@@ -22,15 +22,18 @@ Definition SchedStateUpdate
            (cs: list core_id) (rs: list res_id) (t: time) 
            (arvs: arvs_type) (larvs: larvs_type) :
   SchedState -> SchedState := 
-Seq 
-  (Seq (AM_main_seq JP arvs larvs t)
-       AM_TDMA_main_seq)
-  (Seq (QM_update_service cs)
-       (Seq (Seq (QM_update_rem_budget cs)
-                 (QM_preempt_and_update_enq JP cs))
-            (Seq (Seq QM_update_task_priorities  (* not needed *) 
-                      (QM_update_job_priorities JP))
-                 (SM_gen_schedule P A)))). 
+Seq
+  (Seq 
+       (Seq (AM_main_seq JP arvs larvs t)
+            AM_TDMA_main_seq)
+       (Seq (QM_update_service cs)
+            (Seq (Seq (QM_update_rem_budget cs)
+                      (QM_preempt_and_update_enq JP cs))
+                 (Seq (Seq QM_update_task_priorities  (* not needed *) 
+                           (QM_update_job_priorities JP))
+                      (SM_gen_schedule P A))))) 
+       (Seq (QM_preempt_blocked_and_completed cs)
+            (QM_delete_completed_jobs)).   
 
 (* TODO: preempt blocked, preempt and delete completed, eliminate
 pre-preemption, fix problem with designated_core *)
