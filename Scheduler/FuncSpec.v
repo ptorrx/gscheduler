@@ -399,7 +399,7 @@ Record Core_info : Type := CFI {
    tjob : TJ_info ;               (* 3 *)
    ttinfo : Core_TT_info ;        (* 4 *)
   
-   ci_preempt : option (job_id * duration) ;  (* 5 *) 
+(*   ci_preempt : option (job_id * duration) ;  (* 5 *)  *)
 
    (* computed *)
    ci_job : option job_id := tj_job tjob ;
@@ -576,7 +576,9 @@ Record Job_info : Type := JFI {
   latency : time -> duration := fun t => abs_deadline - t ;
   laxity : time -> duration := fun t => latency t - due_service ;
 
-  pending : bool := Nat.ltb rec_service cost ; 
+  pending : bool := Nat.ltb rec_service cost ;
+
+  completed : bool := negb pending ;
 
   just_arrived : bool := Nat.eqb rec_service 0 ;
 
@@ -955,7 +957,7 @@ Fixpoint executing_jobs (cenv: CEnv) : list job_id :=
        if core_is_task_blocked (snd x) then ys else j :: ys
     | _ => ys end end.                                      
 *)
-
+(*
 (* jobs on the slaab to be preempted *)
 Fixpoint collect_just_preempted (cenv: CEnv) : list job_id :=
   match cenv with
@@ -964,6 +966,7 @@ Fixpoint collect_just_preempted (cenv: CEnv) : list job_id :=
     match x with
     | (_, CFI _ _ _ _ (Some (j, _))) => j :: ys
     | _ => ys end end.                                      
+*)
 
 (******************************************************************)
 
@@ -995,10 +998,10 @@ Definition reorder_cores (cenv: CEnv) : CEnv :=
 (* preempts job, not task *)
 Definition preempt_job (c: Core_info) : Core_info :=
   match c with
-  | CFI x1 x2 mj (CTI y1 y2 y3) x5 =>
+  | CFI x1 x2 mj (CTI y1 y2 y3) =>
     match mj with
     | (TJI (Some i) _) =>
-                CFI x1 x2 (TJI None None) (CTI y1 y2 0) (Some (i, y3))
+                CFI x1 x2 (TJI None None) (CTI y1 y2 0) 
     | _ => c end end.
 
 (********************************************************************)
@@ -1223,11 +1226,11 @@ Definition init_core_info_policy
            (P: TaskPolicy)
            (cid: core_id) (cinf: Core_info) : Core_info := 
   match cinf with
-    CFI x1 x2 _ _ _ =>
+    CFI x1 x2 _ _ =>
     (* need to check that cure_current_task < task_cluster,
        otherwise error *)
     CFI x1 x2 (TJI None None)
-              (CTI (core_current_tasks P cid) None 0) None end.
+              (CTI (core_current_tasks P cid) None 0) end.
 
 Definition IMODEL_init_task_policy
            (P: TaskPolicy)
@@ -1385,11 +1388,11 @@ Definition CM_core_migrate (P: CorePol) :
 Definition update_task_rem_budget 
            (d: duration) (c: Core_info) : Core_info :=
   match c with
-  | CFI x1 x2 x3 (CTI y1 y2rb y3) x5 =>
+  | CFI x1 x2 x3 (CTI y1 y2rb y3) =>
     let w := match y2rb with
              | Some z => Some (z - d)
              | _ => None end in                  
-    CFI x1 x2 x3 (CTI y1 w y3) x5 end.
+    CFI x1 x2 x3 (CTI y1 w y3) end.
 
 Definition map_update_task_rem_budget
            (d: duration) (cenv: CEnv) : CEnv :=
@@ -1406,7 +1409,7 @@ Definition AM_update_task_rem_budget :
 
 (** Shift active task, for TDMA *)
 Definition TDMA_shift (k: Core_info) : list task_id :=
-  match k with CFI g cl mj (CTI acts tbg0 rcs) _ =>
+  match k with CFI g cl mj (CTI acts tbg0 rcs) =>
     let tk := tj_task mj in 
     match acts with          
     | tk :: ks => (nextL cl tk) ++ ks 
@@ -1426,13 +1429,10 @@ Definition shift_act_task (tenv: TEnv) (c: core_id) (k: Core_info)
            (flbdg: TEnv -> list task_id -> core_id -> option time) :
   Core_info := let acts1 := newacts k in
   let tbg1 := flbdg tenv acts1 c in
-  match k with CFI g cl mj (CTI acts tbg0 rcs) _ =>
-    let pm := match mj with
-              | (TJI (Some y) _) => Some (y, rcs)
-              | _=> None end in                 
+  match k with CFI g cl mj (CTI acts tbg0 rcs) =>
     match task_rem_budget k with
     | Some y => if eqb y 0 then
-                  (CFI g cl (TJI None None) (CTI acts1 tbg1 0) pm) else k
+                  (CFI g cl (TJI None None) (CTI acts1 tbg1 0)) else k
     | _ => k end end.
 
 Definition TDMA_shift_act_task (tenv: TEnv) (c: core_id) (k: Core_info):
@@ -1459,7 +1459,7 @@ Definition AM_switch_act_tasks :
 Definition preempt_completed_job (env: JEnv)
            (c: Core_info) : Core_info :=
   match c with
-  | CFI x1 x2 j (CTI y1 y2 y3) x5 =>
+  | CFI x1 x2 j (CTI y1 y2 y3) =>
     match (findP env (ci_job c)) with
     | Some ji => if pending ji then c else preempt_job c 
     | None => c end end.              
@@ -1592,12 +1592,12 @@ Definition compute_rec_service1
 Definition compute_core_rec_service (larvs: larvs_type)
            (cur_t sl_dur: time) (ci: Core_info): Core_info :=
   match ci with
-  | CFI x1 x2 (TJI j t) (CTI y1 y2 _) x5 =>
+  | CFI x1 x2 (TJI j t) (CTI y1 y2 _) =>
     match j with
     | None => ci
     | Some i => let pt := (fst (new_lock_reqs larvs i)) in 
                 let nb := compute_rec_service1 cur_t sl_dur pt in
-                CFI x1 x2 (TJI j t) (CTI y1 y2 nb) x5 end end.
+                CFI x1 x2 (TJI j t) (CTI y1 y2 nb) end end.
 
 Definition ILM_compute_core_rec_service (larvs: larvs_type)
            (cur_t sl_dur: time) (cenv: CEnv) : CEnv :=
@@ -2002,13 +2002,13 @@ Fixpoint core_assignR (TP: TPSpec) (A: ArchPol)
                     environment *)    
                | None => None
                  (* OK: the core is in the environment *)          
-               | Some (CFI v1 v2 v3 (CTI w1 w2 w3) v5) =>
+               | Some (CFI v1 v2 v3 (CTI w1 w2 w3)) =>
                  if (preempt_condition TP tenv env (tj_job v3) w3 i) 
    (* either the core is idle, or it is occupied by a preemptible,
       lower-priority job; then job i can be scheduled on core x *)
                  then Some (updateE cenv x
                                (CFI v1 v2 (TJI (Some i) (Some tsk))
-                                    (CTI w1 w2 0) None))
+                                    (CTI w1 w2 0)))
    (* the core is occupied by a job that is either non-preemptible or
       higher-priority; then we can only try to schedule job i on
       another core. Notice that task_rem_budget does not need to be
