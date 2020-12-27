@@ -378,6 +378,16 @@ Definition all_new_rel_notifs (larvs: larvs_type) (rs: list res_id) :
 (***********************************************************************)
 
 (*** DATASTRUCTURES for the information managed by the scheduler *)
+(*
+Record Cluster : Type : CLS {
+  cluster_cores : list core_id ;
+  cluster_tasks : list task_id ;
+
+  active_tasks : list task_id ;
+  task_rem_budget : option duration ;
+}                            
+*)
+
 
 (* task and time info on a core *)
 Record Core_TT_info : Type := CTI {
@@ -834,10 +844,11 @@ Definition blocked_cond (ji: Job_info) : bool :=
 
 Definition task_blocked_cond (ti: Task_info) (ji: Job_info) : bool :=
     blocked_task ti (designated_core ji).
-
+(*
 Definition completed_cond (ji: Job_info) : bool :=
     negb (pending ji).
-                                                                       
+ *)
+
 Definition preemptible_cond (ji: Job_info) : bool :=
   let ls := np_slices ji in
   let t := rec_service ji in
@@ -1468,7 +1479,7 @@ Definition map_preempt_complete (env: JEnv) (cenv: CEnv) : CEnv :=
   mapE (preempt_completed_job env) cenv.
 
 Definition delete_completed_jobs (env: JEnv) : JEnv :=
-  filter (fun x => completed_cond (snd x)) env.  
+  filter (fun x => completed (snd x)) env.  
 
 (* 1: delete from env *)
 Definition QM_delete_completed_jobs :
