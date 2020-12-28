@@ -1039,6 +1039,12 @@ Definition preempt_job (c: Core_info) : Core_info :=
                 CFI x1 x2 (TJI None None) 0 
     | _ => c end end.
 
+Definition preempt_jobE (c: core_id) (cenv: CEnv) : CEnv :=
+  updateF cenv c preempt_job.
+
+Definition preempt_jobs (cenv: CEnv) (cs: list core_id) : CEnv := 
+  fold_right preempt_jobE cenv cs.
+
 (********************************************************************)
 
 (*** STATE DATASTRUCTURES *)
@@ -1424,6 +1430,77 @@ Definition CM_core_migrate (P: CorePol) :
                SST x1 je1 x3 x4 x5 x6 x7 x8 end. 
 
 
+(***** Enq time ***********************************************)
+
+(* updates enqueing time and remaining budget (for RR) *)                   
+Definition update_et (JP: JPSpec) 
+           (et0 et: option time) : option time :=
+  match JP with
+  | RR _ => et
+  | _ => et0 end.                                                      
+                                                                 
+Definition update_info_enq_time (JP: JPSpec) (t: time)
+           (ji: Job_info) : Job_info :=
+  match ji with
+  | JFI x1 x2 (SFI w1 w2 fb) x4 (TMI et z1 z2) x6 =>
+    let n_et := update_et JP et (Some t) in
+    JFI x1 x2 (SFI w1 w2 fb) x4 (TMI n_et z1 z2) x6 end.
+
+Definition update_enq (JP: JPSpec) (t: time)
+            (j: job_id) (env: JEnv) : JEnv :=
+  updateF env j (update_info_enq_time JP t). 
+
+Definition preempt_and_update_enq_abs (t: time) 
+           (f: Job_info -> bool)
+           (g: JEnv -> job_id -> JEnv)
+           (c: core_id) (cenv: CEnv) (env: JEnv) : CEnv * JEnv :=
+  match (findE cenv c) with
+  | None => (cenv, env)  
+  | Some ci => let mi := ci_job ci in
+               match mi with
+               | None => (cenv, env)
+               | Some j => match (findE env j) with
+                            (* error *) 
+                           | None => (nil, nil)  
+                           | Some ji => if (f ji)
+                                        then (preempt_jobE c cenv,
+                                              g env j)
+                                        else (cenv, env)       
+                           end end end.
+
+(*
+Definition preempt_and_update_enq (JP: JPSpec) (t: time) (c: core_id)
+           (cenv: CEnv) (env: JEnv) : CEnv * JEnv :=
+  preempt_and_update_enq_abs t (fun x => lift_eqb (rem_budget x) (Some 0))
+                               (fun env j => update_enq JP t j env)
+                               c cenv env.
+*)
+Definition IQM_preempt_and_update_enq_abs (t: time)
+           (f: Job_info -> bool)
+           (g: JEnv -> job_id -> JEnv)           
+           (cenv: CEnv) (env: JEnv) (cs: list core_id) : CEnv * JEnv :=
+  let h := (fun y x => preempt_and_update_enq_abs t f g y (fst x) (snd x)) in
+  fold_right h (cenv, env) cs.
+
+Definition IQM_preempt_and_update_enq (JP: JPSpec) (t: time) 
+           (cenv: CEnv) (env: JEnv) (cs: list core_id) : CEnv * JEnv :=
+  IQM_preempt_and_update_enq_abs t
+                           (fun x => lift_eqb (rem_budget x) (Some 0))
+                           (fun env j => update_enq JP t j env)
+                           cenv env cs.
+(*  
+  let f := (fun y x => preempt_and_update_enq JP t y (fst x) (snd x)) in
+  fold_right f (cenv, env) cs.
+*)
+
+Definition QM_preempt_and_update_enq (JP: JPSpec) (cs: list core_id) 
+                    : SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 env0 cenv0 x4 x5 x6 x7 x8 =>
+               let w := (IQM_preempt_and_update_enq JP x6 cenv0 env0 cs) in 
+               SST x1 (snd w) (fst w) x4 x5 x6 x7 x8 end. 
+
+
 (******** TDMA budget manager ***************************************)
 (*
   updares the TDMA task budgets. 
@@ -1470,35 +1547,77 @@ Definition default_full_active_task_budget (tenv: TEnv)
    | Some v => task_budget v c
    | _ => None end.
 
-(*  preempt all cores in the cluster !!!!!!!!!!!!!!  
+(*
+Definition update_cluster (tenv: TEnv)
+           (newacts: Cluster -> list task_id)
+           (flbdg: TEnv -> list task_id -> cluster_id -> option time)
+           (x: Cluster) : Cluster :=
+  if eqb y 0 then 
+*)
 
+Definition cluster_switch_update_abs (tenv: TEnv) 
+           (newacts: Cluster -> list task_id)
+           (flbdg: TEnv -> list task_id -> cluster_id -> option time)
+           (ci: cluster_id) (l: Cluster) : Cluster :=
+    let acts1 := newacts l in
+    let tbg1 := flbdg tenv acts1 ci in
+    match l with
+    | CLS x1 x2 _ _ => CLS x1 x2 acts1 tbg1 end.
+
+Definition cluster_switch_update (tenv: TEnv) 
+            (ci: cluster_id) (l: Cluster) : Cluster :=
+  cluster_switch_update_abs tenv TDMA_shift
+                            default_full_active_task_budget ci l.
+
+           
+(*  preempt all cores in the cluster.
    switch task to the next in the cluster list, if the remaining
    budget is zero; then reset the remaining budget to the full one for
    the new task, and prepares the job for preemption *)
-Definition shift_act_task (tenv: TEnv) (c: cluster_id) (k: Core_info)
-           (l: Cluster)
-           (newacts: Cluster -> list task_id)
-           (flbdg: TEnv -> list task_id -> cluster_id -> option time) :
-  Core_info := let acts1 := newacts k in
+Definition shift_act_task (tenv: TEnv) 
+           (clup: TEnv -> cluster_id -> Cluster -> Cluster)
+           (ci: cluster_id) 
+           (lenv: LEnv) (cenv: CEnv) : LEnv * CEnv :=
+  match (findE lenv ci) with
+  | None => (lenv, cenv)
+  | Some l =>             
+    match (task_rem_budget l) with
+    | None => (lenv, cenv)
+    | Some rb =>
+      if eqb rb 0 
+      then let l1 := cluster_switch_update tenv ci l 
+           in let lenv1 := updateE lenv ci l1 
+           in let cs := cluster2cores lenv ci 
+           in let cenv1 := preempt_jobs cenv cs 
+           in (lenv1, cenv1)          
+      else (lenv, cenv) end end.                        
+
+(*
+  let acts1 := newacts k in
   let tbg1 := flbdg tenv acts1 c in
   match (k,l) with (CFI g s _ _, CLS x1 x2 x3 rb) =>
     match rb with
     | Some y => if eqb y 0 then
                   (CFI g s (TJI None None) 0, CLS x1 x2 x3 tbg1) else k
     | _ => k end end.
+*)
 
-Definition TDMA_shift_act_task (tenv: TEnv) (c: core_id) (k: Core_info):
-  Core_info := shift_act_task tenv c k TDMA_shift
-                              default_full_active_task_budget.
+Definition TDMA_shift_act_task (tenv: TEnv) (ci: cluster_id) 
+           (lenv: LEnv) (cenv: CEnv) : LEnv * CEnv :=
+  shift_act_task tenv cluster_switch_update ci lenv cenv.
 
-Definition TI_switch_act_tasks (tenv: TEnv) (cenv: CEnv) : CEnv :=
-  mapE2 (TDMA_shift_act_task tenv) cenv.
+Definition TI_switch_act_tasks (tenv: TEnv) (lenv: LEnv) (cenv: CEnv)
+  (ls: list cluster_id) : LEnv * CEnv :=
+  let f := fun x y => TDMA_shift_act_task tenv x (fst y) (snd y) 
+  in fold_right f (lenv, cenv) ls.
+(*  mapE2 (TDMA_shift_act_task tenv) cenv. *)
 
-Definition AM_switch_act_tasks :
+Definition AM_switch_act_tasks (ls: list cluster_id) :
   SchedState -> SchedState :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 =>
-               SST x1 x2 (TI_switch_act_tasks x1 x3) x4 x5 x6 x7 end. 
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+               let pp := TI_switch_act_tasks x1 x5 x3 ls
+               in SST x1 x2 (snd pp) x4 (fst pp) x6 x7 x8 end. 
 
 
 (**** Delete completed jobs ****************************************)
@@ -1510,11 +1629,9 @@ Definition AM_switch_act_tasks :
    
 Definition preempt_completed_job (env: JEnv)
            (c: Core_info) : Core_info :=
-  match c with
-  | CFI x1 x2 j (CTI y1 y2 y3) =>
     match (findP env (ci_job c)) with
     | Some ji => if pending ji then c else preempt_job c 
-    | None => c end end.              
+    | None => c end.              
 
 Definition map_preempt_complete (env: JEnv) (cenv: CEnv) : CEnv :=
   mapE (preempt_completed_job env) cenv.
@@ -1526,8 +1643,8 @@ Definition delete_completed_jobs (env: JEnv) : JEnv :=
 Definition QM_delete_completed_jobs :
   SchedState -> SchedState :=
   fun sst => match sst with
-       | SST x1 x2 x3 x4 x5 x6 x7 =>
-         SST x1 (delete_completed_jobs x2) x3 x4 x5 x6 x7 end. 
+       | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+         SST x1 (delete_completed_jobs x2) x3 x4 x5 x6 x7 x8 end. 
 
 
 (********* Lock manager phase *********************************************)
@@ -1575,9 +1692,9 @@ Definition IQM_update_job_rec_service (env: JEnv) (cenv: CEnv)
 Definition QM_update_service (cs: list core_id) 
                     : SchedState -> SchedState :=
   fun sst => match sst with
-             | SST x1 env0 cenv x4 x5 x6 x7 =>
+             | SST x1 env0 cenv x4 x5 x6 x7 x8 =>
                let env := (IQM_update_job_rec_service env0 cenv cs) in 
-               SST x1 env cenv x4 x5 x6 x7 end. 
+               SST x1 env cenv x4 x5 x6 x7 x8 end. 
 
 (*
 (* computes the service received during the last slice; if the job has
@@ -1644,12 +1761,12 @@ Definition compute_rec_service1
 Definition compute_core_rec_service (larvs: larvs_type)
            (cur_t sl_dur: time) (ci: Core_info): Core_info :=
   match ci with
-  | CFI x1 x2 (TJI j t) (CTI y1 y2 _) =>
+  | CFI x1 x2 (TJI j t) _ =>
     match j with
     | None => ci
     | Some i => let pt := (fst (new_lock_reqs larvs i)) in 
                 let nb := compute_rec_service1 cur_t sl_dur pt in
-                CFI x1 x2 (TJI j t) (CTI y1 y2 nb) end end.
+                CFI x1 x2 (TJI j t) nb end end.
 
 Definition ILM_compute_core_rec_service (larvs: larvs_type)
            (cur_t sl_dur: time) (cenv: CEnv) : CEnv :=
@@ -1661,10 +1778,10 @@ Definition ILM_compute_core_rec_service (larvs: larvs_type)
 Definition LM_add_lock_reqs (larvs: larvs_type):
   SchedState -> SchedState :=
   fun sst => match sst with
-         | SST x1 x2 x3 x4 x5 x6 x7 =>
+         | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
            SST x1 (ILM_add_lock_reqs x2 larvs)
-               (ILM_compute_core_rec_service larvs x5 x6 x3)
-               x4 x5 x6 x7 end. 
+               (ILM_compute_core_rec_service larvs x6 x7 x3)
+               x4 x5 x6 x7 x8 end. 
 
 
 (******* Delete resource lockings ***************************************)
@@ -1686,9 +1803,9 @@ Definition ILM_delete_relings (rs: list res_id)
 Definition LM_delete_relings (rs: list res_id) (larvs: larvs_type) 
   : SchedState -> SchedState :=
   fun sst => match sst with
-         | SST x1 x2 x3 x4 x5 x6 x7 =>
+         | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
            let renv1 := ILM_delete_relings rs larvs x4 in     
-           SST x1 x2 x3 renv1 x5 x6 x7 end. 
+           SST x1 x2 x3 renv1 x5 x6 x7 x8 end. 
 
 
 (*********** Queueing phase (computation of budgets and priorities) *****)
@@ -1719,57 +1836,11 @@ Definition IQM_update_rem_budget (cs: list core_id)
 Definition QM_update_rem_budget (cs: list core_id) :
   SchedState -> SchedState :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 =>
-               SST x1 (IQM_update_rem_budget cs x6 x2
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+               SST x1 (IQM_update_rem_budget cs x7 x2
                                 (currently_executing sst))
-                    x3 x4 x5 x6 x7 end. 
+                    x3 x4 x5 x6 x7 x8 end. 
 
-(***** Enq time ***********************************************)
-
-(* updates enqueing time and remaining budget (for RR) *)                   
-Definition update_et (JP: JPSpec) 
-           (et0 et: option time) : option time :=
-  match JP with
-  | RR _ => et
-  | _ => et0 end.                                                      
-                                                                 
-Definition update_info_enq_time (JP: JPSpec) (t: time)
-           (ji: Job_info) : Job_info :=
-  match ji with
-  | JFI x1 x2 (SFI w1 w2 fb) x4 (TMI et z1 z2) x6 =>
-    let n_et := update_et JP et (Some t) in
-    JFI x1 x2 (SFI w1 w2 fb) x4 (TMI n_et z1 z2) x6 end.
-
-Definition update_enq (JP: JPSpec) (t: time)
-            (j: job_id) (env: JEnv) : JEnv :=
-  updateF env j (update_info_enq_time JP t). 
-
-Definition preempt_and_update_enq (JP: JPSpec) (t: time) (c: core_id)
-           (cenv: CEnv) (env: JEnv) : CEnv * JEnv :=
-  match (findE cenv c) with
-  | None => (cenv, env)  
-  | Some ci => let mi := ci_job ci in
-               match mi with
-               | None => (cenv, env)
-               | Some j => match (findE env j) with
-                            (* error *) 
-                           | None => (nil, nil)  
-                           | Some ji => if (lift_eqb (rem_budget ji) (Some 0))
-                                        then (updateF cenv c preempt_job,
-                                              update_enq JP t j env)
-                                        else (cenv, env)       
-                            end end end.                                          
-Definition IQM_preempt_and_update_enq (JP: JPSpec) (t: time) 
-           (cenv: CEnv) (env: JEnv) (cs: list core_id) : CEnv * JEnv :=
-  let f := (fun y x => preempt_and_update_enq JP t y (fst x) (snd x)) in
-  fold_right f (cenv, env) cs.
-
-Definition QM_preempt_and_update_enq (JP: JPSpec) (cs: list core_id) 
-                    : SchedState -> SchedState :=
-  fun sst => match sst with
-             | SST x1 env0 cenv0 x4 x5 x6 x7 =>
-               let w := (IQM_preempt_and_update_enq JP x6 cenv0 env0 cs) in 
-               SST x1 (snd w) (fst w) x4 x5 x6 x7 end. 
 
 (***** preempt blocked and completed (final) *********************)
 
@@ -1794,8 +1865,8 @@ Definition IQM_preempt_bac (env: JEnv) (cenv: CEnv)
 Definition QM_preempt_blocked_and_completed (cs: list core_id) :
   SchedState -> SchedState :=
   fun sst => match sst with
-       | SST x1 x2 x3 x4 x5 x6 x7 =>
-         SST x1 x2 (IQM_preempt_bac x2 x3 cs) x4 x5 x6 x7 end. 
+       | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+         SST x1 x2 (IQM_preempt_bac x2 x3 cs) x4 x5 x6 x7 x8 end. 
 
 
 (***** Task prioriry update ***********************************)
@@ -1818,8 +1889,8 @@ Definition QM_update_task_priorities :
   SchedState -> SchedState := fun sst =>
       let f := map_update_task_priority (state_task_priority sst) in  
       match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 =>
-               SST (f x1) x2 x3 x4 x5 x6 x7 end.    
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+               SST (f x1) x2 x3 x4 x5 x6 x7 x8 end.    
 
 
 (***** Job priority update *********************************************)
@@ -1857,8 +1928,8 @@ Definition map_update_job_priority (JP: JPSpec) (env: JEnv) (t: time) :
 Definition QM_update_job_priorities (JP: JPSpec) :
   SchedState -> SchedState :=
   fun sst => match sst with
-       | SST x1 x2 x3 x4 x5 x6 x7 =>
-         SST x1 (map_update_job_priority JP x2 x5) x3 x4 x5 x6 x7 end. 
+       | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+         SST x1 (map_update_job_priority JP x2 x6) x3 x4 x5 x6 x7 x8 end. 
 
 
 (***** Priority comparison ***********************************************)
