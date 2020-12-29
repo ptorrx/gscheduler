@@ -645,13 +645,13 @@ Definition NoTaskPolicy (fc: core_id -> list task_id) :
 that associates each task with its cluster, derivable from TEnv) and
 CC (associates each core with the number of scheduled jobs for each
 task), and the current core assignment *)
-Definition CorePol : Type := forall (TC: list (task_id * list core_id))
-           (CC: list (core_id * list (task_id * nat)))
-           (ls: list (job_id * (task_id * core_id))),
-    job_id -> option core_id.
+Definition MigrPol : Type := forall (TC: list (task_id * list cluster_id))
+           (CC: list (cluster_id * list (task_id * nat)))
+           (ls: list (job_id * (task_id * cluster_id))),
+    job_id -> option cluster_id.
 
 (* trivial core valancing policy *)
-Definition noMigration : CorePol := fun _ _ ls j => 
+Definition noMigration : MigrPol := fun _ _ ls j => 
       findE (map (fun x => (fst x, snd (snd x))) ls) j.           
 
 (* CLSTR: clustered, as a generalisation of global and partitioned
@@ -667,6 +667,8 @@ Record ArchPol : Type := AP { ACPL : APol ;
                               JMPL : APol ;
                             }.
 
+Definition ClusterPol : Type := cluster_id -> nat.
+
 (* THE MODEL including the static information *)
 
 (* model providing the immutable information about the policies, and
@@ -676,8 +678,9 @@ Record ArchPol : Type := AP { ACPL : APol ;
 Record Model : Type := MM {
   model_task_pol : TPSpec ;
   model_job_pol : JPSpec ;                         
-  model_core_pol : CorePol ;
+  model_core_pol : MigrPol ;
   model_arch_pol : ArchPol ;
+  model_cluster_pol : ClusterPol ;
 
   model_core_list : list core_id ;
   model_cluster_env : Envr Cluster ;
@@ -1244,8 +1247,8 @@ Definition Part_schedulable_on_core (A: ArchPol) (lenv: LEnv)
                                          (ji_task_id (JInf (snd x)))))
                     (negb (blocked (JInf (snd x))))) fenv.  
                  
-Definition schedulable_on_core (A: ArchPol) (lenv: LEnv)
-           (tenv: TEnv) (env: JEnv) (cenv: CEnv) (ci: core_id)
+Definition schedulable_on_core (A: ArchPol)
+           (tenv: TEnv) (env: JEnv) (lenv: LEnv) (cenv: CEnv) (ci: core_id)
            (x: job_id) : bool :=
   let ls := map fst (fst (Part_schedulable_on_core
                             A lenv (mkFEnv tenv env) cenv ci)) in
@@ -1437,7 +1440,7 @@ Definition ClusterCount (env: JEnv) (cs: list cluster_id) (ts: list task_id) :
   countE2 (SClusterEnv env cs ts).
 
 (* specialization of the core balancing policy *)
-Definition ClusterReAssgn (P: CorePol) (tenv: TEnv) (env: JEnv)
+Definition ClusterReAssgn (P: MigrPol) (tenv: TEnv) (env: JEnv)
            (cs: list cluster_id) (ts: list task_id) :
   job_id -> option cluster_id :=
   P (TaskClusters tenv) (ClusterCount env cs ts) (ClusterAssgn env).
@@ -1452,12 +1455,12 @@ Definition AbsClusterMigrate (env: JEnv)
   opt_mapE g env.
 
 (* concrete application of the balancing policiy P *)
-Definition ClusterMigrate (P: CorePol) (tenv: TEnv) (env: JEnv)
+Definition ClusterMigrate (P: MigrPol) (tenv: TEnv) (env: JEnv)
            (cs: list cluster_id) (ts: list task_id) : JEnv :=
   AbsClusterMigrate env (ClusterReAssgn P tenv env cs ts).
 
 
-Definition CM_cluster_migrate (P: CorePol) :
+Definition CM_cluster_migrate (P: MigrPol) :
   SchedState -> SchedState :=
   fun sst => match sst with
              | SST x1 je0 x3 x4 x5 x6 x7 x8 =>
@@ -2009,6 +2012,15 @@ Definition QM_update_job_priorities (JP: JPSpec) :
         2. job priority, 
         3. arrival order, 
         4. job id order *)
+Definition ClusterPRel (P: ClusterPol) (c1 c2: cluster_id) : comparison :=
+  compareF P c1 c2 (compare c1 c2).
+
+Definition ClstPrior (P: ClusterPol) (c1 c2: cluster_id) : bool :=
+  match (ClusterPRel P c1 c2) with
+  | Gt => false
+  | _ => true
+  end.         
+
 Definition DPriorRel (TP: TPSpec) (c: cluster_id) 
            (j1 j2: (job_id * FInfo)) : comparison :=
   AbsP4Rel (match TP with
@@ -2083,6 +2095,10 @@ Definition SortedFEnv (TP: TPSpec) (tenv: TEnv) (env: JEnv)
 Definition max_priority (TP: TPSpec) (tenv: TEnv) (env: JEnv)
            (c: cluster_id) : option (job_id * FInfo) :=
   max_prior TP c tenv env (map fst (mkJEnvC env c)).
+
+(* sorted cluster environment *)
+Definition SortedClusters (P: ClusterPol) (lenv: LEnv) : list cluster_id :=
+  qsort (ClstPrior P) (map fst lenv).
 
 
 (******* update designated core ************************************)
@@ -2184,7 +2200,8 @@ Definition preempt_condition (TP: TPSpec) (tenv: TEnv) (env: JEnv)
    returns an updated core environment if the scheduling is possible;
    return None in case the scheduling is not possible, or of error *)
 Fixpoint core_assignR (TP: TPSpec) (A: ArchPol)  
-         (tenv: TEnv) (env: JEnv) (cenv: CEnv) 
+         (tenv: TEnv) (env: JEnv) (lenv: LEnv) (cenv: CEnv)
+         (l: cluster_id)
          (i: job_id) (ti: Task_info) (ji: Job_info)
          (cs: list core_id) : option CEnv :=
   let tsk := ji_task_id ji in
@@ -2194,24 +2211,23 @@ Fixpoint core_assignR (TP: TPSpec) (A: ArchPol)
   | nil => None
    (* try to schedule job i on core x *)          
   | x :: xs => (* recursive call, if i cannot be scheduled in x *) 
-    let RR := core_assignR TP A tenv env cenv i ti ji xs in
+    let RR := core_assignR TP A tenv env lenv cenv l i ti ji xs in
                (* checks that (i,ji) is good for core x; it also
                   checks that (i,ji) is not blocked (though this is
                   redundant, because of buildSchedule). *)
-               if (negb (schedulable_on_core A tenv env cenv x i)) then
+               if (negb (schedulable_on_core A tenv env lenv cenv x i)) then
                RR else   
                match findE cenv x with
                  (* error (ambiguous): the core is not in the
                     environment *)    
                | None => None
                  (* OK: the core is in the environment *)          
-               | Some (CFI v1 v2 v3 (CTI w1 w2 w3)) =>
-                 if (preempt_condition TP tenv env (tj_job v3) w3 i) 
+               | Some (CFI v1 v2 v3 v4) =>
+                 if (preempt_condition TP tenv env l (tj_job v3) v4 i) 
    (* either the core is idle, or it is occupied by a preemptible,
       lower-priority job; then job i can be scheduled on core x *)
                  then Some (updateE cenv x
-                               (CFI v1 v2 (TJI (Some i) (Some tsk))
-                                    (CTI w1 w2 0)))
+                               (CFI v1 v2 (TJI (Some i) (Some tsk)) 0))
    (* the core is occupied by a job that is either non-preemptible or
       higher-priority; then we can only try to schedule job i on
       another core. Notice that task_rem_budget does not need to be
@@ -2225,8 +2241,8 @@ Fixpoint core_assignR (TP: TPSpec) (A: ArchPol)
 (* tries to assign a core to job i, top level; None means i cannot be
    scheduled, or an error *)
 Definition core_assign (TP: TPSpec) (A: ArchPol)  
-           (tenv: TEnv) (env: JEnv)
-           (cenv: CEnv) (renv: REnv) 
+           (tenv: TEnv) (env: JEnv) (lenv: LEnv)
+           (cenv: CEnv) (renv: REnv) (l: cluster_id) 
            (i: job_id) : option CEnv :=
   let fenv := mkFEnv tenv env in
   match (findE fenv i) with
@@ -2234,7 +2250,7 @@ Definition core_assign (TP: TPSpec) (A: ArchPol)
   | None => None
    (* OK: i in the environment *)           
   | Some fi =>
-    core_assignR TP A tenv env cenv i
+    core_assignR TP A tenv env lenv cenv l i
                  (TInf fi) (JInf fi) (map fst cenv) end.
 
 (* builds a schedule for the highest priority jobs in the list ls *)
