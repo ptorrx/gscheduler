@@ -2255,7 +2255,8 @@ Definition core_assign (TP: TPSpec) (A: ArchPol)
 
 (* builds a schedule for the highest priority jobs in the list ls *)
 Fixpoint buildSchedule (TP: TPSpec) (A: ArchPol) 
-         (tenv: TEnv) (t: time) (ls: list job_id)
+         (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id)
+         (ls: list job_id)
      (env: JEnv) (cenv: CEnv) (renv: REnv) :
   JEnv * CEnv * REnv :=
   (* assumption: ls is ordered by priority *)
@@ -2276,9 +2277,9 @@ Fixpoint buildSchedule (TP: TPSpec) (A: ArchPol)
       (* the continuation of the scheduling, in case either i cannot
          be scheduled or it is already running and can keep doing so
          without migrating, and there is no error *)
-      let FF := buildSchedule TP A tenv t ws env cenv renv in
+      let FF := buildSchedule TP A tenv lenv t l ws env cenv renv in
       (* try to satisfy the (i,ji) lock requests *)
-      let qq := locks_assign TP tenv env cenv renv i ji t in
+      let qq := locks_assign TP tenv env renv i ji t in
       (* qq is None iff (i,ji) is blocked - save for errors *)
       match qq with
         (* (i,ji) is blocked, and so it cannot be scheduled *)
@@ -2290,11 +2291,11 @@ Fixpoint buildSchedule (TP: TPSpec) (A: ArchPol)
         let renv2 := snd pp in
         (* conservative meta-policy: the job is already executing and
            it is not task-blocked - then it keeps executing *)
-        if (andb (is_executing cenv i) (negb (task_blocked_cond ti ji))) 
+        if (andb (is_executing lenv cenv i) (negb (task_blocked_cond ti l))) 
         then FF 
         (* the job i is not already executing on a core on which it
            can keep running: then we try to assign a core to i *)
-        else let cc := core_assign TP A tenv env2 cenv renv2 i in
+        else let cc := core_assign TP A tenv env2 lenv cenv renv2 l i in
             (* cc is None iff i cannot be scheduled on any available core,
                given the current scheduling of the higher-priority jobs
                (no backtracking!) - save for errors *)
@@ -2302,34 +2303,50 @@ Fixpoint buildSchedule (TP: TPSpec) (A: ArchPol)
                (* i cannot be scheduled *)
              | None => FF
                (* i has been scheduled; the core environment is updated *) 
-             | Some cenv2 => buildSchedule TP A tenv t ws env2 cenv2 renv2  
+             | Some cenv2 => buildSchedule TP A tenv lenv t l ws
+                                           env2 cenv2 renv2  
       end end end end.                
+
+Check fold_left.
 
 (* build the generic schedule: order the jobs by priority, then build
    the schedule and update the environments (jobs, cores and
    resources) *)
-Definition BuildSchedule (TP: TPSpec) (A: ArchPol) (tenv: TEnv) (env: JEnv)
-           (cenv: CEnv) (renv: REnv) (t: time) : JEnv * CEnv * REnv :=
+Definition BuildScheduleC (TP: TPSpec) (A: ArchPol)
+           (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id) 
+           (env: JEnv)
+           (cenv: CEnv) (renv: REnv) :
+  JEnv * CEnv * REnv :=
   (* order jobs by priority *)
-  let fenv := SortedFEnv TP tenv env in
+  let fenv := SortedFEnv TP tenv env l in
   let pp := destFEnv fenv in
   let env := fst pp in
   let ls := map fst env in
   (* build the schedule *)
-  let qq := buildSchedule TP A tenv t ls env cenv renv in
+  let qq := buildSchedule TP A tenv lenv t l ls env cenv renv in
   let env1 := fst (fst qq) in
   let cenv1 := snd (fst qq) in
   let renv1 := snd qq in
   (env1, cenv1, renv1).
 
+Definition BuildSchedule (TP: TPSpec) (A: ArchPol) (P: ClusterPol) 
+           (tenv: TEnv) (lenv: LEnv) (t: time) 
+           (env: JEnv)
+           (cenv: CEnv) (renv: REnv) :
+  JEnv * CEnv * REnv :=
+  let ls := SortedClusters P lenv
+  in fold_left (fun x y => BuildScheduleC TP A tenv lenv t y
+                                          (fst (fst x)) (snd (fst x)) (snd x))
+               ls (env, cenv, renv).                         
+
 (* apply generic scheduling to the scheduler state *)
-Definition SM_gen_schedule (TP: TPSpec) (A: ArchPol) :
+Definition SM_gen_schedule (TP: TPSpec) (A: ArchPol) (P: ClusterPol) :
   SchedState -> SchedState :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 =>
-               let pp := BuildSchedule TP A x1 x2 x3 x4 x5 in
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+               let pp := BuildSchedule TP A P x1 x5 x6 x2 x3 x4 in
                SST x1 (fst (fst pp)) (snd (fst pp)) (snd pp)
-                   x5 x6 x7 end. 
+                   x5 x6 x7 x8 end. 
 
 
 (************ Sequencing ********************************************)
@@ -2352,14 +2369,15 @@ Definition AM_main_seq (P: JPSpec)
   (Seq (LM_add_lock_reqs larvs) (LM_delete_relings rs larvs)) sst.
 
 Definition AM_TDMA_main_seq :
-  SchedState -> SchedState :=
+  SchedState -> SchedState := fun sst => 
   Seq AM_update_task_rem_budget
-      AM_switch_act_tasks.
+      (AM_switch_act_tasks (mclusters sst)) sst.
 
 
 (******************************************************************)
 (**** NOT USED *****************************************************)
 
+(*
 (* partition any environment into task-blocked and not *)
 Definition Part_task_blocked_on_core
            (fenv: FEnv) (cenv: CEnv) (lenv: LEnv) (ci: core_id) :
@@ -2513,7 +2531,7 @@ Fixpoint is_executingX (cex: cex_type) (cs: list core_id) (ji: job_id) :
 Definition executing_cond (cex: cex_type) (cs: list core_id)
            (j: job_id) : bool := is_executingX cex cs j.
 
-
+*)
 (**********************************************************************)
 
 (******* update job remaining budget ************************************)
