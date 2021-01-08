@@ -8,12 +8,49 @@ Require Import FuncSpec.
 
 Import ListNotations.
 
-(*
-  1. update remaining task budget in Core_info
- 
-  2. switch active tasks and refill task budgets (with preemption)
-  
-*)
+
+(*** Partitioning the event in the arrival sequence *)
+
+(* discriminate over an event: either a job arrival (this is also the
+   case for QI), or a lock event *)
+Definition discr_event (l: Event)
+                       (xs: list (job_id * Job) * list LEvent) :
+  list (job_id * Job) * list LEvent :=
+  match l with
+  | QI _ => xs  
+  | JA t c i j => ((i, J3 t c j) :: (fst xs), snd xs)
+  | LE t le => (fst xs, (le :: (snd xs))) end.                
+
+(* partition the list of the incoming events *)
+Definition part_events (ls: list Event) :
+  list (job_id * Job) * list LEvent :=
+  fold_right discr_event (nil, nil) ls.
+
+(* partition the events arriving at a given time *)
+Definition timed_event_partition (arv: Arrival_seq) (t: time) :
+  arv_type * larv_type :=
+  let pp := part_events (arv t) in
+  ((t, fst pp), (t, snd pp)).
+
+
+(*** INTERFACE *)
+
+(* job arrivals at time t *)
+Definition jobs_in (arv: Arrival_seq) (t: time) : arv_type :=
+  fst (timed_event_partition arv t).
+
+(* incoming lock events at time t *)
+Definition res_int_in  (arv: Arrival_seq) (t: time) : larv_type :=
+  snd (timed_event_partition arv t).
+
+(* the scheduler is activated at time t *)
+Definition QI_in : Arrival_seq -> time -> Prop :=
+  fun arv t => In (QI t) (arv t).
+
+(* the scheduler is not activated at time t *)
+Definition no_QI_in : Arrival_seq -> time -> Prop :=
+  fun arv t => not (QI_in arv t).
+
 
 (******** Traces ***************************************************)
 
