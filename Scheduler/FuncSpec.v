@@ -2029,8 +2029,6 @@ Fixpoint buildSchedule (TP: TPSpec) (A: ArchPol)
                                            env2 cenv2 renv2  
       end end end end.                
 
-Check fold_left.
-
 (* build the generic schedule: order the jobs by priority, then build
    the schedule and update the environments (jobs, cores and
    resources) *)
@@ -2253,30 +2251,6 @@ Definition env_update_des_core (env: JEnv) (i: job_id) (c: core_id) :
   JEnv := updateF env i (update_des_core c). 
 
 
-(*****************************************************************)
-(* 2MOVE: for Traces.v *)
-
-Definition is_not_blocked (sst: SchedState) (j: job_id) : Prop :=
-  forall x: Job_info, findE (job_env sst) j = Some x ->
-                      blocked x = false.
-
-Definition is_blocked (sst: SchedState) (j: job_id) : Prop :=
-  forall x: Job_info, findE (job_env sst) j = Some x ->
-                      blocked x = true.
-
-Definition is_preemptible_prop (sst: SchedState) (j: job_id) : Prop :=
-  forall x: Job_info, findE (job_env sst) j = Some x ->
-  forall c: Core_info, ci_job c = Some j ->                     
-                      preemptible_cond x = true \/
-                      blocked x = true \/
-                      pending x = false \/
-                      just_scheduled c = true.
-
-Definition is_preemptible_prop1 (sst: SchedState) (j: job_id) : Prop :=
-  forall x: Job_info, findE (job_env sst) j = Some x ->
-  forall c: Core_info, ci_job c = Some j ->                     
-                      preemptible_cond x = true \/
-                      just_scheduled c = true.
 
 
 (******************************************************************)

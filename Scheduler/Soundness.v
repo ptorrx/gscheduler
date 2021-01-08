@@ -13,6 +13,32 @@ Require Import Traces.
 
 Import ListNotations.
 
+(** State properties *)
+
+Definition is_blocked (sst: SchedState) (j: job_id) : Prop :=
+  forall x: Job_info, findE (job_env sst) j = Some x ->
+                      blocked x = true.
+
+Definition is_not_blocked (sst: SchedState) (j: job_id) : Prop :=
+  forall x: Job_info, findE (job_env sst) j = Some x ->
+                      blocked x = false.
+
+Definition is_preemptible_prop (sst: SchedState) (j: job_id) : Prop :=
+  forall x: Job_info, findE (job_env sst) j = Some x ->
+  forall c: Core_info, ci_job c = Some j ->                     
+                      preemptible_cond x = true \/
+                      just_scheduled c = true.
+
+Definition is_preemptible_gen_prop (sst: SchedState) (j: job_id) : Prop :=
+  forall x: Job_info, findE (job_env sst) j = Some x ->
+  forall c: Core_info, ci_job c = Some j ->                     
+                      preemptible_cond x = true \/
+                      just_scheduled c = true \/ 
+                      blocked x = true \/
+                      pending x = false.
+
+(*****************************************************************)
+
 (** Scheduler correctness *)
 
 (* we assume the scheduler is activated at time 0 *)
@@ -62,7 +88,7 @@ Definition SchedState_correct (M: Model) (sst: SchedState) : Prop :=
   forall l: cluster_id, inList (mclusters sst) l = true ->
   forall c: core_id, mcore2cluster sst c = l ->                       
   forall j1: job_id, currently_executing sst c = Some j1 ->
-             is_preemptible_prop1 sst j1 ->          
+             is_preemptible_prop sst j1 ->          
   forall j2: job_id,
     (exists jj: Job_info, findE (job_env sst) j2 = Some jj /\
                 designated_cluster jj = l) /\          
