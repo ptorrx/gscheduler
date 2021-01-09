@@ -2036,7 +2036,9 @@ Definition BindS {A: Type} (x: SchedState -> A)
   SchedState -> SchedState := fun s => t (x s).
 
 
-(************ Main arrival phase functions **************************)
+(************ MAIN routines *******************************************)
+
+(*** arrival phase functions **************************)
 
 Definition AM_main_seq (P: JPSpec)
            (arvs: arvs_type) (larvs: larvs_type) (t: time) :
@@ -2049,6 +2051,26 @@ Definition AM_TDMA_main_seq :
   SchedState -> SchedState := fun sst => 
   Seq AM_update_task_rem_budget
       (AM_switch_act_tasks (mclusters sst)) sst.
+
+
+(*** main routine ************************************)
+
+Definition SchedStateUpdateA 
+           (P: TPSpec) (JP: JPSpec) (A: ArchPol) (C: ClusterPol)
+           (cs: list core_id) (rs: list res_id) (t: time) 
+           (arvs: arvs_type) (larvs: larvs_type) :
+  SchedState -> SchedState := 
+Seq
+  (Seq 
+       (Seq (AM_main_seq JP arvs larvs t)
+            AM_TDMA_main_seq)
+       (Seq (QM_update_service cs)
+            (Seq (Seq (QM_update_rem_budget cs)
+                      (QM_preempt_and_update_enq JP cs))
+                 (Seq (QM_update_job_priorities JP)
+                      (SM_gen_schedule P A C)))))
+       (Seq (QM_preempt_blocked_and_completed cs)
+            (QM_delete_completed_jobs)).   
 
 
 (*******************************************************************)
