@@ -52,8 +52,9 @@ Definition no_QI_in : Arrival_seq -> time -> Prop :=
   fun arv t => not (QI_in arv t).
 
 
-(******** Traces ***************************************************)
 
+(******** Traces ***************************************************)
+(*
 Definition SchedStateUpdate 
            (P: TPSpec) (JP: JPSpec) (A: ArchPol) (C: ClusterPol)
            (cs: list core_id) (rs: list res_id) (t: time) 
@@ -71,6 +72,7 @@ Seq
                       (SM_gen_schedule P A C))))) 
        (Seq (QM_preempt_blocked_and_completed cs)
             (QM_delete_completed_jobs)).   
+*)
 
 (* TODO: preempt blocked, preempt and delete completed, eliminate
 pre-preemption, fix problem with designated_core *)
@@ -82,16 +84,20 @@ pre-preemption, fix problem with designated_core *)
  LM_delete_relings rs larvs) *) (* (Seq (LM_delete_relings rs larvs)
  (LM_main cs rs))) *) (Seq (QM_update_job_priorities JP)
  (SM_gen_schedule P A)).  *)
- 
-Definition ModelFrameUpdate (M: Model) (F: ModelFrame) : ModelFrame :=
+
+Definition ModelFrameUpdate (M: Model) (F: ModelFrame) :
+         RS1 ModelFrame :=
   match M with | MM tp jp mp ap cp cs le te re f =>
                     let rs := map fst re
                     in match F with
                        | MF x1 x2 x3 x4 =>
                          let t := x1 + 1
-                         in MF t nil nil
-                               (SchedStateUpdate
-                                  tp jp ap cp cs rs t x2 x3 x4) end end.
+                         in let nscs := SchedStateUpdate
+                                          tp jp ap cp cs rs t x2 x3 x4
+                         in match nscs with
+                            | OK _ _ _ scs => OK1 (MF t nil nil scs) 
+                            | _ => Error _ _ None
+                            end end end.
 
 (* jobs arrived at t are queued at t+1.  Each slice starts (and ends)
    with a scheduler activation event. The start state of a slice
@@ -101,6 +107,22 @@ Definition ModelFrameUpdate (M: Model) (F: ModelFrame) : ModelFrame :=
    if the slice starts at t0 and ends at time t+1, the scheduler
    activated at t+1 adds all the jobs arrived in the closed interval
    [t0, t]. *)
+Inductive BuildSlice (arv: Arrival_seq) :
+  forall (n: duration) (mf1 mf2: ModelFrame), Type :=
+| StartState : forall t mf, t = ModelTime mf ->
+                            QI_in arv t ->
+                            BuildSlice arv 0 mf mf
+| InnerState : forall n t ls1 ls2 mf mf1 mf2,
+    t = ModelTime mf1 ->
+    no_QI_in arv t ->
+    ls1 = jobs_in arv t ->
+    ls2 = res_int_in arv t ->
+    mf2 = MF (t + 1) (job_arrivals mf1 ++ [ls1])
+             (res_int_arrivals mf1 ++ [ls2]) (sched_state mf1) ->
+    BuildSlice arv n mf mf1 ->
+   BuildSlice arv (n + 1) mf mf2.
+
+(*
 Inductive BuildSlice (arv: Arrival_seq) :
   forall (n: duration) (mf1 mf2: ModelFrame), Prop :=
 | StartState : forall t mf, t = ModelTime mf ->
@@ -115,24 +137,54 @@ Inductive BuildSlice (arv: Arrival_seq) :
              (res_int_arrivals mf1 ++ [ls2]) (sched_state mf1) ->
     BuildSlice arv n mf mf1 ->
    BuildSlice arv (n + 1) mf mf2.
+*)
 
 Variant CompleteSlice (M: Model) (arv: Arrival_seq) :
-  forall (s0 s2: ModelFrame), Prop :=
-  Build : forall n (mf1 mf2 mf3: ModelFrame),
+  forall (s0: ModelFrame) (s2: RS1 ModelFrame), Prop :=
+  | Build : forall n (mf1 mf2: ModelFrame) (rf3: RS1 ModelFrame),
     BuildSlice arv n mf1 mf2 ->
-    mf3 = ModelFrameUpdate M mf2 ->
+    rf3 = ModelFrameUpdate M mf2 ->
+    (* rf3 = OK1 mf3 -> *)
     QI_in arv (ModelTime mf2) ->
-    CompleteSlice M arv mf1 mf3.
+    CompleteSlice M arv mf1 rf3.
+(*
+  | ErrorSlice : forall n (mf1 mf2: ModelFrame) (rf3: RS1 ModelFrame),
+    BuildSlice arv n mf1 mf2 ->
+    rf3 = ModelFrameUpdate M mf2 ->
+    rf3 = Error _ _ None ->
+    QI_in arv (ModelTime mf2) -> 
+    CompleteSlice M arv mf1 rf3.  
+*)
+(*
+Definition m3 (M: Model) (arv: Arrival_seq) 
+  (s0 s2: ModelFrame) := RS1 (CompleteSlice M arv s0 s2).
+*)
 
+Definition slice_end_time_aux (x: RS1 ModelFrame) : time :=
+  match x with
+  | OK _ _ _ y => ModelTime y
+  | _ => 0 end.                        
+
+Definition slice_lock_trace_aux (x: RS1 ModelFrame) : larvs_type :=
+  match x with
+  | OK _ _ _ y => res_int_arrivals y
+  | _ => nil end.
+  
 Record Slice (M: Model) (arv: Arrival_seq) : Type :=
   SL { slice_start : ModelFrame ;
-       slice_end : ModelFrame ;
+       slice_end : RS1 ModelFrame ;
+       slice : CompleteSlice M arv slice_start slice_end ;
+
+       slice_ok : bool := match slice_end with
+                          | OK _ _ _ _ => true
+                          | _ => false end ;                
        slice_start_time : time := ModelTime slice_start ;
-       slice_end_time : time := ModelTime slice_end ;
+       slice_end_time : time := slice_end_time_aux slice_end ;
        slice_job_trace : arvs_type := job_arrivals slice_start ;
-       slice_lock_trace : larvs_type := res_int_arrivals slice_end ;
-       slice_sched_state : SchedState := sched_state slice_start ; slice :
-       CompleteSlice M arv slice_start slice_end }.
+       slice_lock_trace : larvs_type :=
+         slice_lock_trace_aux slice_end ;
+       slice_sched_state : SchedState := sched_state slice_start 
+      }.
 
 Inductive SliceSeq0 (M: Model) (arv: Arrival_seq) :
   list (Slice M arv) -> Prop :=
@@ -141,7 +193,7 @@ Inductive SliceSeq0 (M: Model) (arv: Arrival_seq) :
     SliceSeq0 M arv sls1 ->
     sls1 = sls0 ++ [sl1] ->
     sls2 = sls1 ++ [sl2] ->
-    s = slice_end M arv sl1 ->
+    OK1 s = slice_end M arv sl1 ->
     s = slice_start M arv sl2 ->
     SliceSeq0 M arv sls2.
 
@@ -194,7 +246,21 @@ Definition InitCompleteSlice (M: Model) (arv: Arrival_seq)
                 (ModelFrameUpdate M (InitModelFrame M)) :=
   let mf := InitModelFrame M
   in let mf1 := ModelFrameUpdate M mf
-  in Build M arv 0 mf mf mf1 (InitBuildSlice M arv p) eq_refl p.
+  in Build M arv 0 mf mf mf1 (InitBuildSlice M arv p) eq_refl p.             
+
+(*
+Definition InitCompleteSlice (M: Model) (arv: Arrival_seq)
+           (p: QI_in arv (ModelTime (InitModelFrame M))) :
+  RS1 (CompleteSlice M arv (InitModelFrame M)
+                (ModelFrameUpdate M (InitModelFrame M))) :=
+  let mf := InitModelFrame M
+  in let mf1 := ModelFrameUpdate M mf
+     in match mf1 with
+     | OK _ _ _ mf3 =>     
+       Build M arv 0 mf mf mf3 (InitBuildSlice M arv p) eq_refl p
+     | _ => Error _ _ None
+     end.             
+*)
 
 Definition InitSlice (M: Model) (arv: Arrival_seq)
            (p: QI_in arv (ModelTime (InitModelFrame M))) :
@@ -217,15 +283,21 @@ Inductive SliceSeq (M: Model) (arv: Arrival_seq)
 | SliceSeqCons : forall sl1 sl2 sls0 sls1 sls2 s,
     SliceSeq M arv p sls1 ->
     sls1 = sls0 ++ [sl1] -> sls2 = sls1 ++ [sl2] ->
-    s = slice_end M arv sl1 ->
+    OK1 s = slice_end M arv sl1 ->
     s = slice_start M arv sl2 ->
     SliceSeq M arv p sls2.
 
 (************************************************************************)
 
+Definition ModelTime_aux (x: RS1 ModelFrame) : time :=
+  match x with
+  | OK _ _ _ y => ModelTime y
+  | _ => 0
+  end.         
+
 Fixpoint end_seq_time (M: Model) (arv: Arrival_seq)
          (sls: list (Slice M arv)) : time :=
   match sls with
   | nil => 0
-  | [x] => ModelTime (slice_end M arv x)
+  | [x] => ModelTime_aux (slice_end M arv x)
   | _ :: xs => end_seq_time M arv xs end.
