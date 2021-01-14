@@ -20,8 +20,8 @@ Soundness: scheduler correctness and relation with Prosa
 
 ## Clusters. We allow for multicore architectures. Clusters define a
    flat partition over the cores. Each cluster is statically
-   associated with the set of tasks that can be scheduled on that
-   cluster cores.
+   associated with the set of tasks that can be scheduled on its
+   cores.
 
 ## Scheduling algorithm. The generic algorithm is designed to support
    global, partitioned and clustered scheduling architectures. In
@@ -32,7 +32,7 @@ Soundness: scheduler correctness and relation with Prosa
    first on jobs, starting from the higher priority ones. On the other
    hand, partitioned scheduling is usually implemented by iterating
    first on cores, or equivalently, by first partitioning jobs between
-   cores. Nonetheless, in the presence of global resource a choice
+   cores. Nonetheless, in the presence of global resources a choice
    needs to be made: either we try to assign the resource to the job
    that has the highest global priority; in that case, partitioned
    scheduling can be declaratively implemented as a constrained
@@ -40,35 +40,36 @@ Soundness: scheduler correctness and relation with Prosa
    a priority on clusters can be introduced (deep partitioning). Both
    models are supported. Notice that in practce, also shallow
    partitioned scheduling might be implemented quite differently from
-   global scheduling, but here we are dealing with functional
+   global scheduling, but here we are dealing with a functional
    specification, therefore we do not worry about efficiency.
 
 ## Environments. The stores, or environments, are defined as
    association lists with identifiers as keys (assuming no duplicate
-   entries) and the associated information (which include immutable
+   entries) and the associated information (which includes immutable
    and mutable one) as values. There are five environments: tasks,
    jobs, cores, clusters and resources. The job environment contains
    all the pending jobs. The core environment says which jobs are
    running. In each cluster, tasks can be activated and deactivated
-   (used for TDMA). Each resource keeps the queue of the requests for
-   the corresponding lock (we actually treat resource and lock as the
-   same). 
+   (useful for TDMA). Each resource maintains the queue of the
+   requests for the corresponding lock (we actually treat resources
+   and locks as the same).
 
 ## Policies. The policy parameters include: task policy, job policy,
    cluster policy, architecture policy, migration policy. Job
-   priorities are the lexicographic (total) order of task policy
-   (optional), job policy (FIFO by default), and identifier order. The
-   difference between deep partioned scheduling and global scheduling
-   is not determined by policies but by clustering. A cluster policy
-   is needed in deep partitioned scheduling with global resources. An
-   architecture policy is needed to enforce shallow partitioned
-   scheduling. Migration policies can be used for balancing clusters.
+   priorities are given by the lexicographic (total) order of task
+   policy (optional), job policy (FIFO by default), and identifier
+   order. The difference between deep partioned scheduling and global
+   scheduling is not determined by policies but by clustering. A
+   cluster policy is needed in deep partitioned scheduling with global
+   resources. An architecture policy is needed to enforce shallow
+   partitioned scheduling. Migration policies can be useful for
+   balancing clusters.
 
 ## Activation model. Traces are made of temporal slices corresponding
    to the intervals between scheduler activations. Jobs and lock event
    may arrive at any time during the interval, but they are handled
-   only at activation time. Each scheduling activation is assumed to
-   be instantaneous. 
+   only at activation time. Each scheduler activation is assumed to be
+   instantaneous.
 
 ## Preemption. Each job is statically associated with a specification
    of its non-preemptible sections, as sub-intervals of its cost
@@ -76,7 +77,7 @@ Soundness: scheduler correctness and relation with Prosa
    (obviously) at resumption points. Our blocking model is the
    suspend-resume one (we do not consider spinning). We assume that a
    blocked job is preemptible regardless of non-preemptible sections
-   (we might say that this is not real preemption, rather moving the
+   (we might say that this is not proper preemption, rather moving the
    job to the blocked queue; but in our specification there is no
    difference, except for not updating the enqueing time in the case
    of Round Robin).

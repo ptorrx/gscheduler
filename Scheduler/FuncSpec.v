@@ -2157,8 +2157,8 @@ Definition SchedStateUpdate
   >> (QM_preempt_completed cs)
   >> QM_delete_completed
   >> (QM_update_job_priorities JP)
-  >> (SM_gen_schedule P A C)
-  >> (QM_preempt_blocked cs).
+  >> (SM_gen_schedule P A C).
+(*  >> (QM_preempt_blocked cs). *)
 
 
 (*******************************************************************)
