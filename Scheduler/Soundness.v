@@ -69,6 +69,9 @@ Definition HrPrior (M: Model) (sst: SchedState) (c: cluster_id)
   forall (fi1 fi2: FInfo), (m1 = Some fi1) -> (m2 = Some fi2) ->
               DHEqPrior (model_task_pol M) c (j1, fi1) (j2, fi2) = true.
 
+(* at the end of the scheduling cycle, every scheduled job is pending,
+   runnable w.r.t to the cluster it is scheduled on, it is neither
+   blocked nor task-blocked *)
 Definition SchedState_safe (M: Model) (sst: SchedState) : Prop :=
   forall c: core_id, inList (mcores sst) c = true ->
   forall j: job_id, currently_executing sst c = Some j ->
@@ -82,12 +85,12 @@ Definition SchedState_safe (M: Model) (sst: SchedState) : Prop :=
 
 (* The scheduler state is correct from the point of view of
    scheduling: each scheduled job, if preemptible, has higher priority
-   than all the ready jobs which are runnable on the same core. This
-   simple definition has a snag: it would allow scheduling a lower
-   priority non-preemptible job. A direct fix of the definition
-   requires taking into consideration the previous state, somehow. But
-   it seems also possible to assume, without loss, that every job is
-   instantly preemptible at the start of its execution. *)
+   than all the ready jobs which are runnable in the same cluster and
+   are not running. This is expressed by contraposing: if a job is
+   ready and runnable in the cluster, and it has higher priority than
+   the given, preemptible on, then it is executing.  Notice that (by
+   our definitions) every job is instantly preemptible at the start of
+   its execution. *)
 Definition SchedState_correct (M: Model) (sst: SchedState) : Prop :=
   forall l: cluster_id, inList (mclusters sst) l = true ->
   forall c: core_id, mcore2cluster sst c = l ->                       
@@ -119,8 +122,9 @@ Definition SchedState_correct (M: Model) (sst: SchedState) : Prop :=
                      is_executing (core_env sst) j2.
 *)
 
-(* Basic work conservation property: if no job is scheduled on a core,
-   then all the jobs that are runnable on that core must be blocked. *)
+(* Basic conservation property: if no job is scheduled on a core, then
+   all the jobs that are runnable on that core must be blocked, or
+   task_blocked. *)
 Definition SchedState_wconserv (M: Model) (sst: SchedState) : Prop :=
   forall c: core_id, inList (mcores sst) c = true ->
                      currently_executing sst c = None ->
