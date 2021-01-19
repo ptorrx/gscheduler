@@ -2,7 +2,7 @@ From mathcomp Require Export ssreflect ssrnat ssrbool eqtype fintype bigop.
 Require Export prosa.behavior.schedule.
 
 Section Service.
-
+  
   (** * Service of a Job *)
 
   (** Consider any kind of jobs and any kind of processor state. *)

@@ -196,7 +196,7 @@ Definition lift_eqb (x y: option nat) : bool :=
    consistency checker *)
 Record Resource : Type := {
   local : option (list core_id) ; (* if none, global *)
-  blocking_res : bool ;  (* write-access: true by default *)
+  write_res : bool ;          (* write-access: true by default *)
   long_section : bool ;  (* preempt-resume: true by default *)
   }.
 
@@ -524,7 +524,7 @@ Record Lock_info : Type := LFI {
   (* 1: notice that all access requests must come at the same time *)    
   li_lock_reqs : (option time * list sec_id) ; 
   (* 2: locks may have been acquired at different times *)    
-  li_has_locks : list (res_id * time) ;  
+  li_held_locks : list (res_id * time) ;  
   (* 3: lock use history - needed for consistency checking, currently
      not used. *)
   li_crs_history : history_type ;
@@ -534,7 +534,7 @@ Record Lock_info : Type := LFI {
             | nil => false
             | _ => true end ;
   
-  li_blocking : bool := match li_has_locks with
+  li_has_locks : bool := match li_held_locks with
             | nil => false
             | _ => true end ;
   }.                               
@@ -618,13 +618,13 @@ Record Job_info : Type := JFI {
   (* lock manager *)
   lock_reqs : (option time * list sec_id) := li_lock_reqs lock_info ;
                                
-  has_locks : list (res_id * time) := li_has_locks lock_info ;  
+  held_locks : list (res_id * time) := li_held_locks lock_info ;  
 
   crs_history : history_type := li_crs_history lock_info;
   
   blocked : bool := li_blocked lock_info ;
   
-  blocking : bool := li_blocking lock_info ;
+  has_locks : bool := li_has_locks lock_info ;
 
   (* inherited job records *)
   incoming_core : core_id := arrival_core job ;
@@ -644,9 +644,11 @@ Record Job_info : Type := JFI {
 
   due_service : duration := cost - rec_service ;
 
+(*  
   ended : bool := match due_service with
                   | 0 => true
                   | _ => false end ;           
+*)
 
   latency : time -> duration := fun t => abs_deadline - t ;
   laxity : time -> duration := fun t => latency t - due_service ;

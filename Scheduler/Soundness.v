@@ -13,6 +13,8 @@ Require Import Traces.
 
 Import ListNotations.
 
+Check service.pending.
+
 (** State properties *)
 
 Definition is_blocked (sst: SchedState) (j: job_id) : Prop :=
@@ -36,6 +38,8 @@ Definition is_preemptible_gen_prop (sst: SchedState) (j: job_id) : Prop :=
                       just_scheduled c = true \/ 
                       blocked x = true \/
                       pending x = false.
+
+
 
 (*****************************************************************)
 
@@ -168,17 +172,17 @@ Definition map_JJext (sq: seq JJ) : list IJob :=
 
 (* basic translation of a Prosa arrival sequence into a scheduler one,
    ignoring scheduler activations. *)
-Definition aseq_transl0 (arvs: arrival_sequence JJ) : Arrival_seq :=
+Definition aseq_transl0 (arr_seq: arrival_sequence JJ) : Arrival_seq :=
   fun t =>
-    let tjs := map_JJext (arvs t) in
+    let tjs := map_JJext (arr_seq t) in
     map (fun x => JA (arrival_time (inc_job x)) (arrival_core (inc_job x))
                      (jid x) (base_job (inc_job x))) tjs.
 
 (* translation with the trivial activation model: the scheduler is
 activated by each job arrival. *)
-Definition aseq_transl (arvs: arrival_sequence JJ) : Arrival_seq :=
+Definition aseq_transl (arr_seq: arrival_sequence JJ) : Arrival_seq :=
   fun t =>
-    let tjs :=  aseq_transl0 arvs t in
+    let tjs :=  aseq_transl0 arr_seq t in
     match tjs with
     | nil => nil
     | _ => QI t :: tjs end.
@@ -255,8 +259,8 @@ always simulate the scheduler, or equivalently, that the scheduler
 backward-simulates the Prosa model. Once the Correctness therem is
 proved, this one could be proved on its top, using the translation
 definitions. *)
-Definition Refinement (M: Model) (arv: arrival_sequence JJ) : Prop :=
-     let arvT := aseq_transl arv in  
+Definition Refinement (M: Model) (arr_seq: arrival_sequence JJ) : Prop :=
+     let arvT := aseq_transl arr_seq in  
      forall sls: list (Slice M arvT),  
        SchedTrace M arvT sls ->
        let tm := end_seq_time M arvT sls in
@@ -264,7 +268,7 @@ Definition Refinement (M: Model) (arv: arrival_sequence JJ) : Prop :=
          sched_transl M arvT sls sch tm /\          
          forall t: time,
            t < tm ->
-           TimedRel M arv sch t.
+           TimedRel M arr_seq sch t.
 
 
 
