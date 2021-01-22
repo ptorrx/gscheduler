@@ -236,7 +236,7 @@ Definition compareF {A} (f: A -> nat) (x y: A)
   end.         
 
 (*********************************************************************)
-
+(*
 Variant Res (T: Type) := OK (t: T) | Error (s: option nat). 
 
 Definition retR {T: Type} : T -> Res T := fun x => OK T x.
@@ -259,7 +259,7 @@ Fixpoint mapR {A B : Type} (f: A -> Res B) (ls: list A) : Res (list B) :=
   | nil => OK (list B) nil
   | x :: xs => liftR cons (f x) (mapR f xs)
   end.                   
-
+*)
 (************************************************************************)
 
 Definition in_dom {T1 T2} (x: T1) (f: T1 -> option T2) : bool :=
@@ -376,4 +376,175 @@ Definition countE2 {A B} (ls: list (A * list (nat * list B))) :
   map (fun x => (fst x, mapE (fun zs => length zs) (snd x))) ls.
   map (fun x => (fst x, map (fun y => (fst y, length (snd y))) (snd x))) ls.
 *)
+
+(*******************************************************************)
+(*******************************************************************)
+
+(*** Error and State Monad *)
+
+Variant RS (T A: Type) := OK (a: A) (t: T) | Error (s: option nat). 
+
+Definition SM (T A: Type) := T -> RS T A.
+
+Definition Ret {S A: Type} (a: A) : SM S A := fun x => OK S A a x.
+
+Definition Bind {S A B: Type} : SM S A -> (A -> SM S B) -> SM S B :=
+  fun x f s => match (x s) with
+             | OK _ _ a s' => f a s'
+             | Error _ _ z => Error S B z end.                     
+
+Definition Seq {S A B: Type} : SM S A -> SM S B -> SM S B :=
+  fun x y s => match (x s) with
+             | OK _ _ _ s' => y s'
+             | Error _ _ z => Error S B z end.                     
+
+Definition RS1 (T: Type) := RS T unit.
+Definition OK1 {S: Type} (s: S) := OK S unit tt s. 
+Definition Error1 {S: Type} : RS S unit := Error S unit None.
+Definition Ret1 {S: Type} : SM S unit := fun x => OK S unit tt x.
+
+Definition SM1 (T: Type) := T -> RS T unit.
+
+Notation "A >>= F" := (Bind A F) (at level 42, left associativity).
+
+Notation "A >> B" := (Seq A B) (at level 42, left associativity).
+
+Notation "'do' X <- A ; B" := (Bind A (fun X => B))
+          (at level 200, X ident, A at level 100, B at level 200).
+
+(*******************************************************************)
+
+Definition updateF {V: Type} (g: Envr V) (z: nat) (f: V -> V) :
+  Envr V := map (fun x => if (Nat.eqb (fst x) z) then (fst x, f (snd x))
+                          else x) g.
+
+Fixpoint findL {V: Type} (m: Envr (list V)) (k: nat) : list V :=
+  match m with
+     | nil => nil
+     | cons (k', xs) ls => match (Nat.eqb k k') with
+                            | true => xs
+                            | false => findL ls k
+                            end               
+    end.
+
+Fixpoint find1L {V: Type} (m: Envr V) (k: list nat) : option V :=
+  match k with
+  | [x] => findE m x
+  | _ => None               
+  end.
+
+Fixpoint findH {V: Type} (m: Envr V) (k: list nat) : option V :=
+  match k with
+  | x :: _ => findE m x
+  | _ => None               
+  end.
+
+Definition findP {A} (env: Envr A) (x: option nat) : option A :=
+  match x with
+  | Some y => findE env y
+  | _ => None end.                  
+
+Definition inListP (xs: list nat) (x: option nat) : bool :=
+  match x with
+  | Some y => inList xs y
+  | _ => false end.                   
+
+Definition fold_rightP {A B}
+           (f: B -> A -> option A) (a: A) (ls: list B) : option A :=
+  let f1 := fun x y => match y with
+                       | Some z => f x z
+                       | None => None end in
+  fold_right f1 (Some a) ls.
+
+Definition fold_rightRS {A B}
+           (f: B -> A -> RS1 A) (a: A) (ls: list B) : RS1 A :=
+  let f1 := fun x y => match y with
+                       | OK _ _ _ z => f x z
+                       | Error _ _ _ => Error1 end in
+  fold_right f1 (OK1 a) ls.
+
+Definition fold_rightRSP {A B}
+           (f: B -> A -> RS1 (option A)) (a: A) (ls: list B) :
+        RS1 (option A) :=
+  let f1 := fun x y => match y with
+                       | OK _ _ _ (Some z) => f x z
+                       | OK _ _ _ None => Ret1 None                          
+                       | Error _ _ _ => Error1 end in
+  fold_right f1 (OK1 (Some a)) ls.
+
+Fixpoint fold_leftRS {A B}
+           (f: A -> B -> RS1 A) (ls: list B) (a: A) : RS1 A :=
+  match ls with
+  | nil => OK1 a
+  | x :: xs => match f a x with
+               | OK _ _ _ z => fold_leftRS f xs z
+               | _ => Error1                             
+               end end.  
+
+Definition EnvToPMap {A B} (f: A -> B) (env: Envr A) :
+   nat -> option B := fun x => 
+   match (findE env x) with
+   | Some a => Some (f a)
+   | _ => None end.              
+
+Definition EnvToPMapM {A B} (f: A -> option B) (env: Envr A) :
+   nat -> option B := fun x => 
+   match (findE env x) with
+   | Some a => f a
+   | _ => None end.              
+
+Definition EnvToPMapL {A B} (f: A -> list B) (env: Envr A) :
+   nat -> list B := fun x => 
+   match (findE env x) with
+   | Some a => f a
+   | _ => nil end.              
+
+Fixpoint next_rec (ms: list nat) (k0 k1: nat) : nat :=
+  match ms with
+  | nil => k0 
+  | x :: xs => if (Nat.eqb x k1) then (hd k0 xs) else (next_rec xs k0 k1)
+  end.                                                        
+
+(* return the element of the list that follows x, or else the first if
+x is the last (using for TDMA) *)
+Definition next (ls: list nat) (x: nat) : option nat :=
+  match ls with
+  | y :: ys => Some (next_rec ls y x)
+  | nil => None
+  end.           
+
+Definition nextL (ls: list nat) (x: nat) : list nat :=
+  match ls with
+  | y :: ys => [next_rec ls y x]
+  | nil => nil
+  end.           
+
+Definition nextP (ls: list nat) (x: option nat) : option nat :=
+  match x with
+  | Some y => next ls y | _ => None end.  
+
+
+(* computes the preemptible sections (time points ouside from the NP
+   intervals) *)
+Fixpoint outside_intvs (t: nat) (ls: list (nat * nat)) : bool :=
+  match ls with
+  | nil => true
+  | (x1, x2) :: xs => if (andb (Nat.leb x1 t) (Nat.leb t x2)) then false
+                      else outside_intvs t xs end.                              
+
+(* abtract priority relation *)
+Definition AbsP4Rel {A} (f1: option (A -> option nat))
+           (f2: A -> option nat) (f3 f4: A -> nat)
+           (x y: A) : comparison :=
+  comparePP f1 x y (compareP f2 x y (compareF f3 x y (compareB f4 x y))). 
+
+Definition mapP {A B} (f: A -> option B) (ls: list A) : list B :=
+  let g := fun x => match (f x) with
+                    | Some y => [y] | _ => nil end in  
+  concat (map g ls).
+
+Definition lift_eqb (x y: option nat) : bool :=
+  match (x,y) with
+  | (Some v, Some w) => eqb v w
+  | _ => false end.                          
 

@@ -4,6 +4,7 @@ Require Import List.
 Require Import ListSet. 
 
 Require Import AuxLib.
+Require Import DataStruct.
 Require Import FuncSpec.
 
 Import ListNotations.
