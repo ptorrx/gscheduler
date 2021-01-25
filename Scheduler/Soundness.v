@@ -167,9 +167,9 @@ Definition SchedState_wconserv (M: Model) (sst: SchedState) : Prop :=
                      is_idle sst c ->
   forall j: job_id, is_pending sst j -> 
                     is_nominally_runnable_on_core M sst j c ->
-                    is_blocked sst j \/
-                    is_task_blocked_on_core sst c j \/
-                    is_executing sst j.
+                    is_blocked sst j 
+                    \/ is_task_blocked_on_core sst c j 
+                    \/ is_executing sst j.
 
 (* The correctness statement for the scheduler: every scheduler state
 in the trace is correct and work conserving. This definition should be
@@ -180,8 +180,8 @@ Definition Correctness (M: Model) (arv: Arrival_seq)
            (p: SchedTrace M arv sls) : Prop :=
   forall sl: Slice M arv, In sl sls ->
                           let sst := slice_sched_state M arv sl in
-                          SchedState_correct M sst /\
-                          SchedState_wconserv M sst /\
-                          SchedState_safe M sst.
+                          SchedState_correct M sst 
+                          /\ SchedState_wconserv M sst 
+                          /\ SchedState_safe M sst.
 
 
