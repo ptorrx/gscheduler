@@ -63,29 +63,29 @@ Variable Type2finType : forall A: Type, list A -> finType.
 Definition CoreI (M: Model) := Type2finType core_id (model_cores M).
 
 (* FIXME: to be replaced with definitions *)
-Variable CoreIext : forall M: Model, CoreI M -> core_id.
-Variable CoreIin : forall M: Model, core_id -> option (CoreI M).
+Variable CoreI2core_id : forall M: Model, CoreI M -> core_id.
+Variable core_id2CoreI : forall M: Model, core_id -> option (CoreI M).
 
 (* Instantiation of ProcessorState *)
 
-Definition scheduled_on_I (M: Model) (j: Job)
+Definition scheduled_on_CI (M: Model) (j: Job)
            (cenv: CEnv) (k: CoreI M) : bool :=
   let i := cid (Job2CJob j) 
-  in let c := CoreIext M k   
+  in let c := CoreI2core_id M k   
   in match (findE cenv c) with
      | Some x => Nat.eqb i (ci_job x)
      | _ => false end.                
 
-Definition service_in_I_aux (M: Model) (cenv: CEnv) 
+Definition service_in_CI_aux (M: Model) (cenv: CEnv) 
            (j: Job) (c: core_id) (w: work) : work :=
-  match (CoreIin M c) with
-  | Some x => match scheduled_on_I M j cenv x with
+  match (core_id2CoreI M c) with
+  | Some x => match scheduled_on_CI M j cenv x with
                       | true => w + 1
                       | false => w end
   | _ => w end.              
 
-Definition service_in_I (M: Model) (j: Job) (cenv: CEnv) : work :=
-  fold_right (service_in_I_aux M cenv j) 0 (map fst cenv).
+Definition service_in_CI (M: Model) (j: Job) (cenv: CEnv) : work :=
+  fold_right (service_in_CI_aux M cenv j) 0 (map fst cenv).
 
 
 (* The concrete processor state is given by the core environment, 
@@ -95,20 +95,20 @@ Definition service_in_I (M: Model) (j: Job) (cenv: CEnv) : work :=
 Program Instance CState (M: Model) : ProcessorState Job CEnv :=
         {
            Core := CoreI M ;  
-           scheduled_on := scheduled_on_I M ; 
-           service_in := service_in_I M ;  
+           scheduled_on := scheduled_on_CI M ; 
+           service_in := service_in_CI M ;  
         }.
 Next Obligation.
 Admitted.
 
 (* the concrete Prosa schedule type *) 
-Definition CSchedule := schedule CEnv. 
+Definition schedule_CI := schedule CEnv. 
 
 (* Associates scheduler trace to Prosa schedule, up to time tm.  It
    says that for each t up to tm, there is a slice that covers t, and
    the Prosa schedule for that time is the core_env of the slice. *)
 Definition match_schedule (M: Model) (arv: Arrival_seq)
-           (sls: list (Slice M arv)) (sched: CSchedule) (tm: time) : Prop :=
+           (sls: list (Slice M arv)) (sched: schedule_CI) (tm: time) : Prop :=
   forall t, t < tm ->
             exists sl, In sl sls /\
                        slice_start_time M arv sl <= t /\
@@ -119,25 +119,25 @@ Definition match_schedule (M: Model) (arv: Arrival_seq)
    translation of the correctness statement, parametried by the policy
    in M. *)  
 Variable RelationOfInterest :
-  Model -> arrival_sequence Job -> CSchedule -> time -> Prop.
+  Model -> arrival_sequence Job -> schedule_CI -> time -> Prop.
 
-(* Once TimedRel is appropriately instantiated, this gives the
-statement of the refinement relation: for each Prosa arrival sequence
-and for each scheduler trace relaed to its translation, there is a
-Prosa schedule which corresponds to the trace, and which satisfies the
-relation of interest. This means that the behaviour of the scheduler
-is included in the behaviour of the Prosa model, i.e. that Prosa can
-always simulate the scheduler, or equivalently, that the scheduler
-backward-simulates the Prosa model. Once the Correctness therem is
-proved, this one could be proved on its top, using the translation
-definitions. *)
+(* Once RelationOfInterest is appropriately instantiated, this gives
+   the statement of the refinement relation: for each Prosa arrival
+   sequence and for each scheduler trace relaed to its translation,
+   there is a Prosa schedule which corresponds to the trace, and which
+   satisfies the relation of interest. This means that the behaviour
+   of the scheduler is included in the behaviour of the Prosa model,
+   i.e. that Prosa can always simulate the scheduler, or equivalently,
+   that the scheduler backward-simulates the Prosa model. Once the
+   Correctness therem is proved, this one could be proved on its top,
+   using the translation definitions. *)
 Definition Refinement (M: Model) (arr_seq: arrival_sequence Job) : Prop :=
      let arr_seq_T := triv_act_arrival_seq_translation arr_seq  
-     in forall sched_prefixes_T: list (Slice M arr_seq_T),  
-       SchedTrace M arr_seq_T sched_prefixes_T ->
-       let tm := end_seq_time M arr_seq_T sched_prefixes_T 
-       in exists sched: CSchedule,
-          match_schedule M arr_seq_T sched_prefixes_T sched tm /\          
+     in forall schedule_prefixes: list (Slice M arr_seq_T),  
+       SchedTrace M arr_seq_T schedule_prefixes ->
+       let tm := end_seq_time M arr_seq_T schedule_prefixes 
+       in exists sched: schedule_CI,
+          match_schedule M arr_seq_T schedule_prefixes sched tm /\          
           forall t: time,
             t < tm ->
             RelationOfInterest M arr_seq sched t.

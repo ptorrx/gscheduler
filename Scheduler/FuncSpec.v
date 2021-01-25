@@ -822,7 +822,7 @@ Definition preempt_condition (TP: TPSpec) (tenv: TEnv) (env: JEnv)
                 | Some yi => let w := HEqPrior TP tenv env l x x0
                              in match w with
                              | OK _ _ _ z =>      
-                                 OK1 (andb (orb (is_preemptible yi)
+                                 OK1 (andb (orb (preemptible yi)
                                                 (eqb rs 0)) z)
                              | _ => Error1 end        
    end end.
@@ -924,7 +924,7 @@ Fixpoint buildSchedule (TP: TPSpec) (A: ArchPol)
         (* conservative meta-policy: the job is already executing and
            it is not task-blocked - then it keeps executing *)
 (*        if (andb (is_executing lenv cenv i) (negb (blocked_task ti l)))  *)
-        if (is_executing lenv cenv i) 
+        if (executing lenv cenv i) 
         then FF 
         (* the job i is not already executing on a core on which it
            can keep running: then we try to assign a core to i *)

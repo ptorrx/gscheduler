@@ -1000,7 +1000,7 @@ Definition not_non_preemptible (ji: Job_info) : bool :=
 
 (* wider preemptibility: if executing, the job is either strictly
    preemptible, or blocked, or completed *)
-Definition is_preemptible (x: Job_info) : bool :=
+Definition preemptible (x: Job_info) : bool :=
          orb (orb (not_non_preemptible x) (blocked x)) (negb (pending x)).
 
 (*
@@ -1023,10 +1023,10 @@ Definition on_core_jobs (cenv: CEnv) : list job_id :=
 Definition executing_jobs (lenv: LEnv) (cenv: CEnv) : list job_id :=
   mapP ci_job (filter (not_task_blocked_core lenv) (map snd cenv)).
 
-Definition is_on_core (cenv: CEnv) (j: job_id) : bool :=
+Definition on_core (cenv: CEnv) (j: job_id) : bool :=
   inList (on_core_jobs cenv) j.
 
-Definition is_executing (lenv: LEnv) (cenv: CEnv) (j: job_id) : bool :=
+Definition executing (lenv: LEnv) (cenv: CEnv) (j: job_id) : bool :=
   inList (executing_jobs lenv cenv) j.
 
 

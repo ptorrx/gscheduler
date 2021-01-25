@@ -20,17 +20,71 @@ Definition is_not_blocked (sst: SchedState) (j: job_id) : Prop :=
   forall x: Job_info, findE (job_env sst) j = Some x ->
                       blocked x = false.
 
-Definition is_preemptible_prop (sst: SchedState) (j: job_id) : Prop :=
+Definition is_preemptible (sst: SchedState) (j: job_id) : Prop :=
   forall x: Job_info, findE (job_env sst) j = Some x ->
   forall c: Core_info, ci_job c = Some j ->                     
                       not_non_preemptible x = true \/
                       just_scheduled c = true.
 
-Definition is_preemptible_gen_prop (sst: SchedState) (j: job_id) : Prop :=
+Definition is_preemptible_gen (sst: SchedState) (j: job_id) : Prop :=
   forall x: Job_info, findE (job_env sst) j = Some x ->
   forall c: Core_info, ci_job c = Some j ->                     
-                      is_preemptible x = true \/
+                      preemptible x = true \/
                       just_scheduled c = true.
+
+Definition is_a_core (sst: SchedState) (c: core_id) : Prop :=
+  inList (mcores sst) c = true.
+
+Definition is_a_cluster (sst: SchedState) (l: cluster_id) : Prop :=
+  inList (mclusters sst) l = true.
+
+Definition is_a_core_in_cluster (sst: SchedState)
+           (c: core_id) (l: cluster_id) : Prop :=
+  inList (mcores sst) c = true 
+  /\ mcore2cluster sst c = l.
+
+Definition is_assigned_to_cluster (sst: SchedState)
+           (j: job_id) (l: cluster_id) : Prop :=
+  exists jj: Job_info, findE (job_env sst) j = Some jj
+                       /\ designated_cluster jj = l.  
+
+Definition is_executing_on_core (sst: SchedState)
+           (j: job_id) (c: core_id) : Prop :=
+  currently_executing sst c = Some j.
+
+Definition is_idle (sst: SchedState) (c: core_id) : Prop :=
+  currently_executing sst c = None.
+
+Definition is_executing (sst: SchedState) (j: job_id) : Prop := 
+  executing (cluster_env sst) (core_env sst) j = true.
+
+Definition is_pending (sst: SchedState) (j: job_id) : Prop :=
+  exists jj: Job_info,
+    findE (job_env sst) j = Some jj /\ pending jj = true.
+
+Definition is_not_task_blocked_on_core (sst: SchedState)
+           (j: job_id) (c: core_id) : Prop :=
+            job_not_task_blocked_on_core (core_env sst)
+                                         (cluster_env sst)
+                                         (job_env sst) c j = true.
+
+Definition is_task_blocked_on_core (sst: SchedState)
+           (j: job_id) (c: core_id) : Prop :=
+            job_task_blocked_on_core (core_env sst)
+                                     (cluster_env sst)
+                                     (job_env sst) c j = true.
+
+Definition is_nominally_runnable_on_core (M: Model) (sst: SchedState)
+           (j: job_id) (c: core_id) : Prop :=
+  can_run_on M (cluster_env sst) (full_env sst) j c = true.                                        
+Definition is_runnable_on_core (M: Model) (sst: SchedState)
+           (j: job_id) (c: core_id) : Prop :=
+  is_nominally_runnable_on_core M sst j c 
+  /\ is_not_task_blocked_on_core sst j c.                                                        
+Definition is_runnable_in_cluster (M: Model) (sst: SchedState)
+           (j: job_id) (l: cluster_id) : Prop :=  
+  exists c1: core_id, is_a_core_in_cluster sst c1 l
+                      /\ is_runnable_on_core M sst j c1.
 
 
 (*****************************************************************)
@@ -60,22 +114,18 @@ Definition HrPrior (M: Model) (sst: SchedState) (c: cluster_id)
   let m2 := findE fenv j2 in
   forall (fi1 fi2: FInfo), (m1 = Some fi1) -> (m2 = Some fi2) ->
               DHEqPrior (model_task_pol M) c (j1, fi1) (j2, fi2) = true.
-
+  
 (* at the end of the scheduling cycle, every scheduled job is pending,
    runnable w.r.t to the cluster it is scheduled on, it is neither
    blocked nor task-blocked *)
 Definition SchedState_safe (M: Model) (sst: SchedState) : Prop :=
-  forall c: core_id, inList (mcores sst) c = true ->
-  forall j: job_id, currently_executing sst c = Some j ->
-            exists jj: Job_info, findE (job_env sst) j = Some jj /\    
-            can_run_on M (cluster_env sst) (full_env sst) j c = true /\ 
-            is_not_blocked sst j /\
-            pending jj = true /\
-            job_not_task_blocked_on_core (core_env sst)
-                                         (cluster_env sst)
-                                         (job_env sst) c j = true.
+  forall c: core_id, is_a_core sst c ->
+  forall j: job_id, is_executing_on_core sst j c ->
+            is_pending sst j     
+            /\ is_runnable_on_core M sst j c  
+            /\ is_not_blocked sst j.
 
-(* The scheduler state is correct from the point of view of
+(* The scheduler cycle-end state is correct from the point of view of
    scheduling: each scheduled job, if preemptible, has higher priority
    than all the ready jobs which are runnable in the same cluster and
    are not running. This is expressed by contraposing: if a job is
@@ -84,20 +134,16 @@ Definition SchedState_safe (M: Model) (sst: SchedState) : Prop :=
    our definitions) every job is instantly preemptible at the start of
    its execution. *)
 Definition SchedState_correct (M: Model) (sst: SchedState) : Prop :=
-  forall l: cluster_id, inList (mclusters sst) l = true ->
-  forall c: core_id, mcore2cluster sst c = l ->                       
-  forall j1: job_id, currently_executing sst c = Some j1 ->
-             is_preemptible_prop sst j1 ->          
-  forall j2: job_id,
-    (exists jj: Job_info, findE (job_env sst) j2 = Some jj /\
-                designated_cluster jj = l) /\          
-    (exists c1: core_id, mcore2cluster sst c1 = l /\
-                can_run_on M (cluster_env sst) (full_env sst) j2 c1 = true) ->
-                is_not_blocked sst j2 ->
-                job_not_task_blocked_in_cluster (cluster_env sst)
-                                                (job_env sst) l j2 = true ->  
-                HrPrior M sst l j2 j1 ->
-                is_executing (cluster_env sst) (core_env sst) j2 = true.
+  forall l: cluster_id, is_a_cluster sst l ->
+  forall c: core_id, is_a_core_in_cluster sst c l ->                       
+  forall j1: job_id, is_executing_on_core sst j1 c ->
+             is_preemptible sst j1 ->          
+    forall j2: job_id,
+(*      is_assigned_to_cluster sst j2 l -> *)
+      is_runnable_in_cluster M sst j2 l ->          
+      is_not_blocked sst j2 ->
+      HrPrior M sst l j2 j1 ->
+      is_executing sst j2.
 
 (*
 Definition SchedState_correct (M: Model) (sst: SchedState) : Prop :=
@@ -117,14 +163,13 @@ Definition SchedState_correct (M: Model) (sst: SchedState) : Prop :=
    all the jobs that are runnable on that core must be blocked, or
    task_blocked. *)
 Definition SchedState_wconserv (M: Model) (sst: SchedState) : Prop :=
-  forall c: core_id, inList (mcores sst) c = true ->
-                     currently_executing sst c = None ->
-  forall j: job_id, can_run_on M (cluster_env sst) (full_env sst) j c = true ->
+  forall c: core_id, is_a_core sst c ->
+                     is_idle sst c ->
+  forall j: job_id, is_pending sst j -> 
+                    is_nominally_runnable_on_core M sst j c ->
                     is_blocked sst j \/
-                    job_task_blocked_on_core
-                      (core_env sst) (cluster_env sst)  
-                      (job_env sst) c j = true \/
-                    is_executing (cluster_env sst) (core_env sst) j = true.
+                    is_task_blocked_on_core sst c j \/
+                    is_executing sst j.
 
 (* The correctness statement for the scheduler: every scheduler state
 in the trace is correct and work conserving. This definition should be
