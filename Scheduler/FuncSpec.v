@@ -21,6 +21,151 @@ Import ListNotations.
 
 (*********************************************************************)
 
+(*** STATE DATASTRUCTURES *)
+
+(** SCHEDULER STATE *)
+(* scheduler state type; updated at scheduler activation time *)
+Record SchedState : Type := SST {
+(* 1: task environment *)                                
+  task_env : TEnv ; 
+
+(* 2: job environment *)  
+  job_env : JEnv ;
+  
+(* 3: core environment *)                                
+  core_env : CEnv ; 
+
+(* 4: resource environment *)  
+  res_env : REnv ;
+
+(* 5: cluster environment *)  
+  cluster_env : LEnv ;
+
+(* 6: clock *)
+  SchedTime : instant ;
+
+(* 7: preceeding slice duration *)
+  LastSlice : duration ;
+  
+(* 8: model *)
+  model : Model ;   
+
+(* DERIVED *)  
+
+  exec_tasks : core_id -> option task_id := mk_exec_tasks core_env ;
+  
+  currently_executing : cex_type := mk_cur_executing core_env ;
+
+  locking_map : lckm_type := mk_locking_map res_env ;
+    
+  task_pspec : TPSpec := model_task_pol model ;   
+  job_pspec : JPSpec := model_job_pol model ;   
+  
+  mcores : list core_id := model_cores model ;
+  mclusters : list cluster_id := model_clusters model ;
+  mtasks : list task_id := model_tasks model ;
+  mresources : list res_id := model_resources model ;
+
+  mcore2cluster : core_id -> cluster_id := model_core2cluster model ;
+  
+(* full environment *)  
+  full_env : FEnv := mkFEnv task_env job_env ;
+
+(* TDMA or FP task priority *)  
+  state_task_priority : task_id -> core_id -> option nat :=
+    mk_state_task_priority task_pspec ;
+
+(* lock requests *)  
+  lock_req_queue : lrqq_type := mk_lock_req_queue full_env ; 
+
+(* job id list *)
+  job_ids : list job_id := nodupN (map fst job_env) ;
+}.
+
+
+(** ABSTRACT SYSTEM STATE *)
+(* updated at each time unit *)
+Record ModelFrame : Type := MF {
+  (* 1: system time *)                                         
+  ModelTime : instant ;
+
+  (* 2: arriving jobs *)
+  job_arrivals : arvs_type ;
+
+  (* 3: arriving lock events *)
+  res_int_arrivals : larvs_type ;
+
+  (* 4: scheduler state *)
+  sched_state : SchedState ;
+  }.
+
+(*********************************************************************)
+
+Definition RS0 := RS SchedState unit.
+Definition OK0 (s: SchedState) := OK SchedState unit tt s. 
+Definition Ret0 : SM SchedState unit := fun x => OK SchedState unit tt x.
+Definition Error0 : RS SchedState unit := Error SchedState unit None.
+Definition Lift0 (f: SchedState -> SchedState) :
+  SM SchedState unit := fun x => OK SchedState unit tt (f x).
+
+Definition SM0 := SchedState -> RS SchedState unit.
+
+Notation "A >>> B" := (Seq (Lift0 A) B)
+                        (at level 42, left associativity).
+
+Definition SST_tenv_update (ff: SchedState -> RS1 TEnv) : SM0 :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+               let menv := ff sst 
+               in match menv with
+                  | OK _ _ _ tenv => Ret0 (SST tenv x2 x3 x4 x5 x6 x7 x8)
+                  | Error1 => Error0 end end. 
+
+Definition SST_jenv_update (ff: SchedState -> RS1 JEnv) : SM0 :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+               let menv := ff sst 
+               in match menv with
+                  | OK _ _ _ jenv => Ret0 (SST x1 jenv x3 x4 x5 x6 x7 x8)
+                  | Error1 => Error0 end end. 
+
+Definition SST_cenv_update (ff: SchedState -> RS1 CEnv) : SM0 :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+               let menv := ff sst 
+               in match menv with
+                  | OK _ _ _ cenv => Ret0 (SST x1 x2 cenv x4 x5 x6 x7 x8)
+                  | Error1 => Error0 end end. 
+
+Definition SST_renv_update (ff: SchedState -> RS1 REnv) : SM0 :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+               let menv := ff sst 
+               in match menv with
+                  | OK _ _ _ renv => Ret0 (SST x1 x2 x3 renv x5 x6 x7 x8)
+                  | Error1 => Error0 end end. 
+
+Definition SST_lenv_update (ff: SchedState -> RS1 LEnv) : SM0 :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+               let menv := ff sst 
+               in match menv with
+                  | OK _ _ _ lenv => Ret0 (SST x1 x2 x3 x4 lenv x6 x7 x8)
+                  | Error1 => Error0 end end. 
+
+Definition SST_jenv_cenv_update
+           (ff: SchedState -> RS1 (JEnv * CEnv)) : SM0 :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+               let menv := ff sst 
+               in match menv with
+                  | OK _ _ _ (jenv, cenv) =>
+                      Ret0 (SST x1 jenv cenv x4 x5 x6 x7 x8)
+                  | Error1 => Error0 end end. 
+
+
+(*********************************************************************)
+
 (*** GENERIC SCHEDULING OPERATIONS *)
 
 (* preempts job, not task *)
@@ -28,8 +173,7 @@ Definition preempt_job (c: Core_info) : Core_info :=
   match c with
   | CFI x1 x2 mj _ =>
     match mj with
-    | (TJI (Some i) _) =>
-                CFI x1 x2 (TJI None None) 0 
+    | (TJI (Some i) _) => CFI x1 x2 (TJI None None) 0 
     | _ => c end end.
 
 Definition preempt_jobE (c: core_id) (cenv: CEnv) : CEnv :=
@@ -45,8 +189,7 @@ Definition preempt_jobs (cenv: CEnv) (cs: list core_id) : CEnv :=
    to the head of the task cluster *)
 Definition init_tasks_on_core (ci: Cluster_info) : list task_id :=
   let ts := cls_tasks ci in
-  match ts with
-  | x :: xs => [x] | _ => nil end.
+  match ts with | x :: xs => [x] | _ => nil end.
 
 (* map each core to its TDMA inititial active task; use nil also for
    error *)
@@ -75,10 +218,9 @@ Definition comp_init_TaskPolicy (sst : SchedState) (P: TPSpec) :
 Definition init_task_info_policy
            (P: TaskPolicy)
            (tid: task_id) (tinf: Task_info) : Task_info := 
-  match tinf with 
-    TKI x1 x2 _ _ x5 =>
-    TKI x1 x2 (task_priority_asgnm P tid)  
-              (task_budget_asgnm P) end.
+  match tinf with TKI x1 x2 _ _ x5 =>
+      TKI x1 x2 (task_priority_asgnm P tid)  
+                (task_budget_asgnm P) end.
 
 Definition init_cluster_info_policy
            (P: TaskPolicy)
@@ -172,7 +314,7 @@ Definition fill_in_td_info (tsk: Task) (j: BaseJob) : Task_dep_info :=
    activation time); SInfo: designated core is the arrival core, no
    priority, budget set to full if RR else none; TInfo: enqueing time
    is t, 0 received service, current time is t; TDInfo: filled in from
-   the task *)
+   the task. None: error *)
 Definition init_job_entry (P: JPSpec) (f: core_id -> cluster_id)
            (tenv: TEnv) (t: time) 
            (x: job_id * Job) : option (job_id * Job_info) :=
@@ -182,8 +324,8 @@ Definition init_job_entry (P: JPSpec) (f: core_id -> cluster_id)
   let mt := findE tenv tid in
   let li := LFI (None, nil) nil (nil, nil) in
   let fbf := match P with
-            | RR bdg => bdg
-            | _ => fun _ _ => None end in              
+             | RR bdg => bdg
+             | _ => fun _ _ => None end in              
   match mt with
   | Some tsk => let tdi := fill_in_td_info (tk_task tsk) (base_job tj) in
                 let fb := fbf tid c in  
@@ -194,23 +336,30 @@ Definition init_job_entry (P: JPSpec) (f: core_id -> cluster_id)
 
 (* updates the job environment with the new arrivals;
    NOTE: needs to be checked that there are no id conflicts *)
-Definition IAM_job_env_add_news (P: JPSpec)
+Definition jenv_add_news (P: JPSpec)
            (f: core_id -> cluster_id) (t: time)
            (tenv: TEnv) (env: JEnv)
-           (arvs: arvs_type) : JEnv :=
-  let arvs1 := concat (map snd arvs) in
-  let arvs2 := map (init_job_entry P f tenv t) arvs1 in
-  let arvs3 := unoptionL arvs2 in
-  arvs3 ++ env.
+           (arvs: arvs_type) : RS1 JEnv :=
+  let arvs1 := concat (map snd arvs) 
+  in let arvs2 := map (init_job_entry P f tenv t) arvs1 
+  in let arvs3 := unoptionL arvs2 
+  in let arvs4 := arvs3 ++ env
+     in if andb (Nat.eqb (length arvs2) (length arvs3)) (env_OK arvs4)
+        then OK1 arvs4 else Error1.
+
+(* Initial update of the job environment, by adding the freshly
+   initialised new arrivals *)
+Definition IAM_jenv_add_news (P: JPSpec) (arvs: arvs_type) :
+                                    SchedState -> RS1 JEnv :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+                 jenv_add_news P (mcore2cluster sst) x6 x1 x2 arvs end.
 
 (* Initial update of the job environment, by adding the freshly
    initialised new arrivals *)
 Definition AM_add_new_jobs (P: JPSpec) (arvs: arvs_type) : SM0 :=
-  fun sst => match sst with
-       | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-         Ret0 (SST x1
-               (IAM_job_env_add_news P (mcore2cluster sst) x6 x1 x2 arvs)
-             x3 x4 x5 x6 x7 x8) end. 
+  let ff := IAM_jenv_add_news P arvs 
+  in SST_jenv_update ff. 
 
 
 (***** Preempt jobs out of budget (for RR) ****************************)
@@ -241,38 +390,49 @@ Definition update_enq (JP: JPSpec) (t: time)
 (* generic function, to preempt a job from the core environment 
   and update the job environment (according to g), when the condition f
   holds *)
-Definition preempt_and_update_enq_abs (t: time) 
+Definition preempt_and_update_enq_one (t: time) 
            (f: Job_info -> bool)
            (g: JEnv -> job_id -> JEnv)
-           (c: core_id) (cenv: CEnv) (env: JEnv) : RS1 (CEnv * JEnv) :=
+           (c: core_id) (env: JEnv) (cenv: CEnv) : RS1 (JEnv * CEnv) :=
   match (findE cenv c) with
-  | None => Ret1 (cenv, env)  
+  | None => Ret1 (env, cenv)  
   | Some ci => let mi := ci_job ci in
                match mi with
-               | None => Ret1 (cenv, env)
+               | None => Ret1 (env, cenv)
                | Some j => match (findE env j) with  
                            | None => Error1 (* (nil, nil) *) (* error *)  
                            | Some ji => if (f ji)
-                                        then Ret1 (preempt_jobE c cenv,
-                                              g env j)
-                                        else Ret1 (cenv, env)       
+                                        then Ret1 (g env j,
+                                                 preempt_jobE c cenv)
+                                        else Ret1 (env, cenv)       
                            end end end.
 
-Definition IQM_preempt_and_update_enq_abs (t: time)
+Definition preempt_and_update_enq_all (t: time)
            (f: Job_info -> bool)
            (g: JEnv -> job_id -> JEnv)           
-           (cenv: CEnv) (env: JEnv) (cs: list core_id) : RS1 (CEnv * JEnv) :=
-  let h := (fun y x => preempt_and_update_enq_abs t f g y (fst x) (snd x)) in
-  fold_rightRS h (cenv, env) cs.
+           (env: JEnv) (cenv: CEnv) (cs: list core_id) : RS1 (JEnv * CEnv) :=
+  let h := (fun y x => preempt_and_update_enq_one t f g y (fst x) (snd x)) in
+  fold_rightRS h (env, cenv) cs.
 
 (* instantiation of the abstract function to match Round Robin *)
-Definition IQM_preempt_and_update_enq (JP: JPSpec) (t: time) 
-           (cenv: CEnv) (env: JEnv) (cs: list core_id) : RS1 (CEnv * JEnv) :=
-  IQM_preempt_and_update_enq_abs t
+Definition preempt_and_update_enq (JP: JPSpec) (t: time) 
+           (env: JEnv) (cenv: CEnv) (cs: list core_id) : RS1 (JEnv * CEnv) :=
+  preempt_and_update_enq_all t
                            (fun x => lift_eqb (rem_budget x) (Some 0))
                            (fun env j => update_enq JP t j env)
-                           cenv env cs.
+                           env cenv cs.
 
+Definition IQM_preempt_and_update_enq (JP: JPSpec) (cs: list core_id) :
+  SchedState -> RS1 (JEnv * CEnv) :=
+  fun sst => match sst with
+              SST x1 env0 cenv0 x4 x5 x6 x7 x8 =>
+                 preempt_and_update_enq JP x6 env0 cenv0 cs end. 
+
+Definition QM_preempt_out_of_budget (JP: JPSpec) (cs: list core_id) 
+                    : SM0 :=
+  SST_jenv_cenv_update (IQM_preempt_and_update_enq JP cs).
+
+(*
 Definition QM_preempt_out_of_budget (JP: JPSpec) (cs: list core_id) 
                     : SM0 :=
   fun sst => match sst with
@@ -283,7 +443,7 @@ Definition QM_preempt_out_of_budget (JP: JPSpec) (cs: list core_id)
                             Ret0 (SST x1 w2 w1 x4 x5 x6 x7 x8)
                | _ => Error1
                end end. 
-
+*)
 
 (******** TDMA budget manager ***************************************)
 (*
