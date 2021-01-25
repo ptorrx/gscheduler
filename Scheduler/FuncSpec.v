@@ -188,7 +188,7 @@ Definition init_job_entry (P: JPSpec) (f: core_id -> cluster_id)
   | Some tsk => let tdi := fill_in_td_info (tk_task tsk) (base_job tj) in
                 let fb := fbf tid c in  
                 Some (fst x,
-                      JFI tj t (SFI (Some c) (f c) None fb)
+                      JFI tj t (SFI c (f c) None fb)
                           li (TMI (Some t) fb 0) tdi)
   | _ => None end.
 
@@ -424,14 +424,14 @@ Definition update_rec_service (t: time) (ji: Job_info) : Job_info :=
 Definition update_job_rec_serviceA (cenv: CEnv)
            (c: core_id) (ji: Job_info) : Job_info := 
   match (findE cenv c) with
-  | Some ci => let t := ci_rec_service ci in
+  | Some ci => let t := running_service ci in
                update_rec_service t ji
   | None => ji end.                                
 
 Definition update_job_rec_service (cenv: CEnv)
            (c: core_id) (env: JEnv) : JEnv := 
   match (findE cenv c) with
-  | Some ci => let t := ci_rec_service ci in
+  | Some ci => let t := running_service ci in
                let mi := ci_job ci in
                match mi with 
                | None => env 
@@ -923,7 +923,8 @@ Fixpoint buildSchedule (TP: TPSpec) (A: ArchPol)
         let renv2 := snd pp in *)
         (* conservative meta-policy: the job is already executing and
            it is not task-blocked - then it keeps executing *)
-        if (andb (is_executing lenv cenv i) (negb (blocked_task ti l))) 
+(*        if (andb (is_executing lenv cenv i) (negb (blocked_task ti l)))  *)
+        if (is_executing lenv cenv i) 
         then FF 
         (* the job i is not already executing on a core on which it
            can keep running: then we try to assign a core to i *)
@@ -1019,61 +1020,24 @@ Definition SchedStateUpdate
 (*** MIGRATION *)
 (* auxiliary function for cluster migration manager *)
 
-(* plain association of cores to jobs, based on designated_cluster *)
-Definition ClusterMap (env: JEnv) :
-  list (cluster_id * (task_id * job_id)) :=
-  map (fun x =>
-         (designated_cluster (snd x), (ji_task_id (snd x), fst x))) env.
-
-(* maps tasks to their clusters *)
-Definition TaskClusters (tenv: TEnv) : list (task_id * list cluster_id) :=
-  mapE clusters tenv.
-
-(* current assignment of clusters to job, based on designated_cluster *)
-Definition ClusterAssgn (env: JEnv) :
-  list (job_id * (task_id * cluster_id)) :=
-  mapE (fun x => (ji_task_id x, designated_cluster x)) env.
-
-(* gives the list of jobs of each tasks scheduled in a cluster *)
-Definition SClusterEnv (env: JEnv) (cs: list cluster_id) (ts: list task_id) : 
-  list (cluster_id * list (task_id * list job_id)) :=
-  collectE2 (collectE cs (ClusterMap env)) ts.
-
 (** Migration manager **********************************************)
 (* not integrated *)
 
-(* gives the number of jobs of each tasks scheduled on a core *)
-Definition ClusterCount (env: JEnv) (cs: list cluster_id) (ts: list task_id) :
-   list (cluster_id * list (task_id * nat)) :=
-  countE2 (SClusterEnv env cs ts).
-
-(* specialization of the core balancing policy *)
-Definition ClusterReAssgn (P: MigrPol) (tenv: TEnv) (env: JEnv)
-           (cs: list cluster_id) (ts: list task_id) :
-  job_id -> option cluster_id :=
-  P (TaskClusters tenv) (ClusterCount env cs ts) (ClusterAssgn env).
-
-(* migrate jobs according to partial policy f (currently not used) *)
-Definition AbsClusterMigrate (env: JEnv)
-           (f: job_id -> option cluster_id) : JEnv :=
-  let g := (fun x => match (f x, findE env x) with
-                    | (Some y, Some (JFI x1 x2 (SFI _ _ w3 w4) x4 x5 x6)) =>
-                         Some (JFI x1 x2 (SFI None y w3 w4) x4 x5 x6)
-                    | _ => None end) in       
-  opt_mapE g env.
-
 (* concrete application of the balancing policiy P *)
-Definition ClusterMigrate (P: MigrPol) (tenv: TEnv) (env: JEnv)
-           (cs: list cluster_id) (ts: list task_id) : JEnv :=
-  AbsClusterMigrate env (ClusterReAssgn P tenv env cs ts).
-
-
-Definition CM_cluster_migrate (P: MigrPol) :
+Definition CM_cluster_migrate (P: ClusterMigrPol) :
   SchedState -> SchedState :=
   fun sst => match sst with
              | SST x1 je0 x3 x4 x5 x6 x7 x8 =>
                let je1 := ClusterMigrate P x1 je0
                                          (mclusters sst) (mtasks sst)  
+               in SST x1 je1 x3 x4 x5 x6 x7 x8 end. 
+
+Definition CM_core_migrate (P: CoreMigrPol) :
+  SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 je0 x3 x4 x5 x6 x7 x8 =>
+               let je1 := CoreMigrate P x5 x1 je0
+                                         (mcores sst) (mtasks sst)  
                in SST x1 je1 x3 x4 x5 x6 x7 x8 end. 
 
 
@@ -1141,7 +1105,7 @@ Definition CM_core_migrate (P: CorePol) :
 Definition update_des_core (c: core_id) (ji: Job_info) : Job_info :=
   match ji with
   | JFI x1 x2 (SFI _ y2 y3 y4) x4 x5 x6 =>
-    JFI x1 x2 (SFI (Some c) y2 y3 y4) x4 x5 x6 end.
+    JFI x1 x2 (SFI c y2 y3 y4) x4 x5 x6 end.
 
 Definition env_update_des_core (env: JEnv) (i: job_id) (c: core_id) :
   JEnv := updateF env i (update_des_core c). 
@@ -1242,11 +1206,13 @@ Definition reorder_cores (cenv: CEnv) : CEnv :=
 Definition Part_blocked (fenv: FEnv) : FEnv * FEnv :=
   partition (fun x => blocked (JInf (snd x))) fenv.
 
+(*
 Definition Part_can_run_on_core (A: ArchPol) (lenv: LEnv)
            (fenv: FEnv) (ci: core_id) :
   FEnv * FEnv :=
   partition (fun x => can_run_on_aux A lenv fenv (fst x) ci) fenv. 
-  
+
+
 Definition Part_good_on_core (A: ArchPol) (lenv: LEnv)
            (fenv: FEnv) (cenv: CEnv) (ci: core_id) :
   FEnv * FEnv :=
@@ -1254,9 +1220,7 @@ Definition Part_good_on_core (A: ArchPol) (lenv: LEnv)
                andb (can_run_on_aux A lenv fenv (fst x) ci)
                     (task_is_not_blocked_on_coreE cenv lenv ci
                                    (ji_task_id (JInf (snd x))))) fenv. 
-
-
-
+*)
 
 (*
 Definition AM_main_seq (P: JPSpec)

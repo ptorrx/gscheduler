@@ -88,7 +88,7 @@ pre-preemption, fix problem with designated_core *)
 
 Definition ModelFrameUpdate (M: Model) (F: ModelFrame) :
          RS1 ModelFrame :=
-  match M with | MM tp jp mp ap cp cs le te re f =>
+  match M with | MM tp jp m1p m2p ap cp cs le te re f =>
                     let rs := map fst re
                     in match F with
                        | MF x1 x2 x3 x4 =>

@@ -23,17 +23,14 @@ Definition is_not_blocked (sst: SchedState) (j: job_id) : Prop :=
 Definition is_preemptible_prop (sst: SchedState) (j: job_id) : Prop :=
   forall x: Job_info, findE (job_env sst) j = Some x ->
   forall c: Core_info, ci_job c = Some j ->                     
-                      preemptible_cond x = true \/
+                      not_non_preemptible x = true \/
                       just_scheduled c = true.
 
 Definition is_preemptible_gen_prop (sst: SchedState) (j: job_id) : Prop :=
   forall x: Job_info, findE (job_env sst) j = Some x ->
   forall c: Core_info, ci_job c = Some j ->                     
-                      preemptible_cond x = true \/
-                      just_scheduled c = true \/ 
-                      blocked x = true \/
-                      pending x = false.
-
+                      is_preemptible x = true \/
+                      just_scheduled c = true.
 
 
 (*****************************************************************)
@@ -74,9 +71,9 @@ Definition SchedState_safe (M: Model) (sst: SchedState) : Prop :=
             can_run_on M (cluster_env sst) (full_env sst) j c = true /\ 
             is_not_blocked sst j /\
             pending jj = true /\
-            job_is_not_task_blocked_on_coreE (core_env sst)
-                                             (cluster_env sst)
-                                             (job_env sst) c j = true.
+            job_not_task_blocked_on_core (core_env sst)
+                                         (cluster_env sst)
+                                         (job_env sst) c j = true.
 
 (* The scheduler state is correct from the point of view of
    scheduling: each scheduled job, if preemptible, has higher priority
@@ -97,9 +94,8 @@ Definition SchedState_correct (M: Model) (sst: SchedState) : Prop :=
     (exists c1: core_id, mcore2cluster sst c1 = l /\
                 can_run_on M (cluster_env sst) (full_env sst) j2 c1 = true) ->
                 is_not_blocked sst j2 ->
-                job_is_not_task_blocked_in_clusterE 
-                                             (cluster_env sst)
-                                             (job_env sst) l j2 = true ->  
+                job_not_task_blocked_in_cluster (cluster_env sst)
+                                                (job_env sst) l j2 = true ->  
                 HrPrior M sst l j2 j1 ->
                 is_executing (cluster_env sst) (core_env sst) j2 = true.
 
@@ -125,7 +121,7 @@ Definition SchedState_wconserv (M: Model) (sst: SchedState) : Prop :=
                      currently_executing sst c = None ->
   forall j: job_id, can_run_on M (cluster_env sst) (full_env sst) j c = true ->
                     is_blocked sst j \/
-                    job_is_task_blocked_on_coreE
+                    job_task_blocked_on_core
                       (core_env sst) (cluster_env sst)  
                       (job_env sst) c j = true \/
                     is_executing (cluster_env sst) (core_env sst) j = true.
