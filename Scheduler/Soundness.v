@@ -139,25 +139,10 @@ Definition SchedState_correct (M: Model) (sst: SchedState) : Prop :=
   forall j1: job_id, is_executing_on_core sst j1 c ->
              is_preemptible sst j1 ->          
     forall j2: job_id,
-(*      is_assigned_to_cluster sst j2 l -> *)
       is_runnable_in_cluster M sst j2 l ->          
       is_not_blocked sst j2 ->
       HrPrior M sst l j2 j1 ->
       is_executing sst j2.
-
-(*
-Definition SchedState_correct (M: Model) (sst: SchedState) : Prop :=
-  forall c: core_id, inList (mcores sst) c = true ->
-  forall j1: job_id, currently_executing sst c = Some j1 ->
-             is_preemptible_prop sst j1 ->          
-  forall j2: job_id, can_run_on M (cluster_env sst) (full_env sst) j2 c ->
-                     is_not_blocked sst j2 ->
-                     job_is_not_task_blocked_on_coreE (core_env sst)
-                                             (cluster_env sst)
-                                             (job_env sst) c j2 ->  
-                     HrPrior M sst j2 j1 ->
-                     is_executing (core_env sst) j2.
-*)
 
 (* Basic conservation property: if no job is scheduled on a core, then
    all the jobs that are runnable on that core must be blocked, or

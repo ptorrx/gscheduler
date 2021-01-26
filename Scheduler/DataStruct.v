@@ -764,50 +764,8 @@ Record Model : Type := MM {
   }. 
 
 (**********************************************************************)
-(*
-(** TYPE ABBREVIATIONS for environments *)
-
-(* task environment *)
-Definition TEnv : Type := list (task_id * Task_info).
-
-(* job environment *)
-Definition JEnv : Type := list (job_id * Job_info).
-
-(* core environment *)
-Definition CEnv : Type := list (core_id * Core_info).
-
-(* resource environment *)
-Definition REnv : Type := list (res_id * Res_info).
-
-(* cluster environment *)
-Definition LEnv : Type := list (cluster_id * Cluster_info).
-
-(* pairing of job and task info *)
-Record FInfo : Type := FI {
-                            TInf : Task_info ;
-                            JInf : Job_info ;
-                         }.
-
-(* full job environment, combining job and task info *)
-Definition FEnv : Type := list (job_id * FInfo).
-
-(* full core environment, combining core and cluster info *)
-Definition PEnv : Type := list (core_id * (Cluster_info * Core_info)).
-*)
-(******************************************************************)
 
 (* Auxiliary functions for environments *)
-
-(*
-(* job id list, without duplicates *)
-Definition job_id_list (env: JEnv) : list job_id :=
-  nodupN (map fst env).
-
-(* return the cores in a given cluster *)
-Definition cluster2cores (lenv: LEnv) (l: cluster_id) : list core_id :=
-  match (findE lenv l) with
-  | Some x => cls_cores x | _ => nil end.
-*)
 
 (* for each job id, combines job and task info; defined only if both
    are *)
@@ -1071,27 +1029,4 @@ Definition schedulable_on_core (A: ArchPol)
            (x: job_id) : bool :=
   fenv_schedulable_on_core A lenv (mkFEnv tenv env) cenv ci x.
 
-(*
-(** Schedulable jobs *)
-
-(* partition out jobs that can run on core, are not task-blocked on
-   the core, and are not blocked *)
-Definition Part_schedulable_on_core (A: ArchPol) (lenv: LEnv)
-           (fenv: FEnv) (cenv: CEnv) (ci: core_id) :
-  FEnv * FEnv :=
-  partition (fun x =>
-               andb (andb (can_run_on_target A lenv fenv (fst x) ci)
-                          (task_not_blocked_on_core cenv lenv ci
-                                         (ji_task_id (JInf (snd x)))))
-                    (negb (blocked (JInf (snd x))))) fenv.  
-                 
-Definition schedulable_on_core (A: ArchPol)
-           (tenv: TEnv) (env: JEnv) (lenv: LEnv) (cenv: CEnv) (ci: core_id)
-           (x: job_id) : bool :=
-  let ls := map fst (fst (Part_schedulable_on_core
-                            A lenv (mkFEnv tenv env) cenv ci)) in
-  inList ls x.
-*)
-
-(********************************************************************)
 

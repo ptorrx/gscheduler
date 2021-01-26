@@ -55,36 +55,6 @@ Definition no_QI_in : Arrival_seq -> time -> Prop :=
 
 
 (******** Traces ***************************************************)
-(*
-Definition SchedStateUpdate 
-           (P: TPSpec) (JP: JPSpec) (A: ArchPol) (C: ClusterPol)
-           (cs: list core_id) (rs: list res_id) (t: time) 
-           (arvs: arvs_type) (larvs: larvs_type) :
-  SchedState -> SchedState := 
-Seq
-  (Seq 
-       (Seq (AM_main_seq JP arvs larvs t)
-            AM_TDMA_main_seq)
-       (Seq (QM_update_service cs)
-            (Seq (Seq (QM_update_rem_budget cs)
-                      (QM_preempt_and_update_enq JP cs))
-                 (Seq (Seq QM_update_task_priorities  (* not needed *) 
-                           (QM_update_job_priorities JP))
-                      (SM_gen_schedule P A C))))) 
-       (Seq (QM_preempt_blocked_and_completed cs)
-            (QM_delete_completed_jobs)).   
-*)
-
-(* TODO: preempt blocked, preempt and delete completed, eliminate
-pre-preemption, fix problem with designated_core *)
-
-(* SchedState -> SchedState := Seq (Seq (Seq (AM_main_seq JP arvs
- larvs t) AM_TDMA_main_seq) (QM_update_task_priorities)) (* not needed
- *) (* (QM_update_rem_budget cs))) *) (Seq (* Seq (Seq
- (LM_add_lock_reqs larvs) *) (QM_update_service cs) (*
- LM_delete_relings rs larvs) *) (* (Seq (LM_delete_relings rs larvs)
- (LM_main cs rs))) *) (Seq (QM_update_job_priorities JP)
- (SM_gen_schedule P A)).  *)
 
 Definition ModelFrameUpdate (M: Model) (F: ModelFrame) :
          RS1 ModelFrame :=
@@ -123,43 +93,13 @@ Inductive BuildSlice (arv: Arrival_seq) :
     BuildSlice arv n mf mf1 ->
    BuildSlice arv (n + 1) mf mf2.
 
-(*
-Inductive BuildSlice (arv: Arrival_seq) :
-  forall (n: duration) (mf1 mf2: ModelFrame), Prop :=
-| StartState : forall t mf, t = ModelTime mf ->
-                            QI_in arv t ->
-                            BuildSlice arv 0 mf mf
-| InnerState : forall n t ls1 ls2 mf mf1 mf2,
-    t = ModelTime mf1 ->
-    no_QI_in arv t ->
-    ls1 = jobs_in arv t ->
-    ls2 = res_int_in arv t ->
-    mf2 = MF (t + 1) (job_arrivals mf1 ++ [ls1])
-             (res_int_arrivals mf1 ++ [ls2]) (sched_state mf1) ->
-    BuildSlice arv n mf mf1 ->
-   BuildSlice arv (n + 1) mf mf2.
-*)
-
 Variant CompleteSlice (M: Model) (arv: Arrival_seq) :
   forall (s0: ModelFrame) (s2: RS1 ModelFrame), Prop :=
   | Build : forall n (mf1 mf2: ModelFrame) (rf3: RS1 ModelFrame),
     BuildSlice arv n mf1 mf2 ->
     rf3 = ModelFrameUpdate M mf2 ->
-    (* rf3 = OK1 mf3 -> *)
     QI_in arv (ModelTime mf2) ->
     CompleteSlice M arv mf1 rf3.
-(*
-  | ErrorSlice : forall n (mf1 mf2: ModelFrame) (rf3: RS1 ModelFrame),
-    BuildSlice arv n mf1 mf2 ->
-    rf3 = ModelFrameUpdate M mf2 ->
-    rf3 = Error _ _ None ->
-    QI_in arv (ModelTime mf2) -> 
-    CompleteSlice M arv mf1 rf3.  
-*)
-(*
-Definition m3 (M: Model) (arv: Arrival_seq) 
-  (s0 s2: ModelFrame) := RS1 (CompleteSlice M arv s0 s2).
-*)
 
 Definition slice_end_time_aux (x: RS1 ModelFrame) : time :=
   match x with
@@ -198,8 +138,7 @@ Inductive SliceSeq0 (M: Model) (arv: Arrival_seq) :
     s = slice_start M arv sl2 ->
     SliceSeq0 M arv sls2.
 
-(** Initialisation
-****************************************************)
+(** Initialisation ****************************************************)
 
 Definition init_Task_info (tsk: Task) : Task_info :=
   TKI tsk nil (fun _ => None) (fun _ => None).
@@ -248,20 +187,6 @@ Definition InitCompleteSlice (M: Model) (arv: Arrival_seq)
   let mf := InitModelFrame M
   in let mf1 := ModelFrameUpdate M mf
   in Build M arv 0 mf mf mf1 (InitBuildSlice M arv p) eq_refl p.             
-
-(*
-Definition InitCompleteSlice (M: Model) (arv: Arrival_seq)
-           (p: QI_in arv (ModelTime (InitModelFrame M))) :
-  RS1 (CompleteSlice M arv (InitModelFrame M)
-                (ModelFrameUpdate M (InitModelFrame M))) :=
-  let mf := InitModelFrame M
-  in let mf1 := ModelFrameUpdate M mf
-     in match mf1 with
-     | OK _ _ _ mf3 =>     
-       Build M arv 0 mf mf mf3 (InitBuildSlice M arv p) eq_refl p
-     | _ => Error _ _ None
-     end.             
-*)
 
 Definition InitSlice (M: Model) (arv: Arrival_seq)
            (p: QI_in arv (ModelTime (InitModelFrame M))) :

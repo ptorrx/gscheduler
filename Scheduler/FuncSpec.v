@@ -432,18 +432,6 @@ Definition QM_preempt_out_of_budget (JP: JPSpec) (cs: list core_id)
                     : SM0 :=
   SST_jenv_cenv_update (IQM_preempt_and_update_enq JP cs).
 
-(*
-Definition QM_preempt_out_of_budget (JP: JPSpec) (cs: list core_id) 
-                    : SM0 :=
-  fun sst => match sst with
-             | SST x1 env0 cenv0 x4 x5 x6 x7 x8 =>
-               let w := (IQM_preempt_and_update_enq JP x6 cenv0 env0 cs) in
-               match w with
-               | OK _ _ _ (w1, w2) =>  
-                            Ret0 (SST x1 w2 w1 x4 x5 x6 x7 x8)
-               | _ => Error1
-               end end. 
-*)
 
 (******** TDMA budget manager ***************************************)
 (*
@@ -1177,13 +1165,9 @@ Definition SchedStateUpdate
 
 
 (*******************************************************************)
-(*******************************************************************)
 (* NOT INTEGRATED *)
-(*** MIGRATION *)
-(* auxiliary function for cluster migration manager *)
 
 (** Migration manager **********************************************)
-(* not integrated *)
 
 (* concrete application of the balancing policiy P *)
 Definition CM_cluster_migrate (P: ClusterMigrPol) :
@@ -1202,67 +1186,7 @@ Definition CM_core_migrate (P: CoreMigrPol) :
                                          (mcores sst) (mtasks sst)  
                in SST x1 je1 x3 x4 x5 x6 x7 x8 end. 
 
-
-(*
-CORE MIGRATION functions: 
-
-(* plain association of cores to jobs, based on designated_core *)
-Definition CoreMap (env: JEnv) :
-  list (core_id * (task_id * job_id)) :=
-  map (fun x =>
-         (designated_core (snd x), (ji_task_id (snd x), fst x))) env.
-
-(* maps tasks to their core clusters *)
-Definition TaskCores (tenv: TEnv) : list (task_id * list cluster_id) :=
-  mapE clusters tenv.
-
-(* current assignment of cores to job, based on designated_core *)
-Definition CoreAssgn (env: JEnv) : list (job_id * (task_id * core_id)) :=
-  mapE (fun x => (ji_task_id x, designated_core x)) env.
-
-(* gives the list of jobs of each tasks scheduled on a core *)
-Definition SCoreEnv (env: JEnv) (cs: list core_id) (ts: list task_id) : 
-  list (core_id * list (task_id * list job_id)) :=
-  collectE2 (collectE cs (CoreMap env)) ts.
-*)
-
-(*
-(* gives the number of jobs of each tasks scheduled on a core *)
-Definition CoreCount (env: JEnv) (cs: list core_id) (ts: list task_id) :
-   list (core_id * list (task_id * nat)) :=
-  countE2 (SCoreEnv env cs ts).
-
-(* specialization of the core balancing policy *)
-Definition CoreReAssgn (P: CorePol) (tenv: TEnv) (env: JEnv)
-           (cs: list core_id) (ts: list task_id) :
-  job_id -> option core_id :=
-  P (TaskCores tenv) (CoreCount env cs ts) (CoreAssgn env).
-
-(* migrate jobs according to partial policy f (currently not used) *)
-Definition AbsCoreMigrate (env: JEnv)
-           (f: job_id -> option core_id) : JEnv :=
-  let g := (fun x => match (f x, findE env x) with
-                    | (Some y, Some (JFI x1 x2 (SFI _ w1 w2) x4 x5 x6)) =>
-                         Some (JFI x1 x2 (SFI y w1 w2) x4 x5 x6)
-                    | _ => None end) in       
-  opt_mapE g env.
-
-(* concrete application of the balancing policiy P *)
-Definition CoreMigrate (P: CorePol) (tenv: TEnv) (env: JEnv)
-           (cs: list core_id) (ts: list task_id) : JEnv :=
-  AbsCoreMigrate env (CoreReAssgn P tenv env cs ts).
-
-
-Definition CM_core_migrate (P: CorePol) :
-  SchedState -> SchedState :=
-  fun sst => match sst with
-             | SST x1 je0 x3 x4 x5 x6 x7 x8 =>
-       let je1 := CoreMigrate P x1 je0 (mcores sst) (mtasks sst) in         
-               SST x1 je1 x3 x4 x5 x6 x7 x8 end. 
-*)
-
 (******* Designated core update ************************************)
-(* NOT INTEGRATED *)
 
 Definition update_des_core (c: core_id) (ji: Job_info) : Job_info :=
   match ji with
@@ -1354,6 +1278,11 @@ Definition part_idle_cores (cenv: CEnv)  : CEnv * CEnv :=
   partition (fun x => match (ci_job (snd x)) with
                       | Some _ => false | None => true end) cenv.
 
+(* partition any environment into blocked and not *)
+Definition Part_blocked (fenv: FEnv) : FEnv * FEnv :=
+  partition (fun x => blocked (JInf (snd x))) fenv.
+
+
 (**********************************************************************)
 
 (* reorder the cores, by putting the idle ones first (these includes those
@@ -1363,10 +1292,7 @@ Definition reorder_cores (cenv: CEnv) : CEnv :=
   fst pcs ++ snd pcs.     
 
 (**********************************************************************)
-
-(* partition any environment into blocked and not *)
-Definition Part_blocked (fenv: FEnv) : FEnv * FEnv :=
-  partition (fun x => blocked (JInf (snd x))) fenv.
+(*******************************************************************)
 
 (*
 Definition Part_can_run_on_core (A: ArchPol) (lenv: LEnv)

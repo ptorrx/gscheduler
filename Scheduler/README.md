@@ -3,11 +3,15 @@
 
 AuxLib: generic library functions
 
-FuncSpec: functional specification of the scheduler
+DataStruct: the basic datastructures used by the scheduler
+
+FuncSpec: the functional specification of the scheduler
 
 Traces: the scheduler traces
 
-Soundness: scheduler correctness and relation with Prosa
+Soundness: the speicification of scheduler correctness
+
+ProsaInter: the interface with Prosa
 
 ## General idea. SKIDS is a functional specification of a generic
    multicore scheduler that can be parametrized with different
