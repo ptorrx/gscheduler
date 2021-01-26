@@ -10,6 +10,7 @@ Definition instant : Type := time.
 Definition duration : Type := time.
 
 Definition cluster_id := nat.
+Definition affinity_id := nat.
 Definition core_id := nat.
 Definition res_id := nat.
 Definition task_id := nat.
@@ -74,6 +75,13 @@ Record BaseJob : Type := BJ {
 Record Cluster : Type := {
   cluster_cores : list core_id ;
   cluster_tasks : list task_id ;
+  
+  cluster_affinities : list affinity_id ;
+  affinity_map : core_id -> affinity_id ;
+  affinity_tasks : affinity_id -> list task_id ;
+  
+  affinity_cores : affinity_id -> list core_id :=
+    fun a => filter (fun c => Nat.eqb (affinity_map c) a) cluster_cores ;
 }.                            
 
 (* NOTE: there are two variants of partitioned scheduling with respect
@@ -124,8 +132,10 @@ Variant Event : Type := QI : forall (t: instant), Event
 Record Job : Type := J3 {
   arrival_time : instant ;
   arrival_core : core_id ;
-  base_job : BaseJob ;                            
-  }.
+  base_job : BaseJob ;
+
+  j_task_id : task_id := job_task base_job ;
+}.
 
 (* Prosa-style arrival sequence (enhanced with locking events) *)
 Definition Arrival_seq : Type := time -> list Event.
@@ -359,32 +369,23 @@ Record Lock_info : Type := LFI {
   (* 3: lock use history - needed for consistency checking, currently
      not used. *)
   li_crs_history : history_type ;
-
-  (* computed *)
-(*  li_blocked : bool := match (snd li_lock_reqs) with
-            | nil => false
-            | _ => true end ;
-*)
-(*  
-  li_has_locks : bool := match li_held_locks with
-            | nil => false
-            | _ => true end ;
-*)
   }.                               
 
 (* scheduling manager info *)
 Record Sched_info : Type := SFI {
   (* 1: core on which the job is either arrived, or on which it needs
         to start execution; only used to forbid job-level migration *)
-  si_designated_core : core_id ;
+  si_assigned_core : core_id ;  
+                                
+  si_affinity : affinity_id ;
 
-  (* 2: cluster to which the job is assigned *)
+  (* 3: cluster to which the job is assigned *)
   si_designated_cluster : cluster_id ;
     
-  (* 3: job priority, as used with job-based policies *)
-  si_job_priority : option nat ; 
-
-  (* 4: full job budget, as used with RR *)
+  (* 4: job priority, as used with job-based policies *)
+  si_job_priority : option nat ;
+  
+  (* 5: full job budget, as used with RR *)
   si_job_budget : option duration ;  
   }.                              
 
@@ -407,7 +408,7 @@ Record Task_dep_info : Type := TDI {
   td_cost : duration ;                  (* 2 *) 
 
   td_np_slices : list (time * time) ;   (* 3 *)
-  td_crt_secs : list (sec_id * CSec) ;  (* 4 *) 
+  td_crt_secs : list (sec_id * CSec) ;  (* 4 *)
   }.
 
 (* Job extended with scheduling info *)
@@ -428,18 +429,34 @@ Record Job_info : Type := JFI {
   (* 5: TIME MANAGER *)
   time_info : Time_info ; 
   
-  (* 6:: INFO DEPENDING ON TASK ENVIRONMENT *)
+  (* 6: INFO DEPENDING ON TASK ENVIRONMENT *)
   td_info : Task_dep_info ;
+
+  (* 7: SCHEDULING AND LOCK MANAGER *)
+  crs_sched_info : option Sched_info ;
   
   (** DERIVED *)
   (* scheduling manager *)
-  designated_core : core_id := si_designated_core sched_info ;
-
-  designated_cluster : cluster_id := si_designated_cluster sched_info ;
+  assigned_core : core_id := match crs_sched_info with
+                             | Some x => si_assigned_core x
+                             | None => si_assigned_core sched_info end ;  
   
-  job_priority : option nat := si_job_priority sched_info ; 
+  affinity : affinity_id := match crs_sched_info with
+                            | Some x => si_affinity x
+                            | None => si_affinity sched_info end ;
 
-  job_budget : option duration := si_job_budget sched_info ;  
+  designated_cluster : cluster_id :=
+    match crs_sched_info with
+    | Some x => si_affinity x
+    | None => si_designated_cluster sched_info end ;
+  
+  job_priority : option nat := match crs_sched_info with
+                               | Some x => si_job_priority x
+                               | None => si_job_priority sched_info end; 
+
+  job_budget : option duration := match crs_sched_info with
+                                  | Some x => si_job_budget x
+                                  | None => si_job_budget sched_info end ;  
 
   (* time manager *)
   last_ready : option instant := tm_last_ready time_info ;
@@ -491,7 +508,10 @@ Record Job_info : Type := JFI {
   just_arrived : bool := Nat.eqb service 0 ;
 
   resource_reqs : list res_id :=
-               map_csec_to_locks crt_secs (snd lock_reqs) ;
+    map_csec_to_locks crt_secs (snd lock_reqs) ;
+
+  entry_locks : sec_id -> list res_id :=
+                    csec_to_locks crt_secs ;  
   }.
 
 (*******************************************************************)
@@ -528,13 +548,13 @@ Definition PEnv : Type := list (core_id * (Cluster_info * Core_info)).
 (******************************************************************)
 
 (*** Auxiliary extraction functions *)
-
+(*
 Definition job_info_task_id (ji: Job_info) : task_id := 
            job_task (base_job (job ji)).
 
 Definition tjob_task_id (ji: Job) : task_id := 
            job_task (base_job ji).
-
+*)
 (*** Auxiliary functions for environments *)
 
 (* job id list, without duplicates *)
@@ -629,6 +649,23 @@ Definition mk_state_task_priority (TP: TPSpec) :
 
 (*** ARCHITECTURAL POLICIES ******************************************)
 
+(* defines the cores on which a job can run - either those determined 
+   by the cluster information associated with the task, or the designated 
+   core associated with the job *)
+Definition job_target_cores (lenv: LEnv) (fenv: FEnv) 
+           (j: job_id) : list core_id :=
+  match (findE fenv j) with
+  | Some fi => let ji := JInf fi
+               in let a := affinity ji                
+               in let l := designated_cluster ji                
+                  in match (findE lenv l) with
+                     | Some x => affinity_cores (cluster x) a
+                     | _ => nil end
+  | _ => nil end.                     
+                                              
+
+(*
+
 (* CLSTR: clustered - a generalisation of global and partitioned
 (global: clusters include all cores; partitioned: clusters are
 singletons). DSCAS (partitioned): designated core assignment, the core
@@ -656,7 +693,7 @@ Definition arch_target_cores (A: APol) (lenv: LEnv) (fenv: FEnv)
                   (* match (designated_core (JInf fi)) with
                           | Some x => [x] | _ => nil end end *)
   | _ => nil end.               
-
+*)
 
 (*** CLUSTER PRIORITY POLICIES *****************************************)
 
@@ -695,26 +732,26 @@ Definition TargetReAssgn (gg: TEnv -> list (task_id * list nat))
 Definition SFI_cluster_update (si: Sched_info)
            (x: cluster_id) : Sched_info :=
   match si with
-  | SFI z1 z2 z3 z4 => SFI z1 x z3 z4 end.
+  | SFI z1 z2 z3 z4 z5 => SFI z1 z2 x z4 z5 end.
 
 Definition SFI_core_update (si: Sched_info)
            (x: core_id) : Sched_info :=
   match si with
-  | SFI z1 z2 z3 z4 => SFI x z2 z3 z4 end.  
+  | SFI z1 z2 z3 z4 z5 => SFI x z2 z3 z4 z5 end.  
 
 (* migrate jobs according to partial policy f (currently not used) *)
 Definition AbsTargetMigrate (hh: Sched_info -> nat -> Sched_info)
            (env: JEnv) (f: job_id -> option nat) : JEnv :=
   let g := (fun x => match (f x, findE env x) with
-                    | (Some y, Some (JFI x1 x2 x3 x4 x5 x6)) =>
-                         Some (JFI x1 x2 (hh x3 y) x4 x5 x6)
+                    | (Some y, Some (JFI x1 x2 x3 x4 x5 x6 x7)) =>
+                         Some (JFI x1 x2 (hh x3 y) x4 x5 x6 x7)
                     | _ => None end) in       
   opt_mapE g env.
 
 Definition ClusterReAssgn := TargetReAssgn TaskClusters designated_cluster.
 
 Definition CoreReAssgn (lenv: LEnv) :=
-             TargetReAssgn (TaskCores lenv) designated_core.
+             TargetReAssgn (TaskCores lenv) assigned_core.
 
 (* concrete application of the balancing policiy P *)
 Definition ClusterMigrate (P: ClusterMigrPol) (tenv: TEnv) (env: JEnv)
@@ -739,7 +776,7 @@ Record Model : Type := MM {
   model_job_pol : JPSpec ;                         
   model_cluster_migr_pol : ClusterMigrPol ;
   model_core_migr_pol : CoreMigrPol ;
-  model_arch_pol : ArchPol ;
+(*  model_arch_pol : ArchPol ; *)
   model_cluster_pol : ClusterPol ;
 
   (* 7: core list *)
@@ -989,44 +1026,52 @@ Definition executing (lenv: LEnv) (cenv: CEnv) (j: job_id) : bool :=
 
 
 (** Core-runnable jobs *)
-                            
-Definition can_run_on_target (A: ArchPol) (lenv: LEnv) (fenv: FEnv) 
+
+Definition can_run_on_target (lenv: LEnv) (fenv: FEnv) 
+           (j: job_id) (c: core_id) : bool :=
+    match findE fenv j with
+    | None => false
+    | Some fi => inList (job_target_cores lenv fenv j) c end.
+
+(*
+Definition can_run_on_target (lenv: LEnv) (fenv: FEnv) 
            (j: job_id) (c: core_id) : bool :=
   match A with
   | AP b0 bN =>
-    let f := fun x => inList (arch_target_cores x lenv fenv j) c in
+    let f := fun x => inList (job_target_cores x lenv fenv j) c in
     match findE fenv j with
     | None => false
     | Some fi => if (just_arrived (JInf fi))
                  then f b0 else f bN end end.
+*)
 
-Definition can_run_on (M: Model) (lenv: LEnv) (fenv: FEnv) 
+Definition can_run_on (lenv: LEnv) (fenv: FEnv) 
            (j: job_id) (c: core_id) : bool :=
-  can_run_on_target (model_arch_pol M) lenv fenv j c. 
+  can_run_on_target lenv fenv j c. 
 
 
 (** Schedulable jobs *)
 
 (* the given job can run on the given core, is not task-blocked there,
    and it is not blocked (closely related to Prosa JobReady) *)
-Definition finfo_schedulable_on_core (A: ArchPol) (lenv: LEnv)
+Definition finfo_schedulable_on_core (lenv: LEnv)
            (fenv: FEnv) (cenv: CEnv) (ci: core_id) 
            (x: job_id * FInfo) : bool := 
-  andb (andb (can_run_on_target A lenv fenv (fst x) ci)
+  andb (andb (can_run_on_target lenv fenv (fst x) ci)
              (task_not_blocked_on_core cenv lenv ci
                                          (ji_task_id (JInf (snd x)))))
              (negb (blocked (JInf (snd x)))).                
   
-Definition fenv_schedulable_on_core (A: ArchPol) (lenv: LEnv)
+Definition fenv_schedulable_on_core (lenv: LEnv)
            (fenv: FEnv) (cenv: CEnv) (ci: core_id) 
            (i: job_id) : bool :=
   match (findE fenv i) with
-  | Some x => finfo_schedulable_on_core A lenv fenv cenv ci (i, x)
+  | Some x => finfo_schedulable_on_core lenv fenv cenv ci (i, x)
   | _ => false end.                                     
 
-Definition schedulable_on_core (A: ArchPol)
+Definition schedulable_on_core 
            (tenv: TEnv) (env: JEnv) (lenv: LEnv) (cenv: CEnv) (ci: core_id)
            (x: job_id) : bool :=
-  fenv_schedulable_on_core A lenv (mkFEnv tenv env) cenv ci x.
+  fenv_schedulable_on_core lenv (mkFEnv tenv env) cenv ci x.
 
 
