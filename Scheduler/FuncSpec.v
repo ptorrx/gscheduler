@@ -899,7 +899,8 @@ Definition SortedClusters (P: ClusterPol) (lenv: LEnv) : list cluster_id :=
 
 (******** Generalised scheduling *************************************)
 
-(* updates the job environment, by updating Lock_info for job j,
+(* TO BE REVISED.
+   updates the job environment, by updating Lock_info for job j,
    implicitly assuming the lock requests for rs at time t can be
    satisfied *)
 Definition update_blocking (env: JEnv) (i: job_id) (t: time)
@@ -913,7 +914,8 @@ Definition update_blocking (env: JEnv) (i: job_id) (t: time)
     (* error (silent! FIXED): i not in environment *)           
   | None => Error1 (* env *) end.
 
-(* updates the resource environment with a locking by i for r at t;
+(* TO BE REVISED.
+   updates the resource environment with a locking by i for r at t;
    returns None if r is already locked by another job *)
 Definition update_res_env1 (i: job_id) (t: time) (r: res_id) (renv: REnv) :
   RS1 (option REnv) :=
