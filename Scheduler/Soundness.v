@@ -115,7 +115,7 @@ Definition HrPrior (M: Model) (sst: SchedState) (c: cluster_id)
   forall (fi1 fi2: FInfo), (m1 = Some fi1) -> (m2 = Some fi2) ->
               DHEqPrior (model_task_pol M) c (j1, fi1) (j2, fi2) = true.
   
-(* at the end of the scheduling cycle, every scheduled job is pending,
+(* At the end of the scheduling cycle, every scheduled job is pending,
    runnable w.r.t to the cluster it is scheduled on, it is neither
    blocked nor task-blocked *)
 Definition SchedState_safe (M: Model) (sst: SchedState) : Prop :=
@@ -128,11 +128,11 @@ Definition SchedState_safe (M: Model) (sst: SchedState) : Prop :=
 (* The scheduler cycle-end state is correct from the point of view of
    scheduling: each scheduled job, if preemptible, has higher priority
    than all the ready jobs which are runnable in the same cluster and
-   are not running. This is expressed by contraposing: if a job is
-   ready and runnable in the cluster, and it has higher priority than
-   the given, preemptible on, then it is executing.  Notice that (by
-   our definitions) every job is instantly preemptible at the start of
-   its execution. *)
+   are not running. This is expressed in a contraposed form: if a job
+   is ready and runnable in the cluster, it is not blocked, and it has
+   higher priority than the given, preemptible on, then it is
+   executing.  Notice that by our definitions every job is instantly
+   preemptible at the start of its execution. *)
 Definition SchedState_correct (M: Model) (sst: SchedState) : Prop :=
   forall l: cluster_id, is_a_cluster sst l ->
   forall c: core_id, is_a_core_in_cluster sst c l ->                       
@@ -144,9 +144,10 @@ Definition SchedState_correct (M: Model) (sst: SchedState) : Prop :=
       HrPrior M sst l j2 j1 ->
       is_executing sst j2.
 
-(* Basic conservation property: if no job is scheduled on a core, then
-   all the jobs that are runnable on that core must be blocked, or
-   task_blocked. *)
+(* Weak work conservation property, that needs to hold for the
+   cycle-end state: if no job is scheduled on a core (i.e. the core is
+   idle), then all the jobs that are nominally runnable on that core
+   must be blocked, or task_blocked. *)
 Definition SchedState_wconserv (M: Model) (sst: SchedState) : Prop :=
   forall c: core_id, is_a_core sst c ->
                      is_idle sst c ->
@@ -157,9 +158,11 @@ Definition SchedState_wconserv (M: Model) (sst: SchedState) : Prop :=
                     \/ is_executing sst j.
 
 (* The correctness statement for the scheduler: every scheduler state
-in the trace is correct and work conserving. This definition should be
-provable as a theorem. Since the scheduler state is preserved through
-the slice, it suffices to consider one for each. *)
+   in the trace is correct and weakly work conserving. This definition
+   should be provable as a theorem. Since the cycle-end state of the
+   scheduler is preserved through the slice, it suffices to consider
+   each cycle-end state. On the other hand, during the scheduling
+   process, the state might well break the invariant. *)
 Definition Correctness (M: Model) (arv: Arrival_seq)
            (sls: list (Slice M arv))
            (p: SchedTrace M arv sls) : Prop :=
