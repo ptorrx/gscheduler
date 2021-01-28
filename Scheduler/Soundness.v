@@ -76,7 +76,7 @@ Definition is_task_blocked_on_core (sst: SchedState)
 
 Definition is_nominally_runnable_on_core (M: Model) (sst: SchedState)
            (j: job_id) (c: core_id) : Prop :=
-  can_run_on M (cluster_env sst) (full_env sst) j c = true.                                        
+  can_run_on (cluster_env sst) (full_env sst) j c = true.                                        
 Definition is_runnable_on_core (M: Model) (sst: SchedState)
            (j: job_id) (c: core_id) : Prop :=
   is_nominally_runnable_on_core M sst j c 

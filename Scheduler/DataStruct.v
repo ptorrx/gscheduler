@@ -77,11 +77,8 @@ Record Cluster : Type := {
   cluster_tasks : list task_id ;
   
   cluster_affinities : list affinity_id ;
-  affinity_map : core_id -> affinity_id ;
-  affinity_tasks : affinity_id -> list task_id ;
-  
-  affinity_cores : affinity_id -> list core_id :=
-    fun a => filter (fun c => Nat.eqb (affinity_map c) a) cluster_cores ;
+  cluster_affinity_map : core_id -> affinity_id ;
+  cluster_affinity_tasks : affinity_id -> list task_id ;
 }.                            
 
 (* NOTE: there are two variants of partitioned scheduling with respect
@@ -280,6 +277,14 @@ Record Cluster_info : Type := CLS {
 
   cls_cores : list core_id := cluster_cores cluster ;
   cls_tasks : list task_id := cluster_tasks cluster ;
+
+  affinities : list affinity_id := cluster_affinities cluster ;
+  affinity_map : core_id -> affinity_id := cluster_affinity_map cluster ;
+  affinity_tasks : affinity_id -> list task_id :=
+    cluster_affinity_tasks cluster ;
+  
+  affinity_cores : affinity_id -> list core_id :=
+    fun a => filter (fun c => Nat.eqb (affinity_map c) a) cls_cores ;  
 }.                            
 
 (* exec data: used to identify what is executing, job id and task id,
@@ -411,6 +416,13 @@ Record Task_dep_info : Type := TDI {
   td_crt_secs : list (sec_id * CSec) ;  (* 4 *)
   }.
 
+
+(* locking protocol priority stack *)
+Inductive LPPS := PSNil
+                  | PSBoost (s: Sched_info) (k: LPPS)
+                  | PSInherit (j: job_id) (s: Sched_info) (k: LPPS).
+
+
 (* Job extended with scheduling info *)
 Record Job_info : Type := JFI {
   (* 1: immutable job data *)
@@ -433,30 +445,35 @@ Record Job_info : Type := JFI {
   td_info : Task_dep_info ;
 
   (* 7: SCHEDULING AND LOCK MANAGER *)
-  crs_sched_info : option Sched_info ;
+  crs_sched_info : LPPS ;
   
   (** DERIVED *)
   (* scheduling manager *)
   assigned_core : core_id := match crs_sched_info with
-                             | Some x => si_assigned_core x
-                             | None => si_assigned_core sched_info end ;  
+                             | PSBoost x _ => si_assigned_core x
+                             | PSInherit _ x _ => si_assigned_core x   
+                             | PSNil => si_assigned_core sched_info end ;  
   
   affinity : affinity_id := match crs_sched_info with
-                            | Some x => si_affinity x
-                            | None => si_affinity sched_info end ;
+                            | PSBoost x _ => si_affinity x
+                            | PSInherit _ x _ => si_affinity x
+                            | PSNil => si_affinity sched_info end ;
 
   designated_cluster : cluster_id :=
     match crs_sched_info with
-    | Some x => si_affinity x
-    | None => si_designated_cluster sched_info end ;
+    | PSBoost x _ => si_designated_cluster x
+    | PSInherit _ x _ => si_designated_cluster x   
+    | PSNil => si_designated_cluster sched_info end ;
   
   job_priority : option nat := match crs_sched_info with
-                               | Some x => si_job_priority x
-                               | None => si_job_priority sched_info end; 
+                               | PSBoost x _ => si_job_priority x
+                               | PSInherit _ x _ => si_job_priority x
+                               | PSNil => si_job_priority sched_info end; 
 
   job_budget : option duration := match crs_sched_info with
-                                  | Some x => si_job_budget x
-                                  | None => si_job_budget sched_info end ;  
+                                  | PSBoost x _ => si_job_budget x
+                                  | PSInherit _ x _ => si_job_budget x
+                                  | PSNil => si_job_budget sched_info end ;  
 
   (* time manager *)
   last_ready : option instant := tm_last_ready time_info ;
@@ -609,27 +626,27 @@ Definition TargetCount (ff: Job_info -> nat) (env: JEnv)
 
 (* task scheduling policies; TDMA requires clusters *)
 Variant TPSpec := TDMA (bdg: cluster_id -> option duration)
-                 | FP (prt: task_id -> core_id -> option nat)
+                 | FP (prt: task_id -> cluster_id -> option nat)
                  | NoTP.
 
 (* job scheduling policies *)
 Variant JPSpec := FCFS | EDF
-                 | LLF | RR (bdg: task_id -> core_id -> option duration). 
+                 | LLF | RR (bdg: task_id -> cluster_id -> option duration). 
 
 (* wrappers and auxiliary definitions *)
 
-Definition No2Map : task_id -> core_id -> option nat := fun _ _ => None.
+Definition No2Map : task_id -> cluster_id -> option nat := fun _ _ => None.
 
 Definition NoMap : nat -> option nat := fun _ => None.
 
 (* includes task policy info and clustering info *)
 Record TaskPolicy := TSP {
-       task_priority_asgnm : task_id -> core_id -> option nat ;
+       task_priority_asgnm : task_id -> cluster_id -> option nat ;
        task_budget_asgnm : cluster_id -> option nat ;
        init_active_tasks : cluster_id -> list task_id ;
 }.       
 
-Definition NoTaskPolicy (fc: core_id -> list task_id) :
+Definition NoTaskPolicy (fc: cluster_id -> list task_id) :
   TaskPolicy := TSP No2Map NoMap fc.
 
 (* includes job policy info *)
@@ -640,7 +657,7 @@ Record JobPolicy := JSP {
 
 (* defines the task priority in the scheduler state *)
 Definition mk_state_task_priority (TP: TPSpec) :
-  task_id -> core_id -> option nat :=
+  task_id -> cluster_id -> option nat :=
     match TP with
     | TDMA _ => fun _ _ => Some 1   (* check whether neeeded *)
     | FP prt => prt
@@ -659,7 +676,7 @@ Definition job_target_cores (lenv: LEnv) (fenv: FEnv)
                in let a := affinity ji                
                in let l := designated_cluster ji                
                   in match (findE lenv l) with
-                     | Some x => affinity_cores (cluster x) a
+                     | Some x => affinity_cores x a
                      | _ => nil end
   | _ => nil end.                     
                                               
@@ -716,6 +733,7 @@ Definition MigrPol (T: Type) : Type :=
     job_id -> option T.
 
 Definition ClusterMigrPol := MigrPol cluster_id.
+Definition AffinityMigrPol := MigrPol affinity_id.
 Definition CoreMigrPol := MigrPol core_id.
 
 (* trivial core valancing policy *)
@@ -776,6 +794,7 @@ Record Model : Type := MM {
   model_job_pol : JPSpec ;                         
   model_cluster_migr_pol : ClusterMigrPol ;
   model_core_migr_pol : CoreMigrPol ;
+  model_lock_protocol : bool ; 
 (*  model_arch_pol : ArchPol ; *)
   model_cluster_pol : ClusterPol ;
 
@@ -787,10 +806,14 @@ Record Model : Type := MM {
   model_task_env : Envr Task ;
   model_resource_env : Envr Resource ;
 
-  (* 11: maps cores to clusters *)
-  model_core2cluster : core_id -> cluster_id ;
+  (* 11 - 12: maps cores to clusters and affinities *)
+  model_core2affinity : core_id -> affinity_id ;
+  model_affinity2cluster : affinity_id -> cluster_id ;
   
   (* computed *)
+  model_core2cluster : core_id -> cluster_id :=
+    fun x => model_affinity2cluster (model_core2affinity x) ;
+  
   model_cores : list core_id := nodupN model_core_list ;
   model_clusters : list cluster_id := nodupN (map fst model_cluster_env) ;
   model_tasks : list task_id := nodupN (map fst model_task_env) ;
