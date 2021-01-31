@@ -80,10 +80,12 @@ Record SchedState : Type := SST {
     mk_state_task_priority task_pspec ;
 
 (* lock requests *)  
-  lock_req_queue : lrqq_type := mk_lock_req_queue full_env ; 
+(*  lock_req_queue : lrqq_type := mk_lock_req_queue full_env ; *)
 
 (* job id list *)
   job_ids : list job_id := nodupN (map fst job_env) ;
+
+  prev_time : time := SchedTime - LastSlice ;
 }.
 
 
@@ -328,7 +330,7 @@ Definition init_job_entry (P: JPSpec)
   let tid := j_task_id tj in
   let c := arrival_core tj in
   let mt := findE tenv tid in
-  let li := LFI (None, nil) nil (nil, nil) in
+  let li := LFI None nil (HS nil nil) in
   let fbf := match P with
              | RR bdg => bdg
              | _ => fun _ _ => None end in              
@@ -610,53 +612,90 @@ Definition QM_update_service (cs: list core_id) : SM0 :=
 
 (*** adding lock requests *********************************************)
 
-(* TODO: need to update the access history *)
-Definition add_lock_reqs (larvs: larvs_type) 
-           (j: job_id) (ji: Job_info) : Job_info :=
-  match ji with 
-  | JFI x1 x2 x3 (LFI _ w2 w3) x5 x6 x7 =>
-    let nlrs := new_lock_reqs larvs j in
-         JFI x1 x2 x3 (LFI nlrs w2 w3) x5 x6 x7 end. 
+Definition instr_lock_reqs (x: option (time * list ReqMs))
+           (prev_t: time) (serv: duration) :
+  option (list ReqMs * (time * duration)) :=
+  match x with
+  | Some w => let t0 := fst w
+              in let d1 := t0 - prev_t
+              in let d2 := serv + d1                                
+                 in Some (snd w, (t0, d2)) 
+  | _ => None end.                       
 
-Definition ILM_add_lock_reqs (env: JEnv) (larvs: larvs_type) :
+Definition add_to_history (h: History)
+           (x: option (list ReqMs * (time * duration))) : History := 
+  match (x, h) with
+  | (Some w, HS a1 a2) => HS (w :: a1) a2    
+  | _ => h end.  
+
+(* FIXED: need to update the access history *)
+Definition add_lock_reqs (larvs: larvs_type)
+           (prev_t: time) (j: job_id) (ji: Job_info) : Job_info :=
+  let nlrs := new_lock_reqs larvs j
+  in let nlrs1 := instr_lock_reqs nlrs prev_t (service ji)       
+  in match ji with 
+     | JFI x1 x2 x3 (LFI _ w2 w3) x5 x6 x7 =>
+          JFI x1 x2 x3 (LFI nlrs1 w2 (add_to_history w3 nlrs1)) x5 x6 x7 end. 
+
+(*
+Definition add_lock_reqs (larvs: larvs_type) (t: time)
+           (j: job_id) (ji: Job_info) : Job_info :=
+  let nlrs := new_lock_reqs larvs j
+  in let t0 := fst (snd nlrs)                          
+  in let nlrs1 := match t0 with
+                  | Some t1 =>
+                    let d1 := service ji + t1
+                    in (Some d1, nlrs)
+                  | _ => (None, nlrs)
+                  end          
+                  in match ji with 
+                     | JFI x1 x2 x3 (LFI _ w2 w3) x5 x6 x7 =>
+                       let (fst nlrs1) with
+                       | Some _ =>         
+                           JFI x1 x2 x3 (LFI nlrs w2 w3) x5 x6 x7 end. 
+*)
+
+Definition ILM_add_lock_reqs (env: JEnv) (larvs: larvs_type)
+    (prev_t: time) :
   JEnv :=
-  map (fun x => (fst x, add_lock_reqs larvs (fst x) (snd x))) env.
+  map (fun x => (fst x, add_lock_reqs larvs prev_t (fst x) (snd x))) env.
 
 (* computes the service received during the last slice; if the job has
    queued a request, we assume it has not been receiving service since
    then
    TODO: need to check whether the job has already all the locks 
  *)
-Definition compute_rec_service1 
-           (cur_t sl_dur: time) (pt: option time) : time :=
+Definition compute_rec_service1 {T} (pt: option (time * T))
+           (prev_t sl_dur: time) : time :=
   match pt with
   | None => sl_dur
-  | Some x => sl_dur - (cur_t - x) 
+  | Some x => (fst x) - prev_t 
   end.            
 
 Definition compute_core_rec_service (larvs: larvs_type)
-           (cur_t sl_dur: time) (ci: Core_info): Core_info :=
+           (prev_t sl_dur: time) (ci: Core_info): Core_info :=
   match ci with
   | CFI x1 x2 (TJI j t) _ =>
     match j with
     | None => ci
-    | Some i => let pt := (fst (new_lock_reqs larvs i)) in 
-                let nb := compute_rec_service1 cur_t sl_dur pt in
+    | Some i => let pt := new_lock_reqs larvs i in 
+                let nb := compute_rec_service1 pt prev_t sl_dur in
                 CFI x1 x2 (TJI j t) nb end end.
 
 Definition ILM_compute_core_rec_service (larvs: larvs_type)
-           (cur_t sl_dur: time) (cenv: CEnv) : CEnv :=
-  map (fun x => (fst x, compute_core_rec_service larvs cur_t sl_dur
+           (prev_t sl_dur: time) (cenv: CEnv) : CEnv :=
+  map (fun x => (fst x, compute_core_rec_service larvs prev_t sl_dur
                                                             (snd x))) cenv.
 
 (* 1. adding new lock requests to the lock request queue 
       and updating core received service *)
 Definition LM_add_lock_reqs (larvs: larvs_type) : SM0 :=
   fun sst => match sst with
-         | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-           Ret0 (SST x1 (ILM_add_lock_reqs x2 larvs)
-               (ILM_compute_core_rec_service larvs x6 x7 x3)
-               x4 x5 x6 x7 x8) end. 
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+               let t := prev_time sst 
+           in Ret0 (SST x1 (ILM_add_lock_reqs x2 larvs t)
+                   (ILM_compute_core_rec_service larvs t x7 x3)
+                                                 x4 x5 x6 x7 x8) end. 
 
 
 (******* Delete resource lockings ***************************************)

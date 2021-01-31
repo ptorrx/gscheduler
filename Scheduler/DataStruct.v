@@ -108,6 +108,9 @@ Definition map_csec_to_locks (css: list (sec_id * CSec))
 (********************************************************************)
 (*** ARRIVAL SEQUENCE COMPONENTS *)
 
+Variant ReqMs := AReq (z: sec_id) | LReq (rs: list res_id) (z: sec_id).
+Variant NotMs := RNot (j: job_id) (s: sec_id) (zs: list sec_id).
+
 (* lock events: LR- lock request (or access requests): a job
          requests access to a critical section (implicitly, requesting
          the corresponding locks). RN- unlocking notification: a
@@ -115,8 +118,8 @@ Definition map_csec_to_locks (css: list (sec_id * CSec))
          critical sections the lock has been used to sequentially
          access) which is only needed for consistency checking. *)
 Variant LEvent : Type := 
-       | LR : forall (j: job_id) (z: sec_id), LEvent
-       | RN : forall (r: res_id) (j: job_id) (zs: list sec_id), LEvent.
+       | LR : forall (j: job_id) (rq: ReqMs), LEvent
+       | RN : forall (r: res_id) (rn: NotMs), LEvent.
 
 (* events: QI- activates the scheduler at given time; JA- job arrival
    (with data and id) on a core at given time; LE- timed lock event *)
@@ -158,13 +161,13 @@ Definition larvs_type : Type := list larv_type.
 (* partitioning the lock events stored in the model frame *)
 
 (* lock requests: job and critical section it wants to access *)
-Definition lr_type : Type := job_id * sec_id.
+Definition lr_type : Type := job_id * ReqMs.
 Definition lrs_type : Type := list lr_type.
 
 (* release notifications: released lock, releasing job, and use
    history for that lock in that job (the latter for consistency
    checking, currently not maintained) *)
-Definition rn_type : Type := res_id * (job_id * (list sec_id)).
+Definition rn_type : Type := res_id * NotMs.
 Definition rns_type : Type := list rn_type.
 
 (* discriminate over a lock event: either a lock request or a release
@@ -172,8 +175,8 @@ Definition rns_type : Type := list rn_type.
 Definition discr_levent (l: LEvent) (ls: lrs_type * rns_type) :
   lrs_type * rns_type :=
   match l with
-  | LR j z => ((j, z) :: (fst ls), snd ls)
-  | RN r j zs => (fst ls, ((r, (j, zs)) :: (snd ls))) end.                
+  | LR j rq => ((j, rq) :: (fst ls), snd ls)
+  | RN r rn => (fst ls, ((r, rn) :: (snd ls))) end.                
 
 (* partition a list of lock events *)
 Definition part_levents (ls : list LEvent) : lrs_type * rns_type :=
@@ -195,14 +198,14 @@ Definition lrs_by_job (j: job_id) (tls: list (time * lrs_type)) :
    batch of events, all the lock requests from a job come at the same
    time (the job suspends as soon as it has issued a request) *)
 Definition simpl_lrs_by_job (tls: list (time * lrs_type)) (j: job_id) :
-  (job_id * (option time * list sec_id)) :=
+  (job_id * option (time * list ReqMs)) :=
   let tls' := lrs_by_job j tls in 
   match tls' with
-  | nil => (j, (None, nil))
+  | nil => (j, None)
   | w :: ws =>
     let t := fst w in
     let ls := concat (map (fun x => map snd (snd x)) tls') in
-    (j, (Some t, ls)) end.
+    (j, Some (t, ls)) end.
 
 (** RELEASE NOTIFICATIONS *)
 
@@ -221,7 +224,7 @@ Definition rns_by_res (r: res_id) (tus: list (time * rns_type)) :
    cannot be reassigned until the scheduler can process the
    notification) *)
 Fixpoint simpl_rns_by_res_R (tus: list (time * rns_type)) (r: res_id) :
-  (res_id * option (time * (job_id * list sec_id))) :=
+  (res_id * option (time * NotMs)) :=
   match tus with
   | nil => (r, None)
   | w :: ws => match (snd w) with
@@ -230,17 +233,17 @@ Fixpoint simpl_rns_by_res_R (tus: list (time * rns_type)) (r: res_id) :
 
 (* simplified rns info (top-level) *)
 Definition simpl_rns_by_res (tus: list (time * rns_type)) (r: res_id) :
-  (res_id * option (time * (job_id * list sec_id))) :=
+  (res_id * option (time * NotMs)) :=
   simpl_rns_by_res_R (rns_by_res r tus) r.   
 
 (* gives the optional release notification for a resource, originating
    from the incoming lock events through RNs *)
 Definition map_rns_by_res (larvs: larvs_type) (res: res_id) :
-  (res_id * option (job_id * time)) :=
+  (res_id * option (time * NotMs)) :=
   let ms := RNs larvs in
   let w := snd (simpl_rns_by_res ms res) in
   match w with
-  | Some (a, (b, c)) => (res, Some (b, a))
+  | Some (a, b) => (res, Some (a, b))
   | _ => (res, None) end.                           
 
 
@@ -249,15 +252,42 @@ Definition map_rns_by_res (larvs: larvs_type) (res: res_id) :
 (* gives the incoming access requests for a job, originating from the
    list of incoming lock events through LRs *)
 Definition new_lock_reqs (larvs: larvs_type) (j: job_id) :
-  (option time * list sec_id) :=
+  option (time * list ReqMs) :=
   snd (simpl_lrs_by_job (LRs larvs) j).
 
 (* all the release notifications, given a list of resources *)
 Definition all_new_rel_notifs (larvs: larvs_type) (rs: list res_id) :
-  list (res_id * option (job_id * time)) :=
+  list (res_id * option (time * NotMs)) :=
   map (map_rns_by_res larvs) rs.
 
+Definition ReqMs2csec (r: ReqMs) : sec_id :=
+  match r with
+  | AReq z => z
+  | LReq _ z => z end.
 
+Definition map_ReqMs2csecs (rs: list ReqMs) : list sec_id :=
+  map ReqMs2csec rs.
+
+Definition extract_csecs (x: option (time * list ReqMs)) : list sec_id :=
+  match x with
+  | Some w => map_ReqMs2csecs (snd w)
+  | _ => nil
+  end.         
+                                                                
+Definition ReqMs2ress (css: list (sec_id * CSec)) (r: ReqMs) :
+  list res_id :=
+  match r with
+  | AReq z => match (findE css z) with
+              | Some x => cs_locks x
+              | None => nil
+              end            
+  | LReq ls _ => ls end.
+
+Definition map_ReqMs2ress (css: list (sec_id * CSec)) (rs: list ReqMs) :
+  list res_id :=
+  concat (map (ReqMs2ress css) rs).
+
+                
 (***********************************************************************)
 
 (*** DATASTRUCTURES for the mutable information managed by the
@@ -316,14 +346,14 @@ Record Core_info : Type := CFI {
    (lock request granting time) *)
 Record Res_info : Type := RFI {
    ri_res : Resource ;
-   ri_locked : option (job_id * time) ;
+   ri_locked : option (job_id * (time * duration)) ;
 
    (* computed *)
    locking_job : option job_id := match ri_locked with
                                   | Some x => Some (fst x)
                                   | _ => None end ;
    locking_time : option job_id := match ri_locked with
-                                  | Some x => Some (snd x)
+                                  | Some x => Some (fst (snd x))
                                   | _ => None end ;
  }.                             
 
@@ -358,22 +388,25 @@ Record Task_info : Type := TKI {
 
 (* JOB-RELATED DATA *)
 
-(* the type of the lock history of a job: that is,the list of the
-   critical sections that have been accessed, with granted access
-   time, and the list of the timed release notifications *) 
-Definition history_type : Type :=
-  list (sec_id * time) * list (res_id * time).
+(* the type of the lock history of a job: that is, the list of the
+   reuqested resources, with critical section to be accessed, and
+   received service at request time; and the list of the release
+   notifications, with section history and service *) 
+Record History : Type := HS {
+   reqs_log: list (list ReqMs * (time * duration)) ;
+   nots_log: list (res_id * list sec_id * duration)
+}.                  
 
 (* lock manager info. TODO: need to extract lock requests from 
    access requests *)
 Record Lock_info : Type := LFI {
   (* 1: notice that all access requests must come at the same time *)    
-  li_lock_reqs : (option time * list sec_id) ; 
+  li_lock_reqs : option (list ReqMs * (time * duration)) ; 
   (* 2: locks may have been acquired at different times *)    
-  li_held_locks : list (res_id * time) ;  
+  li_held_locks : list (res_id * (sec_id * (time * duration))) ;  
   (* 3: lock use history - needed for consistency checking, currently
      not used. *)
-  li_crs_history : history_type ;
+  li_crs_history : History ;
   }.                               
 
 (* scheduling manager info *)
@@ -420,7 +453,7 @@ Record Task_dep_info : Type := TDI {
 (* locking protocol priority stack *)
 Inductive LPPS := PSNil
                   | PSBoost (s: Sched_info) (k: LPPS)
-                  | PSInherit (j: job_id) (s: Sched_info) (k: LPPS).
+                  | PSInherit (js: list job_id) (s: Sched_info) (k: LPPS).
 
 
 (* Job extended with scheduling info *)
@@ -483,11 +516,13 @@ Record Job_info : Type := JFI {
   service : duration := tm_service time_info ;      
 
   (* lock manager *)
-  lock_reqs : (option time * list sec_id) := li_lock_reqs lock_info ;
+  lock_reqs : option (list ReqMs * (time * duration)) :=
+    li_lock_reqs lock_info ;
                                
-  held_locks : list (res_id * time) := li_held_locks lock_info ;  
+  held_locks : list (res_id * (sec_id * (time * duration))) :=
+    li_held_locks lock_info ;  
 
-  crs_history : history_type := li_crs_history lock_info;
+  crs_history : History := li_crs_history lock_info;
     
 (*  has_locks : bool := li_has_locks lock_info ; *)
 
@@ -504,8 +539,8 @@ Record Job_info : Type := JFI {
   crt_secs : list (sec_id * CSec) := td_crt_secs td_info ; 
 
   (* computed *)
-  blocked : bool := match (snd lock_reqs) with
-            | nil => false
+  blocked : bool := match (lock_reqs) with
+            | None => false
             | _ => true end ;
 
   abs_deadline : nat := sync_arrival + deadline ;
@@ -525,7 +560,10 @@ Record Job_info : Type := JFI {
   just_arrived : bool := Nat.eqb service 0 ;
 
   resource_reqs : list res_id :=
-    map_csec_to_locks crt_secs (snd lock_reqs) ;
+    map_csec_to_locks crt_secs (match lock_reqs with
+                                | None => nil
+                                | Some rs =>             
+                                   map_ReqMs2csecs (fst rs) end) ;
 
   entry_locks : sec_id -> list res_id :=
                     csec_to_locks crt_secs ;  
@@ -882,7 +920,7 @@ Definition cex_type : Type := core_id -> option job_id.
 
 (* locking map type: optionally maps each resource to locking
    job and granting time. None means the resource is available *)
-Definition lckm_type : Type := res_id -> option (job_id * time).
+Definition lckm_type : Type := res_id -> option (job_id * (time * duration)).
 
 (* lock request queue type: maps each resource to the list of the jobs
    requesting it with the request issue time *)
@@ -910,17 +948,20 @@ Definition mk_locking_map (renv: REnv) : lckm_type :=
              | Some x => ri_locked x
              | _ => None end.
 
+
 (* construct the lock request queue - LockReqQs *)
+(*
 Definition mk_lock_req_queue (fenv: FEnv) : lrqq_type :=
   fun res => unoptionL
       (map (fun x => let ji := JInf (snd x) in 
                      let pp := lock_reqs ji in
                      let tm := fst pp in
+                     let ks := map_ReqMs2ress (crt_secs ji) (snd pp)
                      let ls := map_csec_to_locks (crt_secs ji) (snd pp) in
                  match (tm, inList ls res) with
                   | (Some t, true) => Some (fst x, t)
                   | _ => None end) fenv).              
-
+*)
 
 (**********************************************************************)
 
