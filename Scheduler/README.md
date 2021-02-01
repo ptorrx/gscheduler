@@ -39,7 +39,9 @@ ProsaInter: the interface with Prosa
 
    We allow for multicore architectures. Clusters define a flat
    partition over the cores. Each cluster is statically associated
-   with the set of tasks that can be scheduled on its cores.
+   with the set of tasks that can be scheduled on its cores. Each
+   cluster can be further partitioned (what we regards as a form of
+   affinities).
 
 ## Scheduling algorithm.
 
@@ -56,9 +58,10 @@ ProsaInter: the interface with Prosa
    needs to be made: either we try to assign the resource to the job
    that has the highest global priority; in that case, partitioned
    scheduling can be declaratively implemented as a constrained
-   variant of global scheduling (shallow partitioning). Alternatively,
-   a priority on clusters can be introduced (deep partitioning). Both
-   models are supported. Notice that in practce, also shallow
+   variant of global scheduling (shallow partitioning); we rely on
+   affinities to generalize this form of scheduling. Alternatively, a
+   priority on clusters can be introduced (deep partitioning). Both
+   models are supported. Notice that in practice, also shallow
    partitioned scheduling might be implemented quite differently from
    global scheduling, but here we are dealing with a functional
    specification, therefore we do not worry about efficiency.
@@ -71,10 +74,10 @@ ProsaInter: the interface with Prosa
    job policy (FIFO by default), and identifier order. The difference
    between deep partioned scheduling and global scheduling is not
    determined by policies but by clustering. A cluster policy is
-   needed in deep partitioned scheduling with global resources. An
-   architecture policy is needed to enforce shallow partitioned
-   scheduling. Migration policies can be useful for balancing
-   clusters.
+   needed in deep partitioned scheduling with global
+   resources. Migration policies can be useful for balancing clusters.
+   Locking protocols to avoid priority inversions are not supported
+   yet.
 
 ## Preemption.
 

@@ -990,31 +990,29 @@ Definition update_res_env1 (i: job_id) (t: time) (r: res_id) (renv: REnv) :
                   (* r is available, and gets locked by i *)      
                | None => Ret1 (Some (updateE renv r (RFI x1 (Some (i, t)) x3)))
                end
-   (* error (ambiguous FIXED): r is not in environment *)                       
+   (* error: r is not in environment *)                       
   | None => Error1                         
   end.
 
 (* updates the resource environment with a list of lockings by i for
    resources rs at t; returns None if any of the resources is already
-   locked by another job (or if there is an error) *)
-Definition update_res_env (renv: REnv) (i: job_id) (t: time)
+   locked by another job *)
+Definition update_res_envM (renv: REnv) (i: job_id) (t: time)
            (rs: list res_id) : RS1 (option REnv) :=
   fold_rightRSP (update_res_env1 i t) renv rs.  
 
 (* tries to satisfy the lock requests for the job (i, ji). If it
-   succeds, return the updated environments (resources and jobs); if
-   it fails, returns None (this means that the job is blocked, in the
-   strong sense, i.e. some other job is locking a resource it needs -
-   unless there has been an error) *)
-Definition locks_assign (TP: TPSpec) (tenv: TEnv) (env: JEnv)
+   succeds, return the updated resource environments; if it fails,
+   returns None (this means that the job is blocked, in the strong
+   sense, i.e. some other job is locking a resource it needs) *)
+Definition locks_assign (TP: TPSpec) (tenv: TEnv) 
            (renv: REnv) 
            (i: job_id) (ji: Job_info) (t: time) :
   RS1 (option REnv) :=
    (* extracts the lock requests from the job info *)
   let rs := resource_reqs ji 
    (* try to update the resource environment *)
-  in let gg := update_res_env renv i t rs  
-(*  in let hh := update_lockingM renv i t rs *)
+  in let gg := update_res_envM renv i t rs  
   in match gg with
   | (OK _ _ _ None) => OK1 None
   | (OK _ _ _ (Some renv2)) =>
@@ -1024,8 +1022,7 @@ Definition locks_assign (TP: TPSpec) (tenv: TEnv) (env: JEnv)
   end.
 
 (* provides the truth condition for x to preempt the optional
-   executing job j (assuming x can run on the same core); returns None
-   only in case of error *)
+   executing job j (assuming x can run on the same core) *)
 Definition preempt_condition (TP: TPSpec) (tenv: TEnv) (env: JEnv)
            (l: cluster_id)
            (j: option job_id) (rs: time) (x: job_id) : RS1 bool := 
@@ -1129,7 +1126,7 @@ Fixpoint buildSchedule (TP: TPSpec)
          without migrating, and there is no error *)
       let FF := buildSchedule TP tenv lenv t l ws env cenv renv in
       (* try to satisfy the (i,ji) lock requests *)
-      let qq := locks_assign TP tenv env renv i ji t in
+      let qq := locks_assign TP tenv renv i ji t in
       (* qq is None iff (i,ji) is blocked - save for errors *)
       match qq with
       | Error _ _ _ => Error1   
