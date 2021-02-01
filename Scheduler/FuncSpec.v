@@ -330,7 +330,7 @@ Definition init_job_entry (P: JPSpec)
   let tid := j_task_id tj in
   let c := arrival_core tj in
   let mt := findE tenv tid in
-  let li := LFI None nil (HS nil nil) in
+  let li := LFI None nil (HS nil) in
   let fbf := match P with
              | RR bdg => bdg
              | _ => fun _ _ => None end in              
@@ -625,7 +625,7 @@ Definition instr_lock_reqs (x: option (time * list ReqMs))
 Definition add_to_history (h: History)
            (x: option (list ReqMs * (time * duration))) : History := 
   match (x, h) with
-  | (Some w, HS a1 a2) => HS (w :: a1) a2    
+  | (Some w, HS a1) => HS (w :: a1)     
   | _ => h end.  
 
 (* FIXED: need to update the access history *)
@@ -700,25 +700,63 @@ Definition LM_add_lock_reqs (larvs: larvs_type) : SM0 :=
 
 (******* Delete resource lockings ***************************************)
 
+Definition NotifHist (env: JEnv) (t: time)
+           (x: res_id * option (time * NotMs)) :
+  option (res_id * (NotMs * duration)) :=
+  match (snd x) with
+  | Some (t1, RNot j z zs) =>
+    match (findE env j) with
+    | Some ji => Some (fst x, (RNot j z zs, (service ji) + (t1 - t)))
+    | _ => None end                                               
+  | _ => None end.                               
+
+(*
+Definition NotifHist (env: JEnv) (t: time)
+           (x: res_id * option (time * NotMs)) : JEnv :=
+  match (snd x) with
+  | Some (t1, RNot j z zs) =>
+    match (findE env j) with
+    | Some ji => let y := (fst x, (z :: zs, (service ji) + (t1 - t)))
+                 in match ji with
+                    | JFI k1 k2 k3 (LFI h1 h2 h3) k5 k6 k7 =>
+                      JFI k1 k2 k3 (LFI h1   (y :: h3)) k5 k6 k7
+    | _ => env end                                               
+  | _ => env end.                               
+*)
+(*
+Definition map_NotifHist (env: JEnv) (prec_t: time)
+           (xs: list (res_id * option (time * NotMs))) :
+  list (res_id * (list sec_id * duration)) :=
+  unoptionL (map (NotifHist env prec_t) xs).   
+*)
+ 
 (* delete a reling (resource locking)
   TODO: need to add field to record release history *) 
 Definition delete_reling 
-           (w: res_id * option (job_id * time))
+           (w: res_id * (NotMs * duration))
            (renv: REnv) : REnv :=
-  let f := fun ri => match ri with RFI rs ld => RFI rs None end in 
+  let f := fun ri => match ri with
+                       RFI rs ld hs => RFI rs None (snd w :: hs) end in 
    updateF renv (fst w) f.
-  
-Definition ILM_delete_relings (rs: list res_id)
-           (larvs: larvs_type) (renv: REnv) :
-  REnv := let ws := all_new_rel_notifs larvs rs in
-              fold_right delete_reling renv ws.
+
+Definition delete_reling_and_update (env: JEnv) (t: time)
+           (x: res_id * option (time * NotMs)) (renv: REnv) : REnv :=           
+  let w := NotifHist env t x
+  in match w with
+     | Some z => delete_reling z renv
+     | _ => renv end.                          
+
+Definition ILM_delete_relings (rs: list res_id) 
+           (larvs: larvs_type) (env: JEnv) (renv: REnv) (t: time) :
+  REnv := let ws := all_new_rel_notifs larvs rs  
+          in fold_right (delete_reling_and_update env t) renv ws.
 
 (* 3. delete resource lockings *)
 Definition LM_release_locks (larvs: larvs_type) : SM0 :=
   fun sst => let rs := mresources sst 
    in match sst with
          | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-           let renv1 := ILM_delete_relings rs larvs x4 in     
+           let renv1 := ILM_delete_relings rs larvs x2 x4 (prev_time sst) in 
            Ret0 (SST x1 x2 x3 renv1 x5 x6 x7 x8) end. 
 
 
@@ -945,7 +983,7 @@ Definition update_blocking (env: JEnv) (i: job_id) (t: time)
   match (findE env i) with
     (* OK; updates the Lock_info associated with i *)
   | Some (JFI x1 x2 x3 (LFI y1 zs y3) x5 x6 x7) =>
-      let ji := (JFI x1 x2 x3 (LFI (None, nil) (zs ++ ls) y3) x5 x6 x7) in
+      let ji := (JFI x1 x2 x3 (LFI None (zs ++ ls) y3) x5 x6 x7) in
       Ret1 (updateE env i ji)
     (* error (silent! FIXED): i not in environment *)           
   | None => Error1 (* env *) end.
@@ -957,7 +995,7 @@ Definition update_res_env1 (i: job_id) (t: time) (r: res_id) (renv: REnv) :
   RS1 (option REnv) :=
   match (findE renv r) with
    (* OK: r is in environment *) 
-  | Some (RFI x1 x2) => match x2 with
+  | Some (RFI x1 x2 x3) => match x2 with
                 (* r is already locked *)          
                | Some (j, _) =>   
                  if Nat.eqb i j
@@ -967,7 +1005,7 @@ Definition update_res_env1 (i: job_id) (t: time) (r: res_id) (renv: REnv) :
                       strongly blocked *)
                  else Ret1 None
                   (* r is available, and gets locked by i *)      
-               | None => Ret1 (Some (updateE renv r (RFI x1 (Some (i, t)))))
+               | None => Ret1 (Some (updateE renv r (RFI x1 (Some (i, t)) x3)))
                end
    (* error (ambiguous FIXED): r is not in environment *)                       
   | None => Error1                         

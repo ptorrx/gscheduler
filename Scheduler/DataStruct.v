@@ -287,7 +287,17 @@ Definition map_ReqMs2ress (css: list (sec_id * CSec)) (rs: list ReqMs) :
   list res_id :=
   concat (map (ReqMs2ress css) rs).
 
-                
+Definition NotifExtract (x: option (time * NotMs)) :
+  option (job_id * time) :=
+  match x with
+  | Some (t, RNot j _ _) => Some (j, t)
+  | _ => None end.                               
+
+Definition map_NotifExtract (ws: list (res_id * option (time * NotMs))) :
+  list (res_id * option (job_id * time)) :=
+  mapE NotifExtract ws.
+
+
 (***********************************************************************)
 
 (*** DATASTRUCTURES for the mutable information managed by the
@@ -346,14 +356,16 @@ Record Core_info : Type := CFI {
    (lock request granting time) *)
 Record Res_info : Type := RFI {
    ri_res : Resource ;
-   ri_locked : option (job_id * (time * duration)) ;
+   ri_locked : option (job_id * time) ;
 
+   ri_history : list (NotMs * duration) ;
+   
    (* computed *)
    locking_job : option job_id := match ri_locked with
                                   | Some x => Some (fst x)
                                   | _ => None end ;
    locking_time : option job_id := match ri_locked with
-                                  | Some x => Some (fst (snd x))
+                                  | Some x => Some (snd x)
                                   | _ => None end ;
  }.                             
 
@@ -394,7 +406,7 @@ Record Task_info : Type := TKI {
    notifications, with section history and service *) 
 Record History : Type := HS {
    reqs_log: list (list ReqMs * (time * duration)) ;
-   nots_log: list (res_id * list sec_id * duration)
+(*   nots_log: list (res_id * (list sec_id * duration)) *)
 }.                  
 
 (* lock manager info. TODO: need to extract lock requests from 
@@ -403,7 +415,7 @@ Record Lock_info : Type := LFI {
   (* 1: notice that all access requests must come at the same time *)    
   li_lock_reqs : option (list ReqMs * (time * duration)) ; 
   (* 2: locks may have been acquired at different times *)    
-  li_held_locks : list (res_id * (sec_id * (time * duration))) ;  
+  li_held_locks : list (res_id * time) ;  
   (* 3: lock use history - needed for consistency checking, currently
      not used. *)
   li_crs_history : History ;
@@ -519,7 +531,7 @@ Record Job_info : Type := JFI {
   lock_reqs : option (list ReqMs * (time * duration)) :=
     li_lock_reqs lock_info ;
                                
-  held_locks : list (res_id * (sec_id * (time * duration))) :=
+  held_locks : list (res_id * time) :=
     li_held_locks lock_info ;  
 
   crs_history : History := li_crs_history lock_info;
@@ -920,7 +932,7 @@ Definition cex_type : Type := core_id -> option job_id.
 
 (* locking map type: optionally maps each resource to locking
    job and granting time. None means the resource is available *)
-Definition lckm_type : Type := res_id -> option (job_id * (time * duration)).
+Definition lckm_type : Type := res_id -> option (job_id * time).
 
 (* lock request queue type: maps each resource to the list of the jobs
    requesting it with the request issue time *)
