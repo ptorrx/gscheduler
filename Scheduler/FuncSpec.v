@@ -300,7 +300,7 @@ Definition fill_in_td_info' (ti: Task_info) (ji: Job_info) : Job_info :=
   match (ti, ji) with
   | (TKI y1 y2 y3 y4 y5, JFI x1 x2 x3 x4 x5 tdi x7) =>
     match (y1, x1) with
-    | (TK w1 w2 w3 w4 w5, J3 z1 z2 (BJ v1 v2 v3 v4 v5)) => 
+    | (TK w1 w2 w3 w4 w5 w6, J3 z1 z2 (BJ v1 v2 v3 v4 v5 v6)) => 
         let tdi' := TDI (ifdefelse v2 w2)
                         (ifdefelse v3 w3)
                         (ifdefelse v4 w4)
@@ -311,7 +311,7 @@ Definition fill_in_td_info' (ti: Task_info) (ji: Job_info) : Job_info :=
    jobs). *)
 Definition fill_in_td_info (tsk: Task) (j: BaseJob) : Task_dep_info :=
     match (tsk, j) with
-    | (TK w1 w2 w3 w4 w5, BJ v1 v2 v3 v4 v5) => 
+    | (TK w1 w2 w3 w4 w5 w6, BJ v1 v2 v3 v4 v5 v6) => 
       TDI (ifdefelse v2 w2) (ifdefelse v3 w3)
           (ifdefelse v4 w4) (ifdefelse v5 w5) end.
 
@@ -330,7 +330,7 @@ Definition init_job_entry (P: JPSpec)
   let tid := j_task_id tj in
   let c := arrival_core tj in
   let mt := findE tenv tid in
-  let li := LFI None (HS nil) in
+  let li := LFI None nil in
   let fbf := match P with
              | RR bdg => bdg
              | _ => fun _ _ => None end in              
@@ -614,7 +614,7 @@ Definition QM_update_service (cs: list core_id) : SM0 :=
 
 Definition instr_lock_reqs (x: option (time * list ReqMs))
            (prev_t: time) (serv: duration) :
-  option (list ReqMs * (time * duration)) :=
+  option ReqInfo := (* (list ReqMs * (time * duration)) := *)
   match x with
   | Some w => let t0 := fst w
               in let d1 := t0 - prev_t
@@ -622,13 +622,13 @@ Definition instr_lock_reqs (x: option (time * list ReqMs))
                  in Some (snd w, (t0, d2)) 
   | _ => None end.                       
 
-Definition add_to_history (h: History)
-           (x: option (list ReqMs * (time * duration))) : History := 
+Definition add_to_history (h: list ReqInfo)
+           (x: option (list ReqMs * (time * duration))) : list ReqInfo := 
   match (x, h) with
-  | (Some w, HS a1) => HS (w :: a1)     
+  | (Some w, a1) => w :: a1     
   | _ => h end.  
 
-(* FIXED: need to update the access history *)
+(* FIXED: needs to update the access history *)
 Definition add_lock_reqs (larvs: larvs_type)
            (prev_t: time) (j: job_id) (ji: Job_info) : Job_info :=
   let nlrs := new_lock_reqs larvs j
@@ -637,33 +637,14 @@ Definition add_lock_reqs (larvs: larvs_type)
      | JFI x1 x2 x3 (LFI _ w3) x5 x6 x7 =>
           JFI x1 x2 x3 (LFI nlrs1 (add_to_history w3 nlrs1)) x5 x6 x7 end. 
 
-(*
-Definition add_lock_reqs (larvs: larvs_type) (t: time)
-           (j: job_id) (ji: Job_info) : Job_info :=
-  let nlrs := new_lock_reqs larvs j
-  in let t0 := fst (snd nlrs)                          
-  in let nlrs1 := match t0 with
-                  | Some t1 =>
-                    let d1 := service ji + t1
-                    in (Some d1, nlrs)
-                  | _ => (None, nlrs)
-                  end          
-                  in match ji with 
-                     | JFI x1 x2 x3 (LFI _ w2 w3) x5 x6 x7 =>
-                       let (fst nlrs1) with
-                       | Some _ =>         
-                           JFI x1 x2 x3 (LFI nlrs w2 w3) x5 x6 x7 end. 
-*)
-
+(* updates the job env by adding all the new lock requests *)
 Definition ILM_add_lock_reqs (env: JEnv) (larvs: larvs_type)
-    (prev_t: time) :
-  JEnv :=
+    (prev_t: time) : JEnv :=
   map (fun x => (fst x, add_lock_reqs larvs prev_t (fst x) (snd x))) env.
 
 (* computes the service received during the last slice; if the job has
    queued a request, we assume it has not been receiving service since
    then
-   TODO: need to check whether the job has already all the locks 
  *)
 Definition compute_rec_service1 {T} (pt: option (time * T))
            (prev_t sl_dur: time) : time :=
@@ -687,8 +668,8 @@ Definition ILM_compute_core_rec_service (larvs: larvs_type)
   map (fun x => (fst x, compute_core_rec_service larvs prev_t sl_dur
                                                             (snd x))) cenv.
 
-(* 1. adding new lock requests to the lock request queue 
-      and updating core received service *)
+(* 1. adding new lock requests to the job environment and updating
+      core received service *)
 Definition LM_add_lock_reqs (larvs: larvs_type) : SM0 :=
   fun sst => match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
@@ -697,10 +678,28 @@ Definition LM_add_lock_reqs (larvs: larvs_type) : SM0 :=
                    (ILM_compute_core_rec_service larvs t x7 x3)
                                                  x4 x5 x6 x7 x8) end. 
 
+(*
+Definition add_lock_reqs (larvs: larvs_type) (t: time)
+           (j: job_id) (ji: Job_info) : Job_info :=
+  let nlrs := new_lock_reqs larvs j
+  in let t0 := fst (snd nlrs)                          
+  in let nlrs1 := match t0 with
+                  | Some t1 =>
+                    let d1 := service ji + t1
+                    in (Some d1, nlrs)
+                  | _ => (None, nlrs)
+                  end          
+                  in match ji with 
+                     | JFI x1 x2 x3 (LFI _ w2 w3) x5 x6 x7 =>
+                       let (fst nlrs1) with
+                       | Some _ =>         
+                           JFI x1 x2 x3 (LFI nlrs w2 w3) x5 x6 x7 end. 
+*)
 
 (******* Delete resource lockings ***************************************)
 
-Definition NotifHist (env: JEnv) (t: time)
+(* add service info to a realease notification *)
+Definition rel_notif_info (env: JEnv) (t: time)
            (x: res_id * option (time * NotMs)) :
   option (res_id * (NotMs * duration)) :=
   match (snd x) with
@@ -709,6 +708,35 @@ Definition NotifHist (env: JEnv) (t: time)
     | Some ji => Some (fst x, (RNot j z zs, (service ji) + (t1 - t)))
     | _ => None end                                               
   | _ => None end.                               
+
+(* deletes a resource locking and updates history *) 
+Definition delete_reling 
+           (w: res_id * (NotMs * duration))
+           (renv: REnv) : REnv :=
+  let f := fun ri => match ri with
+                     RFI rs ld hs => RFI rs None (snd w :: hs) end in 
+   updateF renv (fst w) f.
+
+Definition delete_reling_update (env: JEnv) (t: time)
+           (x: res_id * option (time * NotMs)) (renv: REnv) : REnv :=           
+  let w := rel_notif_info env t x
+  in match w with
+     | Some z => delete_reling z renv
+     | _ => renv end.                          
+
+Definition ILM_delete_relings (rs: list res_id) 
+           (larvs: larvs_type) (env: JEnv) (renv: REnv) (t: time) :
+  REnv := let ws := all_new_rel_notifs larvs rs  
+          in fold_right (delete_reling_update env t) renv ws.
+
+(* 3. delete resource lockings *)
+Definition LM_release_locks (larvs: larvs_type) : SM0 :=
+  fun sst => let rs := mresources sst 
+   in match sst with
+         | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+           let renv1 := ILM_delete_relings rs larvs x2 x4 (prev_time sst) in 
+           Ret0 (SST x1 x2 x3 renv1 x5 x6 x7 x8) end. 
+
 
 (*
 Definition NotifHist (env: JEnv) (t: time)
@@ -730,36 +758,6 @@ Definition map_NotifHist (env: JEnv) (prec_t: time)
   unoptionL (map (NotifHist env prec_t) xs).   
 *)
  
-(* delete a reling (resource locking)
-  TODO: need to add field to record release history *) 
-Definition delete_reling 
-           (w: res_id * (NotMs * duration))
-           (renv: REnv) : REnv :=
-  let f := fun ri => match ri with
-                       RFI rs ld hs => RFI rs None (snd w :: hs) end in 
-   updateF renv (fst w) f.
-
-Definition delete_reling_and_update (env: JEnv) (t: time)
-           (x: res_id * option (time * NotMs)) (renv: REnv) : REnv :=           
-  let w := NotifHist env t x
-  in match w with
-     | Some z => delete_reling z renv
-     | _ => renv end.                          
-
-Definition ILM_delete_relings (rs: list res_id) 
-           (larvs: larvs_type) (env: JEnv) (renv: REnv) (t: time) :
-  REnv := let ws := all_new_rel_notifs larvs rs  
-          in fold_right (delete_reling_and_update env t) renv ws.
-
-(* 3. delete resource lockings *)
-Definition LM_release_locks (larvs: larvs_type) : SM0 :=
-  fun sst => let rs := mresources sst 
-   in match sst with
-         | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-           let renv1 := ILM_delete_relings rs larvs x2 x4 (prev_time sst) in 
-           Ret0 (SST x1 x2 x3 renv1 x5 x6 x7 x8) end. 
-
-
 (*********** Queueing phase (computation of budgets and priorities) *****)
 
 (******* update job remaining budget ************************************)
@@ -972,39 +970,6 @@ Definition SortedClusters (P: ClusterPol) (lenv: LEnv) : list cluster_id :=
 
 
 (******** Generalised scheduling *************************************)
-(*
-(* TO BE REVISED.
-   updates the job environment, by updating Lock_info for job j,
-   implicitly assuming the lock requests for rs at time t can be
-   satisfied *)
-Definition update_locking1 (i: job_id) (t: time)
-  (r: res_id) (renv: REnv) : RS1 REnv :=
-  match (findE renv r) with
-    (* OK; updates the Lock_info associated with i *)
-  | Some (RFI x1 x2 x3) =>
-    match x2 with
-    | Some y => if eqb i (fst y) then Ret1 renv else Error1
-    | None => let ri := RFI x1 (Some (i, t)) x3
-              in Ret1 (updateE renv r ri) end              
-  | None => Error1 (* env *) end.
-
-Definition update_lockingM (env: JEnv) (renv: REnv) (i: job_id) (t: time)
-           (rs: list res_id) : RS1 REnv :=
-  fold_rightRS (update_locking1 i t) renv rs.
-*)  
-
-(*
-Definition update_blocking (env: JEnv) (i: job_id) (t: time)
-  (rs: list res_id) : RS1 JEnv :=
-  let ls := map (fun x => (x, t)) rs in
-  match (findE env i) with
-    (* OK; updates the Lock_info associated with i *)
-  | Some (JFI x1 x2 x3 (LFI y1 zs y3) x5 x6 x7) =>
-      let ji := (JFI x1 x2 x3 (LFI None (zs ++ ls) y3) x5 x6 x7) in
-      Ret1 (updateE env i ji)
-    (* error (silent! FIXED): i not in environment *)           
-  | None => Error1 (* env *) end.
-*)
 
 (* TO BE REVISED.
    updates the resource environment with a locking by i for r at t;
@@ -1397,6 +1362,39 @@ Definition reorder_cores (cenv: CEnv) : CEnv :=
 
 (**********************************************************************)
 (*******************************************************************)
+(*
+(* TO BE REVISED.
+   updates the job environment, by updating Lock_info for job j,
+   implicitly assuming the lock requests for rs at time t can be
+   satisfied *)
+Definition update_locking1 (i: job_id) (t: time)
+  (r: res_id) (renv: REnv) : RS1 REnv :=
+  match (findE renv r) with
+    (* OK; updates the Lock_info associated with i *)
+  | Some (RFI x1 x2 x3) =>
+    match x2 with
+    | Some y => if eqb i (fst y) then Ret1 renv else Error1
+    | None => let ri := RFI x1 (Some (i, t)) x3
+              in Ret1 (updateE renv r ri) end              
+  | None => Error1 (* env *) end.
+
+Definition update_lockingM (env: JEnv) (renv: REnv) (i: job_id) (t: time)
+           (rs: list res_id) : RS1 REnv :=
+  fold_rightRS (update_locking1 i t) renv rs.
+*)  
+
+(*
+Definition update_blocking (env: JEnv) (i: job_id) (t: time)
+  (rs: list res_id) : RS1 JEnv :=
+  let ls := map (fun x => (x, t)) rs in
+  match (findE env i) with
+    (* OK; updates the Lock_info associated with i *)
+  | Some (JFI x1 x2 x3 (LFI y1 zs y3) x5 x6 x7) =>
+      let ji := (JFI x1 x2 x3 (LFI None (zs ++ ls) y3) x5 x6 x7) in
+      Ret1 (updateE env i ji)
+    (* error (silent! FIXED): i not in environment *)           
+  | None => Error1 (* env *) end.
+*)
 
 (*
 Definition Part_can_run_on_core (A: ArchPol) (lenv: LEnv)

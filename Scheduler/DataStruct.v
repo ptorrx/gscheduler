@@ -23,27 +23,39 @@ Import ListNotations.
 
 (*** BASIC MODEL COMPONENTS *)
 
-(* fields are not currently used; they are mainly meant for the
-   consistency checker *)
+(* Definition of resource. the fields of this record are not currently
+   used; 'local' is meant to be checked for consistency; for now, we
+   only consider mutual exclusion (mutex true); we do not allow for
+   spinning (direct_access false) *)
 Record Resource : Type := {
   local : option (list core_id) ; (* if none, global *)
-  write_res : bool ;          (* write-access: true by default *)
-  long_section : bool ;  (* preempt-resume: true by default *)
+  mutex : bool ;          (* mutual exclusion: true by default *)
+  direct_acccess : bool ;  (* preempt-resume: false by default *)
   }.
 
-(* critical sections -
-   cs_locks: the locks that are needed to access the section; this is
-   used in the scheduling.
-   cs_start, cs_end: start and end of the section relative to the job
-   cost; to be used only by the checker, to verify trace consistency
-   *)
+(* Critical sections - cs_locks: the locks that are needed to access
+   the section; this is used in the scheduling. All the other
+   information is only needed to check trace consistency. cs_start,
+   cs_end: (earliest) start and (latest) end of the section relative
+   to the job cost; min_cost, max_cost: minimum and maximum cost of
+   the critical section. *)
 Record CSec : Type := {
   cs_locks : list res_id ;
   cs_start : duration ;
   cs_end : duration ;
+  min_cost : duration ;
+  max_cost : duration ;
   }.
 
-(* immutable task data *)
+(* and-or list, to help represent branching control-flow points in a
+   task or job *)
+Inductive bunch (T: Type) : Type := BNil
+                                    | AndCons (x: T) (y: bunch T)      
+                                    | OrCons (x: T) (y: bunch T).
+
+(* immutable task data; includes period, deadline, cost;
+   non-preemptive sections; critical sections; a basic notion of
+   critical section workflow *)
 Record Task : Type := TK {
   period : duration ;         (* minimum inter-arrival time *) 
   
@@ -55,9 +67,10 @@ Record Task : Type := TK {
                                   duration 1: from job start to slice start; 
                                   duration 2: slice duration *)
   task_crt_secs : list (sec_id * CSec) ;
+  task_csec_flow : bunch sec_id ;
   }.
 
-(* basic, immutable job data given to the scheduler; optional info may
+(* basic, immutable job data given to the scheduler; optional info can 
     override the corresponding task-related one *)
 Record BaseJob : Type := BJ {
   job_task : task_id ;                         
@@ -67,11 +80,13 @@ Record BaseJob : Type := BJ {
 
   job_np_slices : option (list (time * time)) ;
   job_crt_secs : option (list (sec_id * CSec)) ;
-}.
+  job_csec_flow : option (bunch sec_id) ;
+  }.
 
 (* a cluster of cores, and the tasks that are allowed to run on those
    cores. Clusters are meant to partition the cores exhaustively (each
-   core belongs to a single cluster) *)
+   core belongs to a single cluster). They can be further partitioned
+   in affinities. *)
 Record Cluster : Type := {
   cluster_cores : list core_id ;
   cluster_tasks : list task_id ;
@@ -84,13 +99,13 @@ Record Cluster : Type := {
 (* NOTE: there are two variants of partitioned scheduling with respect
 to global resources. One, based on clusters, requires an order on
 cluster scheduling. The other one, requires a core-constrained form of
-global scheduling. *)
+global scheduling: we introduce affinities for the latter. *)
 
 (********************************************************************)
 
 (* Auxiliary functions about critical sections *)
 
-(* computes the locks required by a critical section (implicitly
+(* rerurns the locks required by a critical section (implicitly
    related to a job) *)
 Definition csec_to_locks (css: list (sec_id * CSec)) (cc: sec_id) :
   list res_id :=
@@ -99,7 +114,7 @@ Definition csec_to_locks (css: list (sec_id * CSec)) (cc: sec_id) :
   | None => nil
   end.            
 
-(* resources demanded by a list of critical sections in a job *)
+(* resources required by a list of critical sections in a job *)
 Definition map_csec_to_locks (css: list (sec_id * CSec))
            (ls: list sec_id) : list res_id := 
   concat (map (csec_to_locks css) ls).
@@ -108,15 +123,24 @@ Definition map_csec_to_locks (css: list (sec_id * CSec))
 (********************************************************************)
 (*** ARRIVAL SEQUENCE COMPONENTS *)
 
+(* Resource request message: it can be either a request of access to a
+   critical section (locks can then be derived), or a requests of a
+   set of locks (in this case, the critical section to access is only
+   needed for consistency checking) *)
 Variant ReqMs := AReq (z: sec_id) | LReq (rs: list res_id) (z: sec_id).
+
+(* Release notification message. contains information only needed for
+   consistency checking: releasing job, last critical section, and
+   previous ones (in case the lock has been used for more) *)
 Variant NotMs := RNot (j: job_id) (s: sec_id) (zs: list sec_id).
 
-(* lock events: LR- lock request (or access requests): a job
-         requests access to a critical section (implicitly, requesting
-         the corresponding locks). RN- unlocking notification: a
-         resource is unlocked by a job, with a given use history (the
-         critical sections the lock has been used to sequentially
-         access) which is only needed for consistency checking. *)
+(* lock events: LR- lock request (or access requests): a job requests
+         access to a critical section (explicitly or implicitly,
+         requesting the corresponding locks). RN- unlocking
+         notification: a resource is unlocked by a job, with a given
+         use history (the critical sections the lock has been used to
+         sequentially access), only needed for consistency
+         checking. *)
 Variant LEvent : Type := 
        | LR : forall (j: job_id) (rq: ReqMs), LEvent
        | RN : forall (r: res_id) (rn: NotMs), LEvent.
@@ -335,7 +359,8 @@ Record TJ_info : Type := TJI {
    tj_task : option task_id ;                          
  }.                            
 
-(* mutable core data: cluster; speed; exec data; received service *)
+(* mutable core data: cluster; speed; exec data; locally received 
+   service *)
 Record Core_info : Type := CFI {
    core_cluster : cluster_id ;            (* 1 *)
    core_speed : nat ;                     (* 2 *)                           
@@ -353,12 +378,15 @@ Record Core_info : Type := CFI {
 
 (* resource extended with mutable data. ri_locked: says whether the
    resource is locked and in case, by which job and from which time
-   (lock request granting time) *)
+   (lock request granting time). history (for trace consistency
+   checking): list of relase notifications annotated with received
+   service of the releasing job at release time. *)
 Record Res_info : Type := RFI {
    ri_res : Resource ;
+                              
    ri_locked : option (job_id * time) ;
 
-   ri_history : list (NotMs * duration) ;
+   release_history : list (NotMs * duration) ;
    
    (* computed *)
    locking_job : option job_id := match ri_locked with
@@ -400,25 +428,19 @@ Record Task_info : Type := TKI {
 
 (* JOB-RELATED DATA *)
 
-(* the type of the lock history of a job: that is, the list of the
-   reuqested resources, with critical section to be accessed, and
-   received service at request time; and the list of the release
-   notifications, with section history and service *) 
-Record History : Type := HS {
-   reqs_log: list (list ReqMs * (time * duration)) ;
-(*   nots_log: list (res_id * (list sec_id * duration)) *)
-}.                  
+(* the type of the lock request info of a job: that is, the request,
+   the request time, and received service at request time (unvaried at
+   granting time) *) 
+Definition ReqInfo : Type := (list ReqMs * (time * duration)).
 
 (* lock manager info. TODO: need to extract lock requests from 
    access requests *)
 Record Lock_info : Type := LFI {
   (* 1: notice that all access requests must come at the same time *)    
-  li_lock_reqs : option (list ReqMs * (time * duration)) ; 
-  (* 2: locks may have been acquired at different times *)    
-(*  li_held_locks : list (res_id * time) ;  *)
-  (* 3: lock use history - needed for consistency checking, currently
-     not used. *)
-  li_crs_history : History ;
+  li_lock_reqs : option ReqInfo ; 
+
+  (* 2: lock request history - needed for consistency checking *)
+  li_request_history : list ReqInfo ;
   }.                               
 
 (* scheduling manager info *)
@@ -426,7 +448,8 @@ Record Sched_info : Type := SFI {
   (* 1: core on which the job is either arrived, or on which it needs
         to start execution; only used to forbid job-level migration *)
   si_assigned_core : core_id ;  
-                                
+
+  (* 2 : affinity to which the job is assigned *)
   si_affinity : affinity_id ;
 
   (* 3: cluster to which the job is assigned *)
@@ -531,11 +554,10 @@ Record Job_info : Type := JFI {
   lock_reqs : option (list ReqMs * (time * duration)) :=
     li_lock_reqs lock_info ;
                                
+  request_history : list ReqInfo := li_request_history lock_info;
+    
 (*  held_locks : list (res_id * time) :=
     li_held_locks lock_info ;  *)
-
-  crs_history : History := li_crs_history lock_info;
-    
 (*  has_locks : bool := li_has_locks lock_info ; *)
 
   (* inherited job records *)
@@ -614,14 +636,6 @@ Definition PEnv : Type := list (core_id * (Cluster_info * Core_info)).
 
 (******************************************************************)
 
-(*** Auxiliary extraction functions *)
-(*
-Definition job_info_task_id (ji: Job_info) : task_id := 
-           job_task (base_job (job ji)).
-
-Definition tjob_task_id (ji: Job) : task_id := 
-           job_task (base_job ji).
-*)
 (*** Auxiliary functions for environments *)
 
 (* job id list, without duplicates *)
@@ -670,6 +684,20 @@ Definition TargetCount (ff: Job_info -> nat) (env: JEnv)
            (cs: list nat) (ts: list task_id) :
    list (nat * list (task_id * nat)) := countE2 (TargetEnv ff env cs ts).
 
+
+(* defines the cores on which a job can run - determined by cluster
+   and affinity *)
+Definition job_target_cores (lenv: LEnv) (fenv: FEnv) 
+           (j: job_id) : list core_id :=
+  match (findE fenv j) with
+  | Some fi => let ji := JInf fi
+               in let a := affinity ji                
+               in let l := designated_cluster ji                
+                  in match (findE lenv l) with
+                     | Some x => affinity_cores x a
+                     | _ => nil end
+  | _ => nil end.                     
+                                              
 (***** MODEL POLICIES *************************************************)
 
 (*** TASK POLICIES AND JOB POLICIES *******************************)
@@ -713,54 +741,6 @@ Definition mk_state_task_priority (TP: TPSpec) :
     | FP prt => prt
     | NoTP => No2Map end.
 
-
-(*** ARCHITECTURAL POLICIES ******************************************)
-
-(* defines the cores on which a job can run - either those determined 
-   by the cluster information associated with the task, or the designated 
-   core associated with the job *)
-Definition job_target_cores (lenv: LEnv) (fenv: FEnv) 
-           (j: job_id) : list core_id :=
-  match (findE fenv j) with
-  | Some fi => let ji := JInf fi
-               in let a := affinity ji                
-               in let l := designated_cluster ji                
-                  in match (findE lenv l) with
-                     | Some x => affinity_cores x a
-                     | _ => nil end
-  | _ => nil end.                     
-                                              
-
-(*
-
-(* CLSTR: clustered - a generalisation of global and partitioned
-(global: clusters include all cores; partitioned: clusters are
-singletons). DSCAS (partitioned): designated core assignment, the core
-is uniquely designed for each job. *)
-Variant APol := CLSTR | DSCAS.
-
-(* Architectural policy: ACPL (arrival core policy) determines whether
-a job can only start executing on its arrival core (DSCAS) or not
-(CLSTR); JMPL (job migration policy) determines whether a job cannot
-migrate further in their execution (DSCAS) or else can (CLSTR).  *)
-Record ArchPol : Type := AP { ACPL : APol ;
-                              JMPL : APol ;
-                             }.
-
-(* defines the cores on which a job can run - either those determined 
-   by the cluster information associated with the task, or the designated 
-   core associated with the job *)
-Definition arch_target_cores (A: APol) (lenv: LEnv) (fenv: FEnv) 
-           (j: job_id) : list core_id :=
-  match (findE fenv j) with
-  | Some fi => match A with
-               | CLSTR =>
-                 concat (map (cluster2cores lenv) (clusters (TInf fi)))
-               | DSCAS => [designated_core (JInf fi)] end 
-                  (* match (designated_core (JInf fi)) with
-                          | Some x => [x] | _ => nil end end *)
-  | _ => nil end.               
-*)
 
 (*** CLUSTER PRIORITY POLICIES *****************************************)
 
@@ -1074,12 +1054,6 @@ Definition not_non_preemptible (ji: Job_info) : bool :=
 Definition preemptible (x: Job_info) : bool :=
          orb (orb (not_non_preemptible x) (blocked x)) (negb (pending x)).
 
-(*
-(* even wider preemptibility: if executing, the job is either
-   preemptible, or task-blocked *)
-Definition widely_preemptible (x: Job_info) : bool :=
-         orb (is_preemptible x) ().
-*)
 
 (** Executing jobs *)
 
@@ -1109,6 +1083,10 @@ Definition can_run_on_target (lenv: LEnv) (fenv: FEnv)
     | None => false
     | Some fi => inList (job_target_cores lenv fenv j) c end.
 
+Definition can_run_on (lenv: LEnv) (fenv: FEnv) 
+           (j: job_id) (c: core_id) : bool :=
+  can_run_on_target lenv fenv j c. 
+
 (*
 Definition can_run_on_target (lenv: LEnv) (fenv: FEnv) 
            (j: job_id) (c: core_id) : bool :=
@@ -1120,11 +1098,6 @@ Definition can_run_on_target (lenv: LEnv) (fenv: FEnv)
     | Some fi => if (just_arrived (JInf fi))
                  then f b0 else f bN end end.
 *)
-
-Definition can_run_on (lenv: LEnv) (fenv: FEnv) 
-           (j: job_id) (c: core_id) : bool :=
-  can_run_on_target lenv fenv j c. 
-
 
 (** Schedulable jobs *)
 
@@ -1149,5 +1122,39 @@ Definition schedulable_on_core
            (tenv: TEnv) (env: JEnv) (lenv: LEnv) (cenv: CEnv) (ci: core_id)
            (x: job_id) : bool :=
   fenv_schedulable_on_core lenv (mkFEnv tenv env) cenv ci x.
+
+
+(* SUPERSEDED 
+
+(*** ARCHITECTURAL POLICIES ******************************************)
+
+(* CLSTR: clustered - a generalisation of global and partitioned
+(global: clusters include all cores; partitioned: clusters are
+singletons). DSCAS (partitioned): designated core assignment, the core
+is uniquely designed for each job. *)
+Variant APol := CLSTR | DSCAS.
+
+(* Architectural policy: ACPL (arrival core policy) determines whether
+a job can only start executing on its arrival core (DSCAS) or not
+(CLSTR); JMPL (job migration policy) determines whether a job cannot
+migrate further in their execution (DSCAS) or else can (CLSTR).  *)
+Record ArchPol : Type := AP { ACPL : APol ;
+                              JMPL : APol ;
+                             }.
+
+(* defines the cores on which a job can run - either those determined 
+   by the cluster information associated with the task, or the designated 
+   core associated with the job *)
+Definition arch_target_cores (A: APol) (lenv: LEnv) (fenv: FEnv) 
+           (j: job_id) : list core_id :=
+  match (findE fenv j) with
+  | Some fi => match A with
+               | CLSTR =>
+                 concat (map (cluster2cores lenv) (clusters (TInf fi)))
+               | DSCAS => [designated_core (JInf fi)] end 
+                  (* match (designated_core (JInf fi)) with
+                          | Some x => [x] | _ => nil end end *)
+  | _ => nil end.               
+*)
 
 
