@@ -415,7 +415,7 @@ Record Lock_info : Type := LFI {
   (* 1: notice that all access requests must come at the same time *)    
   li_lock_reqs : option (list ReqMs * (time * duration)) ; 
   (* 2: locks may have been acquired at different times *)    
-  li_held_locks : list (res_id * time) ;  
+(*  li_held_locks : list (res_id * time) ;  *)
   (* 3: lock use history - needed for consistency checking, currently
      not used. *)
   li_crs_history : History ;
@@ -531,8 +531,8 @@ Record Job_info : Type := JFI {
   lock_reqs : option (list ReqMs * (time * duration)) :=
     li_lock_reqs lock_info ;
                                
-  held_locks : list (res_id * time) :=
-    li_held_locks lock_info ;  
+(*  held_locks : list (res_id * time) :=
+    li_held_locks lock_info ;  *)
 
   crs_history : History := li_crs_history lock_info;
     

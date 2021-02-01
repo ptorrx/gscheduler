@@ -146,7 +146,7 @@ Definition init_Task_info (tsk: Task) : Task_info :=
 Definition init_Core_info (f: core_id -> cluster_id) (c: core_id) :
   Core_info := CFI (f c) 1 (TJI None None) 0.
 
-Definition init_Res_info (r: Resource) : Res_info := RFI r None.
+Definition init_Res_info (r: Resource) : Res_info := RFI r None nil.
 
 Definition init_Cluster_info (c: Cluster) : Cluster_info :=
   CLS c nil None. 

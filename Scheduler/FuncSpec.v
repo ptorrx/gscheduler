@@ -330,7 +330,7 @@ Definition init_job_entry (P: JPSpec)
   let tid := j_task_id tj in
   let c := arrival_core tj in
   let mt := findE tenv tid in
-  let li := LFI None nil (HS nil) in
+  let li := LFI None (HS nil) in
   let fbf := match P with
              | RR bdg => bdg
              | _ => fun _ _ => None end in              
@@ -634,8 +634,8 @@ Definition add_lock_reqs (larvs: larvs_type)
   let nlrs := new_lock_reqs larvs j
   in let nlrs1 := instr_lock_reqs nlrs prev_t (service ji)       
   in match ji with 
-     | JFI x1 x2 x3 (LFI _ w2 w3) x5 x6 x7 =>
-          JFI x1 x2 x3 (LFI nlrs1 w2 (add_to_history w3 nlrs1)) x5 x6 x7 end. 
+     | JFI x1 x2 x3 (LFI _ w3) x5 x6 x7 =>
+          JFI x1 x2 x3 (LFI nlrs1 (add_to_history w3 nlrs1)) x5 x6 x7 end. 
 
 (*
 Definition add_lock_reqs (larvs: larvs_type) (t: time)
@@ -972,11 +972,28 @@ Definition SortedClusters (P: ClusterPol) (lenv: LEnv) : list cluster_id :=
 
 
 (******** Generalised scheduling *************************************)
-
+(*
 (* TO BE REVISED.
    updates the job environment, by updating Lock_info for job j,
    implicitly assuming the lock requests for rs at time t can be
    satisfied *)
+Definition update_locking1 (i: job_id) (t: time)
+  (r: res_id) (renv: REnv) : RS1 REnv :=
+  match (findE renv r) with
+    (* OK; updates the Lock_info associated with i *)
+  | Some (RFI x1 x2 x3) =>
+    match x2 with
+    | Some y => if eqb i (fst y) then Ret1 renv else Error1
+    | None => let ri := RFI x1 (Some (i, t)) x3
+              in Ret1 (updateE renv r ri) end              
+  | None => Error1 (* env *) end.
+
+Definition update_lockingM (env: JEnv) (renv: REnv) (i: job_id) (t: time)
+           (rs: list res_id) : RS1 REnv :=
+  fold_rightRS (update_locking1 i t) renv rs.
+*)  
+
+(*
 Definition update_blocking (env: JEnv) (i: job_id) (t: time)
   (rs: list res_id) : RS1 JEnv :=
   let ls := map (fun x => (x, t)) rs in
@@ -987,6 +1004,7 @@ Definition update_blocking (env: JEnv) (i: job_id) (t: time)
       Ret1 (updateE env i ji)
     (* error (silent! FIXED): i not in environment *)           
   | None => Error1 (* env *) end.
+*)
 
 (* TO BE REVISED.
    updates the resource environment with a locking by i for r at t;
@@ -1026,17 +1044,17 @@ Definition update_res_env (renv: REnv) (i: job_id) (t: time)
 Definition locks_assign (TP: TPSpec) (tenv: TEnv) (env: JEnv)
            (renv: REnv) 
            (i: job_id) (ji: Job_info) (t: time) :
-  RS1 (option (JEnv * REnv)) :=
+  RS1 (option REnv) :=
    (* extracts the lock requests from the job info *)
   let rs := resource_reqs ji 
    (* try to update the resource environment *)
-  in let gg := update_res_env renv i t rs 
-  in let hh := update_blocking env i t rs 
-  in match (gg, hh) with
-  | (OK _ _ _ None, OK _ _ _ _) => OK1 None
-  | (OK _ _ _ (Some renv2), OK _ _ _ env2) =>
+  in let gg := update_res_env renv i t rs  
+(*  in let hh := update_lockingM renv i t rs *)
+  in match gg with
+  | (OK _ _ _ None) => OK1 None
+  | (OK _ _ _ (Some renv2)) =>
      (* update the job environment *) 
-        OK1 (Some (env2, renv2))
+        OK1 (Some renv2)
   | _ => Error1
   end.
 
@@ -1154,7 +1172,7 @@ Fixpoint buildSchedule (TP: TPSpec)
       | OK _ _ _ None => FF
         (* the lock requests of (i,ji) have been satisfied; job and
            resource environments are updated *)          
-      | OK _ _ _ (Some (env2, renv2)) =>             
+      | OK _ _ _ (Some renv2) =>             
        (* let env2 := fst pp in
         let renv2 := snd pp in *)
         (* conservative meta-policy: the job is already executing and
@@ -1164,7 +1182,7 @@ Fixpoint buildSchedule (TP: TPSpec)
         then FF 
         (* the job i is not already executing on a core on which it
            can keep running: then we try to assign a core to i *)
-        else let cc := core_assign TP tenv env2 lenv cenv renv2 l i in
+        else let cc := core_assign TP tenv env lenv cenv renv2 l i in
             (* cc is None iff i cannot be scheduled on any available core,
                given the current scheduling of the higher-priority jobs
                (no backtracking!) - save for errors *)
@@ -1173,7 +1191,7 @@ Fixpoint buildSchedule (TP: TPSpec)
              | OK _ _ _ None => FF
                (* i has been scheduled; the core environment is updated *) 
              | OK _ _ _ (Some cenv2) => buildSchedule TP tenv lenv t l ws
-                                                      env2 cenv2 renv2
+                                                      env cenv2 renv2
              | _ => Error1                                         
       end end end end.                
 
