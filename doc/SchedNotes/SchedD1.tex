@@ -143,30 +143,67 @@
 
 \begin{document}
 
-\begin{frame}[fragile]{\sf Representation of locking}
+\begin{frame}[fragile]{\sf Critical sections}
 
-  Critical Sections: important for analysis \\
-
-  \quad \\
-
-  Lock Events: important for the scheduler \\
+  What is a critical section?
 
   \quad \\
 
-  Lock Management Actions: important for both
+  \pause
   
+   a \purple{section in the execution} of a program that requires
+   \purple{access to resources}
+  
+   \quad \\
+
+  \pause 
+   
+   not just a time slice: execution depends on control flow, accessing
+   involves actions
+
+   \quad \\
+
+   \pause
+   
+   behaviour: two main aspects involved
+
+   \begin{itemize}
+   \item communication between the job and the system: the job
+     requests a lock, the scheduler handles the request \\ (we won't
+     consider spin-locks)
+
+     \pause
+     
+   \item interference between jobs: access can cause blocking \\ (we
+     are focusing on mutual exclusion)
+   \end{itemize}
+
+   \pause 
+   
+   further aspect: locking protocols to bound transitive interference
+   
 \end{frame}
 
-\begin{frame}[fragile]{\sf Critical Sections}
 
-  Critical Sections:
+
+\begin{frame}[fragile]{\sf Specifying critical sections}
+
+  Critical sections specification (task-level):
+
+  \quad \\
 
   \begin{itemize}
-  \item lock(s) on some resources required to access
-  \item locks released on exit
-  \item different kinds of locks: main kind ensures mutual exclusion
-  \item start / end (possible, w.r.t. job execution)
-  \item length (min/max)
+  \pause  
+  \item lock(s) to access the required resources
+    \begin{itemize}
+    \item required to enter 
+    \item released on exit
+    \item different kinds of locks: we focus on mutual exclusion
+    \end{itemize}
+  \pause   
+  \item start / end, w.r.t. (a branch in) job execution
+  \item section length (min/max)
+  \pause   
   \item nesting:
    \begin{itemize}
      \item no nesting
@@ -177,45 +214,83 @@
 
 \end{frame}
 
-\begin{frame}[fragile]{\sf Lock Management}
+\begin{frame}[fragile]{\sf Managing locks}
 
   Lock Events:
 
   \begin{itemize}
-  \item (high-level) access / exit critical sections
-  \item (low-level) request lock / access
+  \item (high-level) enter / exit sections
+  \item (low-level) request / release lock
+  \item technical aspects:  
     \begin{itemize}
-    \item no nesting $=>$ lock request equivalent to access request
-    \item nesting $=>$ lock request differs from access request
+    \item no nesting $=>$ lock request equiv. enter request
+    \item nesting $=>$ the same lock may be reused 
     \end{itemize}  
-  \item (low-level) release lock
   \item (not treated) spin-lock  
   \end{itemize}  
 
   \quad \\
 
+   \pause
+  
   Lock Management Actions:
 
   \begin{itemize}
-  \item (scheduler) suspend / resume   
-  \item (scheduler) assign lock
-  \item (locking protocol) do more stuff (change priorities, etc..)  
+  \item (scheduler) block / unblock (equiv. suspend / resume)   
+  \item (scheduler) assign lock (allow job to enter section)
+  \item (locking protocol) change priorities, etc..   
   \end{itemize}  
   
 \end{frame}
 
 
+
+\begin{frame}[fragile]{\sf Different points of view}
+
+Scheduler model:
+\begin{itemize}
+  \item reacts to lock events
+  \item does not know anything about critical sections
+\end{itemize}    
+
+  \quad \\
+
+  \pause
+
+Schedulability analysis:
+\begin{itemize}
+ \item depend on specification of critical sections
+ \item lock events (probably) not important
+\end{itemize}   
+
+  \quad \\
+
+  \pause 
+
+Yet, lock management actions (performed by the scheduler) need to be
+represented (abstractly) in the analysis.
+
+  \quad \\
+
+Hence, the consistency of the model is required.
+
+\end{frame}
+
+
+
 \begin{frame}[fragile]{\sf Strict deterministic representation}
   
-  Critical sections:
+  Critical section specification:
 
   \begin{itemize}
-  \item required locks   
-  \item exact start
-  \item exact end
+  \item exact start time (w.r.t. job cost) 
+  \item exact end time (as above)
+  \item required resources 
   \end{itemize}  
 
   \quad \\
+
+\pause 
   
   Lock events: derived \\
 
@@ -225,50 +300,66 @@
 
   \quad \\
 
-  Extended abstract (Riffard, Cerqueira, Brandenburg)
+\pause 
+  
+Extended abstract (Riffard, Cerqueira, Brandenburg):
+\begin{itemize}
+\item essentially, critical section treated as time slices
+\item any form of nesting 
+\item spec. of mutual exclusion  
+\end{itemize}
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Adding non-determinism}
+
+  Taking into account branching points in the control-flow \\ ('real'
+  critical sections).  \\
+
+  \quad \\
+
+  Each execution branch is associated with a list of critical
+  sections.
+
+  \quad \\
+
+\pause 
+  
+  Task specification: includes list of branches. \\
+
+  \quad \\
+
+  Lock events: implicitly associated with a branch.
+
+  \quad \\
+  
+  Tehcnical aspect: the formalization may use either lists of lists,
+  or bunches, etc.. 
     
 \end{frame}
 
 
-\begin{frame}[fragile]{\sf Non-determinism}
+\begin{frame}[fragile]{\sf Adding non-strictness}
 
-  Allowing for branching points in job (or task) control-flow.  \\
-
-  \quad \\
-
-  Representation of alternatives using e.g. lists of lists, bunches,
-  etc.. \\
-
-  \quad \\
-  
-  Job (or task) specification: includes list of (alternative) lists of
-  critical sections. \\
-
-  \quad \\
-
-  Lock events: need to know which branch 
-  
-\end{frame}
-
-
-\begin{frame}[fragile]{\sf Non-strictness}
-
-  Allowing for critical sections to be loosely specified (no exact
+  Allowing for \purple{loosely specified critical sections} (no exact
   start and end).  \\
 
   \quad \\
 
-  Lock events (need to be explicit):
+  Need for \purple{explicit lock events} -- technical aspects:
   \begin{itemize}
-  \item no nesting: access requests, exit notifications
-  \item nesting: lock requests, release notifications, lock reuse and
-    passing
+  \item no nesting: enter requests, exit notifications
+  \item nesting: lock requests, release notifications \\ (possibility
+    of lock reuse)
   \end{itemize}
-    
+
+  \pause
+  
   \quad \\
 
-  Consistency: lock events need to agree with the specification of the
-  critical sections.
+  Importance of \purple{consistency}: lock events need to agree with
+  the specification of the critical sections.
  
 \end{frame}
 
@@ -276,17 +367,18 @@
 
 To be ensured:
 \begin{itemize}
-\item lock events by a job imply it is executing (receiving service)
-\item lock released by job only after having been acquired  
-\item events respect critical section timing specification  
+\item lock events only related to jobs that are executing (receiving
+  service)
+\item lock released only after having been acquired
+\item event time agrees with critical section specification
 \end{itemize}
 
 \quad \\
 
-Checking it:
+Checking it (technical aspect):
 \begin{itemize}
 \item determinism, no nesting: quite simple
-\item otherwise: need to keep annotated record of events
+\item otherwise: need annotated record of events
 \end{itemize}
   
 \end{frame}
