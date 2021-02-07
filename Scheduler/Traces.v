@@ -5,6 +5,8 @@ Require Import ListSet.
 
 Require Import AuxLib.
 Require Import DataStruct.
+Require Import State.
+Require Import SchedLib.
 Require Import FuncSpec.
 
 Import ListNotations.
