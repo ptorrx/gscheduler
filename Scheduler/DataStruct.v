@@ -845,7 +845,6 @@ Definition mk_locking_map (renv: REnv) : lckm_type :=
 
 
 (* construct the lock request queue - LockReqQs *)
-
 (*
 Definition JFI_lock_requests (ji: Job_info) : list res_id :=
   let mxs := lock_reqs ji 
@@ -854,7 +853,6 @@ Definition JFI_lock_requests (ji: Job_info) : list res_id :=
      | Some xs => let ys := fst xs
                   in map_ReqMs2ress (crt_secs ji) ys end.
 *)
-
 
 Definition mk_lock_req_queue (jenv: JEnv) : res_id -> list job_id :=
   fun res =>
@@ -874,7 +872,6 @@ Definition mk_timed_lock_req_queue (jenv: JEnv) : lrqq_type :=
 
     let ls := filter (fun x => inList (lock_request_list (snd x)) res) jenv
     in map fst ls.                 
-
 
     let ls := unoptionE (mapE timed_lock_request_list jenv)
     in mapE (filter (fun x => eqb res (snd (snd x)))) ls

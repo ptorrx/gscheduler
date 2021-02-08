@@ -110,15 +110,8 @@ Definition SortedClusters (P: ClusterPol) (lenv: LEnv) : list cluster_id :=
 
 (******** Generalised scheduling *************************************)
 
-(*
-Definition LockPPost (env: JEnv) (rs: list res_id) 
 
-
-Definition LockPPost (env: JEnv) (rs: list res_id) 
-*)
-
-(* TO BE REVISED.
-   updates the resource environment with a locking by i for r at t;
+(* updates the resource environment with a locking by i for r at t;
    returns None if r is already locked by another job *)
 Definition update_res_env1 (i: job_id) (t: time) (r: res_id) (renv: REnv) :
   RS1 (option REnv) :=
@@ -147,6 +140,28 @@ Definition update_res_envM (renv: REnv) (i: job_id) (t: time)
            (rs: list res_id) : RS1 (option REnv) :=
   fold_rightRSP (update_res_env1 i t) renv rs.  
 
+Variable LockPPost : TEnv -> JEnv ->
+                     job_id -> time -> list res_id -> Job_info. 
+
+Definition locks_assign (TP: TPSpec) (tenv: TEnv) (env: JEnv)
+           (renv: REnv) 
+           (i: job_id) (ji: Job_info) (t: time) :
+  RS1 (option (JEnv * REnv)) :=
+   (* extracts the lock requests from the job info *)
+  let rs := resource_reqs ji 
+   (* try to update the resource environment *)
+  in let gg := update_res_envM renv i t rs 
+  in let ji1 := LockPPost tenv env i t rs
+  in let env2 := updateE env i ji1                            
+  in match gg with
+  | (OK _ _ _ None) => OK1 None
+  | (OK _ _ _ (Some renv2)) =>
+     (* update the job environment *) 
+        OK1 (Some (env2, renv2))
+  | _ => Error1
+  end.
+
+(*
 (* tries to satisfy the lock requests for the job (i, ji). If it
    succeds, return the updated resource environments; if it fails,
    returns None (this means that the job is blocked, in the strong
@@ -166,6 +181,7 @@ Definition locks_assign (TP: TPSpec) (tenv: TEnv)
         OK1 (Some renv2)
   | _ => Error1
   end.
+*)
 
 (* provides the truth condition for x to preempt the optional
    executing job j (assuming x can run on the same core) *)
@@ -272,7 +288,7 @@ Fixpoint buildSchedule (TP: TPSpec)
          without migrating, and there is no error *)
       let FF := buildSchedule TP tenv lenv t l ws env cenv renv in
       (* try to satisfy the (i,ji) lock requests *)
-      let qq := locks_assign TP tenv renv i ji t in
+      let qq := locks_assign TP tenv env renv i ji t in
       (* qq is None iff (i,ji) is blocked - save for errors *)
       match qq with
       | Error _ _ _ => Error1   
@@ -280,7 +296,7 @@ Fixpoint buildSchedule (TP: TPSpec)
       | OK _ _ _ None => FF
         (* the lock requests of (i,ji) have been satisfied; job and
            resource environments are updated *)          
-      | OK _ _ _ (Some renv2) =>             
+      | OK _ _ _ (Some (env2, renv2)) =>             
        (* let env2 := fst pp in
         let renv2 := snd pp in *)
         (* conservative meta-policy: the job is already executing and
@@ -290,7 +306,7 @@ Fixpoint buildSchedule (TP: TPSpec)
         then FF 
         (* the job i is not already executing on a core on which it
            can keep running: then we try to assign a core to i *)
-        else let cc := core_assign TP tenv env lenv cenv renv2 l i in
+        else let cc := core_assign TP tenv env2 lenv cenv renv2 l i in
             (* cc is None iff i cannot be scheduled on any available core,
                given the current scheduling of the higher-priority jobs
                (no backtracking!) - save for errors *)
@@ -525,7 +541,6 @@ Definition update_lockingM (env: JEnv) (renv: REnv) (i: job_id) (t: time)
            (rs: list res_id) : RS1 REnv :=
   fold_rightRS (update_locking1 i t) renv rs.
 *)  
-
 (*
 Definition update_blocking (env: JEnv) (i: job_id) (t: time)
   (rs: list res_id) : RS1 JEnv :=
