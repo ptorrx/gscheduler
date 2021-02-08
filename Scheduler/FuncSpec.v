@@ -110,6 +110,13 @@ Definition SortedClusters (P: ClusterPol) (lenv: LEnv) : list cluster_id :=
 
 (******** Generalised scheduling *************************************)
 
+(*
+Definition LockPPost (env: JEnv) (rs: list res_id) 
+
+
+Definition LockPPost (env: JEnv) (rs: list res_id) 
+*)
+
 (* TO BE REVISED.
    updates the resource environment with a locking by i for r at t;
    returns None if r is already locked by another job *)

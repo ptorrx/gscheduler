@@ -292,12 +292,16 @@ Definition ReqMs2csec (r: ReqMs) : sec_id :=
 Definition map_ReqMs2csecs (rs: list ReqMs) : list sec_id :=
   map ReqMs2csec rs.
 
-Definition extract_csecs (x: option (time * list ReqMs)) : list sec_id :=
+(*
+Definition extract_csecs (x: option (time * list ReqMs)) :
+      list (time * sec_id) :=
   match x with
-  | Some w => map_ReqMs2csecs (snd w)
+  | Some w => let tm := fst w 
+    in map (fun z => (tm, ReqMs2csec z)) (snd w)
   | _ => nil
   end.         
-                                                                
+*)  
+                                                              
 Definition ReqMs2ress (css: list (sec_id * CSec)) (r: ReqMs) :
   list res_id :=
   match r with
@@ -310,6 +314,26 @@ Definition ReqMs2ress (css: list (sec_id * CSec)) (r: ReqMs) :
 Definition map_ReqMs2ress (css: list (sec_id * CSec)) (rs: list ReqMs) :
   list res_id :=
   concat (map (ReqMs2ress css) rs).
+
+Definition TimedReqMs2ress (css: list (sec_id * CSec))
+           (t: time) (r: ReqMs) :
+  list (res_id * time) :=
+  match r with
+  | AReq z => match (findE css z) with
+              | Some x => map (fun x => (x, t)) (cs_locks x)
+              | None => nil
+              end            
+  | LReq ls _ => map (fun x => (x,t)) ls end.
+
+Definition map_TimedReqMs2ress (css: list (sec_id * CSec))
+           (w: option (list ReqMs * (time * duration))) :
+  list (res_id * time) :=
+  match w with
+  | Some z =>
+    let tm := fst (snd z)
+    in let rs := fst z              
+       in concat (map (TimedReqMs2ress css tm) rs)
+  | _ => nil end.
 
 Definition NotifExtract (x: option (time * NotMs)) :
   option (job_id * time) :=
@@ -550,12 +574,50 @@ Record Job_info : Type := JFI {
 
   service : duration := tm_service time_info ;      
 
+ (* task dependent *)
+  deadline : duration := td_deadline td_info ;
+  cost : duration := td_cost td_info ;
+
+  np_slices : list (time * time) := td_np_slices td_info ;
+  crt_secs : list (sec_id * CSec) := td_crt_secs td_info ; 
+
   (* lock manager *)
   lock_reqs : option (list ReqMs * (time * duration)) :=
     li_lock_reqs lock_info ;
                                
   request_history : list ReqInfo := li_request_history lock_info;
-    
+
+  lock_request_list : list res_id :=
+  let mxs := lock_reqs  
+  in match mxs with
+     | None => nil
+     | Some xs => let ys := fst xs
+                  in map_ReqMs2ress crt_secs ys end ;
+
+  lock_request_time : option time :=
+  let mxs := lock_reqs  
+  in match mxs with
+     | None => None
+     | Some xs => Some (fst (snd xs)) end ;
+  
+  timed_lock_request_list : list (res_id * time) :=
+    map_TimedReqMs2ress crt_secs lock_reqs ;
+(*  let mxs := lock_reqs  
+  in match mxs with
+     | None => nil
+     | Some xs => let ys := fst xs
+                  in let tm := fst (snd xs)              
+                  in map_TimedReqMs2ress crt_secs ys) end ;
+*)
+(*  
+  lock_request_timed_list : option (time * list res_id) :=
+  let mxs := lock_reqs  
+  in match mxs with
+     | None => None
+     | Some xs => let ys := fst xs
+                  in let tm := fst (snd xs)              
+                  in Some (tm, map_ReqMs2ress crt_secs ys) end ;
+*)
 (*  held_locks : list (res_id * time) :=
     li_held_locks lock_info ;  *)
 (*  has_locks : bool := li_has_locks lock_info ; *)
@@ -564,14 +626,7 @@ Record Job_info : Type := JFI {
   incoming_core : core_id := arrival_core job ;
 
   ji_task_id : task_id := job_task (base_job job) ;
-
-  (* task dependent *)
-  deadline : duration := td_deadline td_info ;
-  cost : duration := td_cost td_info ;
-
-  np_slices : list (time * time) := td_np_slices td_info ;
-  crt_secs : list (sec_id * CSec) := td_crt_secs td_info ; 
-
+ 
   (* computed *)
   blocked : bool := match (lock_reqs) with
             | None => false
@@ -790,6 +845,55 @@ Definition mk_locking_map (renv: REnv) : lckm_type :=
 
 
 (* construct the lock request queue - LockReqQs *)
+
+(*
+Definition JFI_lock_requests (ji: Job_info) : list res_id :=
+  let mxs := lock_reqs ji 
+  in match mxs with
+     | None => nil
+     | Some xs => let ys := fst xs
+                  in map_ReqMs2ress (crt_secs ji) ys end.
+*)
+
+
+Definition mk_lock_req_queue (jenv: JEnv) : res_id -> list job_id :=
+  fun res =>
+    let ls := filter (fun x => inList (lock_request_list (snd x)) res) jenv
+    in map fst ls.                 
+
+Definition mk_timed_lock_req_queue (jenv: JEnv) : lrqq_type :=
+  fun res =>
+    let ls := mapE timed_lock_request_list jenv
+    in let ws := filter
+                   (fun x => let ls := snd x in inList (map fst ls) res) ls
+    in map (fun x => (fst x, hd 0 (map snd (snd x)))) ws.               
+
+(*                   
+    in let ws := filter (fun x => inList (map fst (snd x)) res) ls
+    in map (fun x => (fst x, snd x)) ws.
+
+    let ls := filter (fun x => inList (lock_request_list (snd x)) res) jenv
+    in map fst ls.                 
+
+
+    let ls := unoptionE (mapE timed_lock_request_list jenv)
+    in mapE (filter (fun x => eqb res (snd (snd x)))) ls
+    in         
+
+    filter (fun x => inList x res) ls
+    in           
+
+    unoptionL
+      (map (fun x => let ji := JInf (snd x) in 
+                     let pp := lock_reqs ji in
+                     let tm := fst pp in
+                     let ks := map_ReqMs2ress (crt_secs ji) (snd pp)
+                     let ls := map_csec_to_locks (crt_secs ji) (snd pp) in
+                 match (tm, inList ls res) with
+                  | (Some t, true) => Some (fst x, t)
+                  | _ => None end) fenv).              
+*)
+
 (*
 Definition mk_lock_req_queue (fenv: FEnv) : lrqq_type :=
   fun res => unoptionL
