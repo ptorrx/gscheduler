@@ -548,3 +548,15 @@ Definition lift_eqb (x y: option nat) : bool :=
   | (Some v, Some w) => eqb v w
   | _ => false end.                          
 
+(*******************************************************************)
+
+Fixpoint min_list (ls: list nat) : option nat :=
+  match ls with
+  | nil => None
+  | [x] => Some x
+  | x :: xs => let m := min_list xs
+               in match m with
+                  | Some y => Some (min x y)
+                  | None => None end end.           
+
+

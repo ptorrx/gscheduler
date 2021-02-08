@@ -90,6 +90,18 @@ Definition ClstPrior (P: ClusterPol) (c1 c2: cluster_id) : bool :=
   | _ => true
   end.         
 
+Variable LockPPre : TEnv -> JEnv -> REnv -> LEnv -> 
+                     job_id -> job_id -> bool. 
+
+Definition LPParEqPrior (TP: TPSpec)
+           (tenv: TEnv) (env: JEnv) (renv: REnv) (lenv: LEnv) (c: cluster_id)   
+           (j1 j2: job_id) : RS1 bool :=
+  let v := LockPPre tenv env renv lenv j1 j2 
+  in let fenv := mkFEnvC tenv env c in
+     match v with
+     | true => Ret1 v
+     | _ => HEqPrior TP tenv env c j1 j2 end.            
+
 
 (**** Sorting jobs ***************************************************)
 
@@ -148,7 +160,7 @@ Definition locks_assign (TP: TPSpec) (tenv: TEnv) (env: JEnv)
            (i: job_id) (ji: Job_info) (t: time) :
   RS1 (option (JEnv * REnv)) :=
    (* extracts the lock requests from the job info *)
-  let rs := resource_reqs ji 
+  let rs := map fst (missing_locks renv i ji) (* resource_reqs ji *)
    (* try to update the resource environment *)
   in let gg := update_res_envM renv i t rs 
   in let ji1 := LockPPost tenv env i t rs
