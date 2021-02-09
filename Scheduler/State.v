@@ -258,7 +258,10 @@ Record ModelFrame : Type := MF {
   (* 3: arriving lock events *)
   res_int_arrivals : larvs_type ;
 
-  (* 4: scheduler state *)
+  (* 4: activation events *)
+  act_arrivals : acts_type ;
+
+  (* 5: scheduler state *)
   sched_state : SchedState ;
   }.
 

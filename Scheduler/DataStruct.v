@@ -134,6 +134,9 @@ Variant ReqMs := AReq (z: sec_id) | LReq (rs: list res_id) (z: sec_id).
    previous ones (in case the lock has been used for more) *)
 Variant NotMs := RNot (j: job_id) (s: sec_id) (zs: list sec_id).
 
+Variant AEvent := SAR (j: job_id) (serv: duration)
+                 | IAR (j: job_id) (d1 d2: duration).
+
 (* lock events: LR- lock request (or access requests): a job requests
          access to a critical section (explicitly or implicitly,
          requesting the corresponding locks). RN- unlocking
@@ -144,10 +147,12 @@ Variant NotMs := RNot (j: job_id) (s: sec_id) (zs: list sec_id).
 Variant LEvent : Type := 
        | LR : forall (j: job_id) (rq: ReqMs), LEvent
        | RN : forall (r: res_id) (rn: NotMs), LEvent.
+(*       | AR : forall (ar: ActMs), LEvent. *)
 
 (* events: QI- activates the scheduler at given time; JA- job arrival
    (with data and id) on a core at given time; LE- timed lock event *)
 Variant Event : Type := QI : forall (t: instant), Event
+                      | AE : forall (t: instant) (a: AEvent), Event  
                       | JA : forall (t: instant) (c: core_id) (i: job_id)
                                     (j: BaseJob), Event
                       | LE : forall (t: instant) (le: LEvent), Event. 
@@ -179,6 +184,9 @@ Definition arvs_type : Type := list arv_type.
 (* incoming lock events at a given time *)
 Definition larvs_type : Type := list larv_type.
 
+Definition act_type : Type := (time * list AEvent).
+
+Definition acts_type : Type := list act_type.
 
 (*** partition lock envents *******************************************)
 
@@ -193,24 +201,35 @@ Definition lrs_type : Type := list lr_type.
    checking, currently not maintained) *)
 Definition rn_type : Type := res_id * NotMs.
 Definition rns_type : Type := list rn_type.
+(* Definition acs_type : Type := list ActMs. *)
 
 (* discriminate over a lock event: either a lock request or a release
    notification *)
 Definition discr_levent (l: LEvent) (ls: lrs_type * rns_type) :
   lrs_type * rns_type :=
-  match l with
-  | LR j rq => ((j, rq) :: (fst ls), snd ls)
-  | RN r rn => (fst ls, ((r, rn) :: (snd ls))) end.                
+  match ls with
+  | (ls1, ls2) =>   
+    match l with
+    | LR j rq => ((j, rq) :: ls1, ls2)
+    | RN r rn => (ls1, (r, rn) :: ls2) end end.                
 
 (* partition a list of lock events *)
-Definition part_levents (ls : list LEvent) : lrs_type * rns_type :=
+Definition part_levents (ls : list LEvent) :
+  lrs_type * rns_type :=
   fold_right discr_levent (nil, nil) ls.
+
+Definition LR_levents (ls : list LEvent) :
+  lrs_type := fst (part_levents ls).
+
+Definition RN_levents (ls : list LEvent) :
+  rns_type := snd (part_levents ls).
+
 
 (** LOCK REQUESTS *)
 
 (* gives the incoming lock requests at a given time *)
 Definition LRs (ls: larvs_type) : list (time * lrs_type) :=
-  map (fun x => (fst x, fst (part_levents (snd x)))) ls.
+  map (fun x => (fst x, LR_levents (snd x))) ls.
 
 (* full information about LRs per job (to be composed with LRs) *)
 Definition lrs_by_job (j: job_id) (tls: list (time * lrs_type)) :
@@ -235,7 +254,7 @@ Definition simpl_lrs_by_job (tls: list (time * lrs_type)) (j: job_id) :
 
 (* gives the incoming release notifications at a given time *)
 Definition RNs (ls: larvs_type) : list (time * rns_type) :=
-  map (fun x => (fst x, snd (part_levents (snd x)))) ls.
+  map (fun x => (fst x, RN_levents (snd x))) ls.
 
 (* full information about RNs per resource (to be composed with RNs) *)
 Definition rns_by_res (r: res_id) (tus: list (time * rns_type)) :

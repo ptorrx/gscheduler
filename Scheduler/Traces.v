@@ -17,33 +17,41 @@ Import ListNotations.
 (* discriminate over an event: either a job arrival (this is also the
    case for QI), or a lock event *)
 Definition discr_event (l: Event)
-                       (xs: list (job_id * Job) * list LEvent) :
-  list (job_id * Job) * list LEvent :=
-  match l with
-  | QI _ => xs  
-  | JA t c i j => ((i, J3 t c j) :: (fst xs), snd xs)
-  | LE t le => (fst xs, (le :: (snd xs))) end.                
+                       (xs: list (job_id * Job) * list LEvent * list AEvent) :
+  list (job_id * Job) * list LEvent * list AEvent :=
+  match xs with
+  | (xs1, xs2, xs3) =>    
+    match l with
+    | QI _ => xs
+    | AE t ae => (xs1, xs2, ae :: xs3)             
+    | JA t c i j => ((i, J3 t c j) :: xs1, xs2, xs3)
+    | LE t le => (xs1, le :: xs2, xs3) end end.                
 
 (* partition the list of the incoming events *)
 Definition part_events (ls: list Event) :
-  list (job_id * Job) * list LEvent :=
-  fold_right discr_event (nil, nil) ls.
+  list (job_id * Job) * list LEvent * list AEvent :=
+  fold_right discr_event (nil, nil, nil) ls.
 
 (* partition the events arriving at a given time *)
 Definition timed_event_partition (arv: Arrival_seq) (t: time) :
-  arv_type * larv_type :=
+  arv_type * larv_type * act_type :=
   let pp := part_events (arv t) in
-  ((t, fst pp), (t, snd pp)).
+  match pp with
+  | (pp1, pp2, pp3) =>   
+    ((t, pp1), (t, pp2), (t, pp3)) end.
 
 
 (*** INTERFACE *)
 
 (* job arrivals at time t *)
 Definition jobs_in (arv: Arrival_seq) (t: time) : arv_type :=
-  fst (timed_event_partition arv t).
+  fst (fst (timed_event_partition arv t)).
 
 (* incoming lock events at time t *)
 Definition res_int_in  (arv: Arrival_seq) (t: time) : larv_type :=
+  snd (fst (timed_event_partition arv t)).
+
+Definition act_in  (arv: Arrival_seq) (t: time) : act_type :=
   snd (timed_event_partition arv t).
 
 (* the scheduler is activated at time t *)
@@ -63,12 +71,12 @@ Definition ModelFrameUpdate (M: Model) (F: ModelFrame) :
   match M with | MM tp jp m1p m2p ap cp cs le te re f g =>
                     let rs := map fst re
                     in match F with
-                       | MF x1 x2 x3 x4 =>
+                       | MF x1 x2 x3 x4 x5 =>
                          let t := x1 + 1
                          in let nscs := SchedStateUpdate
-                                          tp jp cp cs rs t x2 x3 x4
+                                          tp jp cp cs rs t x2 x3 x5
                          in match nscs with
-                            | OK _ _ _ scs => OK1 (MF t nil nil scs) 
+                            | OK _ _ _ scs => OK1 (MF t nil nil x4 scs) 
                             | _ => Error _ _ None
                             end end end.
 
@@ -85,13 +93,15 @@ Inductive BuildSlice (arv: Arrival_seq) :
 | StartState : forall t mf, t = ModelTime mf ->
                             QI_in arv t ->
                             BuildSlice arv 0 mf mf
-| InnerState : forall n t ls1 ls2 mf mf1 mf2,
+| InnerState : forall n t ls1 ls2 ls3 mf mf1 mf2,
     t = ModelTime mf1 ->
     no_QI_in arv t ->
     ls1 = jobs_in arv t ->
     ls2 = res_int_in arv t ->
+    ls3 = act_in arv t ->
     mf2 = MF (t + 1) (job_arrivals mf1 ++ [ls1])
-             (res_int_arrivals mf1 ++ [ls2]) (sched_state mf1) ->
+             (res_int_arrivals mf1 ++ [ls2])
+             (act_arrivals mf1 ++ [ls3]) (sched_state mf1) ->
     BuildSlice arv n mf mf1 ->
    BuildSlice arv (n + 1) mf mf2.
 
@@ -170,6 +180,7 @@ Definition GenInitModelFrame (M: Model) (sst: SchedState) :
   in {| ModelTime := tm ;
         job_arrivals := nil ;
         res_int_arrivals := nil ;
+        act_arrivals := nil ;
         sched_state := MODEL_init_task_policy (InitSchedState M) ; |}.
 
 Definition InitModelFrame (M: Model) : ModelFrame :=
