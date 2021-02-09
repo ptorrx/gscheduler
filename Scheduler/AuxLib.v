@@ -546,6 +546,7 @@ Definition mapP {A B} (f: A -> option B) (ls: list A) : list B :=
 Definition lift_eqb (x y: option nat) : bool :=
   match (x,y) with
   | (Some v, Some w) => eqb v w
+  | (None, None) => true                          
   | _ => false end.                          
 
 (*******************************************************************)

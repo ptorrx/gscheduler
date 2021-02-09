@@ -115,7 +115,7 @@ Definition HrPrior (M: Model) (sst: SchedState) (c: cluster_id)
   let m1 := findE fenv j1 in
   let m2 := findE fenv j2 in
   forall (fi1 fi2: FInfo), (m1 = Some fi1) -> (m2 = Some fi2) ->
-              DHEqPrior (model_task_pol M) c (j1, fi1) (j2, fi2) = true.
+              DPrior_HEqB (model_task_pol M) c (j1, fi1) (j2, fi2) = true.
   
 (* At the end of the scheduling cycle, every scheduled job is pending,
    runnable w.r.t to the cluster it is scheduled on, it is neither

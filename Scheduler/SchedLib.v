@@ -169,7 +169,9 @@ Definition preempt_and_update_enq_all (t: time)
   let h := (fun y x => preempt_and_update_enq_one t f g y (fst x) (snd x)) in
   fold_rightRS h (env, cenv) cs.
 
-(* instantiation of the abstract function to match Round Robin *)
+(* instantiation of the abstract function to match Round Robin:
+   preemption is forced, and the enqueing time is updated
+   correspondingly *)
 Definition preempt_and_update_enq (JP: JPSpec) (t: time) 
            (env: JEnv) (cenv: CEnv) (cs: list core_id) : RS1 (JEnv * CEnv) :=
   preempt_and_update_enq_all t

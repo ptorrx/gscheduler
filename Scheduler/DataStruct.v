@@ -62,7 +62,7 @@ Record Task : Type := TK {
   task_deadline : duration ; (* relative deadline *)
   task_cost : duration ;   (* worst case execution time *)
 
-  task_np_slices : list (duration * duration) ; (* non-preemptive segments;
+  task_np_slices : list (duration * duration) ; (* non-preemptive slices;
                                   durations are relative to cost;  
                                   duration 1: from job start to slice start; 
                                   duration 2: slice duration *)
@@ -1015,7 +1015,8 @@ Definition not_task_blocked_core (lenv: LEnv) (ci: Core_info) : bool :=
 Definition not_non_preemptible (ji: Job_info) : bool :=
   let t := service ji in
   let ls := np_slices ji in
-  outside_intvs t ls.
+  orb (andb (outside_intvs t ls) (lift_eqb (job_budget ji) None))
+      (lift_eqb (rem_budget ji) (Some 0)).
 
 (* wider preemptibility: if executing, the job is either strictly
    preemptible, or blocked, or completed *)

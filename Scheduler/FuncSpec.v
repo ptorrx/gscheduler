@@ -38,8 +38,8 @@ Definition DPriorRel (TP: TPSpec) (c: cluster_id)
            (fun x => arrival_time (job (JInf (snd x))))
            (fun x => fst x) j1 j2.
 
-(* j1 has higher priority than j2 (higher priority = lower value) *)
-Definition DHEqPrior (TP: TPSpec) (c: cluster_id)     
+(* j1 has higher priority than j2 (higher priority = lower value) DHEqPrior *)
+Definition DPrior_HEqB (TP: TPSpec) (c: cluster_id)     
            (j1 j2: (job_id * FInfo)) : bool :=
   match (DPriorRel TP c j1 j2) with
   | Gt => false
@@ -61,19 +61,20 @@ Fixpoint max_prior (TP: TPSpec) (c: cluster_id)
                             (* error, on q *)                        
                            | (None, None) => None                         
                            | (Some p, Some z) =>
-                             match (DHEqPrior TP c p z) with
+                             match (DPrior_HEqB TP c p z) with
                              | true => Some p
                              | false => Some z end
                            end
              end.                
 (* j1 has higher priority than j2 (higher priority = lower value);
    false in case j1 gives an error *)
-Definition HEqPrior (TP: TPSpec) (tenv: TEnv) (env: JEnv) (c: cluster_id)   
+Definition DPrior_HEq (TP: TPSpec)
+           (tenv: TEnv) (env: JEnv) (c: cluster_id)   
            (j1 j2: job_id) : RS1 bool :=
   let fenv := mkFEnvC tenv env c in
   match (findE fenv j1, findE fenv j2) with
    (* OK *) 
-  | (Some fi1, Some fi2) => Ret1 (DHEqPrior TP c (j1, fi1) (j2, fi2))
+  | (Some fi1, Some fi2) => Ret1 (DPrior_HEqB TP c (j1, fi1) (j2, fi2))
    (* error, irrelevant *)                                   
   | (Some fi, None) => Error1 (* true *)
    (* error *)                      
@@ -93,22 +94,37 @@ Definition ClstPrior (P: ClusterPol) (c1 c2: cluster_id) : bool :=
 Variable LockPPre : TEnv -> JEnv -> REnv -> LEnv -> 
                      job_id -> job_id -> bool. 
 
-Definition LPParEqPrior (TP: TPSpec)
+Definition LP_Prior_HEqB (TP: TPSpec)
+           (tenv: TEnv) (env: JEnv) (renv: REnv) (lenv: LEnv) (c: cluster_id)   
+           (j1 j2: (job_id * FInfo)) : bool :=
+  let v := LockPPre tenv env renv lenv (fst j1) (fst j2) 
+  in let fenv := mkFEnvC tenv env c in
+     match v with
+     | true => v
+     | _ => DPrior_HEqB TP c j1 j2 end.            
+
+Definition LP_Prior_HEq (TP: TPSpec)
            (tenv: TEnv) (env: JEnv) (renv: REnv) (lenv: LEnv) (c: cluster_id)   
            (j1 j2: job_id) : RS1 bool :=
   let v := LockPPre tenv env renv lenv j1 j2 
   in let fenv := mkFEnvC tenv env c in
      match v with
      | true => Ret1 v
-     | _ => HEqPrior TP tenv env c j1 j2 end.            
+     | _ => DPrior_HEq TP tenv env c j1 j2 end.            
 
 
 (**** Sorting jobs ***************************************************)
 
 (* sorted full environment *)
-Definition SortedFEnv (TP: TPSpec) (tenv: TEnv) (env: JEnv)
+Definition SortedFEnv1 (TP: TPSpec) (tenv: TEnv) (env: JEnv)
            (c: cluster_id) : FEnv :=
-  qsort (DHEqPrior TP c) (mkFEnvC tenv env c).
+  qsort (DPrior_HEqB TP c) (mkFEnvC tenv env c).
+
+(* sorted full environment *)
+Definition SortedFEnv (TP: TPSpec) (tenv: TEnv) (env: JEnv)
+            (renv: REnv) (lenv: LEnv)
+           (c: cluster_id) : FEnv :=
+  qsort (LP_Prior_HEqB TP tenv env renv lenv c) (mkFEnvC tenv env c).
 
 (* maximum priority job in the environment *)
 Definition max_priority (TP: TPSpec) (tenv: TEnv) (env: JEnv)
@@ -209,7 +225,7 @@ Definition preempt_condition (TP: TPSpec) (tenv: TEnv) (env: JEnv)
                  (* error: x0 is not in the environment *) 
                 | None => Error1 
                  (* OK: x0 is in the environment *)  
-                | Some yi => let w := HEqPrior TP tenv env l x x0
+                | Some yi => let w := DPrior_HEq TP tenv env l x x0
                              in match w with
                              | OK _ _ _ z =>      
                                  OK1 (andb (orb (preemptible yi)
@@ -340,7 +356,7 @@ Definition BuildScheduleC (TP: TPSpec)
            (cenv: CEnv) (renv: REnv) :
   RS1 (JEnv * CEnv * REnv) :=
   (* order jobs by priority *)
-  let fenv := SortedFEnv TP tenv env l 
+  let fenv := SortedFEnv TP tenv env renv lenv l 
   in let pp := destFEnv fenv 
   in let env := fst pp 
   in let ls := map fst env
