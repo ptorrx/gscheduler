@@ -68,13 +68,13 @@ Definition no_QI_in : Arrival_seq -> time -> Prop :=
 
 Definition ModelFrameUpdate (M: Model) (F: ModelFrame) :
          RS1 ModelFrame :=
-  match M with | MM tp jp m1p m2p ap cp cs le te re f g =>
+  match M with | MM tp jp m1p m2p lp ap cs le te re f g =>
                     let rs := map fst re
                     in match F with
                        | MF x1 x2 x3 x4 x5 =>
                          let t := x1 + 1
                          in let nscs := SchedStateUpdate
-                                          tp jp cp cs rs t x2 x3 x5
+                                          tp jp lp cs rs t x2 x3 x5
                          in match nscs with
                             | OK _ _ _ scs => OK1 (MF t nil nil x4 scs) 
                             | _ => Error _ _ None

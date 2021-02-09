@@ -91,22 +91,22 @@ Definition ClstPrior (P: ClusterPol) (c1 c2: cluster_id) : bool :=
   | _ => true
   end.         
 
-Variable LockPPre : TEnv -> JEnv -> REnv -> LEnv -> 
-                     job_id -> job_id -> bool. 
+(* Variable LockPPre : TEnv -> JEnv -> REnv -> LEnv -> 
+                     job_id -> job_id -> bool.  *)
 
-Definition LP_Prior_HEqB (TP: TPSpec)
+Definition LP_Prior_HEqB (TP: TPSpec) (LP: LockProtocol)
            (tenv: TEnv) (env: JEnv) (renv: REnv) (lenv: LEnv) (c: cluster_id)   
            (j1 j2: (job_id * FInfo)) : bool :=
-  let v := LockPPre tenv env renv lenv (fst j1) (fst j2) 
+  let v := lp_protocol_pre LP tenv env renv lenv (fst j1) (fst j2) 
   in let fenv := mkFEnvC tenv env c in
      match v with
      | true => v
      | _ => DPrior_HEqB TP c j1 j2 end.            
 
-Definition LP_Prior_HEq (TP: TPSpec)
+Definition LP_Prior_HEq (TP: TPSpec) (LP: LockProtocol)
            (tenv: TEnv) (env: JEnv) (renv: REnv) (lenv: LEnv) (c: cluster_id)   
            (j1 j2: job_id) : RS1 bool :=
-  let v := LockPPre tenv env renv lenv j1 j2 
+  let v := lp_protocol_pre LP tenv env renv lenv j1 j2 
   in let fenv := mkFEnvC tenv env c in
      match v with
      | true => Ret1 v
@@ -121,10 +121,11 @@ Definition SortedFEnv1 (TP: TPSpec) (tenv: TEnv) (env: JEnv)
   qsort (DPrior_HEqB TP c) (mkFEnvC tenv env c).
 
 (* sorted full environment *)
-Definition SortedFEnv (TP: TPSpec) (tenv: TEnv) (env: JEnv)
+Definition SortedFEnv (TP: TPSpec) (LP: LockProtocol)
+            (tenv: TEnv) (env: JEnv)
             (renv: REnv) (lenv: LEnv)
            (c: cluster_id) : FEnv :=
-  qsort (LP_Prior_HEqB TP tenv env renv lenv c) (mkFEnvC tenv env c).
+  qsort (LP_Prior_HEqB TP LP tenv env renv lenv c) (mkFEnvC tenv env c).
 
 (* maximum priority job in the environment *)
 Definition max_priority (TP: TPSpec) (tenv: TEnv) (env: JEnv)
@@ -168,18 +169,18 @@ Definition update_res_envM (renv: REnv) (i: job_id) (t: time)
            (rs: list res_id) : RS1 (option REnv) :=
   fold_rightRSP (update_res_env1 i t) renv rs.  
 
-Variable LockPPost : TEnv -> JEnv ->
-                     job_id -> time -> list res_id -> Job_info. 
+(* Variable LockPPost : TEnv -> JEnv ->
+                     job_id -> time -> list res_id -> Job_info. *)
 
-Definition locks_assign (TP: TPSpec) (tenv: TEnv) (env: JEnv)
-           (renv: REnv) 
+Definition locks_assign (TP: TPSpec) (LP: LockProtocol)
+           (tenv: TEnv) (env: JEnv) (renv: REnv) 
            (i: job_id) (ji: Job_info) (t: time) :
   RS1 (option (JEnv * REnv)) :=
    (* extracts the lock requests from the job info *)
   let rs := map fst (missing_locks renv i ji) (* resource_reqs ji *)
    (* try to update the resource environment *)
   in let gg := update_res_envM renv i t rs 
-  in let ji1 := LockPPost tenv env i t rs
+  in let ji1 := lp_protocol_post LP tenv env i t rs
   in let env2 := updateE env i ji1                            
   in match gg with
   | (OK _ _ _ None) => OK1 None
@@ -291,7 +292,7 @@ Definition core_assign (TP: TPSpec)
                  (TInf fi) (JInf fi) (map fst cenv) end.
 
 (* builds a schedule for the highest priority jobs in the list ls *)
-Fixpoint buildSchedule (TP: TPSpec)  
+Fixpoint buildSchedule (TP: TPSpec) (LP: LockProtocol)  
          (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id)
          (ls: list job_id)
      (env: JEnv) (cenv: CEnv) (renv: REnv) :
@@ -314,9 +315,9 @@ Fixpoint buildSchedule (TP: TPSpec)
       (* the continuation of the scheduling, in case either i cannot
          be scheduled or it is already running and can keep doing so
          without migrating, and there is no error *)
-      let FF := buildSchedule TP tenv lenv t l ws env cenv renv in
+      let FF := buildSchedule TP LP tenv lenv t l ws env cenv renv in
       (* try to satisfy the (i,ji) lock requests *)
-      let qq := locks_assign TP tenv env renv i ji t in
+      let qq := locks_assign TP LP tenv env renv i ji t in
       (* qq is None iff (i,ji) is blocked - save for errors *)
       match qq with
       | Error _ _ _ => Error1   
@@ -342,7 +343,7 @@ Fixpoint buildSchedule (TP: TPSpec)
                (* i cannot be scheduled *)
              | OK _ _ _ None => FF
                (* i has been scheduled; the core environment is updated *) 
-             | OK _ _ _ (Some cenv2) => buildSchedule TP tenv lenv t l ws
+             | OK _ _ _ (Some cenv2) => buildSchedule TP LP tenv lenv t l ws
                                                       env cenv2 renv2
              | _ => Error1                                         
       end end end end.                
@@ -350,35 +351,35 @@ Fixpoint buildSchedule (TP: TPSpec)
 (* build the generic schedule: order the jobs by priority, then build
    the schedule and update the environments (jobs, cores and
    resources) *)
-Definition BuildScheduleC (TP: TPSpec)
+Definition BuildScheduleC (TP: TPSpec) (LP: LockProtocol)
            (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id) 
            (env: JEnv)
            (cenv: CEnv) (renv: REnv) :
   RS1 (JEnv * CEnv * REnv) :=
   (* order jobs by priority *)
-  let fenv := SortedFEnv TP tenv env renv lenv l 
+  let fenv := SortedFEnv TP LP tenv env renv lenv l 
   in let pp := destFEnv fenv 
   in let env := fst pp 
   in let ls := map fst env
   (* build the schedule *)
-  in buildSchedule TP tenv lenv t l ls env cenv renv.
+  in buildSchedule TP LP tenv lenv t l ls env cenv renv.
   
-Definition BuildSchedule (TP: TPSpec) (P: ClusterPol) 
+Definition BuildSchedule (TP: TPSpec) (LP: LockProtocol)  
            (tenv: TEnv) (lenv: LEnv) (t: time) 
            (env: JEnv)
            (cenv: CEnv) (renv: REnv) :
   RS1 (JEnv * CEnv * REnv) :=
-  let ls := SortedClusters P lenv
-  in fold_leftRS (fun x y => BuildScheduleC TP tenv lenv t y
+  let ls := SortedClusters (lp_cluster_pol LP) lenv
+  in fold_leftRS (fun x y => BuildScheduleC TP LP tenv lenv t y
                                           (fst (fst x)) (snd (fst x)) (snd x))
                ls (env, cenv, renv).                         
 
 (* apply generic scheduling to the scheduler state *)
-Definition SM_gen_schedule (TP: TPSpec) (P: ClusterPol) :
+Definition SM_gen_schedule (TP: TPSpec) (LP: LockProtocol) :
   SM0 :=
   fun sst => match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-               let pp := BuildSchedule TP P x1 x5 x6 x2 x3 x4 in
+               let pp := BuildSchedule TP LP x1 x5 x6 x2 x3 x4 in
                match pp with
                | OK _ _ _ (jenv1, cenv1, renv1) =>  
                  Ret0 (SST x1 jenv1 cenv1 renv1 x5 x6 x7 x8)
@@ -405,7 +406,7 @@ Definition RR_Manager (JP: JPSpec) (cs: list core_id) : SM0 :=
   >> (QM_preempt_out_of_budget JP cs).
 
 Definition SchedStateUpdate
-           (P: TPSpec) (JP: JPSpec) (C: ClusterPol)
+           (P: TPSpec) (JP: JPSpec) (LP: LockProtocol)
            (cs: list core_id) (rs: list res_id) (t: time) 
            (arvs: arvs_type) (larvs: larvs_type) : SM0 :=
   (Arrival_Manager JP arvs t)
@@ -416,7 +417,7 @@ Definition SchedStateUpdate
   >> (QM_preempt_completed cs)
   >> QM_delete_completed
   >> (QM_update_job_priorities JP)
-  >> (SM_gen_schedule P C).
+  >> (SM_gen_schedule P LP).
 (*  >> (QM_preempt_blocked cs). *)
 
 

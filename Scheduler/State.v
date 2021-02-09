@@ -134,6 +134,14 @@ Definition CoreMigrate (P: CoreMigrPol) (lenv: LEnv)
   AbsTargetMigrate SFI_core_update env (CoreReAssgn lenv P tenv env cs ts).
 
 
+Record LockProtocol : Type := LP {
+  lp_cluster_pol : ClusterPol ;
+  lp_protocol_pre : TEnv -> JEnv -> REnv -> LEnv -> 
+                    job_id -> job_id -> bool ;
+  lp_protocol_post : TEnv -> JEnv ->
+                     job_id -> time -> list res_id -> Job_info
+  }.
+
 (***** THE MODEL including the static information **********************)
 
 (* model providing the immutable information about the policies, and
@@ -146,9 +154,10 @@ Record Model : Type := MM {
   model_job_pol : JPSpec ;                         
   model_cluster_migr_pol : ClusterMigrPol ;
   model_core_migr_pol : CoreMigrPol ;
-  model_lock_protocol : bool ; 
+  model_lock_protocol : LockProtocol ;
+  model_activation_pol : CEnv -> acts_type -> time -> time ;
 (*  model_arch_pol : ArchPol ; *)
-  model_cluster_pol : ClusterPol ;
+(*  model_cluster_pol : ClusterPol ; *)
 
   (* 7: core list *)
   model_core_list : list core_id ;
@@ -173,7 +182,11 @@ Record Model : Type := MM {
   
   tasks : task_id -> option Task := findE model_task_env ;
   resources : res_id -> option Resource := findE model_resource_env ;
-  }. 
+
+  LockPPre := lp_protocol_pre model_lock_protocol ;
+  LockPPost := lp_protocol_post model_lock_protocol ;
+  model_cluster_pol := lp_cluster_pol model_lock_protocol ;
+}. 
 
 
 (*********************************************************************)
