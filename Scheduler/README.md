@@ -1,98 +1,122 @@
 # SKIDS: Scheduling with multicore clustering and locKing Interface:
   Design Specification
 
-AuxLib: generic library functions
+AuxLib: a library of generic functions
 
-DataStruct: the basic datastructures used by the scheduler
+DataStruct: the basic datastructures to model the information used by
+the scheduler
 
-FuncSpec: the functional specification of the scheduler
+State: system model (including policy parameters), scheduler state and
+model frame
+
+SchedLib: a library of scheduler actions, defined by their functional
+specification
+
+FuncSpec: the functional specification of the scheduler (i.e. the
+generic scheduling algorithm)
 
 Traces: the scheduler traces
 
-Soundness: the speicification of scheduler correctness
+Soundness: the specification of scheduler correctness
 
 ProsaInter: the interface with Prosa
 
 
 ### General idea.
 
-   SKIDS is a functional specification of a generic multicore
-   scheduler that can be parametrized with different policies. It is
-   based on the declarative idea of a routine that stores and maintain
-   mutable information in datastructures. The abstract model is
-   neutral with respect to the activation model, which may be either
-   event-based or quantum-based. Priorities are derived from the
-   stored information, depending on the policy parameters.
-
+   SKIDS is a functional specification of a generic scheduler (or
+   scheduling framework) that can be parametrized with different
+   policies, allowing for multicore architectures. The specification
+   is declarively based on the idea of a scheduling routine that
+   stores and maintains mutable information, relying on a notion of
+   state inclusive of context-like datastructures. Priorities are
+   derived from the stored information, depending on the policy
+   parameters.
 
 ### Modelling aspects
 
 ## Activation model.
 
-   Traces are made of temporal slices corresponding to the intervals
-   between scheduler activations. Jobs and lock event may arrive at
-   any time during the interval, but they are handled only at
-   activation time. Each scheduler activation is assumed to be
-   instantaneous.
+   The specification is neutral with respect to the activation model,
+   which may be either event-based or quantum-based. Traces are made
+   of temporal slices corresponding to the intervals between scheduler
+   activations. Jobs and lock event may arrive at any time during the
+   interval, but they are handled only at activation time. Each
+   scheduler activation is assumed to be instantaneous.
 
 ## Clusters.
 
-   We allow for multicore architectures. Clusters define a flat
-   partition over the cores. Each cluster is statically associated
-   with the set of tasks that can be scheduled on its cores. Each
-   cluster can be further partitioned (what we regards as a form of
-   affinities).
+   Clusters define a flat partition over the cores. Each cluster is
+   statically associated with the set of tasks (i.e. those that can be
+   scheduled on its cores). Each cluster can be further partitioned in
+   (what we call) affinities. Clusters and affinities are treated
+   differently at the level of scheduling algorithm. Essentially,
+   clusters are used to enforce partitioned scheduling (the jobs in a
+   cluster are scheduled independetly of those in other clusters),
+   whereas affinities are used to constrain execution in global
+   scheduling (e.g. we need to constrain a job to run on certain
+   cores, but intensive use of global resources makes partitioned
+   scheduling actually impractical).
 
 ## Scheduling algorithm.
 
-   The generic algorithm is designed to support global, partitioned
-   and clustered scheduling architectures. In general, scheduling is
-   partitioned between the clusters and global within each. However,
-   there are two distinct ways to define partitioned scheduling,
-   depending on the management of global resources. Global scheduling
-   is usually implemented by iterating first on jobs, starting from
-   the higher priority ones. On the other hand, partitioned scheduling
-   is usually implemented by iterating first on cores, or
-   equivalently, by first partitioning jobs between
+   The generic algorithm is designed to support clustered scheduling,
+   and so global and partitioned scheduling as special cases. In
+   general, scheduling is partitioned between the clusters and global
+   within each. Notice however, that there may be two distinct ways to
+   think of partitioning, depending on the management of global
+   resources. Global scheduling is usually implemented by iterating
+   first on jobs, starting from the higher priority ones. On the other
+   hand, partitioned scheduling is usually implemented by iterating
+   first on cores, or equivalently, by first partitioning jobs between
    cores. Nonetheless, in the presence of global resources a choice
    needs to be made: either we try to assign the resource to the job
-   that has the highest global priority; in that case, partitioned
-   scheduling can be declaratively implemented as a constrained
-   variant of global scheduling (shallow partitioning); we rely on
-   affinities to generalize this form of scheduling. Alternatively, a
-   priority on clusters can be introduced (deep partitioning). Both
-   models are supported. Notice that in practice, also shallow
-   partitioned scheduling might be implemented quite differently from
-   global scheduling, but here we are dealing with a functional
+   that has the highest global priority; in that case, scheduling can
+   be more easily, declaratively implemented as a constrained variant
+   of global scheduling (shallow partitioning); we rely on affinities
+   to generalize this form of scheduling. Alternatively, we can either
+   rely on the time order of the request for global resources, or on
+   the introduction of a priority on clusters (deep
+   partitioning). Both models are supported. Notice that in practice,
+   also shallow partitioning might be managed in terms of some form of
+   partitioned scheduling, but here we are dealing with a functional
    specification, therefore we do not worry about efficiency.
 
 ## Policies.
 
-   The policy parameters include: task policy, job policy, cluster
-   policy, architecture policy, migration policy. Job priorities are
-   given by the lexicographic (total) order of task policy (optional),
-   job policy (FIFO by default), and identifier order. The difference
-   between deep partioned scheduling and global scheduling is not
-   determined by policies but by clustering. A cluster policy is
-   needed in deep partitioned scheduling with global
-   resources. Migration policies can be useful for balancing clusters.
-   Locking protocols to avoid priority inversions are not supported
-   yet.
+   The policy parameters include: task policy, job policy, migration
+   policies, locking protocol, and activation policy. Job priorities
+   are given by the lexicographic (total) order of task policy
+   (optional), job policy (FIFO by default), and identifier
+   order. Migration policies can be useful for balancing clusters and
+   cores. Locking protocols include a policy to schedule lock requests
+   (usually either by job priority in the global case or by FIFO in
+   the partitioned one, we also consider the possibility of an order
+   on clusters), and a job priority policy (usually needed to limit
+   priority inversions, e.g. either priority inheritance, usually in
+   the global case, priority boosting, usually in the partitioned
+   case, or making jobs non-preemptible). The activation policy may be
+   quantum-based or event-based.
 
 ## Preemption.
 
-   Each job is statically associated with a specification of its
-   non-preemptible sections, as sub-intervals of its cost
-   interval. Each job is preemptible at execution start and
-   (obviously) at resumption points. Our blocking model is the
-   suspend-resume one (we do not consider spinning). We assume that a
-   blocked job is preemptible regardless of non-preemptible sections
-   (we might say that this is not proper preemption, rather moving the
-   job to the blocked queue; but in our specification there is no
-   difference, except for not updating the enqueing time in the case
-   of Round Robin).
+   Each job is statically associated with a specification of
+   non-preemptible slices, as sub-intervals of its cost interval. Each
+   job is anyway preemptible at execution start and resumption points.
+   Non-preemptible sections can be additionally introduced 1) by the
+   locking protocol 2) by cooperative preemption events.
 
-## Locking protocols.
+
+
+## Blocking.
+
+   The blocking model is suspend-resume (we do not consider
+   spinning). We assume that a blocked job is preemptible regardless
+   of non-preemptible sections (i.e. the job is moved the blocked
+   queue; in our specification this is not different from preemption,
+   except for not updating the enqueing time in Round Robin).
+
+## Lock management.
 
    The management of resources depends dynamically on a class of
    events (lock events) which represents lock requests and lock
@@ -102,40 +126,39 @@ ProsaInter: the interface with Prosa
    that a lock request is issued by a job whenever it tries to access
    a critical section but has not all the required locks. The job
    stops executing (and receiving service) as soon as it issues the
-   request. The request is handled at activation time. The scheduler
-   tries to grant access to higher-priority jobs, but will assign a
-   lock to a job only if it can satisfy all the job requests (i.e. it
-   will not assign a lock to a job that will be blocked anyway). When
-   the locks are granted, the job resumes execution. If the locks are
-   not granted, the job becomes blocked and it is preempted (as
-   mentioned above).
+   request. The request is handled at activation time. By default,
+   the scheduler tries to grant access to higher-priority jobs, but
+   will assign a lock to a job only if it can satisfy all the job
+   requests (i.e. it will not assign a lock to a job that will be
+   blocked anyway). When the locks are granted, the job resumes
+   execution. If the locks are not granted, the job becomes blocked
+   and it is preempted (as mentioned above).
 
 ## Consistency of lock events.
 
-   Of course, there is the problem of ensuring that lock events are
-   consistent, e.g. that a resource can be released only after it has
-   been locked. For this reason, we associate each job with a static
-   specification of its possible critical sections (again, each
-   specified as a subinterval of the cost interval, plus the locks
-   required to access it). Crucially, the scheduling algorithm does
-   not make any use of the static information. But proofs might
-   require a consistency assumption.
+   Semantically, lock events must be checked for consistency, e.g. a
+   resource can be released only after it has been locked. To help
+   with that, we associate each job with a static specification of its
+   possible critical sections (each specified as a subinterval of the
+   cost interval, plus the locks required to access it). The
+   scheduling algorithm does not make any use of the static
+   information. But proofs might require a consistency assumption.
 
 
 ### Design aspects
 
 ## Environments.
 
-   The stores, or environments, are defined as association lists with
-   identifiers as keys (assuming no duplicate entries) and the
-   associated information (which includes immutable and mutable one)
-   as values. There are five environments: tasks, jobs, cores,
-   clusters and resources. The job environment contains all the
-   pending jobs. The core environment says which jobs are running. In
-   each cluster, tasks can be activated and deactivated (useful for
-   TDMA). Each resource maintains the queue of the requests for the
-   corresponding lock (we actually treat resources and locks as the
-   same).
+   The stores, or environments (or contexts), are defined as
+   association lists with identifiers as keys (assuming no duplicate
+   entries) and the associated information (which includes immutable
+   and mutable one) as values. There are five environments: tasks,
+   jobs, cores, clusters and resources. The job environment contains
+   all the pending jobs. The core environment says which jobs are
+   running. In each cluster, tasks can be activated and deactivated
+   (useful for TDMA). Each resource maintains the queue of the
+   requests for the corresponding lock (we actually treat resources
+   and locks as the same).
 
 ## Error propagation.
 
