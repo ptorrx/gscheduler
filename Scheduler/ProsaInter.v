@@ -52,12 +52,14 @@ Definition arrival_seq_translation (arr_seq: arrival_sequence Job) :
 
 (* translation with the trivial activation model: the scheduler is
    activated by each job arrival. *)
+(*
 Definition triv_act_arrival_seq_translation
            (arr_seq: arrival_sequence Job) : Arrival_seq :=
   fun t => let tjs := arrival_seq_translation arr_seq t in
     match tjs with
     | nil => nil
     | _ => QI t :: tjs end.
+*)
 
 (* FIXME: to be replaced with a cast for (list core_id). *)
 Variable Type2finType : forall A: Type, list A -> finType.
@@ -134,7 +136,7 @@ Variable RelationOfInterest :
    Correctness therem is proved, this one could be proved on its top,
    using the translation definitions. *)
 Definition Refinement (M: Model) (arr_seq: arrival_sequence Job) : Prop :=
-     let arr_seq_T := triv_act_arrival_seq_translation arr_seq  
+     let arr_seq_T := arrival_seq_translation arr_seq  
      in forall schedule_prefixes: list (Slice M arr_seq_T),  
        SchedTrace M arr_seq_T schedule_prefixes ->
        let tm := end_seq_time M arr_seq_T schedule_prefixes 

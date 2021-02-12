@@ -134,6 +134,8 @@ Variant ReqMs := AReq (z: sec_id) | LReq (rs: list res_id) (z: sec_id).
    previous ones (in case the lock has been used for more) *)
 Variant NotMs := RNot (j: job_id) (s: sec_id) (zs: list sec_id).
 
+(* Activation request events: job is preemptible at preemption point
+*)
 Variant AEvent := SAR (j: job_id) (serv: duration)
                  | IAR (j: job_id) (d1 d2: duration).
 
@@ -149,8 +151,9 @@ Variant LEvent : Type :=
        | RN : forall (r: res_id) (rn: NotMs), LEvent.
 (*       | AR : forall (ar: ActMs), LEvent. *)
 
-(* events: QI- activates the scheduler at given time; JA- job arrival
-   (with data and id) on a core at given time; LE- timed lock event *)
+(* events: QI- activates the scheduler at given time; AE- event-based
+   activation request; JA- job arrival (with data and id) on a core at
+   given time; LE- timed lock event *)
 Variant Event : Type := QI : forall (t: instant), Event
                       | AE : forall (t: instant) (a: AEvent), Event  
                       | JA : forall (t: instant) (c: core_id) (i: job_id)
@@ -408,7 +411,7 @@ Record Core_info : Type := CFI {
    core_cluster : cluster_id ;            (* 1 *)
    core_speed : nat ;                     (* 2 *)                           
    tjob : TJ_info ;                       (* 3 *)
-   running_service : duration ;            (* 4 *)
+   running_service : duration ;           (* 4 *)
 
    (* computed *)
    ci_job : option job_id := tj_job tjob ;

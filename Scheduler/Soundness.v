@@ -103,7 +103,7 @@ Definition QI_asm (M: Model) (arv: Arrival_seq) :
 (* Scheduler trace, associating an arrival sequence and a sequence of slices *)
 Definition SchedTrace (M: Model) (arv: Arrival_seq)
            (sls: list (Slice M arv)) : Type :=
-  SliceSeq M arv (QI_asm M arv) sls -> Prop.
+  SliceSeq M arv (* QI_asm M arv *) sls -> Prop.
 
 (* In the scheduler state sst, j1 has higher priority than j2. j1 and
    j2 are actually identifiers, and they are associated to

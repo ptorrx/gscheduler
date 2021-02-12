@@ -265,6 +265,9 @@ Record ModelFrame : Type := MF {
   (* 1: system time *)                                         
   ModelTime : instant ;
 
+  (* next activation *)
+  NextAct : time ;
+
   (* 2: arriving jobs *)
   job_arrivals : arvs_type ;
 
@@ -276,6 +279,8 @@ Record ModelFrame : Type := MF {
 
   (* 5: scheduler state *)
   sched_state : SchedState ;
+
+  is_start_frame : bool := eqb ModelTime NextAct ;  
   }.
 
 (*********************************************************************)
