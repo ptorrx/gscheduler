@@ -420,6 +420,9 @@ Definition SchedStateUpdate
   >> (SM_gen_schedule P LP).
 (*  >> (QM_preempt_blocked cs). *)
 
+(* add lock manager call before SM_gen call.
+   add preemption sections *)
+
 
 (*******************************************************************)
 (* NOT INTEGRATED *)
