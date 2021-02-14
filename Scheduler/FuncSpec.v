@@ -177,7 +177,7 @@ Definition locks_assign (TP: TPSpec) (LP: LockProtocol)
            (i: job_id) (ji: Job_info) (t: time) :
   RS1 (option (JEnv * REnv)) :=
    (* extracts the lock requests from the job info *)
-  let rs := map fst (missing_locks renv i ji) (* resource_reqs ji *)
+  let rs := map fst (missing_locks ji) (* resource_reqs ji *)
    (* try to update the resource environment *)
   in let gg := update_res_envM renv i t rs 
   in let ji1 := lp_protocol_post LP tenv env i t rs

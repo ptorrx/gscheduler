@@ -74,7 +74,7 @@ Definition init_job_entry (P: JPSpec)
   let tid := j_task_id tj in
   let c := arrival_core tj in
   let mt := findE tenv tid in
-  let li := LFI None nil in
+  let li := LFI None nil nil nil in
   let fbf := match P with
              | RR bdg => bdg
              | _ => fun _ _ => None end in              
@@ -380,8 +380,9 @@ Definition add_lock_reqs (larvs: larvs_type)
   let nlrs := new_lock_reqs larvs j
   in let nlrs1 := instr_lock_reqs nlrs prev_t (service ji)       
   in match ji with 
-     | JFI x1 x2 x3 (LFI _ w3) x5 x6 x7 =>
-          JFI x1 x2 x3 (LFI nlrs1 (add_to_history w3 nlrs1)) x5 x6 x7 end. 
+     | JFI x1 x2 x3 (LFI _ w2 w3 w4) x5 x6 x7 =>
+       JFI x1 x2 x3 (LFI nlrs1 (add_to_history w2 nlrs1) w3 w4)
+           x5 x6 x7 end. 
 
 (* updates the job env by adding all the new lock requests *)
 Definition ILM_add_lock_reqs (env: JEnv) (larvs: larvs_type)

@@ -487,6 +487,15 @@ Record Lock_info : Type := LFI {
 
   (* 2: lock request history - needed for consistency checking *)
   li_request_history : list ReqInfo ;
+
+  (* 3: locked resources, with granting time *) 
+  li_held_locks : list (res_id * time) ;
+
+  (* 4: concurrently blocked jobs *)
+  li_concur_jobs : list job_id ;
+
+  (* computed *) 
+  
   }.                               
 
 (* scheduling manager info *)
@@ -609,6 +618,10 @@ Record Job_info : Type := JFI {
                                
   request_history : list ReqInfo := li_request_history lock_info;
 
+  held_locks := li_held_locks lock_info ;
+
+  concur_jobs := li_concur_jobs lock_info ;
+  
   lock_request_list : list res_id :=
   let mxs := lock_reqs  
   in match mxs with
@@ -644,6 +657,15 @@ Record Job_info : Type := JFI {
     li_held_locks lock_info ;  *)
 (*  has_locks : bool := li_has_locks lock_info ; *)
 
+  missing_locks : list (res_id * time) :=
+    let rs0 := timed_lock_request_list 
+    in let rs1 := map fst held_locks
+    in filter (fun x => negb (inList rs1 (fst x))) rs0 ;                  
+
+  first_request_time (j: job_id) (ji: Job_info) : option time :=
+    let ts := map snd missing_locks
+    in min_list ts ;
+  
   (* inherited job records *)
   incoming_core : core_id := arrival_core job ;
 
@@ -893,28 +915,49 @@ Definition mk_timed_lock_req_queue (jenv: JEnv) : lrqq_type :=
     in map (fun x => (fst x, hd 0 (map snd (snd x)))) ws.               
 
 (* maps jobs to locked resources, with granting time *)
-Definition held_locks (renv: REnv) (j: job_id) : list (res_id * time) :=
+Definition mk_held_locks (renv: REnv) (j: job_id) : list (res_id * time) :=
   let ls := unoptionE (mapE ri_locked renv)
   in let hs := filter (fun x => let y := snd x in eqb j (fst y)) ls
   in map (fun x => (fst x, snd (snd x))) hs.                    
 
 (* maps jobs to the list of other jobs they are blocking *)
-Definition concur_jobs (jenv: JEnv) (renv: REnv) (j: job_id) : list job_id :=
-  let rs := map fst (held_locks renv j)
+Definition mk_concur_jobs (jenv: JEnv) (renv: REnv) (j: job_id) :
+  list job_id :=
+  let rs := map fst (mk_held_locks renv j)
   in filter (fun x => negb (eqb x j))
             (nodupN (concat (map (mk_lock_req_queue jenv) rs))).             
 
+(*
+(* maps jobs to the list of other jobs they are blocking *)
+Definition mk_concur_jobs (renv: REnv) (j: job_id) (ji: Job_info) :
+  list job_id :=
+  let rs := map fst (held_locks ji)
+  in filter (fun x => negb (eqb x j))
+            (nodupN (concat (map (mk_lock_req_queue jenv) rs))).             
+*)
+
 (* maps jobs to missing resources, with request time *)
-Definition missing_locks (renv: REnv) (j: job_id) (ji: Job_info) :
+Definition comp_missing_locks (renv: REnv) (j: job_id) (ji: Job_info) :
   list (res_id * time) :=
   let rs0 := timed_lock_request_list ji
-  in let rs1 := map fst (held_locks renv j)
+  in let rs1 := map fst (mk_held_locks renv j)
   in filter (fun x => negb (inList rs1 (fst x))) rs0.                  
 
 (* maps jobs to their earliest missing resource request time *)
-Definition first_request_time (renv: REnv) (j: job_id) (ji: Job_info) :
+Definition comp_first_request_time (renv: REnv) (j: job_id) (ji: Job_info) :
   option time :=
-  let ts := map snd (missing_locks renv j ji)
+  let ts := map snd (comp_missing_locks renv j ji)
+  in min_list ts.              
+
+Definition mk_missing_locks (j: job_id) (ji: Job_info) :
+  list (res_id * time) :=
+  let rs0 := timed_lock_request_list ji
+  in let rs1 := map fst (held_locks ji)
+  in filter (fun x => negb (inList rs1 (fst x))) rs0.                  
+
+Definition mk_first_request_time (j: job_id) (ji: Job_info) :
+  option time :=
+  let ts := map snd (mk_missing_locks j ji)
   in min_list ts.              
 
 
