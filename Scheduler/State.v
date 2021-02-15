@@ -139,9 +139,12 @@ Record LockProtocol : Type := LP {
   lp_protocol_pre : Job_info -> Job_info -> option bool ;
 (*  lp_protocol_pre : TEnv -> JEnv -> REnv -> LEnv -> 
                     job_id -> job_id -> bool ; *)
-  lp_protocol_post : JEnv -> job_id -> RS1 Job_info ;
+  lp_protocol_post : JEnv -> job_id -> option Job_info ;
 (*  lp_protocol_post : TEnv -> JEnv ->
                      job_id -> time -> list res_id -> Job_info *)
+  (* computed *)
+  lp_protocol_post_env : JEnv -> job_id -> JEnv :=
+    fun env i => updateEO env i (lp_protocol_post env i) ; 
   }.
 
 (***** THE MODEL including the static information **********************)

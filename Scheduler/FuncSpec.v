@@ -209,8 +209,8 @@ Definition locks_assign (TP: TPSpec) (LP: LockProtocol)
   in let mji := lp_protocol_post LP env1 i  
 
   in match mji with
-  | Error _ _ _ => Error1         
-  | (OK _ _ _ ji1) =>                                
+  | None => Error1         
+  | Some ji1 =>                                
                                  
 (*  in let ji1 := lp_protocol_post LP tenv env i t rs *)
     let env2 := updateE env i ji1                            
@@ -449,6 +449,8 @@ Definition SchedStateUpdate
   >> (QM_preempt_completed cs)
   >> QM_delete_completed
   >> (QM_update_job_priorities JP)
+  >> LM_lock_info
+  >> (LM_lock_prot_update LP) 
   >> (SM_gen_schedule P LP).
 (*  >> (QM_preempt_blocked cs). *)
 

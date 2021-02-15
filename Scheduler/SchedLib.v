@@ -657,3 +657,18 @@ Definition LMI_lock_info (sst: SchedState) : RS1 JEnv :=
 
 Definition LM_lock_info : SM0 := SST_jenv_update LMI_lock_info.
 
+Definition LMI_map_lock_protocol (LP: LockProtocol) (jenv: JEnv) : JEnv :=
+  unoptionE (map (fun x => (fst x, lp_protocol_post LP jenv (fst x))) jenv).
+
+Definition LMI_lock_prot_update (LP: LockProtocol) (sst: SchedState) :
+   RS1 JEnv := match sst with
+ | SST x1 x2 x3 x4 x5 x6 x7 x8 => Ret1 (LMI_map_lock_protocol LP x2) end.
+
+Definition LM_lock_prot_update (LP: LockProtocol) : SM0 :=
+  SST_jenv_update (LMI_lock_prot_update LP).
+ 
+
+ (* 
+ match sst with
+ | SST x1 x2 x3 x4 x5 x6 x7 x8 => Ret1 (LMI_map_update_job_info x2 x4) end.
+ *)
