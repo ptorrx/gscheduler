@@ -206,17 +206,21 @@ Definition locks_assign (TP: TPSpec) (LP: LockProtocol)
   in let gg := update_res_envM renv i t rs
 
   in let env1 := LMI_map_update_job_info env renv  
-  in let ji1 := lp_protocol_post LP env1 i  
-                               
+  in let mji := lp_protocol_post LP env1 i  
+
+  in match mji with
+  | Error _ _ _ => Error1         
+  | (OK _ _ _ ji1) =>                                
+                                 
 (*  in let ji1 := lp_protocol_post LP tenv env i t rs *)
-  in let env2 := updateE env i ji1                            
-  in match gg with
-  | (OK _ _ _ None) => OK1 None
-  | (OK _ _ _ (Some renv2)) =>
-     (* update the job environment *) 
-        OK1 (Some (env2, renv2))
-  | _ => Error1
-  end.
+    let env2 := updateE env i ji1                            
+    in match gg with
+    | (OK _ _ _ None) => OK1 None
+    | (OK _ _ _ (Some renv2)) =>
+       (* update the job environment *) 
+          OK1 (Some (env2, renv2))
+    | _ => Error1
+    end end.
 
 (*
 (* tries to satisfy the lock requests for the job (i, ji). If it
