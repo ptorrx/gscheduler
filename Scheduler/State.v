@@ -136,10 +136,12 @@ Definition CoreMigrate (P: CoreMigrPol) (lenv: LEnv)
 
 Record LockProtocol : Type := LP {
   lp_cluster_pol : ClusterPol ;
-  lp_protocol_pre : TEnv -> JEnv -> REnv -> LEnv -> 
-                    job_id -> job_id -> bool ;
-  lp_protocol_post : TEnv -> JEnv ->
-                     job_id -> time -> list res_id -> Job_info
+  lp_protocol_pre : Job_info -> Job_info -> option bool ;
+(*  lp_protocol_pre : TEnv -> JEnv -> REnv -> LEnv -> 
+                    job_id -> job_id -> bool ; *)
+  lp_protocol_post : JEnv -> job_id -> Job_info -> Job_info ;
+(*  lp_protocol_post : TEnv -> JEnv ->
+                     job_id -> time -> list res_id -> Job_info *)
   }.
 
 (***** THE MODEL including the static information **********************)

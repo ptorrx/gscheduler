@@ -493,9 +493,6 @@ Record Lock_info : Type := LFI {
 
   (* 4: concurrently blocked jobs *)
   li_concur_jobs : list job_id ;
-
-  (* computed *) 
-  
   }.                               
 
 (* scheduling manager info *)

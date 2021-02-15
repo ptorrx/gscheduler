@@ -628,4 +628,32 @@ Definition QM_update_job_priorities (JP: JPSpec) : SM0 :=
          Ret0 (SST x1 (map_update_job_priority JP x2 x6)
                    x3 x4 x5 x6 x7 x8) end. 
 
+(* LOCKING PROTOCOL RELATED UPDATES *)
+
+Definition LMI_update_lock_info3 (renv: REnv) (j: job_id)
+           (li: Lock_info) : Lock_info :=
+  match li with
+ | LFI v1 v2 v3 v4 => LFI v1 v2 (mk_held_locks renv j) v4 end.   
+
+Definition LMI_update_lock_info4 (jenv: JEnv) (renv: REnv) (j: job_id)
+           (li: Lock_info) : Lock_info :=
+  match li with
+ | LFI v1 v2 v3 v4 => LFI v1 v2 v3 (mk_concur_jobs jenv renv j) end.   
+
+Definition LMI_update_job_info (jenv: JEnv) (renv: REnv)
+           (j: job_id) (ji: Job_info) : Job_info :=
+ match ji with
+ | JFI v1 v2 v3 li1 v5 v6 v7 =>
+   let li2 := LMI_update_lock_info3 renv j li1
+   in let li3 := LMI_update_lock_info4 jenv renv j li2    
+   in JFI v1 v2 v3 li3 v5 v6 v7 end.     
+ 
+Definition LMI_map_update_job_info (jenv: JEnv) (renv: REnv) : JEnv :=
+  map (fun x => (fst x, LMI_update_job_info jenv renv (fst x ) (snd x))) jenv.
+
+Definition LMI_lock_info (sst: SchedState) : RS1 JEnv :=
+ match sst with
+ | SST x1 x2 x3 x4 x5 x6 x7 x8 => Ret1 (LMI_map_update_job_info x2 x4) end.
+
+Definition LM_lock_info : SM0 := SST_jenv_update LMI_lock_info.
 

@@ -66,11 +66,30 @@ Fixpoint max_prior (TP: TPSpec) (c: cluster_id)
                              | false => Some z end
                            end
              end.                
+
+Definition Abs_Prior_HEq 
+           (tenv: TEnv) (env: JEnv)
+           (ff: cluster_id -> (job_id * FInfo) -> (job_id * FInfo) -> bool)   
+           (c: cluster_id) (j1 j2: job_id) : RS1 bool :=
+  let fenv := mkFEnvC tenv env c in
+  match (findE fenv j1, findE fenv j2) with
+   (* OK *) 
+  | (Some fi1, Some fi2) => Ret1 (ff c (j1, fi1) (j2, fi2))
+   (* error, irrelevant *)                                   
+  | (Some fi, None) => Error1 (* true *)
+   (* error *)                      
+  | (None, _) => Error1 (* false *)
+  end.                 
+
+
 (* j1 has higher priority than j2 (higher priority = lower value);
    false in case j1 gives an error *)
 Definition DPrior_HEq (TP: TPSpec)
            (tenv: TEnv) (env: JEnv) (c: cluster_id)   
            (j1 j2: job_id) : RS1 bool :=
+  Abs_Prior_HEq tenv env (DPrior_HEqB TP) c j1 j2.
+
+(*
   let fenv := mkFEnvC tenv env c in
   match (findE fenv j1, findE fenv j2) with
    (* OK *) 
@@ -80,6 +99,7 @@ Definition DPrior_HEq (TP: TPSpec)
    (* error *)                      
   | (None, _) => Error1 (* false *)
   end.                 
+*)
 
 (* cluster priority *)
 Definition ClusterPRel (P: ClusterPol) (c1 c2: cluster_id) : comparison :=
@@ -95,23 +115,27 @@ Definition ClstPrior (P: ClusterPol) (c1 c2: cluster_id) : bool :=
                      job_id -> job_id -> bool.  *)
 
 Definition LP_Prior_HEqB (TP: TPSpec) (LP: LockProtocol)
-           (tenv: TEnv) (env: JEnv) (renv: REnv) (lenv: LEnv) (c: cluster_id)   
+           (tenv: TEnv) (env: JEnv) (c: cluster_id)   
            (j1 j2: (job_id * FInfo)) : bool :=
-  let v := lp_protocol_pre LP tenv env renv lenv (fst j1) (fst j2) 
+(*  let v := lp_protocol_pre LP tenv env renv lenv (fst j1) (fst j2)  *)
+  let v := lp_protocol_pre LP (JInf (snd j1)) (JInf (snd j2)) 
   in let fenv := mkFEnvC tenv env c in
      match v with
-     | true => v
+     | Some w => w
      | _ => DPrior_HEqB TP c j1 j2 end.            
 
 Definition LP_Prior_HEq (TP: TPSpec) (LP: LockProtocol)
-           (tenv: TEnv) (env: JEnv) (renv: REnv) (lenv: LEnv) (c: cluster_id)   
+           (tenv: TEnv) (env: JEnv) (c: cluster_id)   
            (j1 j2: job_id) : RS1 bool :=
-  let v := lp_protocol_pre LP tenv env renv lenv j1 j2 
+(*  let v := lp_protocol_pre LP tenv env renv lenv j1 j2 *)
+  Abs_Prior_HEq tenv env (LP_Prior_HEqB TP LP tenv env) c j1 j2.
+  
+(*
   in let fenv := mkFEnvC tenv env c in
      match v with
      | true => Ret1 v
      | _ => DPrior_HEq TP tenv env c j1 j2 end.            
-
+*)
 
 (**** Sorting jobs ***************************************************)
 
@@ -125,7 +149,7 @@ Definition SortedFEnv (TP: TPSpec) (LP: LockProtocol)
             (tenv: TEnv) (env: JEnv)
             (renv: REnv) (lenv: LEnv)
            (c: cluster_id) : FEnv :=
-  qsort (LP_Prior_HEqB TP LP tenv env renv lenv c) (mkFEnvC tenv env c).
+  qsort (LP_Prior_HEqB TP LP tenv env c) (mkFEnvC tenv env c).
 
 (* maximum priority job in the environment *)
 Definition max_priority (TP: TPSpec) (tenv: TEnv) (env: JEnv)
@@ -179,8 +203,12 @@ Definition locks_assign (TP: TPSpec) (LP: LockProtocol)
    (* extracts the lock requests from the job info *)
   let rs := map fst (missing_locks ji) (* resource_reqs ji *)
    (* try to update the resource environment *)
-  in let gg := update_res_envM renv i t rs 
-  in let ji1 := lp_protocol_post LP tenv env i t rs
+  in let gg := update_res_envM renv i t rs
+
+  in let env1 := LMI_map_update_job_info env renv  
+  in let ji1 := lp_protocol_post LP env1 i  
+                               
+(*  in let ji1 := lp_protocol_post LP tenv env i t rs *)
   in let env2 := updateE env i ji1                            
   in match gg with
   | (OK _ _ _ None) => OK1 None
