@@ -538,10 +538,10 @@ Record Task_dep_info : Type := TDI {
 
 
 (* locking protocol priority stack *)
-Inductive LPPS := PSNil
-                  | PSBoost (s: Sched_info) (k: LPPS)
-                  | PSInherit (js: list job_id) (s: Sched_info) (k: LPPS).
-
+Variant LPPS := PSNil
+                | NP (s: Sched_info)   
+                | PSBoost (s: Sched_info) 
+                | PSInherit (s: Sched_info).
 
 (* Job extended with scheduling info *)
 Record Job_info : Type := JFI {
@@ -570,29 +570,34 @@ Record Job_info : Type := JFI {
   (** DERIVED *)
   (* scheduling manager *)
   assigned_core : core_id := match crs_sched_info with
-                             | PSBoost x _ => si_assigned_core x
-                             | PSInherit _ x _ => si_assigned_core x   
+                             | NP x => si_assigned_core x  
+                             | PSBoost x => si_assigned_core x
+                             | PSInherit x => si_assigned_core x   
                              | PSNil => si_assigned_core sched_info end ;  
   
   affinity : affinity_id := match crs_sched_info with
-                            | PSBoost x _ => si_affinity x
-                            | PSInherit _ x _ => si_affinity x
+                            | NP x => si_affinity x   
+                            | PSBoost x => si_affinity x
+                            | PSInherit x => si_affinity x
                             | PSNil => si_affinity sched_info end ;
 
   designated_cluster : cluster_id :=
     match crs_sched_info with
-    | PSBoost x _ => si_designated_cluster x
-    | PSInherit _ x _ => si_designated_cluster x   
+    | NP x => si_designated_cluster x   
+    | PSBoost x => si_designated_cluster x
+    | PSInherit x => si_designated_cluster x   
     | PSNil => si_designated_cluster sched_info end ;
   
   job_priority : option nat := match crs_sched_info with
-                               | PSBoost x _ => si_job_priority x
-                               | PSInherit _ x _ => si_job_priority x
+                               | NP x => si_job_priority x  
+                               | PSBoost x => si_job_priority x
+                               | PSInherit x => si_job_priority x
                                | PSNil => si_job_priority sched_info end; 
 
   job_budget : option duration := match crs_sched_info with
-                                  | PSBoost x _ => si_job_budget x
-                                  | PSInherit _ x _ => si_job_budget x
+                                  | NP x => si_job_budget x   
+                                  | PSBoost x => si_job_budget x
+                                  | PSInherit x => si_job_budget x
                                   | PSNil => si_job_budget sched_info end ;  
 
   (* time manager *)
@@ -696,7 +701,11 @@ Record Job_info : Type := JFI {
                                    map_ReqMs2csecs (fst rs) end) ;
 
   entry_locks : sec_id -> list res_id :=
-                    csec_to_locks crt_secs ;  
+    csec_to_locks crt_secs ;
+
+  is_NP : bool := match crs_sched_info with
+                  | NP _ => true
+                  | _ => false end ;            
   }.
 
 (*******************************************************************)
@@ -1088,14 +1097,15 @@ Definition not_task_blocked_core (lenv: LEnv) (ci: Core_info) : bool :=
 Definition not_non_preemptible (ji: Job_info) : bool :=
   let t := service ji in
   let ls := np_slices ji in
-  orb (andb (outside_intvs t ls) (lift_eqb (job_budget ji) None))
-      (lift_eqb (rem_budget ji) (Some 0)).
+  orb 
+  (orb (andb (outside_intvs t ls) (lift_eqb (job_budget ji) None))
+       (lift_eqb (rem_budget ji) (Some 0)))
+  (is_NP ji).
 
 (* wider preemptibility: if executing, the job is either strictly
    preemptible, or blocked, or completed *)
 Definition preemptible (x: Job_info) : bool :=
          orb (orb (not_non_preemptible x) (blocked x)) (negb (pending x)).
-
 
 (** Executing jobs *)
 
