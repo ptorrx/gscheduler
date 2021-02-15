@@ -136,8 +136,8 @@ Variant NotMs := RNot (j: job_id) (s: sec_id) (zs: list sec_id).
 
 (* Activation request events: job is preemptible at preemption point
 *)
-Variant AEvent := SAR (j: job_id) (serv: duration)
-                 | IAR (j: job_id) (d1 d2: duration).
+Variant AEvent := (* SAR (j: job_id) (serv: duration) | *)
+                  IAR (j: job_id) (d1 d2: duration).
 
 (* lock events: LR- lock request (or access requests): a job requests
          access to a critical section (explicitly or implicitly,
@@ -367,7 +367,16 @@ Definition map_NotifExtract (ws: list (res_id * option (time * NotMs))) :
   list (res_id * option (job_id * time)) :=
   mapE NotifExtract ws.
 
+(**********)
 
+Definition map_preempt_sections (ls: acts_type) (j: job_id) :
+  list (time * time) :=
+  let ls1 := filter (fun x => match x with
+                                  IAR y _ _ =>
+                                  if eqb y j then true else false end)
+                    (concat (map snd ls))
+  in map (fun x => match x with
+                                  IAR _ d1 d2 => (d1, d2) end) ls1.                   
 (***********************************************************************)
 
 (*** DATASTRUCTURES for the mutable information managed by the
