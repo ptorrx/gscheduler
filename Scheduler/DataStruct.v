@@ -1150,12 +1150,13 @@ Definition not_task_blocked_core (lenv: LEnv) (ci: Core_info) : bool :=
    sections. if executing, the job is currently (at the current point
    in service) outside all the non-preemptible sections *)
 Definition not_non_preemptible (ji: Job_info) : bool :=
-  let t := service ji in
-  let ls := np_slices ji in
-  orb 
+  let t := service ji 
+  in let ls := np_slices ji 
+  in let gs := preemptive_secs ji 
+  in orb 
   (orb (andb (outside_intvs t ls) (lift_eqb (job_budget ji) None))
        (lift_eqb (rem_budget ji) (Some 0)))
-  (is_NP ji).
+  (orb (is_NP ji) (within_intvs t gs)).
 
 (* wider preemptibility: if executing, the job is either strictly
    preemptible, or blocked, or completed *)

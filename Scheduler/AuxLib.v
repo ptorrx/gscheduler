@@ -533,6 +533,12 @@ Fixpoint outside_intvs (t: nat) (ls: list (nat * nat)) : bool :=
   | (x1, x2) :: xs => if (andb (Nat.leb x1 t) (Nat.leb t x2)) then false
                       else outside_intvs t xs end.                              
 
+Fixpoint within_intvs (t: nat) (ls: list (nat * nat)) : bool :=
+  match ls with
+  | nil => false
+  | (x1, x2) :: xs => if (andb (Nat.leb x1 t) (Nat.leb t x2)) then true
+                      else outside_intvs t xs end.                              
+
 (* abtract priority relation *)
 Definition AbsP4Rel {A} (f1: option (A -> option nat))
            (f2: A -> option nat) (f3 f4: A -> nat)
