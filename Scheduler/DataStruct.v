@@ -369,7 +369,7 @@ Definition map_NotifExtract (ws: list (res_id * option (time * NotMs))) :
 
 (**********)
 
-Definition map_preempt_sections (ls: acts_type) (j: job_id) :
+Definition mk_preempt_sections (ls: acts_type) (j: job_id) :
   list (time * time) :=
   let ls1 := filter (fun x => match x with
                                   IAR y _ _ =>
@@ -543,10 +543,12 @@ Record Task_dep_info : Type := TDI {
 
   td_np_slices : list (time * time) ;   (* 3 *)
   td_crt_secs : list (sec_id * CSec) ;  (* 4 *)
+
+  td_preemptive_secs : list (time * time) ; (* 5 *)
   }.
 
 
-(* locking protocol priority stack *)
+(* locking protocol priority *)
 Variant LPPS := PSNil
                 | NP (s: Sched_info)   
                 | PSBoost (s: Sched_info) 
@@ -616,13 +618,15 @@ Record Job_info : Type := JFI {
 
   service : duration := tm_service time_info ;      
 
- (* task dependent *)
+ (* task and event dependent *)
   deadline : duration := td_deadline td_info ;
   cost : duration := td_cost td_info ;
 
   np_slices : list (time * time) := td_np_slices td_info ;
   crt_secs : list (sec_id * CSec) := td_crt_secs td_info ; 
 
+  preemptive_secs : list (time * time) := td_preemptive_secs td_info ;
+  
   (* lock manager *)
   lock_reqs : option (list ReqMs * (time * duration)) :=
     li_lock_reqs lock_info ;

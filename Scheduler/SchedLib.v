@@ -48,8 +48,9 @@ Definition fill_in_td_info' (ti: Task_info) (ji: Job_info) : Job_info :=
         let tdi' := TDI (ifdefelse v2 w2)
                         (ifdefelse v3 w3)
                         (ifdefelse v4 w4)
-                        (ifdefelse v5 w5) in
-        JFI x1 x2 x3 x4 x5 tdi' x7 end end.
+                        (ifdefelse v5 w5)
+                        nil 
+        in JFI x1 x2 x3 x4 x5 tdi' x7 end end.
 
 (* resolves the ambiguity between task and job settings (bias toward
    jobs). *)
@@ -57,7 +58,7 @@ Definition fill_in_td_info (tsk: Task) (j: BaseJob) : Task_dep_info :=
     match (tsk, j) with
     | (TK w1 w2 w3 w4 w5 w6, BJ v1 v2 v3 v4 v5 v6) => 
       TDI (ifdefelse v2 w2) (ifdefelse v3 w3)
-          (ifdefelse v4 w4) (ifdefelse v5 w5) end.
+          (ifdefelse v4 w4) (ifdefelse v5 w5) nil end.
 
 (** Initial job environment update (add new arrivals) *)
 (* Job_info initialisation for each job: arrival time is t (the
@@ -115,6 +116,28 @@ Definition IAM_jenv_add_news (P: JPSpec) (arvs: arvs_type) :
 Definition AM_add_new_jobs (P: JPSpec) (arvs: arvs_type) : SM0 :=
   let ff := IAM_jenv_add_news P arvs 
   in SST_jenv_update ff. 
+
+(***** adding preemptive sections *************************************)
+
+Definition leq_list (ls: list (nat * nat)) (t: nat) : list (nat * nat) :=
+  filter (fun x => let y := snd x in eqb y (min y t)) ls.
+
+Definition IAM_add_preempt_secs (acts: acts_type) (t: time)
+           (j: job_id) (ji: Job_info) : Job_info :=
+  let ws1 := mk_preempt_sections acts j 
+  in match ji with
+     | JFI x1 x2 x3 x4 x5 (TDI v1 v2 v3 v4 v5) x7 =>
+        let ws2 := leq_list v5 t      
+        in JFI x1 x2 x3 x4 x5 (TDI v1 v2 v3 v4 (ws1 ++ ws2)) x7 end.
+
+Definition IAM_add_preempt_up (acts: acts_type) (sst: SchedState) :
+  RS1 JEnv :=
+  Ret1 (map (fun x => (fst x,
+                 IAM_add_preempt_secs acts (SchedTime sst) (fst x) (snd x)))
+      (job_env sst)).
+
+Definition AM_add_preempt (acts: acts_type) : SM0 :=
+   SST_jenv_update (IAM_add_preempt_up acts).
 
 
 (***** Preempt jobs out of budget (for RR) ****************************)
