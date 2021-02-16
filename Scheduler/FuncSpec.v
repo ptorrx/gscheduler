@@ -420,10 +420,11 @@ Definition SM_gen_schedule (TP: TPSpec) (LP: LockProtocol) :
 
 (***********************************************************************)
 
-Definition Arrival_Manager (P: JPSpec) (arvs: arvs_type)
+Definition Arrival_Manager (P: JPSpec) (arvs: arvs_type) (acts: acts_type)
            (t: time) : SM0 :=
   (TM_update_time t)
-  >> (AM_add_new_jobs P arvs).
+    >> (AM_add_new_jobs P arvs)
+    >> (AM_add_preempt acts).
 
 Definition Lock_Manager (larvs: larvs_type) : SM0 :=
   (LM_add_lock_reqs larvs)
@@ -440,8 +441,8 @@ Definition RR_Manager (JP: JPSpec) (cs: list core_id) : SM0 :=
 Definition SchedStateUpdate
            (P: TPSpec) (JP: JPSpec) (LP: LockProtocol)
            (cs: list core_id) (rs: list res_id) (t: time) 
-           (arvs: arvs_type) (larvs: larvs_type) : SM0 :=
-  (Arrival_Manager JP arvs t)
+           (arvs: arvs_type) (larvs: larvs_type) (acts: acts_type) : SM0 :=
+  (Arrival_Manager JP arvs acts t)
   >> (Lock_Manager larvs)
   >> TDMA_Manager
   >> (RR_Manager JP cs)

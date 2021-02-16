@@ -270,21 +270,22 @@ Record ModelFrame : Type := MF {
   (* 1: system time *)                                         
   ModelTime : instant ;
 
-  (* next activation *)
+  (* 2: next activation *)
   NextAct : time ;
 
-  (* 2: arriving jobs *)
+  (* 3: arriving jobs *)
   job_arrivals : arvs_type ;
 
-  (* 3: arriving lock events *)
+  (* 4: arriving lock events *)
   res_int_arrivals : larvs_type ;
 
-  (* 4: activation events *)
+  (* 5: activation events *)
   act_arrivals : acts_type ;
 
-  (* 5: scheduler state *)
+  (* 6: scheduler state *)
   sched_state : SchedState ;
 
+  (* computed *)
   is_start_frame : bool := eqb ModelTime NextAct ;  
   }.
 

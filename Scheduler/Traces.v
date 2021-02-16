@@ -76,7 +76,7 @@ Definition ModelFrameUpdate (M: Model) (F: ModelFrame) :
                          in let ks := core_env x6                
                          in let nt := model_activation_pol M ks x5 t 
                          in let nscs := SchedStateUpdate
-                                          tp jp lp cs rs t x3 x4 x6
+                                          tp jp lp cs rs t x3 x4 x5 x6
                          in match nscs with
                             | OK _ _ _ scs => OK1 (MF t nt nil nil x5 scs) 
                             | _ => Error _ _ None
