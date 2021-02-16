@@ -70,6 +70,31 @@ Definition mk_state_task_priority (TP: TPSpec) :
    resources *)
 Definition ClusterPol : Type := cluster_id -> nat.
 
+Record LockProtocol : Type := LP {
+  lp_cluster_pol : ClusterPol ;
+  lp_protocol_pre : Job_info -> Job_info -> option bool ;
+(*  lp_protocol_pre : TEnv -> JEnv -> REnv -> LEnv -> 
+                    job_id -> job_id -> bool ; *)
+  lp_protocol_post : JEnv -> job_id -> option Job_info ;
+(*  lp_protocol_post : TEnv -> JEnv ->
+                     job_id -> time -> list res_id -> Job_info *)
+  (* computed *)
+  lp_protocol_post_env : JEnv -> job_id -> JEnv :=
+    fun env i => updateEO env i (lp_protocol_post env i) ; 
+  }.
+
+Definition NoLP : LockProtocol :=
+  LP id (fun _ _ => None) findE.
+
+Definition NPTrivLP : LockProtocol :=
+  LP id (fun _ _ => None)
+     (fun env x => match (findE env x) with
+                   | None => None   
+                   | Some ji => 
+                     match ji with
+                     | JFI v1 v2 v3 v4 v5 v6 v7 =>
+                         Some (JFI v1 v2 v3 v4 v5 v6 (NP v3)) end end).  
+
 
 (*** CLUSTER AND CORE BALANCING POLICIES *******************************)
 
@@ -88,7 +113,7 @@ Definition ClusterMigrPol := MigrPol cluster_id.
 Definition AffinityMigrPol := MigrPol affinity_id.
 Definition CoreMigrPol := MigrPol core_id.
 
-(* trivial core valancing policy *)
+(* trivial core balancing policy *)
 Definition noMigration T : MigrPol T := fun _ _ ls j => 
       findE (map (fun x => (fst x, snd (snd x))) ls) j.           
 
@@ -104,6 +129,11 @@ Definition SFI_cluster_update (si: Sched_info)
   match si with
   | SFI z1 z2 z3 z4 z5 => SFI z1 z2 x z4 z5 end.
 
+Definition SFI_affinity_update (si: Sched_info)
+           (x: affinity_id) : Sched_info :=
+  match si with
+  | SFI z1 z2 z3 z4 z5 => SFI z1 x z3 z4 z5 end.  
+
 Definition SFI_core_update (si: Sched_info)
            (x: core_id) : Sched_info :=
   match si with
@@ -118,34 +148,30 @@ Definition AbsTargetMigrate (hh: Sched_info -> nat -> Sched_info)
                     | _ => None end) in       
   opt_mapE g env.
 
-Definition ClusterReAssgn := TargetReAssgn TaskClusters designated_cluster.
+Definition ClusterReAssgn (A: Arch) :=
+  let ff := arch_affinity2cluster A
+  in TargetReAssgn (TaskClusters ff) designated_cluster.
 
-Definition CoreReAssgn (lenv: LEnv) :=
-             TargetReAssgn (TaskCores lenv) assigned_core.
+Definition CoreReAssgn (A: Arch) (lenv: LEnv) :=
+             let ff := arch_affinity2cluster A
+             in TargetReAssgn (TaskCores ff lenv) assigned_core.
 
 (* concrete application of the balancing policiy P *)
-Definition ClusterMigrate (P: ClusterMigrPol) (tenv: TEnv) (env: JEnv)
+Definition ClusterMigrate (A: Arch) (P: ClusterMigrPol)
+           (tenv: TEnv) (env: JEnv)
            (cs: list cluster_id) (ts: list task_id) : JEnv :=
-  AbsTargetMigrate SFI_cluster_update env (ClusterReAssgn P tenv env cs ts).
+  AbsTargetMigrate SFI_cluster_update env (ClusterReAssgn A P tenv env cs ts).
 
-Definition CoreMigrate (P: CoreMigrPol) (lenv: LEnv)
+Definition AffinityMigrate (A: Arch) (P: AffinityMigrPol)
+           (tenv: TEnv) (env: JEnv)
+           (cs: list affinity_id) (ts: list task_id) : JEnv :=
+  AbsTargetMigrate SFI_affinity_update env (ClusterReAssgn A P tenv env cs ts).
+
+Definition CoreMigrate (A: Arch) (P: CoreMigrPol) (lenv: LEnv)
            (tenv: TEnv) (env: JEnv)
            (cs: list core_id) (ts: list task_id) : JEnv :=
-  AbsTargetMigrate SFI_core_update env (CoreReAssgn lenv P tenv env cs ts).
+  AbsTargetMigrate SFI_core_update env (CoreReAssgn A lenv P tenv env cs ts).
 
-
-Record LockProtocol : Type := LP {
-  lp_cluster_pol : ClusterPol ;
-  lp_protocol_pre : Job_info -> Job_info -> option bool ;
-(*  lp_protocol_pre : TEnv -> JEnv -> REnv -> LEnv -> 
-                    job_id -> job_id -> bool ; *)
-  lp_protocol_post : JEnv -> job_id -> option Job_info ;
-(*  lp_protocol_post : TEnv -> JEnv ->
-                     job_id -> time -> list res_id -> Job_info *)
-  (* computed *)
-  lp_protocol_post_env : JEnv -> job_id -> JEnv :=
-    fun env i => updateEO env i (lp_protocol_post env i) ; 
-  }.
 
 (***** THE MODEL including the static information **********************)
 
@@ -165,7 +191,8 @@ Record Model : Type := MM {
 (*  model_cluster_pol : ClusterPol ; *)
 
   (* 7: core list *)
-  model_core_list : list core_id ;
+  model_arch : Arch ;
+(*  model_core_list : list core_id ; *)
   
   (* 8 - 10: environments *)
   model_cluster_env : Envr Cluster ;
@@ -173,10 +200,15 @@ Record Model : Type := MM {
   model_resource_env : Envr Resource ;
 
   (* 11 - 12: maps cores to clusters and affinities *)
-  model_core2affinity : core_id -> affinity_id ;
+(*  model_core2affinity : core_id -> affinity_id ;
   model_affinity2cluster : affinity_id -> cluster_id ;
-  
+*) 
+ 
   (* computed *)
+  model_core_list := arch_core_list model_arch ;
+  model_core2affinity := arch_core2affinity model_arch ;
+  model_affinity2cluster := arch_affinity2cluster model_arch ;
+ 
   model_core2cluster : core_id -> cluster_id :=
     fun x => model_affinity2cluster (model_core2affinity x) ;
   
@@ -184,6 +216,9 @@ Record Model : Type := MM {
   model_clusters : list cluster_id := nodupN (map fst model_cluster_env) ;
   model_tasks : list task_id := nodupN (map fst model_task_env) ;
   model_resources : list res_id := nodupN (map fst model_resource_env) ;
+
+  model_affinities := nodupN (concat
+              (map snd (mapE cluster_affinities model_cluster_env))) ;
   
   tasks : task_id -> option Task := findE model_task_env ;
   resources : res_id -> option Resource := findE model_resource_env ;
@@ -240,7 +275,8 @@ Record SchedState : Type := SST {
   mclusters : list cluster_id := model_clusters model ;
   mtasks : list task_id := model_tasks model ;
   mresources : list res_id := model_resources model ;
-
+  maffinities : list affinity_id := model_affinities model ;
+  
   mcore2affinity : core_id -> affinity_id := model_core2affinity model ;
   maffinity2cluster : affinity_id -> cluster_id :=
     model_affinity2cluster model ;

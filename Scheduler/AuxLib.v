@@ -192,7 +192,6 @@ Definition findE4PMap {A B} (f: A -> option nat) (env: Envr B) (x: A) :
               | Some y => findE env y  
               | _ => None end.
 
-
 Fixpoint zip {A B} (ls1: list A) (ls2: list B) : list (A * B) :=
   match (ls1, ls2) with
   | (x :: xs, y :: ys) => (x, y) :: zip xs ys
@@ -270,6 +269,7 @@ Definition in_dom {T1 T2} (x: T1) (f: T1 -> option T2) : bool :=
 
 Definition InD {T} (x: nat) (f: nat -> option T) : Prop :=
   @in_dom nat T x f = true.
+
 Fixpoint inList (ls: list nat) (n: nat) : bool :=
   match ls with
   | nil => false
@@ -372,6 +372,7 @@ Definition collectE2 {A B} (ls: list (A * list (nat * B)))
 Definition countE2 {A B} (ls: list (A * list (nat * list B))) :
              list (A * list (nat * nat)) :=
   mapE (mapE (fun zs => length zs)) ls.
+
 (*
   map (fun x => (fst x, mapE (fun zs => length zs) (snd x))) ls.
   map (fun x => (fst x, map (fun y => (fst y, length (snd y))) (snd x))) ls.
@@ -540,8 +541,8 @@ Definition AbsP4Rel {A} (f1: option (A -> option nat))
 
 Definition mapP {A B} (f: A -> option B) (ls: list A) : list B :=
   let g := fun x => match (f x) with
-                    | Some y => [y] | _ => nil end in  
-  concat (map g ls).
+                    | Some y => [y] | _ => nil end
+  in concat (map g ls).
 
 Definition lift_eqb (x y: option nat) : bool :=
   match (x,y) with

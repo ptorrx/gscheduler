@@ -88,18 +88,38 @@ Record BaseJob : Type := BJ {
    core belongs to a single cluster). They can be further partitioned
    in affinities. *)
 Record Cluster : Type := {
-  cluster_cores : list core_id ;
-  cluster_tasks : list task_id ;
-  
   cluster_affinities : list affinity_id ;
-  cluster_affinity_map : core_id -> affinity_id ;
+  cluster_affinity_env : list (core_id * affinity_id) ;
   cluster_affinity_tasks : affinity_id -> list task_id ;
+
+  cluster_affinity_map : core_id -> option affinity_id :=
+    findE cluster_affinity_env ;
+
+  cluster_affinity_cores : affinity_id -> list core_id :=
+    k_filter_vs cluster_affinity_env ;
+
+  cluster_cores : list core_id :=
+    concat (map cluster_affinity_cores cluster_affinities) ;
+
+  cluster_tasks : list task_id :=
+    concat (map cluster_affinity_tasks cluster_affinities) ;
 }.                            
 
 (* NOTE: there are two variants of partitioned scheduling with respect
 to global resources. One, based on clusters, requires an order on
 cluster scheduling. The other one, requires a core-constrained form of
 global scheduling: we introduce affinities for the latter. *)
+
+
+Record Arch : Type := AA {
+  (* 7: core list *)
+  arch_core_list : list core_id ;
+  
+  (* 11 - 12: maps cores to clusters and affinities *)
+  arch_core2affinity : core_id -> affinity_id ;
+  arch_affinity2cluster : affinity_id -> cluster_id ;  
+}. 
+
 
 (********************************************************************)
 
@@ -367,7 +387,7 @@ Definition map_NotifExtract (ws: list (res_id * option (time * NotMs))) :
   list (res_id * option (job_id * time)) :=
   mapE NotifExtract ws.
 
-(**********)
+(***********************************************************************)
 
 Definition mk_preempt_sections (ls: acts_type) (j: job_id) :
   list (time * time) :=
@@ -389,21 +409,28 @@ Definition mk_preempt_sections (ls: acts_type) (j: job_id) :
    TDMA). The budget is meant to be the same for all the active
    tasks. In TDMA, there is a single active task at each time. *)
 Record Cluster_info : Type := CLS {
+  (* 1 *)                                
   cluster : Cluster ;
-
+  (* 2 *)
   active_tasks : list task_id ;
+  (* 3 *)
   task_rem_budget : option duration ;
 
+  (* derived *)
   cls_cores : list core_id := cluster_cores cluster ;
-  cls_tasks : list task_id := cluster_tasks cluster ;
-
   affinities : list affinity_id := cluster_affinities cluster ;
-  affinity_map : core_id -> affinity_id := cluster_affinity_map cluster ;
+
+  affinity_map : core_id -> option affinity_id := cluster_affinity_map cluster ;
+  
+  cls_tasks : list task_id := cluster_tasks cluster ;
   affinity_tasks : affinity_id -> list task_id :=
     cluster_affinity_tasks cluster ;
-  
+
+  (* computed *)
   affinity_cores : affinity_id -> list core_id :=
-    fun a => filter (fun c => Nat.eqb (affinity_map c) a) cls_cores ;  
+    cluster_affinity_cores cluster ;
+  (*
+    fun a => filter (fun c => Nat.eqb (affinity_map c) a) cls_cores ;   *) 
 }.                            
 
 (* exec data: used to identify what is executing, job id and task id,
@@ -463,7 +490,8 @@ Record Task_info : Type := TKI {
       is allowed to run). This is needed in cluster-based scheduling
       policies; in clusterless global scheduling, it defaults to the
       list of all cores *)
-  clusters : list cluster_id ;  
+(*  clusters : list cluster_id ;   *)
+  task_affinities : list affinity_id ;  
 
   (* 3: used for task-based policies; only defined for the task
     clusters *)
@@ -767,16 +795,30 @@ Definition cluster2cores (lenv: LEnv) (l: cluster_id) : list core_id :=
   match (findE lenv l) with
   | Some x => cls_cores x | _ => nil end.
 
-Definition task_cores (lenv: LEnv) (ti: Task_info) : list core_id :=
-  concat (map (cluster2cores lenv) (clusters ti)).
+(* return the cores in a given cluster *)
+Definition affinity2cores (ff: affinity_id -> cluster_id)
+           (lenv: LEnv) (a: affinity_id) : list core_id :=
+  let l := ff a
+  in match (findE lenv l) with
+     | Some x => affinity_cores x a | _ => nil end.
+
+Definition task_cores (ff: affinity_id -> cluster_id)
+           (lenv: LEnv) (ti: Task_info) : list core_id :=
+  concat (map (cluster2cores lenv) (map ff (task_affinities ti))).
 
 (* maps tasks to their clusters *)
-Definition TaskClusters (tenv: TEnv) : list (task_id * list cluster_id) :=
-  mapE clusters tenv.
+Definition TaskAffinities (tenv: TEnv) :
+  list (task_id * list affinity_id) :=
+  mapE task_affinities tenv.
+
+Definition TaskClusters (ff: affinity_id -> cluster_id)
+           (tenv: TEnv) : list (task_id * list cluster_id) :=
+  mapE (fun x => map ff (task_affinities x)) tenv.
 
 (* maps tasks to their cores *)
-Definition TaskCores (lenv: LEnv) (tenv: TEnv)  :
-  list (task_id * list core_id) := mapE (task_cores lenv) tenv. 
+Definition TaskCores (ff: affinity_id -> cluster_id)
+           (lenv: LEnv) (tenv: TEnv)  :
+  list (task_id * list core_id) := mapE (task_cores ff lenv) tenv. 
 
 (* plain association of jobs to targets, based on designation in
    Job_info *)
