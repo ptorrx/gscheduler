@@ -4,9 +4,11 @@ Require Import List.
 Require Import ListSet. 
 
 Require Import AuxLib.
+Require Import ArrivalData.
 Require Import DataStruct.
 Require Import State.
 
+(*
 Definition time : Type := nat.
 Definition instant : Type := time.
 Definition duration : Type := time.
@@ -17,6 +19,7 @@ Definition res_id := nat.
 Definition task_id := nat.
 Definition job_id := nat.
 Definition sec_id := nat.
+*)
 
 Import ListNotations.
 

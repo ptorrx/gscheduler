@@ -4,20 +4,10 @@ Require Import List.
 Require Import ListSet. 
 
 Require Import AuxLib.
+Require Import ArrivalData.
 Require Import DataStruct.
 Require Import State.
 Require Import SchedLib.
-
-Definition time : Type := nat.
-Definition instant : Type := time.
-Definition duration : Type := time.
-
-Definition cluster_id := nat.
-Definition core_id := nat.
-Definition res_id := nat.
-Definition task_id := nat.
-Definition job_id := nat.
-Definition sec_id := nat.
 
 Import ListNotations.
 
