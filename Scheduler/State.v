@@ -19,8 +19,25 @@ Definition sec_id := nat.
 
 Import ListNotations.
 
-
 (***** MODEL POLICIES *************************************************)
+
+(*** Architecture: cores, partitioned by affinities, partitioned by
+   clusters. Clusters induce partitioned scheduling, affinities do
+   not. *************************)
+Record Arch : Type := AA {
+  (* 1: core list *)
+  arch_core_list : list core_id ;  
+  (* 2: maps cores to affinities *)
+  arch_core2affinity : core_id -> affinity_id ;
+  (* 3: maps affinities to clusters *)
+  arch_affinity2cluster : affinity_id -> cluster_id ;  
+}. 
+
+(* NOTE: there are two variants of partitioned scheduling with respect
+to global resources. One, based on clusters, requires an order on
+cluster scheduling. The other one, requires a core-constrained form of
+global scheduling: we introduce affinities for the latter. *)
+
 
 (*** TASK POLICIES AND JOB POLICIES *******************************)
 
@@ -124,6 +141,12 @@ Definition TargetReAssgn (gg: TEnv -> list (task_id * list nat))
            (cs: list nat) (ts: list task_id) : job_id -> option nat :=
   P (gg tenv) (TargetCount ff env cs ts) (TargetAssgn ff env).
 
+Definition TargetReAssgnP (gg: TEnv -> list (task_id * list nat))
+           (ff: Job_info -> option nat)
+           (P: MigrPol nat) (tenv: TEnv) (env: JEnv)
+           (cs: list nat) (ts: list task_id) : job_id -> option nat :=
+  P (gg tenv) (TargetCountP ff env cs ts) (TargetAssgnP ff env).
+
 Definition SFI_cluster_update (si: Sched_info)
            (x: cluster_id) : Sched_info :=
   match si with
@@ -135,7 +158,7 @@ Definition SFI_affinity_update (si: Sched_info)
   | SFI z1 z2 z3 z4 z5 => SFI z1 x z3 z4 z5 end.  
 
 Definition SFI_core_update (si: Sched_info)
-           (x: core_id) : Sched_info :=
+           (x: option core_id) : Sched_info :=
   match si with
   | SFI z1 z2 z3 z4 z5 => SFI x z2 z3 z4 z5 end.  
 
@@ -148,13 +171,21 @@ Definition AbsTargetMigrate (hh: Sched_info -> nat -> Sched_info)
                     | _ => None end) in       
   opt_mapE g env.
 
+Definition AbsTargetMigrateP (hh: Sched_info -> option nat -> Sched_info)
+           (env: JEnv) (f: job_id -> option nat) : JEnv :=
+  let g := (fun x => match (findE env x) with
+                    | (Some (JFI x1 x2 x3 x4 x5 x6 x7)) =>
+                         Some (JFI x1 x2 (hh x3 (f x)) x4 x5 x6 x7)
+                    | _ => None end) in       
+  opt_mapE g env.
+
 Definition ClusterReAssgn (A: Arch) :=
   let ff := arch_affinity2cluster A
   in TargetReAssgn (TaskClusters ff) designated_cluster.
 
 Definition CoreReAssgn (A: Arch) (lenv: LEnv) :=
              let ff := arch_affinity2cluster A
-             in TargetReAssgn (TaskCores ff lenv) assigned_core.
+             in TargetReAssgnP (TaskCores ff lenv) assigned_core.
 
 (* concrete application of the balancing policiy P *)
 Definition ClusterMigrate (A: Arch) (P: ClusterMigrPol)
@@ -170,7 +201,7 @@ Definition AffinityMigrate (A: Arch) (P: AffinityMigrPol)
 Definition CoreMigrate (A: Arch) (P: CoreMigrPol) (lenv: LEnv)
            (tenv: TEnv) (env: JEnv)
            (cs: list core_id) (ts: list task_id) : JEnv :=
-  AbsTargetMigrate SFI_core_update env (CoreReAssgn A lenv P tenv env cs ts).
+  AbsTargetMigrateP SFI_core_update env (CoreReAssgn A lenv P tenv env cs ts).
 
 
 (***** THE MODEL including the static information **********************)

@@ -11,6 +11,8 @@ Require Import FuncSpec.
 
 Import ListNotations.
 
+(* Prosa-style arrival sequence (enhanced with locking events) *)
+Definition Arrival_seq : Type := time -> list Event.
 
 (*** Partitioning the event in the arrival sequence *)
 
@@ -22,7 +24,7 @@ Definition discr_event (l: Event)
   match xs with
   | (xs1, xs2, xs3) =>    
     match l with
-    | QI _ => xs
+(*    | QI _ => xs *)
     | AE t ae => (xs1, xs2, ae :: xs3)             
     | JA t c i j => ((i, J3 t c j) :: xs1, xs2, xs3)
     | LE t le => (xs1, le :: xs2, xs3) end end.                
@@ -54,14 +56,16 @@ Definition res_int_in  (arv: Arrival_seq) (t: time) : larv_type :=
 Definition act_in  (arv: Arrival_seq) (t: time) : act_type :=
   snd (timed_event_partition arv t).
 
+(*
 (* the scheduler is activated at time t *)
 Definition QI_in : Arrival_seq -> time -> Prop :=
   fun arv t => In (QI t) (arv t).
-
+*)
+(*
 (* the scheduler is not activated at time t *)
 Definition no_QI_in : Arrival_seq -> time -> Prop :=
   fun arv t => not (QI_in arv t).
-
+*)
 
 
 (******** Traces ***************************************************)
@@ -221,10 +225,11 @@ Definition InitSlice (M: Model) (arv: Arrival_seq) :
     slice_end := ModelFrameUpdate M (InitModelFrame M) ;
     slice := InitCompleteSlice M arv ; |}.
 
+(*
 Lemma QI_in_simpl (M: Model) (arv: Arrival_seq) :
   QI_in arv 0 -> QI_in arv (ModelTime (InitModelFrame M)).
   simpl; auto.  Qed.
-
+*)
 
 (************************************************************************)
 

@@ -3,8 +3,11 @@ Require Import PeanoNat.
 Require Import List.
 Require Import ListSet. 
 
+Import ListNotations.
 
 (*******************************************************************)
+
+(* Decidable equality with option types*)
 
 Lemma lift_eq_Some {A: Type} (x y: A) : x = y -> Some x = Some y.
   intro H. rewrite H. reflexivity.
@@ -32,8 +35,7 @@ Lemma option_eq_dec {A: Type}
 Defined.  
 
 (***********************************************************************)
-(** Environment type *)
-Import ListNotations.
+(** Environment types *)
 
 Definition GEnvr (K V: Type) : Type := list (K * V).
 
@@ -121,6 +123,16 @@ Definition mapE2 {V1 V2: Type} (f: nat -> V1 -> V2) (m: Envr V1) : Envr V2 :=
 Definition unoptionE {K V} (ls: GEnvr K (option V)) : GEnvr K V :=
   fold_right 
   (fun x k => match x with | (i, Some y) => (i, y) :: k | _ => k end) nil ls. 
+
+Definition unoptionE2 {K V1 V2} (ls: GEnvr K (V1 * option V2)) :
+  GEnvr K (V1 * V2) :=
+  fold_right 
+    (fun x k => match x with | (i, (v, Some y)) => (i, (v, y)) :: k
+                        | _ => k end) nil ls. 
+
+Definition unoptionRevE {K V} (ls: GEnvr (option K) V) : GEnvr K V :=
+  fold_right 
+  (fun x k => match x with | (Some i, y) => (i, y) :: k | _ => k end) nil ls. 
 
 Definition unoptionL {V: Type} (ls: list (option V)) : list V :=
   @fold_right (list V) (option V)
@@ -568,3 +580,8 @@ Fixpoint min_list (ls: list nat) : option nat :=
                   | None => None end end.           
 
 
+(* and-or list, to help represent branching control-flow points in a
+   task or job *)
+Inductive bunch (T: Type) : Type := BNil
+                                    | AndCons (x: T) (y: bunch T)      
+                                    | OrCons (x: T) (y: bunch T).

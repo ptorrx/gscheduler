@@ -83,7 +83,7 @@ Definition init_job_entry (P: JPSpec)
   | Some tsk => let tdi := fill_in_td_info (tk_task tsk) (base_job tj) in
                 let fb := fbf tid c in  
                 Some (fst x,
-                      JFI tj t (SFI c (f c) (g (f c)) None fb)
+                      JFI tj t (SFI (Some c) (f c) (g (f c)) None fb)
                           li (TMI (Some t) fb 0) tdi PSNil)
   | _ => None end.
 

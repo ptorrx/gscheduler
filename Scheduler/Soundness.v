@@ -94,11 +94,12 @@ Definition is_runnable_in_cluster (M: Model) (sst: SchedState)
 (** Scheduler correctness *)
 
 (* we assume the scheduler is activated at time 0 *)
-Parameter QI_start : forall arv: Arrival_seq, QI_in arv 0. 
-
+(* Parameter QI_start : forall arv: Arrival_seq, QI_in arv 0.  *)
+(*
 Definition QI_asm (M: Model) (arv: Arrival_seq) :
   QI_in arv (ModelTime (InitModelFrame M)) :=
   QI_in_simpl M arv (QI_start arv).
+*)
 
 (* Scheduler trace, associating an arrival sequence and a sequence of slices *)
 Definition SchedTrace (M: Model) (arv: Arrival_seq)

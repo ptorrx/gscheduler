@@ -494,7 +494,7 @@ Definition CM_core_migrate (A: Arch) (P: CoreMigrPol) :
 Definition update_des_core (c: core_id) (ji: Job_info) : Job_info :=
   match ji with
   | JFI x1 x2 (SFI _ y2 y3 y4 y5) x4 x5 x6 x7 =>
-    JFI x1 x2 (SFI c y2 y3 y4 y5) x4 x5 x6 x7 end.
+    JFI x1 x2 (SFI (Some c) y2 y3 y4 y5) x4 x5 x6 x7 end.
 
 Definition env_update_des_core (env: JEnv) (i: job_id) (c: core_id) :
   JEnv := updateF env i (update_des_core c). 
