@@ -11,9 +11,11 @@ Import ListNotations.
 
 (***** MODEL POLICIES *************************************************)
 
-(*** Architecture: cores, partitioned by affinities, partitioned by
-   clusters. Clusters induce partitioned scheduling, affinities do
-   not. *************************)
+(*** ARCHITECTURE *****************************************************)
+
+(** Multicore and scheduling architecture: cores, partitioned by
+   affinities, partitioned by clusters. Clusters induce partitioned
+   scheduling, affinities do not. *)
 Record Arch : Type := AA {
   (* 1: core list *)
   arch_core_list : list core_id ;  
@@ -23,13 +25,12 @@ Record Arch : Type := AA {
   arch_affinity2cluster : affinity_id -> cluster_id ;  
 }. 
 
-(* NOTE: there are two variants of partitioned scheduling with respect
-to global resources. One, based on clusters, requires an order on
-cluster scheduling. The other one, requires a core-constrained form of
-global scheduling: we introduce affinities for the latter. *)
+(* NOTE: we consider two variants of partitioning with respect to
+  global resources. One, based on clusters, gives cluster
+  scheduling. The other one constrains global scheduling using
+  affinities. *)
 
-
-(*** TASK POLICIES AND JOB POLICIES *******************************)
+(*** SCHEDULING POLICIES *********************************************)
 
 (* task scheduling policies; TDMA requires clusters *)
 Variant TPSpec := TDMA (bdg: cluster_id -> option duration)
@@ -39,6 +40,12 @@ Variant TPSpec := TDMA (bdg: cluster_id -> option duration)
 (* job scheduling policies *)
 Variant JPSpec := FCFS | EDF
                  | LLF | RR (bdg: task_id -> cluster_id -> option duration). 
+
+(* Scheduling policy record *)
+Record SchedPol : Type := SchedP { 
+                              task_pol : TPSpec ;
+                              job_pol : JPSpec ;
+  }.                              
 
 (* wrappers and auxiliary definitions *)
 
@@ -73,21 +80,21 @@ Definition mk_state_task_priority (TP: TPSpec) :
 
 (*** CLUSTER PRIORITY POLICIES *****************************************)
 
-(* needed in cluster-based partitioned scheduling with global
-   resources *)
+(* order on clusters; implicitly always needed, explicitly only 
+   in locking protocols *)
 Definition ClusterPol : Type := cluster_id -> nat.
 
 Record LockProtocol : Type := LP {
+  (* 1 *)                                
   lp_cluster_pol : ClusterPol ;
+  (* 2 *)                                
   lp_protocol_pre : Job_info -> Job_info -> option bool ;
-(*  lp_protocol_pre : TEnv -> JEnv -> REnv -> LEnv -> 
-                    job_id -> job_id -> bool ; *)
+  (* 3 *)
   lp_protocol_post : JEnv -> job_id -> option Job_info ;
-(*  lp_protocol_post : TEnv -> JEnv ->
-                     job_id -> time -> list res_id -> Job_info *)
+  
   (* computed *)
   lp_protocol_post_env : JEnv -> job_id -> JEnv :=
-    fun env i => updateEO env i (lp_protocol_post env i) ; 
+      fun env i => updateEO env i (lp_protocol_post env i) ; 
   }.
 
 Definition NoLP : LockProtocol :=
@@ -103,13 +110,12 @@ Definition NPTrivLP : LockProtocol :=
                          Some (JFI v1 v2 v3 v4 v5 v6 (NP v3)) end end).  
 
 
-(*** CLUSTER AND CORE BALANCING POLICIES *******************************)
+(*** MIGRATION POLICIES ********************************************)
 
-(* cluster balancing policy, mapping jobs to clusters, relying on TC
-(env that associates each task with its cluster, derivable from TEnv)
-and CC (associates each cluster with the number of scheduled jobs for
-each task), and the current cluster assignment (derived from the
-current core assignment). Similarly for cores. *)
+(* load balancing policy, mapping jobs to targets (either clusters,
+   affinities or cores), relying on TC (an env for tasks), CC
+   (associates each target with the number of scheduled jobs for each
+   task), and the current target assignment. *)
 Definition MigrPol (T: Type) : Type :=
   forall (TC: list (task_id * list T))
            (CC: list (T * list (task_id * nat)))
@@ -120,7 +126,13 @@ Definition ClusterMigrPol := MigrPol cluster_id.
 Definition AffinityMigrPol := MigrPol affinity_id.
 Definition CoreMigrPol := MigrPol core_id.
 
-(* trivial core balancing policy *)
+Record LoadBalPol : Type := LBPol {
+                                cluster_migr_pol : ClusterMigrPol ;
+                                affinity_migr_pol : AffinityMigrPol ;
+                                core_migr_pol : CoreMigrPol ;
+                                }.
+
+(* trivial balancing policy *)
 Definition noMigration T : MigrPol T := fun _ _ ls j => 
       findE (map (fun x => (fst x, snd (snd x))) ls) j.           
 
