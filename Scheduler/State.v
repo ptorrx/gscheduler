@@ -30,6 +30,14 @@ Record Arch : Type := AA {
   scheduling. The other one constrains global scheduling using
   affinities. *)
 
+(*** ACTIVATION POLICY *********************************************)
+
+(* gives the next scheduler activation, based on current time,
+   processor state and activation events *)
+
+Definition ActPol : Type := CEnv -> acts_type -> time -> time.
+
+
 (*** SCHEDULING POLICIES *********************************************)
 
 (* task scheduling policies; TDMA requires clusters *)
@@ -78,12 +86,13 @@ Definition mk_state_task_priority (TP: TPSpec) :
     | NoTP => No2Map end.
 
 
-(*** CLUSTER PRIORITY POLICIES *****************************************)
+(*** LOCKING PROTOCOL ***********************************************)
 
-(* order on clusters; implicitly always needed, explicitly only 
-   in locking protocols *)
+(* order on clusters; explicitly needed only in locking protocols *)
 Definition ClusterPol : Type := cluster_id -> nat.
 
+(* protocol_pre: defines priority for lock requests; protocol_post:
+   defines job priority in critical section *)
 Record LockProtocol : Type := LP {
   (* 1 *)                                
   lp_cluster_pol : ClusterPol ;
@@ -213,31 +222,24 @@ Definition CoreMigrate (A: Arch) (P: CoreMigrPol) (lenv: LEnv)
    resources). environments are key-value association lists (we
    enforce no duplicates). *)
 Record Model : Type := MM {
-  (* 1 - 6: model policies *)                         
-  model_task_pol : TPSpec ;
-  model_job_pol : JPSpec ;                         
-  model_cluster_migr_pol : ClusterMigrPol ;
-  model_core_migr_pol : CoreMigrPol ;
-  model_lock_protocol : LockProtocol ;
-  model_activation_pol : CEnv -> acts_type -> time -> time ;
-(*  model_arch_pol : ArchPol ; *)
-(*  model_cluster_pol : ClusterPol ; *)
-
-  (* 7: core list *)
-  model_arch : Arch ;
-(*  model_core_list : list core_id ; *)
-  
-  (* 8 - 10: environments *)
+  (* 1 - 3 *)
   model_cluster_env : Envr Cluster ;
   model_task_env : Envr Task ;
   model_resource_env : Envr Resource ;
+  (* 4 *)                           
+  model_arch : Arch ;
+  (* 5 *)
+  model_activation_pol : ActPol ;
+  (* 6 *)
+  model_scheduling_pol : SchedPol ;
+  (* 7 *)
+  model_lock_protocol : LockProtocol ;
+  (* 8 *)
+  model_load_balancing_pol : LoadBalPol ;
 
-  (* 11 - 12: maps cores to clusters and affinities *)
-(*  model_core2affinity : core_id -> affinity_id ;
-  model_affinity2cluster : affinity_id -> cluster_id ;
-*) 
- 
-  (* computed *)
+  (* derived *) 
+  model_task_pol : TPSpec := task_pol model_scheduling_pol ;
+  model_job_pol : JPSpec := job_pol model_scheduling_pol ;  
   model_core_list := arch_core_list model_arch ;
   model_core2affinity := arch_core2affinity model_arch ;
   model_affinity2cluster := arch_affinity2cluster model_arch ;
@@ -294,7 +296,6 @@ Record SchedState : Type := SST {
   model : Model ;   
 
 (* DERIVED *)  
-
   exec_tasks : core_id -> option task_id := mk_exec_tasks core_env ;
   
   currently_executing : cex_type := mk_cur_executing core_env ;
@@ -302,17 +303,24 @@ Record SchedState : Type := SST {
   locking_map : lckm_type := mk_locking_map res_env ;
     
   task_pspec : TPSpec := model_task_pol model ;   
+
   job_pspec : JPSpec := model_job_pol model ;   
   
   mcores : list core_id := model_cores model ;
+
   mclusters : list cluster_id := model_clusters model ;
+
   mtasks : list task_id := model_tasks model ;
+
   mresources : list res_id := model_resources model ;
+
   maffinities : list affinity_id := model_affinities model ;
   
   mcore2affinity : core_id -> affinity_id := model_core2affinity model ;
+
   maffinity2cluster : affinity_id -> cluster_id :=
     model_affinity2cluster model ;
+
   mcore2cluster : core_id -> cluster_id :=
     model_core2cluster model ;
   
@@ -323,10 +331,6 @@ Record SchedState : Type := SST {
   state_task_priority : task_id -> core_id -> option nat :=
     mk_state_task_priority task_pspec ;
 
-(* lock requests *)  
-(*  lock_req_queue : lrqq_type := mk_lock_req_queue full_env ; *)
-
-(* job id list *)
   job_ids : list job_id := nodupN (map fst job_env) ;
 
   prev_time : time := SchedTime - LastSlice ;
@@ -529,4 +533,55 @@ Definition MODEL_init_task_policy : SchedState -> SchedState :=
                SST (f (task_pspec sst) x1) x2 (g (task_pspec sst) x3)
                    x4 (h (task_pspec sst) x5) x6 x7 x8 end.    
 
+
+(*
+Record Model : Type := MM {
+  (* 1 - 6: model policies *)                         
+  model_task_pol : TPSpec ;
+  model_job_pol : JPSpec ;                         
+  model_cluster_migr_pol : ClusterMigrPol ;
+  model_core_migr_pol : CoreMigrPol ;
+  model_lock_protocol : LockProtocol ;
+  model_activation_pol : CEnv -> acts_type -> time -> time ;
+(*  model_arch_pol : ArchPol ; *)
+(*  model_cluster_pol : ClusterPol ; *)
+
+  (* 7: core list *)
+  model_arch : Arch ;
+(*  model_core_list : list core_id ; *)
+  
+  (* 8 - 10: environments *)
+  model_cluster_env : Envr Cluster ;
+  model_task_env : Envr Task ;
+  model_resource_env : Envr Resource ;
+
+  (* 11 - 12: maps cores to clusters and affinities *)
+(*  model_core2affinity : core_id -> affinity_id ;
+  model_affinity2cluster : affinity_id -> cluster_id ;
+*) 
+ 
+  (* computed *)
+  model_core_list := arch_core_list model_arch ;
+  model_core2affinity := arch_core2affinity model_arch ;
+  model_affinity2cluster := arch_affinity2cluster model_arch ;
+ 
+  model_core2cluster : core_id -> cluster_id :=
+    fun x => model_affinity2cluster (model_core2affinity x) ;
+  
+  model_cores : list core_id := nodupN model_core_list ;
+  model_clusters : list cluster_id := nodupN (map fst model_cluster_env) ;
+  model_tasks : list task_id := nodupN (map fst model_task_env) ;
+  model_resources : list res_id := nodupN (map fst model_resource_env) ;
+
+  model_affinities := nodupN (concat
+              (map snd (mapE cluster_affinities model_cluster_env))) ;
+  
+  tasks : task_id -> option Task := findE model_task_env ;
+  resources : res_id -> option Resource := findE model_resource_env ;
+
+  LockPPre := lp_protocol_pre model_lock_protocol ;
+  LockPPost := lp_protocol_post model_lock_protocol ;
+  model_cluster_pol := lp_cluster_pol model_lock_protocol ;
+}. 
+*)
 
