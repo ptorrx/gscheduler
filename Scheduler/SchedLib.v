@@ -19,9 +19,9 @@ Import ListNotations.
 Definition MODEL_init_task_policy : SchedState -> SchedState :=
   fun sst =>
       let tp := comp_init_TaskPolicy sst in
-      let f := fun P => IMODEL_init_task_policy (tp P) in         
-      let g := fun P => IMODEL_init_task_policy_core (tp P) in         
-      let h := fun P => IMODEL_init_task_policy_cluster (tp P) in         
+      let f := fun P => map_init_task_info (tp P) in         
+      let g := fun P => map_init_core_info (tp P) in         
+      let h := fun P => map_init_cluster_info (tp P) in         
       match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
                SST (f (task_pspec sst) x1) x2 (g (task_pspec sst) x3)

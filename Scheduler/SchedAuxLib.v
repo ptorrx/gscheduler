@@ -32,27 +32,23 @@ Definition preempt_jobs (cenv: CEnv) (cs: list core_id) : CEnv :=
  
 (***** Scheduler INITIALISATION phase **********************************)
 
-(* used to set the active tasks in TDMA initialisation, 
-   to the head of the task cluster *)
-Definition init_tasks_on_core (ci: Cluster_info) : list task_id :=
+(** Initialize the scheduler (at time 0) *)
+
+(* in TDMA initialisation, defines the cluster active tasks as the
+   head of the cluster tasks *)
+Definition init_act_tasks (ci: Cluster_info) : list task_id :=
   let ts := cls_tasks ci in
   match ts with | x :: xs => [x] | _ => nil end.
 
-(* map each core to its TDMA inititial active task; use nil also for
-   error *)
-Definition map_init_tasks_on_core (lenv: LEnv) (c: cluster_id) :
-  list task_id := findL (mapE init_tasks_on_core lenv) c. 
+(* map each core to its TDMA inititial active task *)
+Definition map_init_act_tasks (lenv: LEnv) (c: cluster_id) :
+  list task_id := findL (mapE init_act_tasks lenv) c. 
 
-(* check: the resulting list < cluster in task info *)
-Definition init_current_cores (cenv: LEnv) (i: task_id) :
-  (list core_id) :=
-  map fst (filter (fun x => inList (init_tasks_on_core (snd x)) i) cenv). 
-
-(* computes the task policy at initialisation time *)
+(* computes the task scheduling policy at initialisation time *)
 Definition comp_init_TaskPolicy (sst : SchedState) (P: TPSpec) :
   TaskPolicy :=
   let tp := state_task_priority sst in
-  let mcc := map_init_tasks_on_core (cluster_env sst) in
+  let mcc := map_init_act_tasks (cluster_env sst) in
   let fc := fun _ => mcores sst in
   match P with
   | TDMA bdg => TSP tp bdg mcc 
@@ -60,84 +56,63 @@ Definition comp_init_TaskPolicy (sst : SchedState) (P: TPSpec) :
   | _ => NoTaskPolicy fc               
   end.                           
 
-(* for FP, TDMA and RR: sets policy, budget and remaining budget
-   (using comp_init_...)  *)
-Definition init_task_info_policy
-           (P: TaskPolicy)
+(* for FP, TDMA and RR: sets policy and full budget in Task_info *)
+Definition init_task_info (P: TaskPolicy)
            (tid: task_id) (tinf: Task_info) : Task_info := 
   match tinf with TKI x1 x2 _ _ x5 =>
       TKI x1 x2 (task_priority_asgnm P tid)  
                 (task_budget_asgnm P) end.
 
-Definition init_cluster_info_policy
-           (P: TaskPolicy)
+(* for TDMA: additionally sets active tasks and task remaining budget
+   in Cluster_info *)
+Definition init_cluster_info (P: TaskPolicy)
            (cid: cluster_id) (cinf: Cluster_info) : Cluster_info := 
-  match cinf with
-    CLS x1 _ _ =>
-    (* need to check that cure_current_task < task_cluster,
-       otherwise error *)
+  match cinf with CLS x1 _ _ =>
     CLS x1 (init_active_tasks P cid) (task_budget_asgnm P cid) end.
 
-Definition init_core_info_policy
-           (P: TaskPolicy)
+(* initialise Core_info *)
+Definition init_core_info (P: TaskPolicy)
            (cid: core_id) (cinf: Core_info) : Core_info := 
-  match cinf with
-    CFI x1 x2 _ _ =>
-    (* need to check that cure_current_task < task_cluster,
-       otherwise error *)
+  match cinf with CFI x1 x2 _ _ =>
     CFI x1 x2 (TJI None None) 0 end.
 
-Definition IMODEL_init_task_policy
+Definition map_init_task_info
            (P: TaskPolicy)
            (env: TEnv) : TEnv :=
-  mapE2 (init_task_info_policy P) env.
+  mapE2 (init_task_info P) env.
 
-Definition IMODEL_init_task_policy_core
+Definition map_init_core_info
            (P: TaskPolicy)
            (env: CEnv) : CEnv :=
-  mapE2 (init_core_info_policy P) env.
+  mapE2 (init_core_info P) env.
 
-Definition IMODEL_init_task_policy_cluster
+Definition map_init_cluster_info
            (P: TaskPolicy)
            (env: LEnv) : LEnv :=
-  mapE2 (init_cluster_info_policy P) env.
+  mapE2 (init_cluster_info P) env.
 
 
 (****** POST-INITIALISATION, arrival phase ****************************)
 
 (******** Job arrival manager ***************************************)
 
-(* 1. add new arrivals to the job environment (the active job queues
-   is treated as an implicit structure) *)
+(** Add new arrivals to the job environment (the ready queues are
+   treated as implicit structures) *)
 
-(* TKI is the task constructor, JFI is the job constructor.
-   Job values prevail, if defined. *)
-Definition fill_in_td_info' (ti: Task_info) (ji: Job_info) : Job_info :=
-  match (ti, ji) with
-  | (TKI y1 y2 y3 y4 y5, JFI x1 x2 x3 x4 x5 tdi x7) =>
-    match (y1, x1) with
-    | (TK w1 w2 w3 w4 w5 w6, J3 z1 z2 (BJ v1 v2 v3 v4 v5 v6)) => 
-        let tdi' := TDI (ifdefelse v2 w2)
-                        (ifdefelse v3 w3)
-                        (ifdefelse v4 w4)
-                        (ifdefelse v5 w5)
-                        nil 
-        in JFI x1 x2 x3 x4 x5 tdi' x7 end end.
-
-(* resolves the ambiguity between task and job settings (bias toward
-   jobs). *)
-Definition fill_in_td_info (tsk: Task) (j: BaseJob) : Task_dep_info :=
+(* resolves any ambiguity between task and job settings at job arrival
+   (biased toward job settings). *)
+Definition compute_td_info (tsk: Task) (j: BaseJob) : Task_dep_info :=
     match (tsk, j) with
     | (TK w1 w2 w3 w4 w5 w6, BJ v1 v2 v3 v4 v5 v6) => 
       TDI (ifdefelse v2 w2) (ifdefelse v3 w3)
           (ifdefelse v4 w4) (ifdefelse v5 w5) nil end.
 
-(** Initial job environment update (add new arrivals) *)
-(* Job_info initialisation for each job: arrival time is t (the
-   activation time); SInfo: designated core is the arrival core, no
-   priority, budget set to full if RR else none; TInfo: enqueing time
-   is t, 0 received service, current time is t; TDInfo: filled in from
-   the task. None: error *)
+(* Job_info initialisation: arrival time is t (the current activation
+   time); SInfo: assigned core is the arrival core (though optional),
+   affinity and cluster are derived from it, no priority, budget set
+   to full if RR else none; LInfo: no info yet; TInfo: enqueing time
+   is t, remaining budget set to full, 0 received service; TDInfo:
+   computed; CSInfo: nothing. None: error *)
 Definition init_job_entry (P: JPSpec)
            (f: core_id -> affinity_id)
            (g: affinity_id -> cluster_id)           
@@ -152,15 +127,14 @@ Definition init_job_entry (P: JPSpec)
              | RR bdg => bdg
              | _ => fun _ _ => None end in              
   match mt with
-  | Some tsk => let tdi := fill_in_td_info (tk_task tsk) (base_job tj) in
+  | Some tsk => let tdi := compute_td_info (tk_task tsk) (base_job tj) in
                 let fb := fbf tid c in  
                 Some (fst x,
                       JFI tj t (SFI (Some c) (f c) (g (f c)) None fb)
                           li (TMI (Some t) fb 0) tdi PSNil)
   | _ => None end.
 
-(* updates the job environment with the new arrivals;
-   NOTE: needs to be checked that there are no id conflicts *)
+(* Updates the job environment, adding the new arrivals *)
 Definition jenv_add_news (P: JPSpec)
            (f: core_id -> affinity_id)
            (g: affinity_id -> cluster_id)           
