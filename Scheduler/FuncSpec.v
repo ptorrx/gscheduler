@@ -6,6 +6,7 @@ Require Import ListSet.
 Require Import AuxLib.
 Require Import ArrivalData.
 Require Import DataStruct.
+Require Import DataLib.
 Require Import State.
 Require Import SchedAuxLib.
 Require Import SchedLib.
@@ -29,7 +30,8 @@ Definition DPriorRel (TP: TPSpec) (c: cluster_id)
            (fun x => arrival_time (job (JInf (snd x))))
            (fun x => fst x) j1 j2.
 
-(* j1 has higher priority than j2 (higher priority = lower value) DHEqPrior *)
+(* j1 has higher priority than j2 (higher priority = lower value).
+   Higher or equal reduces to higher with DPriorRel. *)
 Definition DPrior_HEqB (TP: TPSpec) (c: cluster_id)     
            (j1 j2: (job_id * FInfo)) : bool :=
   match (DPriorRel TP c j1 j2) with
@@ -58,6 +60,7 @@ Fixpoint max_prior (TP: TPSpec) (c: cluster_id)
                            end
              end.                
 
+(* lifted priority relation with error handling *)
 Definition Abs_Prior_HEq 
            (tenv: TEnv) (env: JEnv)
            (ff: cluster_id -> (job_id * FInfo) -> (job_id * FInfo) -> bool)   
@@ -80,17 +83,6 @@ Definition DPrior_HEq (TP: TPSpec)
            (j1 j2: job_id) : RS1 bool :=
   Abs_Prior_HEq tenv env (DPrior_HEqB TP) c j1 j2.
 
-(*
-  let fenv := mkFEnvC tenv env c in
-  match (findE fenv j1, findE fenv j2) with
-   (* OK *) 
-  | (Some fi1, Some fi2) => Ret1 (DPrior_HEqB TP c (j1, fi1) (j2, fi2))
-   (* error, irrelevant *)                                   
-  | (Some fi, None) => Error1 (* true *)
-   (* error *)                      
-  | (None, _) => Error1 (* false *)
-  end.                 
-*)
 
 (* cluster priority *)
 Definition ClusterPRel (P: ClusterPol) (c1 c2: cluster_id) : comparison :=
@@ -102,13 +94,10 @@ Definition ClstPrior (P: ClusterPol) (c1 c2: cluster_id) : bool :=
   | _ => true
   end.         
 
-(* Variable LockPPre : TEnv -> JEnv -> REnv -> LEnv -> 
-                     job_id -> job_id -> bool.  *)
-
+(* priority relation corrected with locking protocol *)
 Definition LP_Prior_HEqB (TP: TPSpec) (LP: LockProtocol)
            (tenv: TEnv) (env: JEnv) (c: cluster_id)   
            (j1 j2: (job_id * FInfo)) : bool :=
-(*  let v := lp_protocol_pre LP tenv env renv lenv (fst j1) (fst j2)  *)
   let v := lp_protocol_pre LP (JInf (snd j1)) (JInf (snd j2)) 
   in let fenv := mkFEnvC tenv env c in
      match v with
@@ -118,15 +107,8 @@ Definition LP_Prior_HEqB (TP: TPSpec) (LP: LockProtocol)
 Definition LP_Prior_HEq (TP: TPSpec) (LP: LockProtocol)
            (tenv: TEnv) (env: JEnv) (c: cluster_id)   
            (j1 j2: job_id) : RS1 bool :=
-(*  let v := lp_protocol_pre LP tenv env renv lenv j1 j2 *)
   Abs_Prior_HEq tenv env (LP_Prior_HEqB TP LP tenv env) c j1 j2.
   
-(*
-  in let fenv := mkFEnvC tenv env c in
-     match v with
-     | true => Ret1 v
-     | _ => DPrior_HEq TP tenv env c j1 j2 end.            
-*)
 
 (**** Sorting jobs ***************************************************)
 
@@ -153,7 +135,6 @@ Definition SortedClusters (P: ClusterPol) (lenv: LEnv) : list cluster_id :=
 
 
 (******** Generalised scheduling *************************************)
-
 
 (* updates the resource environment with a locking by i for r at t;
    returns None if r is already locked by another job *)
@@ -184,9 +165,6 @@ Definition update_res_envM (renv: REnv) (i: job_id) (t: time)
            (rs: list res_id) : RS1 (option REnv) :=
   fold_rightRSP (update_res_env1 i t) renv rs.  
 
-(* Variable LockPPost : TEnv -> JEnv ->
-                     job_id -> time -> list res_id -> Job_info. *)
-
 Definition locks_assign (TP: TPSpec) (LP: LockProtocol)
            (tenv: TEnv) (env: JEnv) (renv: REnv) 
            (i: job_id) (ji: Job_info) (t: time) :
@@ -212,28 +190,6 @@ Definition locks_assign (TP: TPSpec) (LP: LockProtocol)
           OK1 (Some (env2, renv2))
     | _ => Error1
     end end.
-
-(*
-(* tries to satisfy the lock requests for the job (i, ji). If it
-   succeds, return the updated resource environments; if it fails,
-   returns None (this means that the job is blocked, in the strong
-   sense, i.e. some other job is locking a resource it needs) *)
-Definition locks_assign (TP: TPSpec) (tenv: TEnv) 
-           (renv: REnv) 
-           (i: job_id) (ji: Job_info) (t: time) :
-  RS1 (option REnv) :=
-   (* extracts the lock requests from the job info *)
-  let rs := resource_reqs ji 
-   (* try to update the resource environment *)
-  in let gg := update_res_envM renv i t rs  
-  in match gg with
-  | (OK _ _ _ None) => OK1 None
-  | (OK _ _ _ (Some renv2)) =>
-     (* update the job environment *) 
-        OK1 (Some renv2)
-  | _ => Error1
-  end.
-*)
 
 (* provides the truth condition for x to preempt the optional
    executing job j (assuming x can run on the same core) *)
@@ -411,182 +367,28 @@ Definition SM_gen_schedule (TP: TPSpec) (LP: LockProtocol) :
 
 (***********************************************************************)
 
-Definition Arrival_Manager (P: JPSpec) (arvs: arvs_type) (acts: acts_type)
-           (t: time) : SM0 :=
-  (TM_update_time t)
-    >> (AM_add_new_jobs P arvs)
-    >> (AM_add_preempt_secs acts).
-
-Definition Lock_Manager (larvs: larvs_type) : SM0 :=
-  (LM_add_lock_reqs larvs)
-  >> (LM_release_locks larvs).
-
-Definition TDMA_Manager : SM0 :=  
-  AM_update_task_rem_budget
-  >> AM_switch_act_tasks.
-
-Definition RR_Manager (JP: JPSpec) (cs: list core_id) : SM0 :=  
-  (QM_update_rem_budget cs)
-  >> (QM_preempt_out_of_budget JP cs).
-
-Definition SchedStateUpdate
-           (P: TPSpec) (JP: JPSpec) (LP: LockProtocol)
-           (cs: list core_id) (rs: list res_id) (t: time) 
-           (arvs: arvs_type) (larvs: larvs_type) (acts: acts_type) : SM0 :=
-  (Arrival_Manager JP arvs acts t)
-  >> (Lock_Manager larvs)
-  >> TDMA_Manager
-  >> (RR_Manager JP cs)
-  >> (QM_update_service cs)
-  >> (QM_preempt_completed cs)
-  >> QM_delete_completed
-  >> (QM_update_job_priorities JP)
-  >> LM_update_lock_info
-  >> (LM_lock_prot_update LP) 
-  >> (SM_gen_schedule P LP).
-(*  >> (QM_preempt_blocked cs). *)
-
-(* add lock manager call before SM_gen call.
-   add preemption sections *)
-
-
 (*******************************************************************)
-(* NOT INTEGRATED *)
-
-(** Migration manager **********************************************)
-
-(* concrete application of the balancing policiy P *)
-Definition CM_cluster_migrate (A: Arch) (P: ClusterMigrPol) :
-  SchedState -> SchedState :=
-  fun sst => match sst with
-             | SST x1 je0 x3 x4 x5 x6 x7 x8 =>
-               let je1 := ClusterMigrate A P x1 je0
-                                         (mclusters sst) (mtasks sst)  
-               in SST x1 je1 x3 x4 x5 x6 x7 x8 end. 
-
-Definition CM_affinity_migrate (A: Arch) (P: ClusterMigrPol) :
-  SchedState -> SchedState :=
-  fun sst => match sst with
-             | SST x1 je0 x3 x4 x5 x6 x7 x8 =>
-               let je1 := AffinityMigrate A P x1 je0
-                                         (maffinities sst) (mtasks sst)  
-               in SST x1 je1 x3 x4 x5 x6 x7 x8 end. 
-
-Definition CM_core_migrate (A: Arch) (P: CoreMigrPol) :
-  SchedState -> SchedState :=
-  fun sst => match sst with
-             | SST x1 je0 x3 x4 x5 x6 x7 x8 =>
-               let je1 := CoreMigrate A P x5 x1 je0
-                                         (mcores sst) (mtasks sst)  
-               in SST x1 je1 x3 x4 x5 x6 x7 x8 end. 
-
-(******* Designated core update ************************************)
-
-Definition update_des_core (c: core_id) (ji: Job_info) : Job_info :=
-  match ji with
-  | JFI x1 x2 (SFI _ y2 y3 y4 y5) x4 x5 x6 x7 =>
-    JFI x1 x2 (SFI (Some c) y2 y3 y4 y5) x4 x5 x6 x7 end.
-
-Definition env_update_des_core (env: JEnv) (i: job_id) (c: core_id) :
-  JEnv := updateF env i (update_des_core c). 
-
-
-(***** Task prioriry update ***********************************)
-
-(* NOT USED :
-   update task priority according to the pr parameter *)
-Definition update_task_priority
-           (pr: task_id -> core_id -> option nat)
-           (tid: task_id) (tinf: Task_info) : Task_info := 
-  match tinf with 
-  TKI x1 x2 _ x4 => TKI x1 x2 (pr tid) x4 end.
-
-Definition map_update_task_priority
-           (pr: task_id -> core_id -> option nat)
-           (env: TEnv) : TEnv :=
-  mapE2 (update_task_priority pr) env.                   
-
-(* updates priorities in the task env *) 
-Definition QM_update_task_priorities : SM0 := fun sst =>
-      let f := map_update_task_priority (state_task_priority sst) in  
-      match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-               Ret0 (SST (f x1) x2 x3 x4 x5 x6 x7 x8) end.    
-
-
-(******************************************************************)
-(**** REDUNDANT *****************************************************)
-
-(* TDMA active task queue type *)
-Definition taqs_type : Type := core_id -> list task_id.
-
-(* active job queue type *)
-Definition jaqs_type : Type := core_id -> task_id -> list job_id.
-
-(*********************************************************************)
-
-Definition executing_job_infos (cs: list core_id)
-           (cex: core_id -> option job_id) (env: JEnv) :
-  list (core_id * Job_info) := mk_graph2 cs cex env.
-
-Definition executing_task_ids (cs: list core_id)
-           (cex: core_id -> option job_id) (env: JEnv) :
-  list (core_id * task_id) :=
- mapE ji_task_id (executing_job_infos cs cex env).  
-
-Definition select_C (ls: list (res_id * ((time * job_id) * core_id))) :
-  list (res_id * job_id) :=
-  map (fun x => (fst x, fst (fst (snd x)))) ls.  
-
-Definition select_D (ls: list (res_id * ((time * job_id) * core_id))) :
-  list (res_id * (time * job_id)) :=
-  map (fun x => (fst x, fst (snd x))) ls.  
-
-(* job j is waiting for resource res (the lock request is enqueued) *)
-Definition waiting (lqs: lrqq_type) (j: job_id) (res: res_id) : bool :=
-  isInE (lqs res) j.
-
-Definition next_task (ls: list task_id) (x: task_id) : option task_id :=
-   next ls x.
-
-(*********************************************************************)
-
-Definition executing_on_core (cex: cex_type) (ji: job_id) (c: core_id) :
-  bool := match (cex c) with
-                    | Some x => if (Nat.eqb x ji) then true else false
-                    | _ => false end.
-
-Definition constant_priority (k: task_id) (c: core_id) : option nat :=
-  Some 1.
-
-Definition blocked_cond (ji: Job_info) : bool :=
-    blocked ji.
-
-Definition task_blocked_cond (ti: Task_info) (c: cluster_id) : bool :=
-    blocked_task ti c.
-
-(**** Auxiliary job partitioning functions  *************************)
-
-
-Definition part_idle_cores (cenv: CEnv)  : CEnv * CEnv :=
-  partition (fun x => match (ci_job (snd x)) with
-                      | Some _ => false | None => true end) cenv.
-
-(* partition any environment into blocked and not *)
-Definition Part_blocked (fenv: FEnv) : FEnv * FEnv :=
-  partition (fun x => blocked (JInf (snd x))) fenv.
-
-
-(**********************************************************************)
-
-(* reorder the cores, by putting the idle ones first (these includes those
-   that are preempted by task-blocking) *)
-Definition reorder_cores (cenv: CEnv) : CEnv :=
-  let pcs := part_idle_cores cenv in
-  fst pcs ++ snd pcs.     
-
-(**********************************************************************)
-(*******************************************************************)
+(*
+(* tries to satisfy the lock requests for the job (i, ji). If it
+   succeds, return the updated resource environments; if it fails,
+   returns None (this means that the job is blocked, in the strong
+   sense, i.e. some other job is locking a resource it needs) *)
+Definition locks_assign (TP: TPSpec) (tenv: TEnv) 
+           (renv: REnv) 
+           (i: job_id) (ji: Job_info) (t: time) :
+  RS1 (option REnv) :=
+   (* extracts the lock requests from the job info *)
+  let rs := resource_reqs ji 
+   (* try to update the resource environment *)
+  in let gg := update_res_envM renv i t rs  
+  in match gg with
+  | (OK _ _ _ None) => OK1 None
+  | (OK _ _ _ (Some renv2)) =>
+     (* update the job environment *) 
+        OK1 (Some renv2)
+  | _ => Error1
+  end.
+*)
 (*
 (* TO BE REVISED.
    updates the job environment, by updating Lock_info for job j,

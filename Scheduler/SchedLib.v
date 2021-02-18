@@ -6,6 +6,7 @@ Require Import ListSet.
 Require Import AuxLib.
 Require Import ArrivalData.
 Require Import DataStruct.
+Require Import DataLib.
 Require Import State.
 Require Import SchedAuxLib.
 
@@ -238,3 +239,30 @@ Definition QM_update_job_priorities (JP: JPSpec) : SM0 :=
 
 
 
+(**** Migration manager **********************************************)
+(* not integrated *)
+
+(* concrete application of the balancing policiy P *)
+Definition CM_cluster_migrate (A: Arch) (P: ClusterMigrPol) :
+  SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 je0 x3 x4 x5 x6 x7 x8 =>
+               let je1 := ClusterMigrate A P x1 je0
+                                         (mclusters sst) (mtasks sst)  
+               in SST x1 je1 x3 x4 x5 x6 x7 x8 end. 
+
+Definition CM_affinity_migrate (A: Arch) (P: ClusterMigrPol) :
+  SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 je0 x3 x4 x5 x6 x7 x8 =>
+               let je1 := AffinityMigrate A P x1 je0
+                                         (maffinities sst) (mtasks sst)  
+               in SST x1 je1 x3 x4 x5 x6 x7 x8 end. 
+
+Definition CM_core_migrate (A: Arch) (P: CoreMigrPol) :
+  SchedState -> SchedState :=
+  fun sst => match sst with
+             | SST x1 je0 x3 x4 x5 x6 x7 x8 =>
+               let je1 := CoreMigrate A P x5 x1 je0
+                                         (mcores sst) (mtasks sst)  
+               in SST x1 je1 x3 x4 x5 x6 x7 x8 end. 

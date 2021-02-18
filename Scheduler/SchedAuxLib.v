@@ -6,6 +6,7 @@ Require Import ListSet.
 Require Import AuxLib.
 Require Import ArrivalData.
 Require Import DataStruct.
+Require Import DataLib.
 Require Import State.
 
 Import ListNotations.
@@ -576,6 +577,40 @@ Definition map_update_job_priority (JP: JPSpec) (env: JEnv) (t: time) :
   JEnv :=
   mapE2 (update_job_priority JP env t) env. 
 
+
+(******* Designated core update ************************************)
+(* not integrated *)
+
+Definition update_des_core (c: core_id) (ji: Job_info) : Job_info :=
+  match ji with
+  | JFI x1 x2 (SFI _ y2 y3 y4 y5) x4 x5 x6 x7 =>
+    JFI x1 x2 (SFI (Some c) y2 y3 y4 y5) x4 x5 x6 x7 end.
+
+Definition env_update_des_core (env: JEnv) (i: job_id) (c: core_id) :
+  JEnv := updateF env i (update_des_core c). 
+
+
+(***** Task prioriry update ***********************************)
+(* not used *)
+
+(* update task priority according to the pr parameter *)
+Definition update_task_priority
+           (pr: task_id -> core_id -> option nat)
+           (tid: task_id) (tinf: Task_info) : Task_info := 
+  match tinf with 
+  TKI x1 x2 _ x4 => TKI x1 x2 (pr tid) x4 end.
+
+Definition map_update_task_priority
+           (pr: task_id -> core_id -> option nat)
+           (env: TEnv) : TEnv :=
+  mapE2 (update_task_priority pr) env.                   
+
+(* updates priorities in the task env *) 
+Definition QM_update_task_priorities : SM0 := fun sst =>
+      let f := map_update_task_priority (state_task_priority sst) in  
+      match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+               Ret0 (SST (f x1) x2 x3 x4 x5 x6 x7 x8) end.    
 
 
 (*

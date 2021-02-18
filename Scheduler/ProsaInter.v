@@ -6,7 +6,9 @@ Require Import List.
 Require Import AuxLib.
 Require Import ArrivalData.
 Require Import DataStruct.
+Require Import DataLib.
 Require Import State.
+Require Import SchedAuxLib.
 Require Import SchedLib.
 Require Import FuncSpec.
 Require Import Traces.
@@ -50,17 +52,6 @@ Definition arrival_seq_translation (arr_seq: arrival_sequence Job) :
   fun t =>
     let tjs := map_Job2CJob (arr_seq t) in map (fun j => let x := cjob j 
         in JA (arrival_time x) (arrival_core x) (cid j) (base_job x)) tjs.
-
-(* translation with the trivial activation model: the scheduler is
-   activated by each job arrival. *)
-(*
-Definition triv_act_arrival_seq_translation
-           (arr_seq: arrival_sequence Job) : Arrival_seq :=
-  fun t => let tjs := arrival_seq_translation arr_seq t in
-    match tjs with
-    | nil => nil
-    | _ => QI t :: tjs end.
-*)
 
 (* FIXME: to be replaced with a cast for (list core_id). *)
 Variable Type2finType : forall A: Type, list A -> finType.
@@ -148,4 +139,14 @@ Definition Refinement (M: Model) (arr_seq: arrival_sequence Job) : Prop :=
             RelationOfInterest M arr_seq sched t.
 
 
+(* translation with the trivial activation model: the scheduler is
+   activated by each job arrival. *)
+(*
+Definition triv_act_arrival_seq_translation
+           (arr_seq: arrival_sequence Job) : Arrival_seq :=
+  fun t => let tjs := arrival_seq_translation arr_seq t in
+    match tjs with
+    | nil => nil
+    | _ => QI t :: tjs end.
+*)
 

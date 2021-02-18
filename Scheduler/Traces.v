@@ -6,26 +6,64 @@ Require Import ListSet.
 Require Import AuxLib.
 Require Import ArrivalData.
 Require Import DataStruct.
+Require Import DataLib.
 Require Import State.
+Require Import SchedAuxLib.
 Require Import SchedLib.
 Require Import FuncSpec.
 
 Import ListNotations.
+
+Definition Arrival_Manager (P: JPSpec) (arvs: arvs_type) (acts: acts_type)
+           (t: time) : SM0 :=
+  (TM_update_time t)
+    >> (AM_add_new_jobs P arvs)
+    >> (AM_add_preempt_secs acts).
+
+Definition Lock_Manager (larvs: larvs_type) : SM0 :=
+  (LM_add_lock_reqs larvs)
+  >> (LM_release_locks larvs).
+
+Definition TDMA_Manager : SM0 :=  
+  AM_update_task_rem_budget
+  >> AM_switch_act_tasks.
+
+Definition RR_Manager (JP: JPSpec) (cs: list core_id) : SM0 :=  
+  (QM_update_rem_budget cs)
+  >> (QM_preempt_out_of_budget JP cs).
+
+Definition SchedStateUpdate
+           (P: TPSpec) (JP: JPSpec) (LP: LockProtocol)
+           (cs: list core_id) (rs: list res_id) (t: time) 
+           (arvs: arvs_type) (larvs: larvs_type) (acts: acts_type) : SM0 :=
+  (Arrival_Manager JP arvs acts t)
+  >> (Lock_Manager larvs)
+  >> TDMA_Manager
+  >> (RR_Manager JP cs)
+  >> (QM_update_service cs)
+  >> (QM_preempt_completed cs)
+  >> QM_delete_completed
+  >> (QM_update_job_priorities JP)
+  >> LM_update_lock_info
+  >> (LM_lock_prot_update LP) 
+  >> (SM_gen_schedule P LP).
+
+
+(**********************************************************************)
 
 (* Prosa-style arrival sequence (enhanced with locking events) *)
 Definition Arrival_seq : Type := time -> list Event.
 
 (*** Partitioning the event in the arrival sequence *)
 
-(* discriminate over an event: either a job arrival (this is also the
-   case for QI), or a lock event *)
+(* discriminate over an event: either a job arrival, an activation
+   event, or a lock event *)
 Definition discr_event (l: Event)
                        (xs: list (job_id * Job) * list LEvent * list AEvent) :
   list (job_id * Job) * list LEvent * list AEvent :=
   match xs with
   | (xs1, xs2, xs3) =>    
     match l with
-(*    | QI _ => xs *)
     | AE t ae => (xs1, xs2, ae :: xs3)             
     | JA t c i j => ((i, J3 t c j) :: xs1, xs2, xs3)
     | LE t le => (xs1, le :: xs2, xs3) end end.                
@@ -57,24 +95,12 @@ Definition res_int_in  (arv: Arrival_seq) (t: time) : larv_type :=
 Definition act_in  (arv: Arrival_seq) (t: time) : act_type :=
   snd (timed_event_partition arv t).
 
-(*
-(* the scheduler is activated at time t *)
-Definition QI_in : Arrival_seq -> time -> Prop :=
-  fun arv t => In (QI t) (arv t).
-*)
-(*
-(* the scheduler is not activated at time t *)
-Definition no_QI_in : Arrival_seq -> time -> Prop :=
-  fun arv t => not (QI_in arv t).
-*)
-
 
 (******** Traces ***************************************************)
 
 Definition ModelFrameUpdate (M: Model) (F: ModelFrame) :
          RS1 ModelFrame :=
   match M with | MM le te re ar ac sp lp mp =>
-(*  match M with | MM tp jp m1p m2p lp ap ar (* cs *) le te re (* f g *) => *)
                     let rs := map fst re
                     in match F with
                        | MF x1 x2 x3 x4 x5 x6 =>
@@ -91,7 +117,7 @@ Definition ModelFrameUpdate (M: Model) (F: ModelFrame) :
                             end end end.
 
 (* jobs arrived at t are queued at t+1.  Each slice starts (and ends)
-   with a scheduler activation event. The start state of a slice
+   with a scheduler activation. The start state of a slice
    coincides with the end state of the previous slice (or with the
    initial state). The end state of the slice is 'completed' by
    updating the scheduler and emptying the arrival queues. Notice that
@@ -101,13 +127,10 @@ Definition ModelFrameUpdate (M: Model) (F: ModelFrame) :
 Inductive BuildSlice (arv: Arrival_seq) :
   forall (n: duration) (mf1 mf2: ModelFrame), Type :=
 | StartState : forall t mf, t = ModelTime mf ->
-(*                            (QI_in arv t \/
-                             is_start_frame mf = true) -> *)
                              is_start_frame mf = true -> 
                             BuildSlice arv 0 mf mf
 | InnerState : forall n t ls1 ls2 ls3 mf mf1 mf2,
     t = ModelTime mf1 ->
-(*    no_QI_in arv t /\ is_start_frame mf1 = false -> *)
     is_start_frame mf1 = false ->
     ls1 = jobs_in arv t ->
     ls2 = res_int_in arv t ->
@@ -123,7 +146,6 @@ Variant CompleteSlice (M: Model) (arv: Arrival_seq) :
   | Build : forall n (mf1 mf2: ModelFrame) (rf3: RS1 ModelFrame),
     BuildSlice arv n mf1 mf2 ->
     rf3 = ModelFrameUpdate M mf2 ->
-(*    QI_in arv (ModelTime mf2) \/ is_start_frame mf2 = true -> *)
     is_start_frame mf2 = true ->
     CompleteSlice M arv mf1 rf3.
 
@@ -207,16 +229,7 @@ Definition InitBuildSlice (M: Model) (arv: Arrival_seq) :
   in let sst := sched_state mf
   in StartState arv (ModelTime mf) mf eq_refl eq_refl.
 
-(*
-Definition InitBuildSlice (M: Model) (arv: Arrival_seq) :
-  BuildSlice arv 0 (InitModelFrame M) (InitModelFrame M) :=
-  let mf := InitModelFrame M
-  in let sst := sched_state mf
-  in StartState arv (ModelTime mf) mf eq_refl eq_refl.
-*)
-
 Definition InitCompleteSlice (M: Model) (arv: Arrival_seq) :
-         (*  (p: QI_in arv (ModelTime (InitModelFrame M))) : *)
   CompleteSlice M arv (InitModelFrame M)
                 (ModelFrameUpdate M (InitModelFrame M)) :=
   let mf := InitModelFrame M
@@ -229,16 +242,10 @@ Definition InitSlice (M: Model) (arv: Arrival_seq) :
     slice_end := ModelFrameUpdate M (InitModelFrame M) ;
     slice := InitCompleteSlice M arv ; |}.
 
-(*
-Lemma QI_in_simpl (M: Model) (arv: Arrival_seq) :
-  QI_in arv 0 -> QI_in arv (ModelTime (InitModelFrame M)).
-  simpl; auto.  Qed.
-*)
 
 (************************************************************************)
 
 Inductive SliceSeq (M: Model) (arv: Arrival_seq) :
-(*          (p: QI_in arv (ModelTime (InitModelFrame M))) : *)
   list (Slice M arv) -> Prop :=
 | SliceSeqNil : SliceSeq M arv [InitSlice M arv]
 | SliceSeqCons : forall sl1 sl2 sls0 sls1 sls2 s,
@@ -262,3 +269,21 @@ Fixpoint end_seq_time (M: Model) (arv: Arrival_seq)
   | nil => 0
   | [x] => ModelTime_aux (slice_end M arv x)
   | _ :: xs => end_seq_time M arv xs end.
+
+
+(*
+(* the scheduler is activated at time t *)
+Definition QI_in : Arrival_seq -> time -> Prop :=
+  fun arv t => In (QI t) (arv t).
+*)
+(*
+(* the scheduler is not activated at time t *)
+Definition no_QI_in : Arrival_seq -> time -> Prop :=
+  fun arv t => not (QI_in arv t).
+*)
+
+(*
+Lemma QI_in_simpl (M: Model) (arv: Arrival_seq) :
+  QI_in arv 0 -> QI_in arv (ModelTime (InitModelFrame M)).
+  simpl; auto.  Qed.
+*)

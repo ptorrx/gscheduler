@@ -6,7 +6,9 @@ Require Import List.
 Require Import AuxLib.
 Require Import ArrivalData.
 Require Import DataStruct.
+Require Import DataLib.
 Require Import State.
+Require Import SchedAuxLib.
 Require Import SchedLib.
 Require Import FuncSpec.
 Require Import Traces.
@@ -90,22 +92,15 @@ Definition is_runnable_in_cluster (M: Model) (sst: SchedState)
                       /\ is_runnable_on_core M sst j c1.
 
 
-(*****************************************************************)
+(**********************************************************************)
 
 (** Scheduler correctness *)
 
-(* we assume the scheduler is activated at time 0 *)
-(* Parameter QI_start : forall arv: Arrival_seq, QI_in arv 0.  *)
-(*
-Definition QI_asm (M: Model) (arv: Arrival_seq) :
-  QI_in arv (ModelTime (InitModelFrame M)) :=
-  QI_in_simpl M arv (QI_start arv).
-*)
-
-(* Scheduler trace, associating an arrival sequence and a sequence of slices *)
+(* Scheduler trace, associating an arrival sequence and a sequence of
+slices *)
 Definition SchedTrace (M: Model) (arv: Arrival_seq)
            (sls: list (Slice M arv)) : Type :=
-  SliceSeq M arv (* QI_asm M arv *) sls -> Prop.
+  SliceSeq M arv sls -> Prop.
 
 (* In the scheduler state sst, j1 has higher priority than j2. j1 and
    j2 are actually identifiers, and they are associated to
@@ -177,3 +172,10 @@ Definition Correctness (M: Model) (arv: Arrival_seq)
                           /\ SchedState_safe M sst.
 
 
+(* we assume the scheduler is activated at time 0 *)
+(* Parameter QI_start : forall arv: Arrival_seq, QI_in arv 0.  *)
+(*
+Definition QI_asm (M: Model) (arv: Arrival_seq) :
+  QI_in arv (ModelTime (InitModelFrame M)) :=
+  QI_in_simpl M arv (QI_start arv).
+*)
