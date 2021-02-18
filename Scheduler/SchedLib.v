@@ -11,11 +11,12 @@ Require Import SchedAuxLib.
 
 Import ListNotations.
 
-(***** Scheduler INITIALISATION phase **********************************)
+(***** TIME-0 SCHEDULER INITIALISATION *******************************)
 
 (* MODEL: initialize the model with a task scheduling policy, by
-  updating the task environment. Only needed for the initialisation
-  of the scheduler with task policies *) 
+  updating the task environment. Only needed for the initialisation of
+  the scheduler with task policies (FP, TDMA) and budget policies
+  (TDMA, RR) *) 
 Definition MODEL_init_task_policy : SchedState -> SchedState :=
   fun sst =>
       let tp := comp_init_TaskPolicy sst in
@@ -28,12 +29,11 @@ Definition MODEL_init_task_policy : SchedState -> SchedState :=
                    x4 (h (task_pspec sst) x5) x6 x7 x8 end.    
 
 
-
 (****** POST-INITIALISATION, arrival phase ****************************)
 
 (******* Time manager *********************************************)
 
-(* updates the scheduler clock, by the system given one, and computes
+(* updates the scheduler clock with the system-given one, and computes
    the duration of the last slice *)
 Definition TM_update_time (t: time) : SM0 :=
   fun sst => match sst with
@@ -43,23 +43,23 @@ Definition TM_update_time (t: time) : SM0 :=
 
 (******** Job arrival manager ***************************************)
 
-(* 1. add new arrivals to the job environment (the active job queues
-   is treated as an implicit structure) *)
+(** Add new arrivals to the job environment *)
 
 (* Initial update of the job environment, by adding the freshly
    initialised new arrivals *)
-Definition IAM_jenv_add_news (P: JPSpec) (arvs: arvs_type) :
-                                    SchedState -> RS1 JEnv :=
+Definition add_new_jobs (P: JPSpec) (arvs: arvs_type) :
+                               SchedState -> RS1 JEnv :=
   fun sst => match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-               jenv_add_news P (mcore2affinity sst)
+               update_jenv_with_new_jobs P (mcore2affinity sst)
                                (maffinity2cluster sst) x6 x1 x2 arvs end.
 
 (* Initial update of the job environment, by adding the freshly
    initialised new arrivals *)
 Definition AM_add_new_jobs (P: JPSpec) (arvs: arvs_type) : SM0 :=
-  let ff := IAM_jenv_add_news P arvs 
+  let ff := add_new_jobs P arvs 
   in SST_jenv_update ff. 
+
 
 (***** adding preemptive sections *************************************)
 

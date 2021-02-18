@@ -30,7 +30,7 @@ Definition preempt_jobs (cenv: CEnv) (cs: list core_id) : CEnv :=
   fold_right preempt_jobE cenv cs.
 
  
-(***** Scheduler INITIALISATION phase **********************************)
+(***** TIME-0 SCHEDULER INITIALISATION **********************************)
 
 (** Initialize the scheduler (at time 0) *)
 
@@ -135,7 +135,7 @@ Definition init_job_entry (P: JPSpec)
   | _ => None end.
 
 (* Updates the job environment, adding the new arrivals *)
-Definition jenv_add_news (P: JPSpec)
+Definition update_jenv_with_new_jobs (P: JPSpec)
            (f: core_id -> affinity_id)
            (g: affinity_id -> cluster_id)           
            (t: time)
