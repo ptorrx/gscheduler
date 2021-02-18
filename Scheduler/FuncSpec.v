@@ -7,6 +7,7 @@ Require Import AuxLib.
 Require Import ArrivalData.
 Require Import DataStruct.
 Require Import State.
+Require Import SchedAuxLib.
 Require Import SchedLib.
 
 Import ListNotations.
