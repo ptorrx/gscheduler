@@ -585,3 +585,10 @@ Fixpoint min_list (ls: list nat) : option nat :=
 Inductive bunch (T: Type) : Type := BNil
                                     | AndCons (x: T) (y: bunch T)      
                                     | OrCons (x: T) (y: bunch T).
+
+(*******************************************************************)
+
+Definition leq_list (ls: list (nat * nat)) (t: nat) :
+  list (nat * nat) :=
+  filter (fun x => let y := snd x in eqb y (min y t)) ls.
+

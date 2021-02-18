@@ -61,21 +61,24 @@ Definition AM_add_new_jobs (P: JPSpec) (arvs: arvs_type) : SM0 :=
   in SST_jenv_update ff. 
 
 
-(***** adding preemptive sections *************************************)
+(***** Adding preemptive sections *************************************)
 
-Definition IAM_add_preempt_up (acts: acts_type) (sst: SchedState) :
+(* add preemptive sections for cooperative preemption (coming from
+   activation events) *)
+
+Definition map_add_preempt_secs (acts: acts_type) (sst: SchedState) :
   RS1 JEnv :=
   Ret1 (map (fun x => (fst x,
-                 IAM_add_preempt_secs acts (SchedTime sst) (fst x) (snd x)))
+                 add_preempt_secs acts (SchedTime sst) (fst x) (snd x)))
       (job_env sst)).
 
-Definition AM_add_preempt (acts: acts_type) : SM0 :=
-   SST_jenv_update (IAM_add_preempt_up acts).
+Definition AM_add_preempt_secs (acts: acts_type) : SM0 :=
+   SST_jenv_update (map_add_preempt_secs acts).
 
 
-(***** Preempt jobs out of budget (for RR) ****************************)
+(***** Preempt out-of-budget jobs (for RR) ****************************)
 
-Definition IQM_preempt_and_update_enq (JP: JPSpec) (cs: list core_id) :
+Definition budget_based_update (JP: JPSpec) (cs: list core_id) :
   SchedState -> RS1 (JEnv * CEnv) :=
   fun sst => match sst with
               SST x1 env0 cenv0 x4 x5 x6 x7 x8 =>
@@ -83,7 +86,7 @@ Definition IQM_preempt_and_update_enq (JP: JPSpec) (cs: list core_id) :
 
 Definition QM_preempt_out_of_budget (JP: JPSpec) (cs: list core_id) 
                     : SM0 :=
-  SST_jenv_cenv_update (IQM_preempt_and_update_enq JP cs).
+  SST_jenv_cenv_update (budget_based_update JP cs).
 
 
 (******** TDMA budget manager ***************************************)
@@ -104,12 +107,48 @@ Definition AM_update_task_rem_budget : SM0 :=
                Ret0 (SST x1 x2 x3 x4
                          (map_update_task_rem_budget x7 x5) x6 x7 x8) end. 
 
+(* 2, 3: TDMA-related: switch active task and reset budgets *)
 Definition AM_switch_act_tasks : SM0 :=
   fun sst => let ls := mclusters sst 
     in match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-               let pp := TI_switch_act_tasks x1 x5 x3 ls
+               let pp := map_switch_act_tasks x1 x5 x3 ls
                in Ret0 (SST x1 x2 (snd pp) x4 (fst pp) x6 x7 x8) end. 
+
+
+(*** Adding lock requests *********************************************)
+
+(* updates the job env by adding all the new lock requests *)
+Definition ILM_add_lock_reqs (env: JEnv) (larvs: larvs_type)
+    (prev_t: time) : JEnv :=
+  map (fun x => (fst x, add_lock_reqs larvs prev_t (fst x) (snd x))) env.
+
+(* updates core-received service *)
+Definition ILM_update_core_rec_service (larvs: larvs_type)
+           (prev_t sl_dur: time) (cenv: CEnv) : CEnv :=
+  map (fun x => (fst x, update_core_rec_service larvs prev_t sl_dur
+                                                            (snd x))) cenv.
+
+(* 1. adding new lock requests to the job environment and updating
+      core received service *)
+Definition LM_add_lock_reqs (larvs: larvs_type) : SM0 :=
+  fun sst => match sst with
+             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+               let t := prev_time sst 
+           in Ret0 (SST x1 (ILM_add_lock_reqs x2 larvs t)
+                   (ILM_update_core_rec_service larvs t x7 x3)
+                                                 x4 x5 x6 x7 x8) end. 
+
+
+(****** Update service ********************************************)
+
+(* 2. update received service in Job_info, following the update in
+   Core_info *)
+Definition QM_update_service (cs: list core_id) : SM0 :=
+  fun sst => match sst with
+             | SST x1 env0 cenv x4 x5 x6 x7 x8 =>
+               let env := (fold_update_job_rec_service env0 cenv cs) in 
+               Ret0 (SST x1 env cenv x4 x5 x6 x7 x8) end. 
 
 
 (**** Delete completed jobs ****************************************)
@@ -128,29 +167,6 @@ Definition QM_delete_completed : SM0 :=
          in Ret0 (SST x1 jenv cenv x4 x5 x6 x7 x8) end. 
 
 
-(****** Update service ********************************************)
-
-(* 2. update received service in Job_info, following the update in
-   Core_info *)
-Definition QM_update_service (cs: list core_id) : SM0 :=
-  fun sst => match sst with
-             | SST x1 env0 cenv x4 x5 x6 x7 x8 =>
-               let env := (IQM_update_job_rec_service env0 cenv cs) in 
-               Ret0 (SST x1 env cenv x4 x5 x6 x7 x8) end. 
-
-
-(*** adding lock requests *********************************************)
-
-(* 1. adding new lock requests to the job environment and updating
-      core received service *)
-Definition LM_add_lock_reqs (larvs: larvs_type) : SM0 :=
-  fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-               let t := prev_time sst 
-           in Ret0 (SST x1 (ILM_add_lock_reqs x2 larvs t)
-                   (ILM_compute_core_rec_service larvs t x7 x3)
-                                                 x4 x5 x6 x7 x8) end. 
-
 (******* Delete resource lockings ***************************************)
 
 (* 3. delete resource lockings *)
@@ -158,10 +174,46 @@ Definition LM_release_locks (larvs: larvs_type) : SM0 :=
   fun sst => let rs := mresources sst 
    in match sst with
          | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-           let renv1 := ILM_delete_relings rs larvs x2 x4 (prev_time sst) in 
+           let renv1 := fold_delete_reling_update
+                          rs larvs x2 x4 (prev_time sst) in 
            Ret0 (SST x1 x2 x3 renv1 x5 x6 x7 x8) end. 
 
+
+(***** Preempt completed ******************************************)
+
+(* preempt completed jobs *)
+Definition QM_preempt_completed (cs: list core_id) : SM0 :=
+  fun sst => match sst with
+       | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+         Ret0 (SST x1 x2 (IQM_preempt_comp x2 x3 cs) x4 x5 x6 x7 x8) end. 
+
+
+(***** Preempt blocked *******************************************)
+
+(* preempt blocked jobs *)
+Definition QM_preempt_blocked (cs: list core_id) : SM0 :=
+  fun sst => match sst with
+       | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+         Ret0 (SST x1 x2 (IQM_preempt_blocked x2 x3 cs) x4 x5 x6 x7 x8) end. 
+
+(***** Lock info update **********************************************)
+
+(* updates Lock_info *)
+Definition LM_update_lock_info : SM0 :=
+  SST_jenv_update LMI_update_lock_info.
+
+
+(***** LOCKING PROTOCOL RELATED ***************************************)
+
+(* updates critical section priorities *)
+Definition LMI_lock_prot_update (LP: LockProtocol) (sst: SchedState) :
+   RS1 JEnv := match sst with
+ | SST x1 x2 x3 x4 x5 x6 x7 x8 => Ret1 (LMI_update_csec_prior LP x2) end.
+
+Definition LM_lock_prot_update (LP: LockProtocol) : SM0 :=
+  SST_jenv_update (LMI_lock_prot_update LP).
  
+
 (*********** Queueing phase (computation of budgets and priorities) *****)
 
 (******* update job remaining budget ************************************)
@@ -175,26 +227,6 @@ Definition QM_update_rem_budget (cs: list core_id) : SM0 :=
                                 (currently_executing sst))
                     x3 x4 x5 x6 x7 x8) end. 
 
-
-(***** preempt completed ******************************************)
-
-
-(* preempt completed jobs *)
-Definition QM_preempt_completed (cs: list core_id) : SM0 :=
-  fun sst => match sst with
-       | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-         Ret0 (SST x1 x2 (IQM_preempt_comp x2 x3 cs) x4 x5 x6 x7 x8) end. 
-
-
-(***** preempt blocked *******************************************)
-
-(* preempt blocked jobs *)
-Definition QM_preempt_blocked (cs: list core_id) : SM0 :=
-  fun sst => match sst with
-       | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-         Ret0 (SST x1 x2 (IQM_preempt_blocked x2 x3 cs) x4 x5 x6 x7 x8) end. 
-
-
 (***** Job priority update *********************************************)
 
 (* updates job priorities in the job env *)
@@ -204,17 +236,5 @@ Definition QM_update_job_priorities (JP: JPSpec) : SM0 :=
          Ret0 (SST x1 (map_update_job_priority JP x2 x6)
                    x3 x4 x5 x6 x7 x8) end. 
 
-(* LOCKING PROTOCOL RELATED UPDATES *)
 
-
-Definition LM_lock_info : SM0 := SST_jenv_update LMI_lock_info.
-
-
-Definition LMI_lock_prot_update (LP: LockProtocol) (sst: SchedState) :
-   RS1 JEnv := match sst with
- | SST x1 x2 x3 x4 x5 x6 x7 x8 => Ret1 (LMI_map_lock_protocol LP x2) end.
-
-Definition LM_lock_prot_update (LP: LockProtocol) : SM0 :=
-  SST_jenv_update (LMI_lock_prot_update LP).
- 
 

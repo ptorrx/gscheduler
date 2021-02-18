@@ -196,7 +196,7 @@ Definition locks_assign (TP: TPSpec) (LP: LockProtocol)
    (* try to update the resource environment *)
   in let gg := update_res_envM renv i t rs
 
-  in let env1 := LMI_map_update_job_info env renv  
+  in let env1 := map_update_lock_info env renv  
   in let mji := lp_protocol_post LP env1 i  
 
   in match mji with
@@ -415,7 +415,7 @@ Definition Arrival_Manager (P: JPSpec) (arvs: arvs_type) (acts: acts_type)
            (t: time) : SM0 :=
   (TM_update_time t)
     >> (AM_add_new_jobs P arvs)
-    >> (AM_add_preempt acts).
+    >> (AM_add_preempt_secs acts).
 
 Definition Lock_Manager (larvs: larvs_type) : SM0 :=
   (LM_add_lock_reqs larvs)
@@ -441,7 +441,7 @@ Definition SchedStateUpdate
   >> (QM_preempt_completed cs)
   >> QM_delete_completed
   >> (QM_update_job_priorities JP)
-  >> LM_lock_info
+  >> LM_update_lock_info
   >> (LM_lock_prot_update LP) 
   >> (SM_gen_schedule P LP).
 (*  >> (QM_preempt_blocked cs). *)
