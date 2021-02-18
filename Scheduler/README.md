@@ -1,37 +1,64 @@
-# SKIDS: Scheduling with multicore clustering and locKing Interface:
-  Design Specification
+# SKIDS: Scheduling frameworK and locKing Interface Design
+  Specification
 
-AuxLib: a library of generic functions
+AuxLib: a library of generic functions.
+
+ArrivalData: the basic datastructures to model given input
+information, and functions to manipulate them.
 
 DataStruct: the basic datastructures to model the information used by
-the scheduler
+the scheduler.
+
+DataLib: functions to manipulate scheduler data.
 
 State: system model (including policy parameters), scheduler state and
-model frame
+model frame.
 
-SchedLib: a library of scheduler actions, defined by their functional
-specification
+SchedAuxLib: auxiliary library of functions used by scheduler actions.
+
+SchedLib: library of scheduler actions, defined by their functional
+specification.
 
 FuncSpec: the functional specification of the scheduler (i.e. the
-generic scheduling algorithm)
+generic scheduling algorithm).
 
-Traces: the scheduler traces
+Traces: the scheduling routine and its traces (arrival sequences and
+schedules).
 
-Soundness: the specification of scheduler correctness
+Soundness: the specification of scheduler correctness.
 
-ProsaInter: the interface with Prosa
+ProsaInter: the interface with Prosa.
 
 
-### General idea.
+### Introduction.
 
-   SKIDS is a functional specification of a generic scheduler (or
-   scheduling framework) that can be parametrized with different
-   policies, allowing for multicore architectures. The specification
-   is declarively based on the idea of a scheduling routine that
+   SKIDS is a functional specification of a generic scheduler (also, a
+   functional scheduling framework) allowing for multicore
+   architectures parametrized with policies. The specification is
+   based on the functional definition of a scheduling routine which
    stores and maintains mutable information, relying on a notion of
-   state inclusive of context-like datastructures. Priorities are
-   derived from the stored information, depending on the policy
-   parameters.
+   state which essentially consists of context-like
+   datastructures. Priorities are derived from the stored information,
+   depending on the policy parameters.
+
+## Parameters.
+
+   The model is based on definitions of tasks, core clusters, and
+   resources, and it has five main parameters:
+
+   1) architecture (defined by two partitioning of the cores: one
+   between clusters, the other one between affinities).
+
+   2) scheduler activation model (e.g. either quantum based or event
+   based).
+
+   3) scheduling policy (inclusive of optional task policy, and job
+   policy defaulting to FIFO).
+
+   4) locking protocol.
+
+   5) load balancing policies.
+
 
 ### Modelling aspects
 
