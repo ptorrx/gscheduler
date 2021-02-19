@@ -59,6 +59,18 @@ ProsaInter: the interface with Prosa.
 
    5) load balancing policies.
 
+## Modularity.
+
+   The model provides a parametrized scheduling algorithm together
+   with a library of scheduling management actions that can be
+   sequenced and composed together to implement a specific scheduler,
+   consistently with an instantiation of the model parameters.
+
+## Soundness.
+
+   We have formalized a notion of soundness, with respect to which the
+   scheduler should be verified.
+
 
 ### Modelling aspects
 
@@ -132,8 +144,6 @@ ProsaInter: the interface with Prosa.
    job is anyway preemptible at execution start and resumption points.
    Non-preemptible sections can be additionally introduced 1) by the
    locking protocol 2) by cooperative preemption events.
-
-
 
 ## Blocking.
 
