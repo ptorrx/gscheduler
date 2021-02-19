@@ -1,5 +1,4 @@
-# SKIDS: Scheduling frameworK and locKing Interface Design
-  Specification
+# SKIDS: Scheduling frameworK and locKing Interface Design Specification
 
 AuxLib: a library of generic functions.
 
