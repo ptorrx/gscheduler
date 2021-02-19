@@ -1,6 +1,6 @@
 # SKIDS: Scheduling frameworK and locKing Interface Design Specification
 
-AuxLib: a library of generic functions.
+AuxLib: a library of generic auxiliary functions.
 
 ArrivalData: the basic datastructures to model given input
 information, and functions to manipulate them.
@@ -13,7 +13,7 @@ DataLib: functions to manipulate scheduler data.
 State: system model (including policy parameters), scheduler state and
 model frame.
 
-SchedAuxLib: auxiliary library of functions used by scheduler actions.
+SchedAuxLib: library of auxiliary functions used in scheduler actions.
 
 SchedLib: library of scheduler actions, defined by their functional
 specification.
@@ -58,7 +58,7 @@ ProsaInter: the interface with Prosa.
 
    5) load balancing policies.
 
-## Modularity.
+## Generality.
 
    The model provides a parametrized scheduling algorithm together
    with a library of scheduling management actions that can be
