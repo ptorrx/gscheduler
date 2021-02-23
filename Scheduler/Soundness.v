@@ -129,7 +129,7 @@ Definition SchedState_safe (M: Model) (sst: SchedState) : Prop :=
    than all the ready jobs which are runnable in the same cluster and
    are not running. This is expressed in a contraposed form: if a job
    is ready and runnable in the cluster, it is not blocked, and it has
-   higher priority than the given, preemptible on, then it is
+   higher priority than the given, preemptible one, then it is
    executing.  Notice that by our definitions every job is instantly
    preemptible at the start of its execution. *)
 Definition SchedState_correct (M: Model) (sst: SchedState) : Prop :=
@@ -179,3 +179,16 @@ Definition QI_asm (M: Model) (arv: Arrival_seq) :
   QI_in arv (ModelTime (InitModelFrame M)) :=
   QI_in_simpl M arv (QI_start arv).
 *)
+
+Variable inListS : forall {M: Model} {arv: Arrival_seq},
+    list (Slice M arv) -> Slice M arv -> Prop.
+
+Variable slice_SchedState : forall {M: Model} {arv: Arrival_seq},
+    Slice M arv -> SchedState.
+  
+Lemma xxx (M: Model) (arv: Arrival_seq) (sls: list (Slice M arv)) :
+  SchedTrace M arv sls -> 
+  forall sl, inListS sls sl ->
+             forall st, st = slice_SchedState sl ->
+                  SchedState_correct M st.       
+             
