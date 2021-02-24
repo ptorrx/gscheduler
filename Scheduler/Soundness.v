@@ -180,41 +180,80 @@ Definition QI_asm (M: Model) (arv: Arrival_seq) :
   QI_in_simpl M arv (QI_start arv).
 *)
 
+
+Definition SchedState_correct1 (M: Model) (sst: SchedState) : Prop :=
+  forall l: cluster_id, is_a_cluster sst l ->
+  forall c: core_id, is_a_core_in_cluster sst c l ->                       
+  forall j1: job_id,
+             is_pending sst j1 ->           
+             is_executing_on_core sst j1 c -> 
+             is_preemptible sst j1 ->          
+      forall j2: job_id,
+      is_pending sst j2 ->         
+      is_runnable_in_cluster M sst j2 l ->          
+      is_not_blocked sst j2 ->
+      HrPrior M sst l j2 j1 ->
+      is_executing sst j2.
+
+Lemma SlicePreserveSchedState (M: Model) (arv: Arrival_seq)
+           (sl: Slice M arv) :
+    let sst := slice_sched_state M arv sl in
+(*                          SchedState_safe M sst -> *)
+                          SchedState_correct1 M sst.
+
+
 Lemma Correct1 (M: Model) (arv: Arrival_seq)
            (sls: list (Slice M arv))
            (p: SchedTrace M arv sls) :
   forall sl: Slice M arv, In sl sls ->
                           let sst := slice_sched_state M arv sl in
-                          SchedState_safe M sst -> 
-                          SchedState_correct M sst.
+(*                          SchedState_safe M sst -> *)
+                          SchedState_correct1 M sst.
   intros.
   unfold SchedTrace in p.
-  inversion p; subst.
+  induction p.
+(*  inversion p; subst. *)
   simpl in H.
   destruct H; try intuition; subst.
 
   unfold slice_sched_state in sst.
-  clear p.
   unfold InitSlice in *.
   simpl in sst.
 
-  unfold SchedState_safe in H0.
-  unfold SchedState_correct.
+(*  unfold SchedState_safe in H0. *)
+  unfold SchedState_correct1.
   
   intros.
-  specialize (H0 c).
+  (*  specialize (H0 c). *)
+  unfold is_pending in H1.
+  destruct H1 as [jj1 H1].
+  destruct H1 as [H01 H02].
+  simpl in H01.
+  inversion H01.
+
+
+  
+  
+  
   unfold is_a_core_in_cluster in H1.
   unfold is_a_core in H0.
   destruct H1.
   specialize (H0 H1 j1).
   unfold is_executing_on_core in H0.
   unfold currently_executing in H0.
+
+  unfold is_runnable_in_cluster in H4.
   
   
   unfold is_executing.
   unfold executing.
   unfold executing_jobs.
+  simpl.
 
+  unfold map_init_core_info.
+  unfold init_core_info.
+  unfold mapE2.
+  unfold mapP.
   
 
   unfold InitSlice in *.
