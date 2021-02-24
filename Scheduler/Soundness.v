@@ -99,8 +99,8 @@ Definition is_runnable_in_cluster (M: Model) (sst: SchedState)
 (* Scheduler trace, associating an arrival sequence and a sequence of
 slices *)
 Definition SchedTrace (M: Model) (arv: Arrival_seq)
-           (sls: list (Slice M arv)) : Type :=
-  SliceSeq M arv sls -> Prop.
+           (sls: list (Slice M arv)) : Prop :=
+  SliceSeq M arv sls.
 
 (* In the scheduler state sst, j1 has higher priority than j2. j1 and
    j2 are actually identifiers, and they are associated to
@@ -179,6 +179,68 @@ Definition QI_asm (M: Model) (arv: Arrival_seq) :
   QI_in arv (ModelTime (InitModelFrame M)) :=
   QI_in_simpl M arv (QI_start arv).
 *)
+
+Lemma Correct1 (M: Model) (arv: Arrival_seq)
+           (sls: list (Slice M arv))
+           (p: SchedTrace M arv sls) :
+  forall sl: Slice M arv, In sl sls ->
+                          let sst := slice_sched_state M arv sl in
+                          SchedState_safe M sst -> 
+                          SchedState_correct M sst.
+  intros.
+  unfold SchedTrace in p.
+  inversion p; subst.
+  simpl in H.
+  destruct H; try intuition; subst.
+
+  unfold slice_sched_state in sst.
+  clear p.
+  unfold InitSlice in *.
+  simpl in sst.
+
+  unfold SchedState_safe in H0.
+  unfold SchedState_correct.
+  
+  intros.
+  specialize (H0 c).
+  unfold is_a_core_in_cluster in H1.
+  unfold is_a_core in H0.
+  destruct H1.
+  specialize (H0 H1 j1).
+  unfold is_executing_on_core in H0.
+  unfold currently_executing in H0.
+  
+  
+  unfold is_executing.
+  unfold executing.
+  unfold executing_jobs.
+
+  
+
+  unfold InitSlice in *.
+  unfold InitModelFrame in *.
+  unfold GenInitModelFrame in *.
+  simpl in *.
+
+  unfold map_init_core_info in *.
+  
+  unfold SchedState_correct.
+  intros.
+  unfold is_executing.
+  unfold executing.
+  unfold executing_jobs.
+  
+  
+  intros.
+  unfold InitSlice in *.
+  unfold slice_sched_state in sst.
+  unfold InitModelFrame in *.
+  unfold GenInitModelFrame in *.
+  rewrite 
+  
+  Focus 2.
+  
+
 
 Variable inListS : forall {M: Model} {arv: Arrival_seq},
     list (Slice M arv) -> Slice M arv -> Prop.
