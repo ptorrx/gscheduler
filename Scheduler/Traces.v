@@ -172,7 +172,11 @@ Record Slice (M: Model) (arv: Arrival_seq) : Type :=
        slice_job_trace : arvs_type := job_arrivals slice_start ;
        slice_lock_trace : larvs_type :=
          slice_lock_trace_aux slice_end ;
-       slice_sched_state : SchedState := sched_state slice_start 
+       slice_sched_state : SchedState := sched_state slice_start ;
+       slice_end_sched_state : RS1 SchedState :=
+         match slice_end with
+         | OK _ _ _ s => OK1 (sched_state s)
+         | _ => Error1 end ;
       }.
 
 Inductive SliceSeq0 (M: Model) (arv: Arrival_seq) :

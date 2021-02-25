@@ -195,44 +195,115 @@ Definition SchedState_correct1 (M: Model) (sst: SchedState) : Prop :=
       HrPrior M sst l j2 j1 ->
       is_executing sst j2.
 
-Lemma SlicePreserveSchedState (M: Model) (arv: Arrival_seq)
-           (sl: Slice M arv) :
-    let sst := slice_sched_state M arv sl in
-(*                          SchedState_safe M sst -> *)
-                          SchedState_correct1 M sst.
+Lemma BuildSlicePreserve (arv: Arrival_seq)
+        (n: duration) (mf1 mf2: ModelFrame) :
+      BuildSlice arv n mf1 mf2 ->
+      sched_state mf1 = sched_state mf2.
+  intros.
+  induction X; auto.
+  rewrite e4; simpl.
+  auto.
+Qed.  
 
-
+Lemma StateUpdatePreserve (M: Model) (arv: Arrival_seq)
+        (sl: Slice M arv) :
+    SchedState_correct1 M (sched_state (slice_start M arv sl)) ->
+    forall mf,
+      slice_end M arv sl = OK1 mf ->
+      SchedState_correct1 M (sched_state mf).
+  intros.
+  unfold slice_end in H0.
+  destruct sl; simpl.
+  destruct slice.
+  simpl in *.
+  destruct rf3.
+  2: { inversion H0. }
+  inversion H0; subst.
+  simpl in *.
+  
+  unfold ModelFrameUpdate in e.
+  destruct M; simpl.
+Admitted.  
+ 
 Lemma Correct1 (M: Model) (arv: Arrival_seq)
            (sls: list (Slice M arv))
            (p: SchedTrace M arv sls) :
   forall sl: Slice M arv, In sl sls ->
                           let sst := slice_sched_state M arv sl in
-(*                          SchedState_safe M sst -> *)
                           SchedState_correct1 M sst.
-  intros.
   unfold SchedTrace in p.
   induction p.
-(*  inversion p; subst. *)
+  
+(* base case *)
+  intros.
   simpl in H.
   destruct H; try intuition; subst.
 
   unfold slice_sched_state in sst.
   unfold InitSlice in *.
   simpl in sst.
-
-(*  unfold SchedState_safe in H0. *)
+  
   unfold SchedState_correct1.
   
   intros.
-  (*  specialize (H0 c). *)
   unfold is_pending in H1.
   destruct H1 as [jj1 H1].
   destruct H1 as [H01 H02].
   simpl in H01.
   inversion H01.
 
+  (* step case *)
+  
+  intros.
+
+  rewrite H0 in H3; simpl.
+  eapply in_app_or in H3.
+  destruct H3.
+
+  specialize (IHp sl H3).
+  auto.
+
+  simpl in H3.
+  destruct H3; intuition.
+  subst.
+
+       
 
   
+  unfold SchedState_correct1.
+  intros.
+  specialize (IHp sl1).
+
+  assert (In sl1 (sls0 ++ [sl1])) as K.
+  { intuition. }
+
+  specialize (IHp K).
+
+  destruct sl; simpl.
+  destruct sl1; simpl.
+  simpl in *.
+  unfold Traces.slice_sched_state in sst.
+  simpl in sst.
+  inversion slice0; subst.
+  unfold ModelFrameUpdate in H.
+  destruct M; simpl.
+  destruct mf2; simpl.
+
+  unfold SchedState_correct1.
+  intros.
+  simpl in *.
+  
+Admitted.
+  
+
+(*  
+  specialize (IHp sl1).
+  assert (In sl1 sls1) as K.
+  rewrite H.
+  intuition.
+  specialize (IHp K).
+  subst sst.
+  exact IHp.
   
   
   unfold is_a_core_in_cluster in H1.
@@ -293,3 +364,10 @@ Lemma xxx (M: Model) (arv: Arrival_seq) (sls: list (Slice M arv)) :
              forall st, st = slice_SchedState sl ->
                   SchedState_correct M st.       
              
+Lemma SlicePreserveSchedState (M: Model) (arv: Arrival_seq)
+           (sl: Slice M arv) :
+  let sst1 := slice_sched_state M arv sl in
+  let ost2 := slice_end_sched_state M arv sl in
+  OK1 sst1 = ost2.
+Admitted.
+*)
