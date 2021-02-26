@@ -40,6 +40,20 @@ Lemma BuildSlicePreserve (arv: Arrival_seq)
   auto.
 Qed.  
 
+Lemma StateUpdatePreserve_main (M: Model) : forall mf1 mf2, 
+      OK1 mf2 = ModelFrameUpdate M mf1 ->
+      SchedState_correct1 M (sched_state mf1) ->
+      SchedState_correct1 M (sched_state mf2).
+  unfold ModelFrameUpdate; simpl.
+  intros.
+  remember M as M1.
+  destruct M.
+  rewrite HeqM1 in H; simpl.
+  remember mf1 as mf0.
+  destruct mf1.
+  rewrite Heqmf0 in H; simpl.
+Admitted.
+
 Lemma StateUpdatePreserve (M: Model) (arv: Arrival_seq)
         (sl: Slice M arv) :
     SchedState_correct1 M (sched_state (slice_start M arv sl)) ->
@@ -55,11 +69,14 @@ Lemma StateUpdatePreserve (M: Model) (arv: Arrival_seq)
   2: { inversion H0. }
   inversion H0; subst.
   simpl in *.
-  
-  unfold ModelFrameUpdate in e.
-  destruct M; simpl.
-Admitted.  
- 
+
+  eapply BuildSlicePreserve in b.
+  rewrite b in H.
+  eapply StateUpdatePreserve_main.
+  eauto.
+  auto.
+Qed.  
+     
 Lemma Correct1 (M: Model) (arv: Arrival_seq)
            (sls: list (Slice M arv))
            (p: SchedTrace M arv sls) :
