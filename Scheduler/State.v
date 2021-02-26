@@ -269,6 +269,18 @@ Record Model : Type := MM {
 
 (*** STATE DATASTRUCTURES *)
 
+Record TimeMod : Type := TMM {
+(* 1: clock *)
+  tmm_SchedTime : instant ;
+
+(* 2: preceeding slice duration *)
+  tmm_LastSlice : duration ;
+
+(* 3: next activation *)
+  tmm_NextAct : time ;                         
+}.                             
+
+
 (** SCHEDULER STATE *)
 (* scheduler state type; updated at scheduler activation time *)
 Record SchedState : Type := SST {
@@ -287,16 +299,27 @@ Record SchedState : Type := SST {
 (* 5: cluster environment *)  
   cluster_env : LEnv ;
 
+(* 6: time module *)
+  time_mod : TimeMod ;   
+
+(* 7: model *)
+  model : Model ;   
+
+(*
 (* 6: clock *)
   SchedTime : instant ;
 
 (* 7: preceeding slice duration *)
   LastSlice : duration ;
+*)  
   
-(* 8: model *)
-  model : Model ;   
+(* DERIVED *)
+  SchedTime := tmm_SchedTime time_mod ;
 
-(* DERIVED *)  
+  LastSlice := tmm_LastSlice time_mod ;
+
+  NextAct := tmm_NextAct time_mod ;
+  
   exec_tasks : core_id -> option task_id := mk_exec_tasks core_env ;
   
   currently_executing : cex_type := mk_cur_executing core_env ;
@@ -340,10 +363,30 @@ Record SchedState : Type := SST {
 
 (** ABSTRACT SYSTEM STATE *)
 (* updated at each time unit *)
+Record ModelData : Type := MD{
+  (* 1: system time *)                                         
+  LocalTime : duration ;
+
+  (* 3: arriving jobs *)
+  job_arrivals : arvs_type ;
+
+  (* 4: arriving lock events *)
+  res_int_arrivals : larvs_type ;
+
+  (* 5: activation events *)
+  act_arrivals : acts_type ;
+  }.
+
+(** ABSTRACT SYSTEM STATE *)
+(* updated at each time unit *)
 Record ModelFrame : Type := MF {
   (* 1: system time *)                                         
-  ModelTime : instant ;
+  model_data : ModelData ;
 
+  (* 2: scheduler state *)
+  sched_state : SchedState ;
+
+(*  
   (* 2: next activation *)
   NextAct : time ;
 
@@ -358,10 +401,21 @@ Record ModelFrame : Type := MF {
 
   (* 6: scheduler state *)
   sched_state : SchedState ;
+*)
 
   (* computed *)
-  is_start_frame : bool := eqb ModelTime NextAct ;  
+  mod_LocalTime := LocalTime model_data ;
+
+  mod_NextAct := NextAct sched_state ;
+
+  mod_SchedTime := SchedTime sched_state ;
+
+  is_start_frame : bool :=
+    eqb (mod_LocalTime + mod_SchedTime) mod_NextAct ;  
   }.
+
+
+
 
 (*********************************************************************)
 
@@ -379,52 +433,52 @@ Notation "A >>> B" := (Seq (Lift0 A) B)
 
 Definition SST_tenv_update (ff: SchedState -> RS1 TEnv) : SM0 :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+             | SST x1 x2 x3 x4 x5 x6 x7 =>
                let menv := ff sst 
                in match menv with
-                  | OK _ _ _ tenv => Ret0 (SST tenv x2 x3 x4 x5 x6 x7 x8)
+                  | OK _ _ _ tenv => Ret0 (SST tenv x2 x3 x4 x5 x6 x7)
                   | Error1 => Error0 end end. 
 
 Definition SST_jenv_update (ff: SchedState -> RS1 JEnv) : SM0 :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+             | SST x1 x2 x3 x4 x5 x6 x7 =>
                let menv := ff sst 
                in match menv with
-                  | OK _ _ _ jenv => Ret0 (SST x1 jenv x3 x4 x5 x6 x7 x8)
+                  | OK _ _ _ jenv => Ret0 (SST x1 jenv x3 x4 x5 x6 x7)
                   | Error1 => Error0 end end. 
 
 Definition SST_cenv_update (ff: SchedState -> RS1 CEnv) : SM0 :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+             | SST x1 x2 x3 x4 x5 x6 x7 =>
                let menv := ff sst 
                in match menv with
-                  | OK _ _ _ cenv => Ret0 (SST x1 x2 cenv x4 x5 x6 x7 x8)
+                  | OK _ _ _ cenv => Ret0 (SST x1 x2 cenv x4 x5 x6 x7)
                   | Error1 => Error0 end end. 
 
 Definition SST_renv_update (ff: SchedState -> RS1 REnv) : SM0 :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+             | SST x1 x2 x3 x4 x5 x6 x7 =>
                let menv := ff sst 
                in match menv with
-                  | OK _ _ _ renv => Ret0 (SST x1 x2 x3 renv x5 x6 x7 x8)
+                  | OK _ _ _ renv => Ret0 (SST x1 x2 x3 renv x5 x6 x7)
                   | Error1 => Error0 end end. 
 
 Definition SST_lenv_update (ff: SchedState -> RS1 LEnv) : SM0 :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+             | SST x1 x2 x3 x4 x5 x6 x7 =>
                let menv := ff sst 
                in match menv with
-                  | OK _ _ _ lenv => Ret0 (SST x1 x2 x3 x4 lenv x6 x7 x8)
+                  | OK _ _ _ lenv => Ret0 (SST x1 x2 x3 x4 lenv x6 x7)
                   | Error1 => Error0 end end. 
 
 Definition SST_jenv_cenv_update
            (ff: SchedState -> RS1 (JEnv * CEnv)) : SM0 :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+             | SST x1 x2 x3 x4 x5 x6 x7 =>
                let menv := ff sst 
                in match menv with
                   | OK _ _ _ (jenv, cenv) =>
-                      Ret0 (SST x1 jenv cenv x4 x5 x6 x7 x8)
+                      Ret0 (SST x1 jenv cenv x4 x5 x6 x7)
                   | Error1 => Error0 end end. 
 
 

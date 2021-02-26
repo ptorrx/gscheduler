@@ -266,9 +266,6 @@ Lemma Correct1 (M: Model) (arv: Arrival_seq)
   simpl in H3.
   destruct H3; intuition.
   subst.
-
-       
-
   
   unfold SchedState_correct1.
   intros.
@@ -276,9 +273,12 @@ Lemma Correct1 (M: Model) (arv: Arrival_seq)
 
   assert (In sl1 (sls0 ++ [sl1])) as K.
   { intuition. }
-
+  
   specialize (IHp K).
+  
 
+
+  
   destruct sl; simpl.
   destruct sl1; simpl.
   simpl in *.

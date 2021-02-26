@@ -514,7 +514,7 @@ Definition map_update_lock_info (jenv: JEnv) (renv: REnv) : JEnv :=
 (* updates lock info *)
 Definition LMI_update_lock_info (sst: SchedState) : RS1 JEnv :=
  match sst with
- | SST x1 x2 x3 x4 x5 x6 x7 x8 => Ret1 (map_update_lock_info x2 x4) end.
+ | SST x1 x2 x3 x4 x5 x6 x7 => Ret1 (map_update_lock_info x2 x4) end.
 
 (* updates critical section priorities *)
 Definition LMI_update_csec_prior (LP: LockProtocol) (jenv: JEnv) : JEnv :=
@@ -609,8 +609,8 @@ Definition map_update_task_priority
 Definition QM_update_task_priorities : SM0 := fun sst =>
       let f := map_update_task_priority (state_task_priority sst) in  
       match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-               Ret0 (SST (f x1) x2 x3 x4 x5 x6 x7 x8) end.    
+             | SST x1 x2 x3 x4 x5 x6 x7 =>
+               Ret0 (SST (f x1) x2 x3 x4 x5 x6 x7) end.    
 
 
 (*

@@ -357,11 +357,12 @@ Definition BuildSchedule (TP: TPSpec) (LP: LockProtocol)
 Definition SM_gen_schedule (TP: TPSpec) (LP: LockProtocol) :
   SM0 :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-               let pp := BuildSchedule TP LP x1 x5 x6 x2 x3 x4 in
+             | SST x1 x2 x3 x4 x5 x6 x7 =>
+               let pp := BuildSchedule TP LP x1 x5 (tmm_SchedTime x6)
+                                       x2 x3 x4 in
                match pp with
                | OK _ _ _ (jenv1, cenv1, renv1) =>  
-                 Ret0 (SST x1 jenv1 cenv1 renv1 x5 x6 x7 x8)
+                 Ret0 (SST x1 jenv1 cenv1 renv1 x5 x6 x7)
                | _ => Error1
                end end. 
 
