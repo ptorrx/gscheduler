@@ -46,7 +46,8 @@ Definition SchedStateUpdate
   >> (QM_update_job_priorities JP)
   >> LM_update_lock_info
   >> (LM_lock_prot_update LP) 
-  >> (SM_gen_schedule P LP).
+  >> (SM_gen_schedule P LP)
+  >> TM_update_activation_time.
 
 
 (**********************************************************************)
@@ -103,6 +104,25 @@ Definition ModelFrameUpdate (M: Model) (F: ModelFrame) :
   match M with | MM le te re ar ac sp lp mp =>
                     let rs := map fst re
                     in match F with
+                       | MF (MD x1 x2 x3 x4) sst =>
+                         let t := x1 + 1
+(*                         in let ks := core_env x6               *) 
+(*                         in let nt := model_activation_pol M ks x5 t  *)
+                         in let nscs := SchedStateUpdate
+                                          (task_pol sp) (job_pol sp)
+                                          lp (arch_core_list ar)
+                                          rs t x2 x3 x4 sst
+                         in match nscs with
+                            | OK _ _ _ scs => OK1 (MF (MD t nil nil nil) scs) 
+                            | _ => Error _ _ None
+                            end end end.
+
+(*
+Definition ModelFrameUpdate (M: Model) (F: ModelFrame) :
+         RS1 ModelFrame :=
+  match M with | MM le te re ar ac sp lp mp =>
+                    let rs := map fst re
+                    in match F with
                        | MF x1 x2 x3 x4 x5 x6 =>
                          let t := x1 + 1
                          in let ks := core_env x6                
@@ -115,6 +135,7 @@ Definition ModelFrameUpdate (M: Model) (F: ModelFrame) :
                             | OK _ _ _ scs => OK1 (MF t nt nil nil x5 scs) 
                             | _ => Error _ _ None
                             end end end.
+*)
 
 (* jobs arrived at t are queued at t+1.  Each slice starts (and ends)
    with a scheduler activation. The start state of a slice

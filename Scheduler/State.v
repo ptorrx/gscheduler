@@ -36,7 +36,9 @@ Record Arch : Type := AA {
 (* gives the next scheduler activation, based on current time,
    processor state and activation events *)
 
-Definition ActPol : Type := CEnv -> acts_type -> time -> time.
+Definition activs_type := list (job_id * list (time * time)).
+
+Definition ActPol : Type := CEnv -> activs_type -> time -> time.
 
 
 (*** SCHEDULING POLICIES *********************************************)
@@ -328,7 +330,9 @@ Record SchedState : Type := SST {
     
   task_pspec : TPSpec := model_task_pol model ;   
 
-  job_pspec : JPSpec := model_job_pol model ;   
+  job_pspec : JPSpec := model_job_pol model ;
+
+  act_pspec : ActPol := model_activation_pol model ;
   
   mcores : list core_id := model_cores model ;
 
@@ -347,7 +351,10 @@ Record SchedState : Type := SST {
 
   mcore2cluster : core_id -> cluster_id :=
     model_core2cluster model ;
-  
+
+  preemptive_sections : list (job_id * (list (time * time))) :=
+    mapE preemptive_secs job_env ;
+ 
 (* full environment *)  
   full_env : FEnv := mkFEnv task_env job_env ;
 
@@ -363,7 +370,7 @@ Record SchedState : Type := SST {
 
 (** ABSTRACT SYSTEM STATE *)
 (* updated at each time unit *)
-Record ModelData : Type := MD{
+Record ModelData : Type := MD {
   (* 1: system time *)                                         
   LocalTime : duration ;
 

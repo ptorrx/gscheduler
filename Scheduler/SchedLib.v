@@ -41,10 +41,11 @@ Definition TM_update_time (t: time) : SM0 :=
              | SST x1 x2 x3 x4 x5 (TMM v1 v2 v3) x7 =>
                Ret0 (SST x1 x2 x3 x4 x5 (TMM t (t - v1) v3) x7) end. 
 
-Definition TM_update_activation_time (t: time) : SM0 :=
+Definition TM_update_activation_time : SM0 :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 (TMM v1 v2 v3) x7 =>
-               Ret0 (SST x1 x2 x3 x4 x5 (TMM t (t - v1) v3) x7) end. 
+             | SST x1 x2 x3 x4 x5 (TMM v1 v2 _) x7 =>
+               let nv := act_pspec sst x3 (preemptive_sections sst) v1
+               in Ret0 (SST x1 x2 x3 x4 x5 (TMM v1 v2 nv) x7) end. 
 
 (******** Job arrival manager ***************************************)
 
