@@ -96,26 +96,93 @@ Definition res_int_in  (arv: Arrival_seq) (t: time) : larv_type :=
 Definition act_in  (arv: Arrival_seq) (t: time) : act_type :=
   snd (timed_event_partition arv t).
 
+Definition unit_update_ModelData (arv: Arrival_seq) (t: time)
+  (md: ModelData) : ModelData :=
+  match md with
+  | MD js rs cs =>   
+    MD (jobs_in arv t :: js) (res_int_in arv t :: rs)
+       (act_in arv t :: cs) end.
+
+Definition unit_update_RModelData (arv: Arrival_seq) (t: time)
+  (md: ModelData) : ModelData :=
+  match md with
+  | MD js rs cs =>   
+    MD (js ++ [jobs_in arv t]) (rs ++ [res_int_in arv t])
+       (cs ++ [act_in arv t]) end.
+
+Fixpoint function_slice {A} (f: nat -> A) (t d: nat) : list A :=
+    match d with
+    | 0 => nil
+    | S n => (f n) :: function_slice f t n
+    end.               
+
+Fixpoint intv_update_ModelData (arv: Arrival_seq) (t d: time)
+  (md0: ModelData) : ModelData := 
+  match d with
+  | 0 => md0
+  | S n => intv_update_ModelData arv t n
+                                 (unit_update_ModelData arv (t + n) md0)
+                                 end.
+           
 
 (******** Traces ***************************************************)
 
+Definition SchedStateUpdate_main (sst: SchedState) (md: ModelData) :
+     RS1 SchedState :=
+  let M := model sst
+  in let t := SchedTime sst               
+  in let d := NextAct sst
+  in let nt := t + d
+  in match (M, md) with
+  | (MM le te re ar ac sp lp mp, MD jobs reqs acts) =>         
+         let rs := map fst re
+         in SchedStateUpdate (task_pol sp) (job_pol sp)
+                          lp (arch_core_list ar)
+                          rs nt jobs reqs acts sst end.                
+
+Definition ModelFrameUpdate (F: ModelFrame) :
+         RS1 ModelFrame :=
+  match F with
+  | MF md sst d =>
+    match (model sst) with
+    | MM le te re ar ac sp lp mp =>   
+      let nscs := SchedStateUpdate_main sst md   
+      in match nscs with
+      | OK _ _ _ scs => OK1 (MF (MD nil nil nil) scs 0) 
+      | _ => Error _ _ None
+      end end end.
+
+(*
 Definition ModelFrameUpdate (M: Model) (F: ModelFrame) :
          RS1 ModelFrame :=
-  match M with | MM le te re ar ac sp lp mp =>
-                    let rs := map fst re
+  match (M, F) with
+  | (MM le te re ar ac sp lp mp, MF md sst d) =>
+    let nscs := SchedStateUpdate_main sst md   
+    in match nscs with
+    | OK _ _ _ scs => OK1 (MF (MD nil nil nil) scs 0) 
+    | _ => Error _ _ None
+    end end.
+*)
+
+(*
+                 let rs := map fst re
                     in match F with
                        | MF (MD x1 x2 x3 x4) sst =>
-                         let t := x1 + 1
+                         let d := x1 + 1                
+                         in let t := SchedTime sst + d
 (*                         in let ks := core_env x6               *) 
 (*                         in let nt := model_activation_pol M ks x5 t  *)
                          in let nscs := SchedStateUpdate
                                           (task_pol sp) (job_pol sp)
                                           lp (arch_core_list ar)
                                           rs t x2 x3 x4 sst
-                         in match nscs with
-                            | OK _ _ _ scs => OK1 (MF (MD t nil nil nil) scs) 
+*)
+(*
+  in match nscs with
+                            | OK _ _ _ scs => OK1 (MF (MD 0 nil nil nil) scs) 
                             | _ => Error _ _ None
                             end end end.
+*)
 
 (*
 Definition ModelFrameUpdate (M: Model) (F: ModelFrame) :
@@ -136,6 +203,124 @@ Definition ModelFrameUpdate (M: Model) (F: ModelFrame) :
                             | _ => Error _ _ None
                             end end end.
 *)
+(*
+Fixpoint function_slice {A} (f: nat -> A) (t d: nat) : list A :=
+    match d with
+    | 0 => nil
+    | S n => (f n) :: function_slice f t n
+    end.               
+*)
+(******************************************************************)
+
+(** Initialisation ****************************************************)
+
+Definition init_Task_info (tsk: Task) : Task_info :=
+  TKI tsk nil (fun _ => None) (fun _ => None).
+
+Definition init_Core_info (f: core_id -> cluster_id) (c: core_id) :
+  Core_info := CFI (f c) 1 (TJI None None) 0.
+
+Definition init_Res_info (r: Resource) : Res_info := RFI r None nil.
+
+Definition init_Cluster_info (c: Cluster) : Cluster_info :=
+  CLS c nil None. 
+
+Definition InitCoreEnv (M: Model) := map (fun x =>
+         (x, init_Core_info (model_core2cluster M) x)) (model_core_list M).
+
+Definition InitTimeMod (M: Model) : TimeMod :=
+  TMM 0 0 (model_activation_pol M (InitCoreEnv M) nil 0).
+
+Definition PreInitSchedState (M: Model) : SchedState :=
+  {| task_env := mapE init_Task_info (model_task_env M) ;
+     job_env := nil ;
+     core_env := InitCoreEnv M ;
+     res_env := mapE init_Res_info (model_resource_env M) ;
+     cluster_env := mapE init_Cluster_info (model_cluster_env M) ;
+     time_mod := InitTimeMod M ;
+     model := M ; |}.
+
+Definition InitModelData : ModelData := MD nil nil nil.
+
+Definition InitSchedState (M: Model) : SchedState :=
+  MODEL_init_task_policy (PreInitSchedState M).
+
+Definition GenInitModelFrame (sst: SchedState) : ModelFrame :=
+     {| model_data := InitModelData ;
+        sched_state := sst ;
+        SliceTime := 0 |}.
+
+Definition InitModelFrame (M: Model) : ModelFrame :=
+  GenInitModelFrame (InitSchedState M).
+
+(****************************************************************)
+
+Definition SliceModelFrameUpdate (arv: Arrival_seq)
+           (mf: ModelFrame) : ModelFrame := 
+  let t := SchedTime (sched_state mf)
+  in let d := NextAct (sched_state mf)
+     in MF (intv_update_ModelData arv t d (model_data mf)) (sched_state mf) 0.
+
+Definition EndSliceModelFrame (arv: Arrival_seq) (mf: ModelFrame) :
+  RS1 ModelFrame :=
+  let mf1 := SliceModelFrameUpdate arv mf
+  in ModelFrameUpdate mf1.                                 
+
+Definition SliceC (arv: Arrival_seq) (mf1 mf2: ModelFrame) : Prop :=
+   OK1 mf2 = EndSliceModelFrame arv mf1.
+
+Inductive ModelFrameTrace (M: Model) (arv: Arrival_seq) :
+  forall (mf: ModelFrame), Type := 
+| MFTraceF : ModelFrameTrace M arv (InitModelFrame M)
+| MFTraceN : forall mf, ModelFrameTrace M arv mf ->
+                      forall mf1, OK1 mf1 = EndSliceModelFrame arv mf ->
+                      ModelFrameTrace M arv mf1.                      
+
+(* Definition Slice (M: Model) (arv: Arrival_seq) : Type := *)
+Record Slice (M: Model) (arv: Arrival_seq) : Type :=
+  SL { slice_start : ModelFrame ;
+       slice_end : ModelFrame :=
+         SliceModelFrameUpdate arv slice_start ;
+       slice_complete : RS1 ModelFrame :=
+         EndSliceModelFrame arv slice_start ;
+
+       slice_ok : bool := match slice_complete with
+                          | OK _ _ _ _ => true
+                          | _ => false end ;
+       slice_sched_state : SchedState := sched_state slice_start ;
+       slice_model_data : ModelData :=
+         model_data slice_end ;         
+       
+       slice_start_time : time := SchedTime slice_sched_state ;
+       slice_length : time := NextAct slice_sched_state ;
+       
+       slice_end_time : time := slice_start_time + slice_length ;
+       
+(*       slice_job_trace : arvs_type := job_arrivals slice_start ;
+       slice_lock_trace : larvs_type :=
+         slice_lock_trace_aux slice_end ; *)
+              
+       slice_end_sched_state : RS1 SchedState :=
+         match slice_complete with
+         | OK _ _ _ s => OK1 (sched_state s)
+         | _ => Error1 end ;
+      }.
+  
+Definition InitSlice (M: Model) (arv: Arrival_seq) : Slice M arv :=
+  {| slice_start := InitModelFrame M |}.
+
+Inductive SliceSeq (M: Model) (arv: Arrival_seq) :
+  list (Slice M arv) -> Prop :=
+| SliceSeqNil : SliceSeq M arv [InitSlice M arv]
+| SliceSeqCons : forall sl1 sl2 sls0 sls1 sls2 s,
+    SliceSeq M arv sls1 ->
+    sls1 = sls0 ++ [sl1] -> sls2 = sls1 ++ [sl2] ->
+    OK1 s = slice_end M arv sl1 ->
+    s = slice_start M arv sl2 ->
+    SliceSeq M arv sls2.
+
+
+
 
 (* jobs arrived at t are queued at t+1.  Each slice starts (and ends)
    with a scheduler activation. The start state of a slice
@@ -147,11 +332,30 @@ Definition ModelFrameUpdate (M: Model) (F: ModelFrame) :
    [t0, t]. *)
 Inductive BuildSlice (arv: Arrival_seq) :
   forall (n: duration) (mf1 mf2: ModelFrame), Type :=
-| StartState : forall t mf, t = ModelTime mf ->
-                             is_start_frame mf = true -> 
+| StartState : forall t mf, t = mod_SchedTime mf ->
+                            is_start_frame mf = true -> 
                             BuildSlice arv 0 mf mf
 | InnerState : forall n t ls1 ls2 ls3 mf mf1 mf2,
-    t = ModelTime mf1 ->
+    t = mod_SchedTime mf1 ->
+    is_start_frame mf1 = false ->
+    ls1 = jobs_in arv t ->
+    ls2 = res_int_in arv t ->
+    ls3 = act_in arv t ->
+    mf2 = MF (t + 1) (NextAct mf1) (job_arrivals mf1 ++ [ls1])
+             (res_int_arrivals mf1 ++ [ls2])
+             (act_arrivals mf1 ++ [ls3]) (sched_state mf1) ->
+    BuildSlice arv n mf mf1 ->
+   BuildSlice arv (n + 1) mf mf2.
+
+
+
+Inductive BuildSlice (arv: Arrival_seq) :
+  forall (n: duration) (mf1 mf2: ModelFrame), Type :=
+| StartState : forall t mf, t = mod_SchedTime mf ->
+                            is_start_frame mf = true -> 
+                            BuildSlice arv 0 mf mf
+| InnerState : forall n t ls1 ls2 ls3 mf mf1 mf2,
+    t = mod_SchedTime mf1 ->
     is_start_frame mf1 = false ->
     ls1 = jobs_in arv t ->
     ls2 = res_int_in arv t ->

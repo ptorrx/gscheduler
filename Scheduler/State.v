@@ -371,16 +371,16 @@ Record SchedState : Type := SST {
 (** ABSTRACT SYSTEM STATE *)
 (* updated at each time unit *)
 Record ModelData : Type := MD {
-  (* 1: system time *)                                         
-  LocalTime : duration ;
+(*  (* 1: system time *)                                         
+  LocalTime : duration ; *)
 
-  (* 3: arriving jobs *)
+  (* 1: arriving jobs *)
   job_arrivals : arvs_type ;
 
-  (* 4: arriving lock events *)
+  (* 2: arriving lock events *)
   res_int_arrivals : larvs_type ;
 
-  (* 5: activation events *)
+  (* 3: activation events *)
   act_arrivals : acts_type ;
   }.
 
@@ -392,6 +392,9 @@ Record ModelFrame : Type := MF {
 
   (* 2: scheduler state *)
   sched_state : SchedState ;
+
+  (* 3: point in time realtive to the slice start *)
+  SliceTime : duration ; 
 
 (*  
   (* 2: next activation *)
@@ -411,14 +414,16 @@ Record ModelFrame : Type := MF {
 *)
 
   (* computed *)
-  mod_LocalTime := LocalTime model_data ;
+(*  mod_LocalTime := LocalTime model_data ; *)
 
   mod_NextAct := NextAct sched_state ;
 
   mod_SchedTime := SchedTime sched_state ;
 
+(*  CurrentTime :=  *)
+
   is_start_frame : bool :=
-    eqb (mod_LocalTime + mod_SchedTime) mod_NextAct ;  
+    eqb mod_NextAct (mod_SchedTime + SliceTime) ;  
   }.
 
 
