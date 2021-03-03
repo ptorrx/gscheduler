@@ -31,10 +31,24 @@ Definition SchedState_correct1 (sst: SchedState) : Prop :=
         HrPrior M sst l j2 j1 ->
         is_executing sst j2.
 
-Lemma StateUpdatePreserve_main1 (sst1 sst2: SchedState) (md: ModelData) :
-  OK1 sst2 = SchedStateUpdate_main sst1 md ->
-  SchedState_correct1 sst1 -> 
-  SchedState_correct1 sst2. 
+Lemma StateUpdatePreserve_main1 (sstA sstB: SchedState) (md: ModelData) :
+  OK1 sstB = SchedStateUpdate_main sstA md ->
+  SchedState_correct1 sstA -> 
+  SchedState_correct1 sstB.
+Proof.
+  unfold SchedStateUpdate_main.
+  intros.
+  remember sstA as sst1. 
+  destruct sstA as [tenv1 jenv1 cenv1 renv1 lenv1 t_mod1 mod10].
+  rewrite Heqsst1 in H at 1.
+  simpl in *.
+  remember mod10 as mod1.
+  destruct mod10 as [mod_lenv mod_tenv mod_renv march mact msch mlprot mbal].
+  rewrite Heqmod1 in H at 1.
+  remember md as md0.
+  destruct md as [jarv larv carv].
+  rewrite Heqmd0 in H.
+  unfold SchedStateUpdate in H.
 Admitted.
     
 
@@ -86,6 +100,68 @@ Lemma StateUpdatePreserve_main : forall mf1 mf2,
 Qed.
   
  
+Lemma StateUpdatePreserve (arv: Arrival_seq)
+        (sl: Slice arv) :
+    SchedState_correct1 (sched_state (slice_start arv sl)) ->
+    forall mf,
+      slice_complete arv sl = OK1 mf ->
+      SchedState_correct1 (sched_state mf).
+  intros.
+  unfold slice_complete in H0.
+  unfold EndSliceModelFrame in H0; simpl.
+
+  eapply StateUpdatePreserve_main; eauto.
+Qed.  
+
+
+Lemma Correct1 (M: Model) (arv: Arrival_seq)
+           (sls: list (Slice arv))
+           (p: SliceTrace M arv sls) :
+  forall sl: Slice arv, In sl sls ->
+                          let sst := slice_sched_state arv sl in
+                          SchedState_correct1 sst.
+  induction p.
+  
+(* base case *)
+  intros.
+  simpl in H.
+  destruct H; try intuition; subst.
+
+  unfold slice_sched_state in sst.
+  unfold InitSlice in *.
+  simpl in sst.
+  
+  unfold SchedState_correct1.
+  
+  intros.
+  unfold is_pending in H2.
+  destruct H2 as [jj1 H2].
+  destruct H2 as [H01 H02].
+  simpl in H01.
+  inversion H01.
+
+  (* step case *)
+  
+  intros.
+
+  rewrite H0 in H3; simpl.
+  eapply in_app_or in H3.
+  destruct H3.
+
+  specialize (IHp sl H3).
+  auto.
+
+  simpl in H3.
+  destruct H3; intuition.
+  subst.
+
+  eapply StateUpdatePreserve with (sl:=sl1).
+  eapply IHp.
+  intuition.
+  auto.
+Qed.  
+
+
 (* 
 
   H : OK1 {| model_data := m_dt2; sched_state := sch_st2; SliceTime := s_t2 |} =
@@ -158,8 +234,6 @@ Qed.
   H0 : SchedState_correct1 sch_st1
   ============================
   SchedState_correct1 sch_st2
-
-
   
   
   rename model into mod1.
@@ -180,10 +254,6 @@ Qed.
   
 Lemma StateUpdatePreserve_main1 (M: Model) :
  
-
-    
-
-  
   destruct sched_state.
   simpl in *.
   remember M as M1.
@@ -202,70 +272,7 @@ Lemma StateUpdatePreserve_main1 (M: Model) :
   simpl in *.
   
 Admitted.
-*)
-
-Lemma StateUpdatePreserve (arv: Arrival_seq)
-        (sl: Slice arv) :
-    SchedState_correct1 (sched_state (slice_start arv sl)) ->
-    forall mf,
-      slice_complete arv sl = OK1 mf ->
-      SchedState_correct1 (sched_state mf).
-  intros.
-  unfold slice_complete in H0.
-  unfold EndSliceModelFrame in H0; simpl.
-
-  eapply StateUpdatePreserve_main; eauto.
-Qed.  
-
-
-Lemma Correct1 (M: Model) (arv: Arrival_seq)
-           (sls: list (Slice arv))
-           (p: SliceTrace M arv sls) :
-  forall sl: Slice arv, In sl sls ->
-                          let sst := slice_sched_state arv sl in
-                          SchedState_correct1 sst.
-  induction p.
-  
-(* base case *)
-  intros.
-  simpl in H.
-  destruct H; try intuition; subst.
-
-  unfold slice_sched_state in sst.
-  unfold InitSlice in *.
-  simpl in sst.
-  
-  unfold SchedState_correct1.
-  
-  intros.
-  unfold is_pending in H2.
-  destruct H2 as [jj1 H2].
-  destruct H2 as [H01 H02].
-  simpl in H01.
-  inversion H01.
-
-  (* step case *)
-  
-  intros.
-
-  rewrite H0 in H3; simpl.
-  eapply in_app_or in H3.
-  destruct H3.
-
-  specialize (IHp sl H3).
-  auto.
-
-  simpl in H3.
-  destruct H3; intuition.
-  subst.
-
-  eapply StateUpdatePreserve with (sl:=sl1).
-  eapply IHp.
-  intuition.
-  auto.
-Qed.  
-
-
+ *)
 
 (*
   destruct sl; simpl.
