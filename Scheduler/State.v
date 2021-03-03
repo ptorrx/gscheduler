@@ -33,12 +33,12 @@ Record Arch : Type := AA {
 
 (*** ACTIVATION POLICY *********************************************)
 
-(* gives the next scheduler activation, based on current time,
-   processor state and activation events *)
+(* gives the next scheduler activation (relative time), based on
+   current time, processor state and activation events *)
 
 Definition activs_type := list (job_id * list (time * time)).
 
-Definition ActPol : Type := CEnv -> activs_type -> time -> time.
+Definition ActPol : Type := CEnv -> activs_type -> time -> duration.
 
 
 (*** SCHEDULING POLICIES *********************************************)
@@ -306,14 +306,6 @@ Record SchedState : Type := SST {
 
 (* 7: model *)
   model : Model ;   
-
-(*
-(* 6: clock *)
-  SchedTime : instant ;
-
-(* 7: preceeding slice duration *)
-  LastSlice : duration ;
-*)  
   
 (* DERIVED *)
   SchedTime := tmm_SchedTime time_mod ;
@@ -371,9 +363,6 @@ Record SchedState : Type := SST {
 (** ABSTRACT SYSTEM STATE *)
 (* updated at each time unit *)
 Record ModelData : Type := MD {
-(*  (* 1: system time *)                                         
-  LocalTime : duration ; *)
-
   (* 1: arriving jobs *)
   job_arrivals : arvs_type ;
 
@@ -396,26 +385,7 @@ Record ModelFrame : Type := MF {
   (* 3: point in time realtive to the slice start *)
   SliceTime : duration ; 
 
-(*  
-  (* 2: next activation *)
-  NextAct : time ;
-
-  (* 3: arriving jobs *)
-  job_arrivals : arvs_type ;
-
-  (* 4: arriving lock events *)
-  res_int_arrivals : larvs_type ;
-
-  (* 5: activation events *)
-  act_arrivals : acts_type ;
-
-  (* 6: scheduler state *)
-  sched_state : SchedState ;
-*)
-
   (* computed *)
-(*  mod_LocalTime := LocalTime model_data ; *)
-
   MNextAct := NextAct sched_state ;
 
   LastSchedTime := SchedTime sched_state ;
@@ -424,11 +394,8 @@ Record ModelFrame : Type := MF {
 
   ModelTime := LastSchedTime + SliceTime ;
 
-  is_start_frame : bool :=
-    eqb MNextAct SliceTime ;  
+  is_start_frame : bool := eqb MNextAct SliceTime ;  
   }.
-
-
 
 
 (*********************************************************************)

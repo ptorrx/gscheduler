@@ -41,6 +41,7 @@ Definition TM_update_time (t: time) : SM0 :=
              | SST x1 x2 x3 x4 x5 (TMM v1 v2 v3) x7 =>
                Ret0 (SST x1 x2 x3 x4 x5 (TMM t (t - v1) v3) x7) end. 
 
+(* updates the next activation time *)
 Definition TM_update_activation_time : SM0 :=
   fun sst => match sst with
              | SST x1 x2 x3 x4 x5 (TMM v1 v2 _) x7 =>
@@ -245,7 +246,6 @@ Definition QM_update_job_priorities (JP: JPSpec) : SM0 :=
        | SST x1 x2 x3 x4 x5 x6 x7 =>
          Ret0 (SST x1 (map_update_job_priority JP x2 (tmm_SchedTime x6))
                    x3 x4 x5 x6 x7) end. 
-
 
 
 (**** Migration manager **********************************************)

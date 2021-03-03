@@ -96,12 +96,6 @@ Definition is_runnable_in_cluster (M: Model) (sst: SchedState)
 
 (** Scheduler correctness *)
 
-(* Scheduler trace, associating an arrival sequence and a sequence of
-slices *)
-Definition SchedTrace (M: Model) (arv: Arrival_seq)
-           (sls: list (Slice M arv)) : Prop :=
-  SliceSeq M arv sls.
-
 (* In the scheduler state sst, j1 has higher priority than j2. j1 and
    j2 are actually identifiers, and they are associated to
    (incomplete) jobs in the job environment of sst. The scheduling
@@ -164,7 +158,7 @@ Definition SchedState_wconserv (M: Model) (sst: SchedState) : Prop :=
    process, the state might well break the invariant. *)
 Definition Correctness (M: Model) (arv: Arrival_seq)
            (sls: list (Slice M arv))
-           (p: SchedTrace M arv sls) : Prop :=
+           (p: SliceTrace M arv sls) : Prop :=
   forall sl: Slice M arv, In sl sls ->
                           let sst := slice_sched_state M arv sl in
                           SchedState_correct M sst 
