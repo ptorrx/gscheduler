@@ -103,13 +103,13 @@ Definition schedule_CI := schedule CEnv.
 (* Associates scheduler trace to Prosa schedule, up to time tm.  It
    says that for each t up to tm, there is a slice that covers t, and
    the Prosa schedule for that time is the core_env of the slice. *)
-Definition match_schedule (M: Model) (arv: Arrival_seq)
-           (sls: list (Slice M arv)) (sched: schedule_CI) (tm: time) : Prop :=
+Definition match_schedule (arv: Arrival_seq)
+           (sls: list (Slice arv)) (sched: schedule_CI) (tm: time) : Prop :=
   forall t, t < tm ->
             exists sl, In sl sls /\
-                       slice_start_time M arv sl <= t /\
-                       slice_end_time M arv sl > t /\
-                       core_env (slice_sched_state M arv sl) = sched t.
+                       slice_start_time arv sl <= t /\
+                       slice_end_time arv sl > t /\
+                       core_env (slice_sched_state arv sl) = sched t.
 
 (* Prosa relation of interest, to be defined. This should be the
    translation of the correctness statement, parametried by the policy
@@ -129,11 +129,11 @@ Variable RelationOfInterest :
    using the translation definitions. *)
 Definition Refinement (M: Model) (arr_seq: arrival_sequence Job) : Prop :=
      let arr_seq_T := arrival_seq_translation arr_seq  
-     in forall schedule_prefixes: list (Slice M arr_seq_T),  
+     in forall schedule_prefixes: list (Slice arr_seq_T),  
        SliceTrace M arr_seq_T schedule_prefixes ->
-       let tm := end_seq_time M arr_seq_T schedule_prefixes 
+       let tm := end_seq_time arr_seq_T schedule_prefixes 
        in exists sched: schedule_CI,
-          match_schedule M arr_seq_T schedule_prefixes sched tm /\          
+          match_schedule arr_seq_T schedule_prefixes sched tm /\          
           forall t: time,
             t < tm ->
             RelationOfInterest M arr_seq sched t.

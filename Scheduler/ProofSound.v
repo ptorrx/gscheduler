@@ -16,27 +16,176 @@ Require Import Soundness.
 
 Import ListNotations.
 
-Definition SchedState_correct1 (M: Model) (sst: SchedState) : Prop :=
-  forall l: cluster_id, is_a_cluster sst l ->
-  forall c: core_id, is_a_core_in_cluster sst c l ->                       
-  forall j1: job_id,
-             is_pending sst j1 ->           
-             is_executing_on_core sst j1 c -> 
-             is_preemptible sst j1 ->          
-      forall j2: job_id,
-      is_pending sst j2 ->         
-      is_runnable_in_cluster M sst j2 l ->          
-      is_not_blocked sst j2 ->
-      HrPrior M sst l j2 j1 ->
-      is_executing sst j2.
+Definition SchedState_correct1 (sst: SchedState) : Prop :=
+     forall M: Model, M = model sst ->
+     forall l: cluster_id, is_a_cluster sst l ->
+     forall c: core_id, is_a_core_in_cluster sst c l ->                       
+     forall j1: job_id,
+                is_pending sst j1 ->           
+                is_executing_on_core sst j1 c -> 
+                is_preemptible sst j1 ->          
+        forall j2: job_id,
+        is_pending sst j2 ->         
+        is_runnable_in_cluster M sst j2 l ->          
+        is_not_blocked sst j2 ->
+        HrPrior M sst l j2 j1 ->
+        is_executing sst j2.
 
+Lemma StateUpdatePreserve_main1 (sst1 sst2: SchedState) (md: ModelData) :
+  OK1 sst2 = SchedStateUpdate_main sst1 md ->
+  SchedState_correct1 sst1 -> 
+  SchedState_correct1 sst2. 
+Admitted.
+    
 
-Lemma StateUpdatePreserve_main (M: Model) : forall mf1 mf2, 
+Lemma StateUpdatePreserve_main : forall mf1 mf2,
       OK1 mf2 = ModelFrameUpdate mf1 ->
-      SchedState_correct1 M (sched_state mf1) ->
-      SchedState_correct1 M (sched_state mf2).
+      SchedState_correct1 (sched_state mf1) ->
+      SchedState_correct1 (sched_state mf2).
   unfold ModelFrameUpdate.
-  intros.
+  intros mf10 mf20 H H0. 
+  remember mf10 as mf1.
+  destruct mf10 as [m_dt10 sch_st10 s_t1].
+  remember sch_st10 as sch_st1.
+  destruct sch_st10 as [tenv1 jenv1 cenv1 renv1 lenv1 t_mod1 mod10].
+  remember mod10 as mod1.
+  destruct mod10 as [mod_lenv mod_tenv mod_renv march mact msch mlprot mbal].
+
+  remember mf20 as mf2.
+  destruct mf20 as [m_dt2 sch_st20 s_t2].
+  remember sch_st20 as sch_st2.
+  destruct sch_st20 as [tenv2 jenv2 cenv2 renv2 lenv2 t_mod2 mod20].
+   
+  rewrite Heqmf1 in H.
+  rewrite Heqsch_st1 in H.
+  simpl in *.
+  rewrite Heqmod1 in H.
+  rewrite Heqmf2 in H.
+  rewrite Heqmf2.
+  simpl in *.
+  rewrite Heqmf1 in H0.
+  simpl in *.
+
+  remember m_dt10 as m_dt1.
+  destruct m_dt10.
+
+  rewrite <- Heqmod1 in H.
+  rewrite <- Heqsch_st1 in H.
+
+  remember (SchedStateUpdate_main sch_st1 m_dt1) as mb_sch_st.
+  destruct mb_sch_st.
+  2: { inversion H. }
+  inversion H.
+  rewrite H4 in *.
+  rewrite <- H3 in *.
+
+  eapply StateUpdatePreserve_main1; eauto.
+  unfold OK1.
+  destruct a.
+  exact Heqmb_sch_st.
+Qed.
+  
+ 
+(* 
+
+  H : OK1 {| model_data := m_dt2; sched_state := sch_st2; SliceTime := s_t2 |} =
+      match
+        SchedStateUpdate (task_pol msch) (job_pol msch) mlprot
+          (arch_core_list march) (map fst mod_renv)
+          (State.SchedTime
+             {|
+             task_env := tenv1;
+             job_env := jenv1;
+             core_env := cenv1;
+             res_env := renv1;
+             cluster_env := lenv1;
+             time_mod := t_mod1;
+             model := {|
+                      model_cluster_env := mod_lenv;
+                      model_task_env := mod_tenv;
+                      model_resource_env := mod_renv;
+                      model_arch := march;
+                      model_activation_pol := mact;
+                      model_scheduling_pol := msch;
+                      model_lock_protocol := mlprot;
+                      model_load_balancing_pol := mbal |} |} +
+           State.NextAct
+             {|
+             task_env := tenv1;
+             job_env := jenv1;
+             core_env := cenv1;
+             res_env := renv1;
+             cluster_env := lenv1;
+             time_mod := t_mod1;
+             model := {|
+                      model_cluster_env := mod_lenv;
+                      model_task_env := mod_tenv;
+                      model_resource_env := mod_renv;
+                      model_arch := march;
+                      model_activation_pol := mact;
+                      model_scheduling_pol := msch;
+                      model_lock_protocol := mlprot;
+                      model_load_balancing_pol := mbal |} |}) job_arrivals
+          res_int_arrivals act_arrivals
+          {|
+          task_env := tenv1;
+          job_env := jenv1;
+          core_env := cenv1;
+          res_env := renv1;
+          cluster_env := lenv1;
+          time_mod := t_mod1;
+          model := {|
+                   model_cluster_env := mod_lenv;
+                   model_task_env := mod_tenv;
+                   model_resource_env := mod_renv;
+                   model_arch := march;
+                   model_activation_pol := mact;
+                   model_scheduling_pol := msch;
+                   model_lock_protocol := mlprot;
+                   model_load_balancing_pol := mbal |} |}
+      with
+      | OK _ _ _ scs =>
+          OK1
+            {|
+            model_data := {|
+                          job_arrivals := [];
+                          res_int_arrivals := [];
+                          act_arrivals := [] |};
+            sched_state := scs;
+            SliceTime := 0 |}
+      | Error _ _ _ => Error ModelFrame unit None
+      end
+  H0 : SchedState_correct1 sch_st1
+  ============================
+  SchedState_correct1 sch_st2
+
+
+  
+  
+  rename model into mod1.
+  remember mod1 as mod2.
+  destruct mod1.
+  rewrite Heqmod2 in H.
+  unfold SchedStateUpdate_main in H.
+  simpl in *.
+  rename model_data into mdt1.
+  remember mdt1 as mdt2.
+  destruct mdt1.
+  rewrite Heqmdt2 in H; simpl.
+  simpl in H.
+  destruct mf2.
+  simpl in *.
+  rename sched_state into sch_st3.
+  
+  
+Lemma StateUpdatePreserve_main1 (M: Model) :
+ 
+
+    
+
+  
+  destruct sched_state.
+  simpl in *.
   remember M as M1.
   destruct M.
   rewrite HeqM1 in H0; simpl.
@@ -44,9 +193,6 @@ Lemma StateUpdatePreserve_main (M: Model) : forall mf1 mf2,
   destruct mf1.
   rewrite Heqmf01 in H; simpl.
   
-  rename sched_state into sch_st.
-  remember sch_st as sch_st1.
-  destruct sch_st.
   rewrite Heqsch_st1 in H; simpl.
   simpl in H.
   
@@ -56,19 +202,67 @@ Lemma StateUpdatePreserve_main (M: Model) : forall mf1 mf2,
   simpl in *.
   
 Admitted.
+*)
 
-
-Lemma StateUpdatePreserve (M: Model) (arv: Arrival_seq)
-        (sl: Slice M arv) :
-    SchedState_correct1 M (sched_state (slice_start M arv sl)) ->
+Lemma StateUpdatePreserve (arv: Arrival_seq)
+        (sl: Slice arv) :
+    SchedState_correct1 (sched_state (slice_start arv sl)) ->
     forall mf,
-      slice_complete M arv sl = OK1 mf ->
-      SchedState_correct1 M (sched_state mf).
+      slice_complete arv sl = OK1 mf ->
+      SchedState_correct1 (sched_state mf).
   intros.
   unfold slice_complete in H0.
   unfold EndSliceModelFrame in H0; simpl.
 
   eapply StateUpdatePreserve_main; eauto.
+Qed.  
+
+
+Lemma Correct1 (M: Model) (arv: Arrival_seq)
+           (sls: list (Slice arv))
+           (p: SliceTrace M arv sls) :
+  forall sl: Slice arv, In sl sls ->
+                          let sst := slice_sched_state arv sl in
+                          SchedState_correct1 sst.
+  induction p.
+  
+(* base case *)
+  intros.
+  simpl in H.
+  destruct H; try intuition; subst.
+
+  unfold slice_sched_state in sst.
+  unfold InitSlice in *.
+  simpl in sst.
+  
+  unfold SchedState_correct1.
+  
+  intros.
+  unfold is_pending in H2.
+  destruct H2 as [jj1 H2].
+  destruct H2 as [H01 H02].
+  simpl in H01.
+  inversion H01.
+
+  (* step case *)
+  
+  intros.
+
+  rewrite H0 in H3; simpl.
+  eapply in_app_or in H3.
+  destruct H3.
+
+  specialize (IHp sl H3).
+  auto.
+
+  simpl in H3.
+  destruct H3; intuition.
+  subst.
+
+  eapply StateUpdatePreserve with (sl:=sl1).
+  eapply IHp.
+  intuition.
+  auto.
 Qed.  
 
 

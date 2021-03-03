@@ -157,10 +157,10 @@ Definition SchedState_wconserv (M: Model) (sst: SchedState) : Prop :=
    each cycle-end state. On the other hand, during the scheduling
    process, the state might well break the invariant. *)
 Definition Correctness (M: Model) (arv: Arrival_seq)
-           (sls: list (Slice M arv))
+           (sls: list (Slice arv))
            (p: SliceTrace M arv sls) : Prop :=
-  forall sl: Slice M arv, In sl sls ->
-                          let sst := slice_sched_state M arv sl in
+  forall sl: Slice arv, In sl sls ->
+                          let sst := slice_sched_state arv sl in
                           SchedState_correct M sst 
                           /\ SchedState_wconserv M sst 
                           /\ SchedState_safe M sst.

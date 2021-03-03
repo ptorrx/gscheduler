@@ -209,7 +209,7 @@ Inductive ModelFrameTrace (M: Model) (arv: Arrival_seq) :
 
 (*** Slice Traces **)
 
-Record Slice (M: Model) (arv: Arrival_seq) : Type :=
+Record Slice (arv: Arrival_seq) : Type :=
   SL { slice_start : ModelFrame ;
        slice_end : ModelFrame :=
          SliceModelFrameUpdate arv slice_start ;
@@ -234,19 +234,19 @@ Record Slice (M: Model) (arv: Arrival_seq) : Type :=
          | _ => Error1 end ;
       }.
   
-Definition InitSlice (M: Model) (arv: Arrival_seq) : Slice M arv :=
+Definition InitSlice (M: Model) (arv: Arrival_seq) : Slice arv :=
   {| slice_start := InitModelFrame M |}.
 
 (* Scheduler trace, associating an arrival sequence and a sequence of
 slices *)
 Inductive SliceTrace (M: Model) (arv: Arrival_seq) :
-  list (Slice M arv) -> Prop :=
+  list (Slice arv) -> Prop :=
 | SliceTraceNil : SliceTrace M arv [InitSlice M arv]
 | SliceTraceCons : forall sl1 sl2 sls0 sls1 sls2 s,
     SliceTrace M arv sls1 ->
     sls1 = sls0 ++ [sl1] -> sls2 = sls1 ++ [sl2] ->
-    OK1 s = slice_complete M arv sl1 ->
-    s = slice_start M arv sl2 ->
+    OK1 s = slice_complete arv sl1 ->
+    s = slice_start arv sl2 ->
     SliceTrace M arv sls2.
 
 (************************************************************************)
@@ -257,12 +257,12 @@ Definition ModelTime_aux (x: RS1 ModelFrame) : time :=
   | _ => 0
   end.         
 
-Fixpoint end_seq_time (M: Model) (arv: Arrival_seq)
-         (sls: list (Slice M arv)) : time :=
+Fixpoint end_seq_time (arv: Arrival_seq)
+         (sls: list (Slice arv)) : time :=
   match sls with
   | nil => 0
-  | [x] => ModelTime_aux (slice_complete M arv x)
-  | _ :: xs => end_seq_time M arv xs end.
+  | [x] => ModelTime_aux (slice_complete arv x)
+  | _ :: xs => end_seq_time arv xs end.
 
 
 (*********************************************************************)
