@@ -279,7 +279,7 @@ Record TimeMod : Type := TMM {
   tmm_LastSlice : duration ;
 
 (* 3: next activation *)
-  tmm_NextAct : time ;                         
+  tmm_NextAct : duration ;                         
 }.                             
 
 
@@ -416,14 +416,16 @@ Record ModelFrame : Type := MF {
   (* computed *)
 (*  mod_LocalTime := LocalTime model_data ; *)
 
-  mod_NextAct := NextAct sched_state ;
+  MNextAct := NextAct sched_state ;
 
-  mod_SchedTime := SchedTime sched_state ;
+  LastSchedTime := SchedTime sched_state ;
 
-(*  CurrentTime :=  *)
+  NextSchedTime := SchedTime sched_state + MNextAct ;
+
+  ModelTime := LastSchedTime + SliceTime ;
 
   is_start_frame : bool :=
-    eqb mod_NextAct (mod_SchedTime + SliceTime) ;  
+    eqb MNextAct SliceTime ;  
   }.
 
 

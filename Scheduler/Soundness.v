@@ -180,7 +180,7 @@ Definition QI_asm (M: Model) (arv: Arrival_seq) :
   QI_in_simpl M arv (QI_start arv).
 *)
 
-
+(*
 Definition SchedState_correct1 (M: Model) (sst: SchedState) : Prop :=
   forall l: cluster_id, is_a_cluster sst l ->
   forall c: core_id, is_a_core_in_cluster sst c l ->                       
@@ -370,4 +370,5 @@ Lemma SlicePreserveSchedState (M: Model) (arv: Arrival_seq)
   let ost2 := slice_end_sched_state M arv sl in
   OK1 sst1 = ost2.
 Admitted.
+*)
 *)

@@ -315,13 +315,27 @@ Inductive SliceSeq (M: Model) (arv: Arrival_seq) :
 | SliceSeqCons : forall sl1 sl2 sls0 sls1 sls2 s,
     SliceSeq M arv sls1 ->
     sls1 = sls0 ++ [sl1] -> sls2 = sls1 ++ [sl2] ->
-    OK1 s = slice_end M arv sl1 ->
+    OK1 s = slice_complete M arv sl1 ->
     s = slice_start M arv sl2 ->
     SliceSeq M arv sls2.
 
+(************************************************************************)
+
+Definition ModelTime_aux (x: RS1 ModelFrame) : time :=
+  match x with
+  | OK _ _ _ y => ModelTime y
+  | _ => 0
+  end.         
+
+Fixpoint end_seq_time (M: Model) (arv: Arrival_seq)
+         (sls: list (Slice M arv)) : time :=
+  match sls with
+  | nil => 0
+  | [x] => ModelTime_aux (slice_complete M arv x)
+  | _ :: xs => end_seq_time M arv xs end.
 
 
-
+(*
 (* jobs arrived at t are queued at t+1.  Each slice starts (and ends)
    with a scheduler activation. The start state of a slice
    coincides with the end state of the previous slice (or with the
@@ -515,4 +529,5 @@ Definition no_QI_in : Arrival_seq -> time -> Prop :=
 Lemma QI_in_simpl (M: Model) (arv: Arrival_seq) :
   QI_in arv 0 -> QI_in arv (ModelTime (InitModelFrame M)).
   simpl; auto.  Qed.
+*)
 *)
