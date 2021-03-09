@@ -31,13 +31,50 @@ Definition SchedState_correct1 (sst: SchedState) : Prop :=
         HrPrior M sst l j2 j1 ->
         is_executing sst j2.
 
-Lemma StateUpdatePreserve_main1 (sstA sstB: SchedState) (md: ModelData) :
-  OK1 sstB = SchedStateUpdate_main sstA md ->
+Lemma H_uat_st_up_pr :
+  {{ SchedState_correct1 }} TM_update_activation_time
+                            {{ SchedState_correct1 }}.
+  unfold TM_update_activation_time.
+  unfold SchedState_correct1.
+Admitted.
+  
+(*    
+  unfold hoareTriple.
+  unfold SchedState_correct1.
+  intros.
+  remember (TM_update_activation_time s) as k1.
+  destruct k1.
+  intros.
+  specialize (H M).
+  unfold TM_update_activation_time in Heqk1.
+  remember s as s0.
+  destruct s0.
+*)  
+    
+
+Lemma H_StateUpdatePreserve (md: ModelData) :
+  {{ SchedState_correct1 }}
+  SchedStateUpdate_main md 
+  {{ SchedState_correct1 }}.
+  unfold SchedStateUpdate_main.
+  unfold SchedStateUpdate.
+  repeat (rewrite Seq_assoc).
+  eapply seq_comp.
+  2: { eapply H_uat_st_up_pr. }
+Admitted.
+
+Lemma StateUpdatePreserve_basic (sstA sstB: SchedState) (md: ModelData) :
+  OK1 sstB = SchedStateUpdate_main md sstA ->
   SchedState_correct1 sstA -> 
   SchedState_correct1 sstB.
 Proof.
-  unfold SchedStateUpdate_main.
   intros.
+  eapply (H_StateUpdatePreserve md) in H0.
+  rewrite <- H in H0; simpl.
+  eauto.
+Qed.  
+
+(*
   remember sstA as sst1. 
   destruct sstA as [tenv1 jenv1 cenv1 renv1 lenv1 t_mod1 mod10].
   rewrite Heqsst1 in H at 1.
@@ -50,7 +87,7 @@ Proof.
   rewrite Heqmd0 in H.
   unfold SchedStateUpdate in H.
 Admitted.
-    
+*)    
 
 Lemma StateUpdatePreserve_main : forall mf1 mf2,
       OK1 mf2 = ModelFrameUpdate mf1 ->
@@ -86,14 +123,14 @@ Lemma StateUpdatePreserve_main : forall mf1 mf2,
   rewrite <- Heqmod1 in H.
   rewrite <- Heqsch_st1 in H.
 
-  remember (SchedStateUpdate_main sch_st1 m_dt1) as mb_sch_st.
+  remember (SchedStateUpdate_main m_dt1 sch_st1) as mb_sch_st.
   destruct mb_sch_st.
   2: { inversion H. }
   inversion H.
   rewrite H4 in *.
   rewrite <- H3 in *.
 
-  eapply StateUpdatePreserve_main1; eauto.
+  eapply StateUpdatePreserve_basic; eauto.
   unfold OK1.
   destruct a.
   exact Heqmb_sch_st.

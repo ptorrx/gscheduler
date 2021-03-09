@@ -208,7 +208,7 @@ Definition preempt_condition (TP: TPSpec) (tenv: TEnv) (env: JEnv)
                 | Some yi => let w := DPrior_HEq TP tenv env l x x0
                              in match w with
                              | OK _ _ _ z =>      
-                                 OK1 (andb (orb (preemptible yi)
+                                 OK1 (andb (orb (defacto_preemptible yi)
                                                 (eqb rs 0)) z)
                              | _ => Error1 end        
    end end.
@@ -366,6 +366,11 @@ Definition SM_gen_schedule (TP: TPSpec) (LP: LockProtocol) :
                | _ => Error1
                end end. 
 
+Definition API_gen_schedule (MM: Model) : SM0 :=
+  let TP := model_task_pol MM
+  in let LP := model_lock_protocol MM            
+  in SM_gen_schedule TP LP.
+                 
 (***********************************************************************)
 
 (*******************************************************************)

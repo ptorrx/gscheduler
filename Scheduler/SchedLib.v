@@ -69,6 +69,11 @@ Definition AM_add_new_jobs (P: JPSpec) (arvs: arvs_type) : SM0 :=
   let ff := add_new_jobs P arvs 
   in SST_jenv_update ff. 
 
+Definition API_add_new_jobs (MM: Model) (MD: ModelData) : SM0 :=
+  let P := model_job_pol MM
+  in let arvs := job_arrivals MD 
+  in AM_add_new_jobs P arvs. 
+
 
 (***** Adding preemptive sections *************************************)
 
@@ -84,6 +89,10 @@ Definition map_add_preempt_secs (acts: acts_type) (sst: SchedState) :
 Definition AM_add_preempt_secs (acts: acts_type) : SM0 :=
    SST_jenv_update (map_add_preempt_secs acts).
 
+Definition API_add_preempt_secs (MD: ModelData) : SM0 :=
+  let acts := act_arrivals MD
+  in AM_add_preempt_secs acts.                         
+
 
 (***** Preempt out-of-budget jobs (for RR) ****************************)
 
@@ -98,7 +107,12 @@ Definition QM_preempt_out_of_budget (JP: JPSpec) (cs: list core_id)
                     : SM0 :=
   SST_jenv_cenv_update (budget_based_update JP cs).
 
+Definition API_preempt_out_of_budget (MM: Model) : SM0 :=
+  let JP := model_job_pol MM
+  in let cs := model_cores MM
+  in QM_preempt_out_of_budget JP cs.                   
 
+  
 (******** TDMA budget manager ***************************************)
 (*
   updares the TDMA task budgets. 
@@ -150,16 +164,21 @@ Definition LM_add_lock_reqs (larvs: larvs_type) : SM0 :=
                 (ILM_update_core_rec_service larvs t (tmm_LastSlice x6) x3)
                                                  x4 x5 x6 x7) end. 
 
+Definition API_add_lock_reqs (MD: ModelData) : SM0 :=
+  let larvs := res_int_arrivals MD
+  in LM_add_lock_reqs larvs.                              
+
 
 (****** Update service ********************************************)
 
 (* 2. update received service in Job_info, following the update in
    Core_info *)
-Definition QM_update_service (cs: list core_id) : SM0 :=
+Definition QM_update_service (* cs: list core_id *) : SM0 :=
   fun sst => match sst with
              | SST x1 env0 cenv x4 x5 x6 x7 =>
-               let env := (fold_update_job_rec_service env0 cenv cs) in 
-               Ret0 (SST x1 env cenv x4 x5 x6 x7) end. 
+               let cs := map fst cenv 
+               in let env := (fold_update_job_rec_service env0 cenv cs) 
+               in Ret0 (SST x1 env cenv x4 x5 x6 x7) end. 
 
 
 (**** Delete completed jobs ****************************************)
@@ -189,23 +208,29 @@ Definition LM_release_locks (larvs: larvs_type) : SM0 :=
                           rs larvs x2 x4 (prev_time sst) in 
            Ret0 (SST x1 x2 x3 renv1 x5 x6 x7) end. 
 
+Definition API_release_locks (MD: ModelData) : SM0 :=
+  let larvs := res_int_arrivals MD
+  in LM_release_locks larvs.                              
+
 
 (***** Preempt completed ******************************************)
 
 (* preempt completed jobs *)
-Definition QM_preempt_completed (cs: list core_id) : SM0 :=
+Definition QM_preempt_completed (* cs: list core_id *) : SM0 :=
   fun sst => match sst with
-       | SST x1 x2 x3 x4 x5 x6 x7 =>
-         Ret0 (SST x1 x2 (IQM_preempt_comp x2 x3 cs) x4 x5 x6 x7) end. 
+      | SST x1 x2 x3 x4 x5 x6 x7 =>
+         let cs := map fst x3        
+         in Ret0 (SST x1 x2 (IQM_preempt_comp x2 x3 cs) x4 x5 x6 x7) end. 
 
 
 (***** Preempt blocked *******************************************)
 
 (* preempt blocked jobs *)
-Definition QM_preempt_blocked (cs: list core_id) : SM0 :=
+Definition QM_preempt_blocked (* cs: list core_id *) : SM0 :=
   fun sst => match sst with
-       | SST x1 x2 x3 x4 x5 x6 x7 =>
-         Ret0 (SST x1 x2 (IQM_preempt_blocked x2 x3 cs) x4 x5 x6 x7) end. 
+      | SST x1 x2 x3 x4 x5 x6 x7 =>
+        let cs := map fst x3         
+        in Ret0 (SST x1 x2 (IQM_preempt_blocked x2 x3 cs) x4 x5 x6 x7) end. 
 
 (***** Lock info update **********************************************)
 
@@ -223,7 +248,10 @@ Definition LMI_lock_prot_update (LP: LockProtocol) (sst: SchedState) :
 
 Definition LM_lock_prot_update (LP: LockProtocol) : SM0 :=
   SST_jenv_update (LMI_lock_prot_update LP).
- 
+
+Definition API_lock_prot_update (MM: Model) : SM0 :=
+  let LP := model_lock_protocol MM
+  in LM_lock_prot_update LP.                              
 
 (*********** Queueing phase (computation of budgets and priorities) *****)
 
@@ -231,10 +259,11 @@ Definition LM_lock_prot_update (LP: LockProtocol) : SM0 :=
 
 
 (* updates the job remaining budget in the currently executing jobs)*)
-Definition QM_update_rem_budget (cs: list core_id) : SM0 :=
+Definition QM_update_rem_budget (* cs: list core_id *) : SM0 :=
   fun sst => match sst with
              | SST x1 x2 x3 x4 x5 x6 x7 =>
-               Ret0 (SST x1 (IQM_update_rem_budget cs (tmm_LastSlice x6) x2
+               let cs := map fst x3 
+               in Ret0 (SST x1 (IQM_update_rem_budget cs (tmm_LastSlice x6) x2
                                 (currently_executing sst))
                     x3 x4 x5 x6 x7) end. 
 
@@ -247,6 +276,9 @@ Definition QM_update_job_priorities (JP: JPSpec) : SM0 :=
          Ret0 (SST x1 (map_update_job_priority JP x2 (tmm_SchedTime x6))
                    x3 x4 x5 x6 x7) end. 
 
+Definition API_update_job_priorities (MM: Model) : SM0 :=
+  let JP := model_job_pol MM
+  in QM_update_job_priorities JP.            
 
 (**** Migration manager **********************************************)
 (* not integrated *)

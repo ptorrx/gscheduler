@@ -14,39 +14,39 @@ Require Import FuncSpec.
 
 Import ListNotations.
 
-Definition Arrival_Manager (P: JPSpec) (arvs: arvs_type) (acts: acts_type)
+Definition Arrival_Manager (MM: Model) (MD: ModelData)
            (t: time) : SM0 :=
   (TM_update_time t)
-    >> (AM_add_new_jobs P arvs)
-    >> (AM_add_preempt_secs acts).
+    >> (API_add_new_jobs MM MD)
+    >> (API_add_preempt_secs MD).
 
-Definition Lock_Manager (larvs: larvs_type) : SM0 :=
-  (LM_add_lock_reqs larvs)
-  >> (LM_release_locks larvs).
+Definition Lock_Manager (MD: ModelData) : SM0 :=
+  (API_add_lock_reqs MD)
+  >> (API_release_locks MD).
 
 Definition TDMA_Manager : SM0 :=  
   AM_update_task_rem_budget
   >> AM_switch_act_tasks.
 
-Definition RR_Manager (JP: JPSpec) (cs: list core_id) : SM0 :=  
-  (QM_update_rem_budget cs)
-  >> (QM_preempt_out_of_budget JP cs).
+Definition RR_Manager (MM: Model) : SM0 :=  
+  QM_update_rem_budget
+  >> (API_preempt_out_of_budget MM).
 
-Definition SchedStateUpdate
-           (P: TPSpec) (JP: JPSpec) (LP: LockProtocol)
+Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) : SM0 :=
+(*           (P: TPSpec) (JP: JPSpec) (LP: LockProtocol)
            (cs: list core_id) (rs: list res_id) (t: time) 
-           (arvs: arvs_type) (larvs: larvs_type) (acts: acts_type) : SM0 :=
-  (Arrival_Manager JP arvs acts t)
-  >> (Lock_Manager larvs)
+           (arvs: arvs_type) (larvs: larvs_type) (acts: acts_type) : SM0 := *)
+  (Arrival_Manager MM MD t)
+  >> (Lock_Manager MD)
   >> TDMA_Manager
-  >> (RR_Manager JP cs)
-  >> (QM_update_service cs)
-  >> (QM_preempt_completed cs)
+  >> (RR_Manager MM)
+  >> (QM_update_service)
+  >> (QM_preempt_completed)
   >> QM_delete_completed
-  >> (QM_update_job_priorities JP)
+  >> (API_update_job_priorities MM)
   >> LM_update_lock_info
-  >> (LM_lock_prot_update LP) 
-  >> (SM_gen_schedule P LP)
+  >> (API_lock_prot_update MM) 
+  >> (API_gen_schedule MM)
   >> TM_update_activation_time.
 
 
@@ -117,18 +117,20 @@ Fixpoint intv_update_ModelData (arv: Arrival_seq) (t d: time)
 
 (******** State Update ************************************************)
 
-Definition SchedStateUpdate_main (sst: SchedState) (md: ModelData) :
+Definition SchedStateUpdate_main (md: ModelData) (sst: SchedState) :
      RS1 SchedState :=
   let M := model sst
   in let t := SchedTime sst               
   in let d := NextAct sst
   in let nt := t + d
-  in match (M, md) with
+  in SchedStateUpdate M md nt sst.                       
+(*  in match (M, md) with
   | (MM le te re ar ac sp lp mp, MD jobs reqs acts) =>         
          let rs := map fst re
          in SchedStateUpdate (task_pol sp) (job_pol sp)
                           lp (arch_core_list ar)
                           rs nt jobs reqs acts sst end.                
+*)
 
 Definition ModelFrameUpdate (F: ModelFrame) :
          RS1 ModelFrame :=
@@ -136,7 +138,7 @@ Definition ModelFrameUpdate (F: ModelFrame) :
   | MF md sst d =>
     match (model sst) with
     | MM le te re ar ac sp lp mp =>   
-      let nscs := SchedStateUpdate_main sst md   
+      let nscs := SchedStateUpdate_main md sst  
       in match nscs with
       | OK _ _ _ scs => OK1 (MF (MD nil nil nil) scs 0) 
       | _ => Error _ _ None

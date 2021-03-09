@@ -34,7 +34,7 @@ Definition is_preemptible (sst: SchedState) (j: job_id) : Prop :=
 Definition is_preemptible_gen (sst: SchedState) (j: job_id) : Prop :=
   forall x: Job_info, findE (job_env sst) j = Some x ->
   forall c: Core_info, ci_job c = Some j ->                     
-                      preemptible x = true \/
+                      defacto_preemptible x = true \/
                       just_scheduled c = true.
 
 Definition is_a_core (sst: SchedState) (c: core_id) : Prop :=
