@@ -481,22 +481,144 @@ Lemma Seq_assoc {S A B C: Type} : forall (v1: SM S A)
   destruct (v1 x); auto.
 Qed.  
   
-(* Hoare logic *)
+(* Hoare logic (weak) *)
+
+Definition HoareTripleF {S A : Type} (P : S -> Prop)
+           (m : SM S A) (Q : A -> S -> Prop) : Prop :=
+  forall s, P s -> match m s with
+    | OK _ _ a s' => Q a s'
+    | Error _ _ _ => True
+    end.
+
+Definition HoareTriple {S A : Type} (P : S -> Prop)
+           (m : SM S A) (Q : S -> Prop) : Prop :=
+  forall s, P s -> match m s with
+    | OK _ _ _ s' => Q s'
+    | Error _ _ _ => True
+    end.
+
+Notation "{{{ P }}} m {{{ Q }}}" := (HoareTriple P m Q)
+  (at level 90, format "'[' '[' {{{  P  }}}  ']' '/  ' '[' m ']' '['  {{{  Q  }}} ']' ']'") : state_scope.
+
+
+Definition Wkst_precF {S A : Type} (P : A -> S -> Prop)
+           (m : SM S A) :=
+  fun s => match m s with OK _ _ a s' => P a s' |
+                       Error _ _ _ => True end.  
+
+Definition Wkst_prec {S A : Type} (P : S -> Prop)
+           (m : SM S A) :=
+  fun s => match m s with OK _ _ _ s' => P s' |
+                       Error _ _ _ => True end.
+
+Lemma Wkst_prec_is_prec {S A : Type} (P : S -> Prop)
+      (m : SM S A) :
+  {{{ Wkst_prec P m }}} m {{{ P }}}.
+Proof.
+  unfold Wkst_prec.
+  congruence.
+Qed.
+
+Lemma Wkst_prec_is_wkst
+  (S A : Type) (P Q : S -> Prop) (m : SM S A) :
+  {{{ Q }}} m {{{ P }}} -> forall s, Q s -> (Wkst_prec P m) s.
+Proof.
+trivial.
+Qed.
+
+
+Require Import Specif.
+
+Definition Stst_post {S A : Type} (P : S -> Prop)
+           (m : SM S A) :=
+  fun s => sig (fun s' => P s' /\ match m s' with
+                                   | OK _ _ _ s'' => s'' = s
+                                   | Error _ _ _ => False end).
+
+Lemma Stst_post_is_post {S A : Type} (P : S -> Prop)
+      (m : SM S A) :
+  forall s, P s -> match m s with
+                   | OK _ _ _ s' => (Stst_post P m) s'
+                   | Error _ _ _ => True end.
+  intros.
+  unfold Stst_post.
+  remember (m s) as k1.
+  destruct k1.
+  econstructor.
+  econstructor.
+  exact H.
+  rewrite <- Heqk1; auto.
+  auto.
+Qed.
+
+Lemma Stst_prec_is_stst
+  (S A : Type) (P Q : S -> Prop) (m : SM S A) :
+  {{{ P }}} m {{{ Q }}} -> forall s, (Stst_post P m) s -> Q s.
+Proof.
+  unfold HoareTriple.
+  unfold Stst_post.
+  intros.
+  destruct X.
+  destruct a.
+  eapply H in H0.
+  destruct (m x).
+  subst; auto.
+  intuition.
+Qed.
+
+
+Lemma Hoare_seq_comp (S A B: Type) (P1 P2 P3: S -> Prop)
+      (m1 : SM S A) (m2: SM S B) :
+      {{{ P1 }}} m1 {{{ P2 }}} -> {{{ P2 }}} m2 {{{ P3 }}} ->
+      {{{ P1 }}} (m1 >> m2) {{{ P3 }}}.
+  unfold HoareTriple.
+  unfold Seq.
+  intros.
+  eapply (H s) in H1.
+  destruct (m1 s) as [a1 s1 H1 | _].
+  eapply (H0 s1) in H1; auto.
+  auto.
+Qed.  
+  
+Lemma Hoare_pre_or (S A: Type) (P1 P2 Q: S -> Prop)
+      (m : SM S A) :
+      {{{ P1 }}} m {{{ Q }}} -> {{{ P2 }}} m {{{ Q }}} ->
+      {{{ fun s => P1 s \/ P2 s }}} m {{{ Q }}}.
+  unfold HoareTriple.
+  intros.
+  destruct H1.
+  eapply H in H1; auto.
+  eapply H0 in H1; auto.
+Qed.
+
+Lemma Hoare_post_and (S A: Type) (P1 P2 Q: S -> Prop)
+      (m : SM S A) :
+      {{{ Q }}} m {{{ P1 }}} -> {{{ Q }}} m {{{ P2 }}} ->
+      {{{ Q }}} m {{{ fun s => P1 s /\ P2 s }}}.
+  unfold HoareTriple.
+  intros.
+  generalize H1; intro.
+  eapply H in H1.
+  eapply H0 in H2.
+  destruct (m s); auto.
+Qed.
+
+
+(* Hoare logic (strong) *)
 
 Definition hoareTripleF {S A : Type} (P : S -> Prop)
            (m : SM S A) (Q : A -> S -> Prop) : Prop :=
   forall s, P s -> match m s with
     | OK _ _ a s' => Q a s'
-    | Error _ _ _ => False
+    | Error _ _ _ => False 
     end.
 
 Definition hoareTriple {S A : Type} (P : S -> Prop)
            (m : SM S A) (Q : S -> Prop) : Prop :=
   forall s, P s -> match m s with
     | OK _ _ _ s' => Q s'
-    | Error _ _ _ => False
+    | Error _ _ _ => False 
     end.
-
 
 Notation "{{ P }} m {{ Q }}" := (hoareTriple P m Q)
   (at level 90, format "'[' '[' {{  P  }}  ']' '/  ' '[' m ']' '['  {{  Q  }} ']' ']'") : state_scope.
@@ -504,19 +626,20 @@ Notation "{{ P }} m {{ Q }}" := (hoareTriple P m Q)
 
 Definition wkst_precF {S A : Type} (P : A -> S -> Prop)
            (m : SM S A) :=
-  fun s => match m s with OK _ _ a s' => P a s' | Error _ _ _ => False end.
+  fun s => match m s with OK _ _ a s' => P a s' |
+                       Error _ _ _ => False end.  
 
 Definition wkst_prec {S A : Type} (P : S -> Prop)
            (m : SM S A) :=
-  fun s => match m s with OK _ _ _ s' => P s' | Error _ _ _ => False end.
-
+  fun s => match m s with OK _ _ _ s' => P s' |
+                     Error _ _ _ => False end. 
 
 Lemma wkst_prec_is_prec {S A : Type} (P : S -> Prop)
       (m : SM S A) :
   {{ wkst_prec P m }} m {{ P }}.
 Proof.
-unfold wkst_prec.
-congruence.
+  unfold wkst_prec.
+  congruence.
 Qed.
 
 Lemma wkst_prec_is_wkst
@@ -526,19 +649,19 @@ Proof.
 trivial.
 Qed.
 
-Require Import Specif.
 
 Definition stst_post {S A : Type} (P : S -> Prop)
            (m : SM S A) :=
   fun s => sig (fun s' => P s' /\ match m s' with
                                    | OK _ _ _ s'' => s'' = s
-                                   | Error _ _ _ => True end).
+                                   | Error _ _ _ => True end). 
+
 
 Lemma stst_post_is_post {S A : Type} (P : S -> Prop)
       (m : SM S A) :
   forall s, P s -> match m s with
                    | OK _ _ _ s' => (stst_post P m) s'
-                   | Error _ _ _ => True end.
+                   | Error _ _ _ => True end. 
   intros.
   unfold stst_post.
   remember (m s) as k1.
@@ -549,6 +672,7 @@ Lemma stst_post_is_post {S A : Type} (P : S -> Prop)
   rewrite <- Heqk1; auto.
   auto.
 Qed.  
+
 
 Lemma stst_prec_is_stst
   (S A : Type) (P Q : S -> Prop) (m : SM S A) :

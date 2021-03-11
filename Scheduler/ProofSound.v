@@ -31,35 +31,49 @@ Definition SchedState_correct1 (sst: SchedState) : Prop :=
         HrPrior M sst l j2 j1 ->
         is_executing sst j2.
 
-Lemma H_uat_st_up_pr :
-  {{ SchedState_correct1 }} TM_update_activation_time
-                            {{ SchedState_correct1 }}.
-  unfold TM_update_activation_time.
+(* x7 *)
+Lemma H_abs1 : forall tenv env cenv renv lenv tm0 mm,
+    let sst0 := SST tenv env cenv renv lenv tm0 mm
+    in SchedState_correct1 sst0 ->
+       forall tm1,
+         let sst1 := SST tenv env cenv renv lenv tm1 mm
+         in SchedState_correct1 sst1.
   unfold SchedState_correct1.
-Admitted.
-  
-(*    
-  unfold hoareTriple.
-  unfold SchedState_correct1.
+  unfold is_executing.
+  unfold executing.
   intros.
+  simpl in *.
+  specialize (H M H0 l H1 c H2 j1 H3 H4 H5 j2 H6 H7 H8 H9).
+  auto.
+Qed.  
+  
+  
+
+Lemma H_uat_st_up_pr :
+  {{{ SchedState_correct1 }}} TM_update_activation_time
+                            {{{ SchedState_correct1 }}}.
+  unfold HoareTriple. 
+  intros.  
   remember (TM_update_activation_time s) as k1.
   destruct k1.
-  intros.
-  specialize (H M).
   unfold TM_update_activation_time in Heqk1.
-  remember s as s0.
-  destruct s0.
-*)  
-    
+  destruct s; simpl in *.
+  destruct time_mod; simpl in *.
+  unfold Ret0 in Heqk1.
+  inversion Heqk1; subst.
+  eapply H_abs1; eauto.
+  auto.
+Qed.    
 
 Lemma H_StateUpdatePreserve (md: ModelData) :
-  {{ SchedState_correct1 }}
+  {{{ SchedState_correct1 }}}
   SchedStateUpdate_main md 
-  {{ SchedState_correct1 }}.
+  {{{ SchedState_correct1 }}}.
   unfold SchedStateUpdate_main.
   unfold SchedStateUpdate.
-  repeat (rewrite Seq_assoc).
-  eapply seq_comp.
+  simpl.
+(*  rewrite Seq_assoc. *)
+  eapply Hoare_seq_comp.
   2: { eapply H_uat_st_up_pr. }
 Admitted.
 
