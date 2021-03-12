@@ -14,40 +14,41 @@ Require Import FuncSpec.
 
 Import ListNotations.
 
-Definition Arrival_Manager (MM: Model) (MD: ModelData)
-           (t: time) : SM0 :=
-  (TM_update_time t)
-    >> (API_add_new_jobs MM MD)
-    >> (API_add_preempt_secs MD).
+Definition Arrival_Manager (M: Model) (MD: ModelData)
+           (t: time) : SM0 M :=
+  (TM_update_time M t)
+    >> (API_add_new_jobs M MD)
+    >> (API_add_preempt_secs M MD).
 
-Definition Lock_Manager (MD: ModelData) : SM0 :=
-  (API_add_lock_reqs MD)
-  >> (API_release_locks MD).
+Definition Lock_Manager (M: Model) (MD: ModelData) : SM0 M :=
+  API_add_lock_reqs M MD
+  >> API_release_locks M MD.
 
-Definition TDMA_Manager : SM0 :=  
-  AM_update_task_rem_budget
-  >> AM_switch_act_tasks.
+Definition TDMA_Manager (M: Model) : SM0 M :=  
+  AM_update_task_rem_budget M
+  >> AM_switch_act_tasks M.
 
-Definition RR_Manager (MM: Model) : SM0 :=  
-  QM_update_rem_budget
-  >> (API_preempt_out_of_budget MM).
+Definition RR_Manager (M: Model) : SM0 M :=  
+  QM_update_rem_budget M
+  >> API_preempt_out_of_budget M.
 
-Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) : SM0 :=
+Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) :
+  SM0 MM :=
 (*           (P: TPSpec) (JP: JPSpec) (LP: LockProtocol)
            (cs: list core_id) (rs: list res_id) (t: time) 
            (arvs: arvs_type) (larvs: larvs_type) (acts: acts_type) : SM0 := *)
   (Arrival_Manager MM MD t)
-  >> (Lock_Manager MD)
-  >> TDMA_Manager
+  >> (Lock_Manager MM MD)
+  >> TDMA_Manager MM
   >> (RR_Manager MM)
-  >> (QM_update_service)
-  >> (QM_preempt_completed)
-  >> QM_delete_completed
-  >> (API_update_job_priorities MM)
-  >> LM_update_lock_info
+  >> (QM_update_service MM)
+  >> (QM_preempt_completed MM)
+  >> QM_delete_completed MM
+  >> (QM_update_job_priorities MM)
+  >> LM_update_lock_info MM
   >> (API_lock_prot_update MM) 
-  >> (API_gen_schedule MM)
-  >> TM_update_activation_time.
+  >> (SM_gen_schedule MM)
+  >> TM_update_activation_time MM.
 
 
 (**********************************************************************)
@@ -116,14 +117,15 @@ Fixpoint intv_update_ModelData (arv: Arrival_seq) (t d: time)
            
 
 (******** State Update ************************************************)
-
-Definition SchedStateUpdate_main (md: ModelData) (sst: SchedState) :
-     RS1 SchedState :=
-  let M := model sst
-  in let t := SchedTime sst               
-  in let d := NextAct sst
+(*
+Definition SchedStateUpdate_main (M: Model)
+           (md: ModelData) (sst: SchedState M) :
+     RS1 (SchedState M) :=
+  let t := SchedTime M sst               
+  in let d := NextAct M sst
   in let nt := t + d
   in SchedStateUpdate M md nt sst.                       
+*)
 (*  in match (M, md) with
   | (MM le te re ar ac sp lp mp, MD jobs reqs acts) =>         
          let rs := map fst re
@@ -132,15 +134,15 @@ Definition SchedStateUpdate_main (md: ModelData) (sst: SchedState) :
                           rs nt jobs reqs acts sst end.                
 *)
 
-Definition ModelFrameUpdate (F: ModelFrame) :
-         RS1 ModelFrame :=
+Definition ModelFrameUpdate (M: Model) (F: ModelFrame M) :
+         RS1 (ModelFrame M) :=
   match F with
-  | MF md sst d =>
-    match (model sst) with
+  | MF _ md sst d =>
+    match M with
     | MM le te re ar ac sp lp mp =>   
-      let nscs := SchedStateUpdate_main md sst  
+      let nscs := SchedStateUpdate M md d sst 
       in match nscs with
-      | OK _ _ _ scs => OK1 (MF (MD nil nil nil) scs 0) 
+      | OK _ _ _ scs => OK1 (MF M (MD nil nil nil) scs 0) 
       | _ => Error _ _ None
       end end end.
 
@@ -164,107 +166,109 @@ Definition InitCoreEnv (M: Model) := map (fun x =>
 Definition InitTimeMod (M: Model) : TimeMod :=
   TMM 0 0 (model_activation_pol M (InitCoreEnv M) nil 0).
 
-Definition PreInitSchedState (M: Model) : SchedState :=
+Definition PreInitSchedState (M: Model) : SchedState M :=
   {| task_env := mapE init_Task_info (model_task_env M) ;
      job_env := nil ;
      core_env := InitCoreEnv M ;
      res_env := mapE init_Res_info (model_resource_env M) ;
      cluster_env := mapE init_Cluster_info (model_cluster_env M) ;
-     time_mod := InitTimeMod M ;
-     model := M ; |}.
+     time_mod := InitTimeMod M |}.
 
 Definition InitModelData : ModelData := MD nil nil nil.
 
-Definition InitSchedState (M: Model) : SchedState :=
-  MODEL_init_task_policy (PreInitSchedState M).
+Definition InitSchedState (M: Model) : SchedState M :=
+  MODEL_init_task_policy M (PreInitSchedState M).
 
-Definition GenInitModelFrame (sst: SchedState) : ModelFrame :=
+Definition GenInitModelFrame (M: Model) (sst: SchedState M) :
+  ModelFrame M :=
      {| model_data := InitModelData ;
         sched_state := sst ;
         SliceTime := 0 |}.
 
-Definition InitModelFrame (M: Model) : ModelFrame :=
-  GenInitModelFrame (InitSchedState M).
+Definition InitModelFrame (M: Model) : ModelFrame M :=
+  GenInitModelFrame M (InitSchedState M).
 
 (**** Traces **********************************************************)
 (*** Model Frame Traces **)
 
-Definition SliceModelFrameUpdate (arv: Arrival_seq)
-           (mf: ModelFrame) : ModelFrame := 
-  let t := SchedTime (sched_state mf)
-  in let d := NextAct (sched_state mf)
-     in MF (intv_update_ModelData arv t d (model_data mf)) (sched_state mf) 0.
+Definition SliceModelFrameUpdate (M: Model) (arv: Arrival_seq)
+           (mf: ModelFrame M) : ModelFrame M := 
+  let t := SchedTime M (sched_state M mf)
+  in let d := NextAct M (sched_state M mf)
+     in MF M (intv_update_ModelData arv t d (model_data M mf))
+           (sched_state M mf) 0.
 
-Definition EndSliceModelFrame (arv: Arrival_seq) (mf: ModelFrame) :
-  RS1 ModelFrame :=
-  let mf1 := SliceModelFrameUpdate arv mf
-  in ModelFrameUpdate mf1.                                 
+Definition EndSliceModelFrame (M: Model) (arv: Arrival_seq)
+           (mf: ModelFrame M) :
+  RS1 (ModelFrame M) :=
+  let mf1 := SliceModelFrameUpdate M arv mf
+  in ModelFrameUpdate M mf1.                                 
 
 (* Scheduler trace, associating an arrival sequence and a sequence of
 model frames *)
 Inductive ModelFrameTrace (M: Model) (arv: Arrival_seq) :
-  forall (mf: ModelFrame), Type := 
+  forall (mf: ModelFrame M), Type := 
 | MFTraceF : ModelFrameTrace M arv (InitModelFrame M)
 | MFTraceN : forall mf, ModelFrameTrace M arv mf ->
-                      forall mf1, OK1 mf1 = EndSliceModelFrame arv mf ->
+                      forall mf1, OK1 mf1 = EndSliceModelFrame M arv mf ->
                       ModelFrameTrace M arv mf1.                      
 
 (*** Slice Traces **)
 
-Record Slice (arv: Arrival_seq) : Type :=
-  SL { slice_start : ModelFrame ;
-       slice_end : ModelFrame :=
-         SliceModelFrameUpdate arv slice_start ;
-       slice_complete : RS1 ModelFrame :=
-         EndSliceModelFrame arv slice_start ;
+Record Slice (M: Model) (arv: Arrival_seq) : Type :=
+  SL { slice_start : ModelFrame M ;
+       slice_end : ModelFrame M :=
+         SliceModelFrameUpdate M arv slice_start ;
+       slice_complete : RS1 (ModelFrame M) :=
+         EndSliceModelFrame M arv slice_start ;
 
        slice_ok : bool := match slice_complete with
                           | OK _ _ _ _ => true
                           | _ => false end ;
-       slice_sched_state : SchedState := sched_state slice_start ;
+       slice_sched_state : SchedState M := sched_state M slice_start ;
        slice_model_data : ModelData :=
-         model_data slice_end ;         
+         model_data M slice_end ;         
        
-       slice_start_time : time := SchedTime slice_sched_state ;
-       slice_length : time := NextAct slice_sched_state ;
+       slice_start_time : time := SchedTime M slice_sched_state ;
+       slice_length : time := NextAct M slice_sched_state ;
        
        slice_end_time : time := slice_start_time + slice_length ;
        
-       slice_end_sched_state : RS1 SchedState :=
+       slice_end_sched_state : RS1 (SchedState M) :=
          match slice_complete with
-         | OK _ _ _ s => OK1 (sched_state s)
+         | OK _ _ _ s => OK1 (sched_state M s)
          | _ => Error1 end ;
       }.
   
-Definition InitSlice (M: Model) (arv: Arrival_seq) : Slice arv :=
+Definition InitSlice (M: Model) (arv: Arrival_seq) : Slice M arv :=
   {| slice_start := InitModelFrame M |}.
 
 (* Scheduler trace, associating an arrival sequence and a sequence of
 slices *)
 Inductive SliceTrace (M: Model) (arv: Arrival_seq) :
-  list (Slice arv) -> Prop :=
+  list (Slice M arv) -> Prop :=
 | SliceTraceNil : SliceTrace M arv [InitSlice M arv]
 | SliceTraceCons : forall sl1 sl2 sls0 sls1 sls2 s,
     SliceTrace M arv sls1 ->
     sls1 = sls0 ++ [sl1] -> sls2 = sls1 ++ [sl2] ->
-    OK1 s = slice_complete arv sl1 ->
-    s = slice_start arv sl2 ->
+    OK1 s = slice_complete M arv sl1 ->
+    s = slice_start M arv sl2 ->
     SliceTrace M arv sls2.
 
 (************************************************************************)
 
-Definition ModelTime_aux (x: RS1 ModelFrame) : time :=
+Definition ModelTime_aux (M: Model) (x: RS1 (ModelFrame M)) : time :=
   match x with
-  | OK _ _ _ y => ModelTime y
+  | OK _ _ _ y => ModelTime M y
   | _ => 0
   end.         
 
-Fixpoint end_seq_time (arv: Arrival_seq)
-         (sls: list (Slice arv)) : time :=
+Fixpoint end_seq_time (M: Model) (arv: Arrival_seq)
+         (sls: list (Slice M arv)) : time :=
   match sls with
   | nil => 0
-  | [x] => ModelTime_aux (slice_complete arv x)
-  | _ :: xs => end_seq_time arv xs end.
+  | [x] => ModelTime_aux M (slice_complete M arv x)
+  | _ :: xs => end_seq_time M arv xs end.
 
 
 (*********************************************************************)
@@ -284,8 +288,9 @@ Definition unit_update_RModelData (arv: Arrival_seq) (t: time)
     MD (js ++ [jobs_in arv t]) (rs ++ [res_int_in arv t])
        (cs ++ [act_in arv t]) end.
 
-Definition SliceC (arv: Arrival_seq) (mf1 mf2: ModelFrame) : Prop :=
-   OK1 mf2 = EndSliceModelFrame arv mf1.
+Definition SliceC (M: Model) (arv: Arrival_seq)
+           (mf1 mf2: ModelFrame M) : Prop :=
+   OK1 mf2 = EndSliceModelFrame M arv mf1.
 
 
 (*

@@ -285,7 +285,7 @@ Record TimeMod : Type := TMM {
 
 (** SCHEDULER STATE *)
 (* scheduler state type; updated at scheduler activation time *)
-Record SchedState : Type := SST {
+Record SchedState (model : Model) : Type := SST {
 (* 1: task environment *)                                
   task_env : TEnv ; 
 
@@ -305,7 +305,7 @@ Record SchedState : Type := SST {
   time_mod : TimeMod ;   
 
 (* 7: model *)
-  model : Model ;   
+(*  model : Model ;   *)
   
 (* DERIVED *)
   SchedTime := tmm_SchedTime time_mod ;
@@ -375,22 +375,22 @@ Record ModelData : Type := MD {
 
 (** ABSTRACT SYSTEM STATE *)
 (* updated at each time unit *)
-Record ModelFrame : Type := MF {
+Record ModelFrame (MM: Model) : Type := MF {
   (* 1: system time *)                                         
-  model_data : ModelData ;
+  model_data : ModelData ; 
 
   (* 2: scheduler state *)
-  sched_state : SchedState ;
+  sched_state : SchedState MM ;
 
   (* 3: point in time realtive to the slice start *)
   SliceTime : duration ; 
 
   (* computed *)
-  MNextAct := NextAct sched_state ;
+  MNextAct := NextAct MM sched_state ;
 
-  LastSchedTime := SchedTime sched_state ;
+  LastSchedTime := SchedTime MM sched_state ;
 
-  NextSchedTime := SchedTime sched_state + MNextAct ;
+  NextSchedTime := SchedTime MM sched_state + MNextAct ;
 
   ModelTime := LastSchedTime + SliceTime ;
 
@@ -400,67 +400,74 @@ Record ModelFrame : Type := MF {
 
 (*********************************************************************)
 
-Definition RS0 := RS SchedState unit.
-Definition OK0 (s: SchedState) := OK SchedState unit tt s. 
-Definition Ret0 : SM SchedState unit := fun x => OK SchedState unit tt x.
-Definition Error0 : RS SchedState unit := Error SchedState unit None.
-Definition Lift0 (f: SchedState -> SchedState) :
-  SM SchedState unit := fun x => OK SchedState unit tt (f x).
+Definition RS0 (MM: Model) := RS (SchedState MM) unit.
+Definition OK0 (MM: Model) (s: SchedState MM) := OK (SchedState MM) unit tt s. 
+Definition Ret0 (MM: Model) : SM (SchedState MM) unit :=
+  fun x => OK (SchedState MM) unit tt x.
+Definition Error0 (MM: Model) : RS (SchedState MM) unit :=
+  Error (SchedState MM) unit None.
+Definition Lift0 (MM: Model) (f: SchedState MM -> SchedState MM) :
+  SM (SchedState MM) unit := fun x => OK (SchedState MM) unit tt (f x).
 
-Definition SM0 := SchedState -> RS SchedState unit.
+Definition SM0 (MM: Model) := SchedState MM -> RS (SchedState MM) unit.
 
 Notation "A >>> B" := (Seq (Lift0 A) B)
                         (at level 42, left associativity).
 
-Definition SST_tenv_update (ff: SchedState -> RS1 TEnv) : SM0 :=
+Definition SST_tenv_update (M: Model)
+           (ff: SchedState M -> RS1 TEnv) : SM0 M :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 =>
+             | SST _ x1 x2 x3 x4 x5 x6 =>
                let menv := ff sst 
                in match menv with
-                  | OK _ _ _ tenv => Ret0 (SST tenv x2 x3 x4 x5 x6 x7)
-                  | Error1 => Error0 end end. 
+                  | OK _ _ _ tenv => Ret0 M (SST M tenv x2 x3 x4 x5 x6)
+                  | Error1 => Error0 M end end. 
 
-Definition SST_jenv_update (ff: SchedState -> RS1 JEnv) : SM0 :=
+Definition SST_jenv_update (M: Model)
+           (ff: SchedState M -> RS1 JEnv) : SM0 M :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 =>
+             | SST _ x1 x2 x3 x4 x5 x6 =>
                let menv := ff sst 
                in match menv with
-                  | OK _ _ _ jenv => Ret0 (SST x1 jenv x3 x4 x5 x6 x7)
-                  | Error1 => Error0 end end. 
+                  | OK _ _ _ jenv => Ret0 M (SST M x1 jenv x3 x4 x5 x6)
+                  | Error1 => Error0 M end end. 
 
-Definition SST_cenv_update (ff: SchedState -> RS1 CEnv) : SM0 :=
+Definition SST_cenv_update (M: Model)
+           (ff: SchedState M -> RS1 CEnv) : SM0 M :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 =>
+             | SST _ x1 x2 x3 x4 x5 x6 =>
                let menv := ff sst 
                in match menv with
-                  | OK _ _ _ cenv => Ret0 (SST x1 x2 cenv x4 x5 x6 x7)
-                  | Error1 => Error0 end end. 
+                  | OK _ _ _ cenv => Ret0 M (SST M x1 x2 cenv x4 x5 x6)
+                  | Error1 => Error0 M end end. 
 
-Definition SST_renv_update (ff: SchedState -> RS1 REnv) : SM0 :=
+Definition SST_renv_update (M: Model)
+           (ff: SchedState M -> RS1 REnv) : SM0 M :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 =>
+             | SST _ x1 x2 x3 x4 x5 x6 =>
                let menv := ff sst 
                in match menv with
-                  | OK _ _ _ renv => Ret0 (SST x1 x2 x3 renv x5 x6 x7)
-                  | Error1 => Error0 end end. 
+                  | OK _ _ _ renv => Ret0 M (SST M x1 x2 x3 renv x5 x6)
+                  | Error1 => Error0 M end end. 
 
-Definition SST_lenv_update (ff: SchedState -> RS1 LEnv) : SM0 :=
+Definition SST_lenv_update (M: Model)
+           (ff: SchedState M -> RS1 LEnv) : SM0 M :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 =>
+             | SST _ x1 x2 x3 x4 x5 x6 =>
                let menv := ff sst 
                in match menv with
-                  | OK _ _ _ lenv => Ret0 (SST x1 x2 x3 x4 lenv x6 x7)
-                  | Error1 => Error0 end end. 
+                  | OK _ _ _ lenv => Ret0 M (SST M x1 x2 x3 x4 lenv x6)
+                  | Error1 => Error0 M end end. 
 
-Definition SST_jenv_cenv_update
-           (ff: SchedState -> RS1 (JEnv * CEnv)) : SM0 :=
+Definition SST_jenv_cenv_update (M: Model)
+           (ff: SchedState M -> RS1 (JEnv * CEnv)) : SM0 M :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 =>
+             | SST _ x1 x2 x3 x4 x5 x6 =>
                let menv := ff sst 
                in match menv with
                   | OK _ _ _ (jenv, cenv) =>
-                      Ret0 (SST x1 jenv cenv x4 x5 x6 x7)
-                  | Error1 => Error0 end end. 
+                      Ret0 M (SST M x1 jenv cenv x4 x5 x6)
+                  | Error1 => Error0 M end end. 
 
 
 (*
