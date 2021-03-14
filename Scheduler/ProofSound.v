@@ -56,7 +56,7 @@ Lemma Hoare_assoc (M: Model) : forall P Q (m1 m2 m3: SM0 M),
   rewrite Seq_assoc; auto.
 Qed.  
   
-Lemma H_uat_st_up_pr (M: Model) :
+Lemma TM_update_activation_time_H_pres (M: Model) :
   {{{ SchedState_correct1 M }}} TM_update_activation_time M
                             {{{ SchedState_correct1 M }}}.
   unfold HoareTriple. 
@@ -64,6 +64,22 @@ Lemma H_uat_st_up_pr (M: Model) :
   remember (TM_update_activation_time M s) as k1.
   destruct k1.
   unfold TM_update_activation_time in Heqk1.
+  destruct s; simpl in *.
+  destruct time_mod; simpl in *.
+  unfold Ret0 in Heqk1.
+  inversion Heqk1; subst.
+  eapply H_abs1; eauto.
+  auto.
+Qed.    
+
+Lemma TM_update_time_H_pres (M: Model) (t: time) :
+  {{{ SchedState_correct1 M }}} TM_update_time M t
+                            {{{ SchedState_correct1 M }}}.
+  unfold HoareTriple. 
+  intros.  
+  remember (TM_update_time M t s) as k1.
+  destruct k1.
+  unfold TM_update_time in Heqk1.
   destruct s; simpl in *.
   destruct time_mod; simpl in *.
   unfold Ret0 in Heqk1.
@@ -83,7 +99,12 @@ Lemma H_StateUpdatePreserve (M: Model) (MD: ModelData) (d: time) :
 (*  rewrite Seq_assoc. *)
   eapply Hoare_seq_comp.
   
-  2: { eapply H_uat_st_up_pr. }
+  2: { eapply TM_update_activation_time_H_pres. }
+
+  repeat (rewrite Seq_assoc). 
+  eapply Hoare_seq_comp.
+
+  eapply TM_update_time_H_pres.
 Admitted.
 
 Lemma StateUpdatePreserve_basic (M: Model)

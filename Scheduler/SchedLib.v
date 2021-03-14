@@ -150,14 +150,43 @@ Definition ILM_add_lock_reqs (env: JEnv) (larvs: larvs_type)
     (prev_t: time) : JEnv :=
   map (fun x => (fst x, add_lock_reqs larvs prev_t (fst x) (snd x))) env.
 
+(* 1. adding new lock requests to the job environment and updating
+      core received service *)
+Definition LM_add_lock_reqs (M: Model) (larvs: larvs_type) : SM0 M :=
+  fun sst => match sst with
+             | SST _ x1 x2 x3 x4 x5 x6 =>
+               let t := prev_time M sst 
+           in Ret0 M (SST M x1 (ILM_add_lock_reqs x2 larvs t) 
+                          x3 x4 x5 x6) end.
+
+Definition API_add_lock_reqs (M: Model) (MD: ModelData) : SM0 M :=
+  let larvs := res_int_arrivals MD
+  in LM_add_lock_reqs M larvs.                              
+
+
+(*** Update core received service ***************************************)
+
 (* updates core-received service *)
 Definition ILM_update_core_rec_service (larvs: larvs_type)
            (prev_t sl_dur: time) (cenv: CEnv) : CEnv :=
   map (fun x => (fst x, update_core_rec_service larvs prev_t sl_dur
                                                             (snd x))) cenv.
 
-(* 1. adding new lock requests to the job environment and updating
-      core received service *)
+Definition LM_update_core_rec_service (M: Model)
+           (larvs: larvs_type) : SM0 M :=
+  fun sst => match sst with
+             | SST _ x1 x2 x3 x4 x5 x6 =>
+               let t := prev_time M sst 
+           in Ret0 M (SST M x1 x2 
+                (ILM_update_core_rec_service larvs t (tmm_LastSlice x6) x3)
+                                                 x4 x5 x6) end. 
+
+(* updates the received service, in Core_info *)  
+Definition API_update_core_service (M: Model) (MD: ModelData) : SM0 M :=
+  let larvs := res_int_arrivals MD
+  in LM_update_core_rec_service M larvs.                              
+                                                          
+(*
 Definition LM_add_lock_reqs (M: Model) (larvs: larvs_type) : SM0 M :=
   fun sst => match sst with
              | SST _ x1 x2 x3 x4 x5 x6 =>
@@ -165,11 +194,7 @@ Definition LM_add_lock_reqs (M: Model) (larvs: larvs_type) : SM0 M :=
            in Ret0 M (SST M x1 (ILM_add_lock_reqs x2 larvs t)
                 (ILM_update_core_rec_service larvs t (tmm_LastSlice x6) x3)
                                                  x4 x5 x6) end. 
-
-Definition API_add_lock_reqs (M: Model) (MD: ModelData) : SM0 M :=
-  let larvs := res_int_arrivals MD
-  in LM_add_lock_reqs M larvs.                              
-
+*)
 
 (****** Update service ********************************************)
 

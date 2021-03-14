@@ -22,6 +22,7 @@ Definition Arrival_Manager (M: Model) (MD: ModelData)
 
 Definition Lock_Manager (M: Model) (MD: ModelData) : SM0 M :=
   API_add_lock_reqs M MD
+  >> API_update_core_service M MD                   
   >> API_release_locks M MD.
 
 Definition TDMA_Manager (M: Model) : SM0 M :=  
@@ -47,6 +48,21 @@ Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) :
   >> (QM_update_job_priorities MM)
   >> LM_update_lock_info MM
   >> (API_lock_prot_update MM) 
+  >> (SM_gen_schedule MM)
+  >> TM_update_activation_time MM.
+
+Definition SchedStateUpdate_FP (MM: Model) (MD: ModelData) (t: time) :
+  SM0 MM :=
+(*           (P: TPSpec) (JP: JPSpec) (LP: LockProtocol)
+           (cs: list core_id) (rs: list res_id) (t: time) 
+           (arvs: arvs_type) (larvs: larvs_type) (acts: acts_type) : SM0 := *)
+  (TM_update_time MM t)
+  >> (API_add_new_jobs MM MD)
+  >> (API_update_core_service MM MD)  
+  >> (QM_update_service MM)
+  >> (QM_preempt_completed MM)
+  >> QM_delete_completed MM
+  >> (QM_update_job_priorities MM)
   >> (SM_gen_schedule MM)
   >> TM_update_activation_time MM.
 
