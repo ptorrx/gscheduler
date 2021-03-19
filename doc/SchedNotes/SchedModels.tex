@@ -1,0 +1,488 @@
+%\documentclass[sigplan, review]{acmart}
+%\documentclass[sigplan,nonacm]{article}
+\documentclass{article}
+
+\usepackage{mathtools} % subsumes amsmath
+
+\usepackage{booktabs} % For formal tables
+\usepackage{comment}
+
+
+\usepackage{varwidth}
+\usepackage[pdf]{pstricks}
+\usepackage{epstopdf}
+
+\usepackage{pgf}
+\usepackage{tikz-cd}
+
+\usepackage{listings,amsfonts}
+
+\definecolor{myviolet}{rgb}{0.6,0.0,0.65}
+\definecolor{myblue}{rgb}{0.1,0.0,0.8}
+\definecolor{mygreen}{rgb}{0.2,0.6,0.2}
+
+\usepackage[normalem]{ulem}
+
+\lstdefinelanguage{coq}[]{Caml}{
+ keywords={Program,Definition,Variable,Variables,Inductive,Fixpoint,Parameter,Module,Import,Record,Lemma,Notation,End,Proof,Goal,Qed,eapply bind_wp. intro s.},
+ sensitive=true
+}
+
+\lstset{
+language=coq,
+keepspaces=true,
+columns=flexible,
+basicstyle=\small\ttfamily,
+morecomment=[s][\small\itshape\rmfamily]{(*}{*)},
+morestring=[b][\small\rmfamily]",
+showstringspaces=false,
+%identifierstyle=\itshape,
+classoffset=0,
+keywordstyle=\color{myviolet},
+classoffset=1,
+morekeywords={match,with,end,Set,Prop,Type,fun,of,let,in,struct,if,then,else},keywordstyle=\color{mygreen},
+classoffset=2,
+morekeywords={seq,while,ifte},keywordstyle=\underbar,
+classoffset=3,
+morekeywords={Z_of_nat,Zabs_nat},keywordstyle=\footnotesize,
+classoffset=0,
+%identifierstyle=\small\ttfamily,
+literate={->}{$\rightarrow$}{1} {=>}{$\Rightarrow$}{1} {forall}{$\forall$}{1}
+ {Z}{$\mathbb{Z}$}{1} {<=}{$\leq$}{2} {/\\}{{$\wedge$}}{2} {\\/}{{$\vee$}}{2}
+ {<>}{$\neq$}{2} {<->}{{$\longleftrightarrow$}}{3}
+ {IN}{{$\in$}}{2} {INCL}{{$\subseteq$}}{1},
+ belowskip=2pt,
+ aboveskip=3pt
+}
+
+
+%\usetikzlibrary{matrix,shapes,arrows}
+
+%\include{styles/lightmacros2} 
+
+\newcommand{\escmathcom}[3]{ \newcommand{#1}[#2]{\mbox{#3}}}
+
+\escmathcom{\mcal}{1}{$\mathcal{#1}$}
+\escmathcom{\msf}{1}{$\mathsf{#1}$}
+\escmathcom{\SEP}{0}{$ \ \triangleright \ $}
+\escmathcom{\LANG}{0}{$ \langle \ $}
+\escmathcom{\RANG}{0}{$ \ \rangle $}
+
+\escmathcom{\ft}{0}{$ \mbox{\it ft} $}
+\escmathcom{\tys}{0}{$ \mbox{\it ts} $}
+\escmathcom{\vs}{0}{$ \mbox{\it vs} $}
+\escmathcom{\ks}{0}{$ \mbox{\it ks} $}
+\escmathcom{\fc}{0}{$ \mbox{\it fc} $}
+\escmathcom{\es}{0}{$ \mbox{\it es} $}
+
+
+\sloppy
+
+% Copyright
+%\setcopyright{none}
+%\setcopyright{acmcopyright}
+%\setcopyright{acmlicensed}
+%\setcopyright{rightsretained}
+%\setcopyright{usgov}
+%\setcopyright{usgovmixed}
+%\setcopyright{cagov}
+%\setcopyright{cagovmixed}
+
+
+
+
+\begin{document}
+
+\title{Generic Scheduler Model}
+%\title{Ensuring control-flow integrity by encryption using CompCert}
+%\title{A RISC-V-based CompCert backend with symbolic encryption}
+%\title{Extending the CompCert RISC-V backend with symbolic encryption}
+%\title{Extending verified compilation in CompCert with symbolic code
+% encryption}
+%\title{A CompCert compiler backend with symbolic binary
+%  code encryption}
+%\title{Modelling control-flow integrity by encryption using CompCert}
+%\title{Supporting control-flow integrity by encryption using CompCert}
+%\title{Securing control-flow integrity by encryption using CompCert}
+%\title{Securing compilation with CompCert by symbolic encryption}
+%\title{Extending the CompCert backend model with symbolic encryption}
+%\titlenote{Produces the permission block, and copyright
+%  information}
+%\subtitle{Report}
+%\subtitlenote{The full
+%  version of the author's guide is available as \texttt{acmart.pdf}
+%  document}
+
+%\author{Paolo Torrini, Sophie Quinton, Pascal Fradet \\
+%          INRIA Grenoble }
+
+%\authornote{Dr.~Trovato insisted his name be first.}
+%\orcid{1234-5678-9012}
+%\affiliation{%
+%\institution{Verimag, Grenoble, France}
+%  \streetaddress{P.O. Box 1212}
+%  \city{Dublin}
+%  \state{Ohio}
+%  \postcode{43017-6221}
+%}
+%\email{ptorrx@gmail.com}
+
+
+% The default list of authors is too long for headers.
+%\renewcommand{\shortauthors}{P. Torrini, S. Boulm\'{e}}
+
+
+%\maketitle
+
+\newcommand{\mybox}[1]{\colorbox{yellow}{$\!\!${#1}$\!\!$}}
+\newcommand{\sylvainADD}[1]{\mybox{#1}}
+\newcommand{\sylvainDEL}[1]{\mybox{\sout{#1}}}
+\newcommand{\sylvainREP}[2]{\mybox{\sout{#1} {#2}}}
+
+\section{The scheduler state}
+
+\subsection{Types of data}
+
+$ \msf{Id} \ = \ \msf{TaskId} \ | \ \msf{JobId} \ | \ \msf{ResId} \ |
+\ \msf{CoreId} \ | \ \msf{ClusterId} \ | \ \msf{AffinityId} \ |
+\ \msf{SectionId} $
+
+\quad \\
+
+\noindent $ \msf{BaseData} \ = \ \msf{Task} \ | \ \msf{Job} \ |
+\ \msf{Res} \ | \ \msf{Cluster} $
+
+\quad \\
+
+\noindent $ \msf{Event} \ = \ \msf{JobArrival} \ | \ \msf{LockingInterrupt} \ |
+\ \msf{ActivationRequest} $
+
+\quad \\
+  
+\noindent $\msf{*BaseEnv} \ = \ \msf{*Id} \to \msf{*} $ \qquad (for $*
+\in \{\msf{Task}, \msf{Res}, \msf{Cluster}\}$)
+
+\quad \\
+
+\noindent $ \msf{Data} \ = \ \msf{TaskInfo} \ | \ \msf{JobInfo} \ |
+\ \msf{ResInfo} \ | \ \msf{CoreInfo} \ | \ \msf{ClusterInfo} \ | \ \msf{TimeInfo}$
+
+\quad \\
+  
+\noindent $\msf{*Env} \ = \ \msf{*Id} \to \msf{*Info} $ \qquad (for $*
+\in \{\msf{Task}, \msf{Job}, \msf{Res}, \msf{Core}, \msf{Cluster}\}$)
+
+\quad \\
+
+$$
+\begin{array}{lll}
+\msf{Model} \ = & \{ \msf{*baseEnv} : \msf{*BaseEnv} ; \\
+& \ \msf{arch} : \msf{Arch} ; \\
+& \ \msf{actPol} : \msf{ActPol} ; \\
+& \ \msf{schedPol} : \msf{SchedPol} ; \\
+& \ \msf{lockProt} : \msf{LockProt} ; \\
+& \ \msf{loadBalan} :\msf{LoadBalan} \ \}
+\end{array}
+$$
+
+\quad \\
+
+$$
+\begin{array}{lll}
+\msf{SchedState} \ (M: \msf{Model}) \ = & \{ \msf{*Env} : \msf{*Env} ; \\
+& \ \msf{timeInfo} : \msf{TimeInfo} \ \} 
+\end{array}
+$$
+
+\quad \\
+
+$$
+\begin{array}{lll}
+\msf{ArrivalData} \ = & \{ \msf{jobArrivals} : \msf{JobArrivals} ; \\
+& \ \msf{lockingInterrupts} : \msf{LockingInterrupts} ; \\
+& \ \msf{activationRequest} : \msf{ActivationRequests} \ \} 
+\end{array}
+$$
+
+\quad \\
+
+$$
+\begin{array}{lll}
+\msf{ModelFrame} \ (M: \msf{Model}) \ =
+  & \{ \msf{arrivalData} : \msf{ArrivalData} ; \\
+& \ \msf{schedState} : \msf{SchedState} \ M ; \\
+& \ \msf{currentSliceTime} : \msf{Duration} \ \} 
+\end{array}
+$$
+
+
+
+\end{document}
+
+\begin{abstract}
+We present a model for systems with multiple clocks, designed to
+support the representation of possible time drifts, and we provide the
+computational condition for the worst-case response time analysis to
+be preserved, in face of drifts.
+\end{abstract}
+
+\begin{itemize}
+\item Let $C$ denote a partition of the system resources (processors, buses) into time zones.
+\item Timing parameters (execution time bounds, periods etc.) are consistent within one time zone
+\item When there are dependencies between time zones, e.g. task dependencies, then drifts must be considered
+\item In particular, regarding the CAN bus: the model is ``incorrect''
+  in the sense that the periods are in fact determined by the period
+  of the sending ECU
+\item One simple, first way to model clock variations would be to pair all timing parameters with a clock.
+\item Each clock would yield one arrival sequence and one schedule
+\item Relations between clocks could be relative or absolute
+\end{itemize}
+
+\section{Context and motivation}
+
+In Prosa, the model of a RT system can be abstractly defined by a
+relation between arrival sequences and schedules, as functions of
+discrete time, given a signature that includes (periodic) tasks and
+processor states. This relation can also be regarded as specification
+of a scheduling policy.
+
+We want to extend this notion of \emph{plain} RT model to one that
+takes into consideration systems with \emph{transactions}, where each
+transaction is a set of tasks e.g. executed on the same processor, and
+associated with a distinct physical clock. In the CAN bus model (one
+of the motivating applications), schedules actually apply to buses
+(rather than to processors), but given the level of abstraction, this
+does not change very much the substance of the aspects we are
+interested in. Physical clocks may drift away with respect to each
+other, by margins which may be negligible in the short run, but that
+are going to take increasing weight in the long one, as the drifts
+monotonically accumulates.
+
+\section{Problem statement}
+An \emph{abstract drift model} is obtained by extending the signature
+of a plain model (the \emph{base model}) with clocks (or transaction
+identifiers), and a map from clocks to drift factors. Any drift model
+where either there is a single clock or all the clocks have the same
+drift is trivially equivalent to the base model.
+
+In order to apply Prosa definitions and analysis to an abstract drift
+model, we need to translate it to a plain one, i.e. we need to
+eliminate clocks. Conceptually, we can do this by shifting from clock
+drifts to a drift-sensitive rescaling of all the time values in the
+model (periods, arrivals, costs, deadlines, etc.).
+
+With pen and paper, we can define drifts as real numbers, translate
+the abstract drift model to one based on real time (the
+\emph{reals-embedded drift model}, obtained with multiplying each time
+value by the associated drift factor), and then re-discretize the real
+model, to obtain a plain one that we can call the \emph{discretely
+  embedded drift model}.
+%  BaseModel <~~ DriftModel ===> RealModel ===> EmbeddedModel
+In Coq (crf. the Coq development), in order to avoid going through
+real numbers (which are currentlynot used in Prosa), we rather rely on
+a discrete redefinition of the drift factors, based on a
+model-specific notion of rescaling, allowing us to translate an
+abstract drift model directly to a discretely embedded one.
+%  BaseModel <~~ DriftModel ===> EmbeddedModel
+ 
+%An embedded model can then be defined as a plain model on the rescaled
+%arrival sequences, using the base model relation. Rescaling arrival
+%sequences may alter the order of job arrival locally, and it will
+%alter it order globally, in the long run (by comulation of
+%drifts). Still, arrival rescaling can be determined in a compositional
+%way. There is no comparably easy way to rescale the schedules, without
+%actually recomputing the scheduling. In general, the schedules of the
+%embedded model may differ in non-compositional ways from those in the
+%base model, both because the drifts might lead to schedule jobs in a
+%different sequential order and because of idle times.
+
+%Nonetheless, we can constrain the definition of embedded models so
+%that high-level properties hold, such as preservation of the
+%worst-case response time. This definition can also work as an abstract
+%constraint on the drifts.
+
+\section{Main question: sustainability}
+
+Applying schedulability analysis to a system consists, essentially, of
+computing the worst-case response time (WCRT) of each task in the
+system, thus making it possible to answer the question whether each
+task is schedulable. In complex systems with a large number of tasks,
+WCRT can be computationally demanding. On the other hand, the effect
+of time drifts on system performance can be comparatively small in
+practice, as long as the drifts stay withing bounds for a sufficiently
+long time. Therefore, given a system with drifts, for which an
+expensive WCRT analysis has already been computed relying on an ideal
+model of the system, it seems attractive to have a lighter way to
+compute whether the result of this analysis still applies to the drift
+model, without having actually to recompute it. To this purpose, we
+are developing a form of \emph{sustainability analysis} for drifts.
+
+In order to illustrate our general technique, we first consider the
+case of FPP with implicit deadlines (i.e. for each task, the priority
+is fixed statically and the relative deadline is not greater than the
+period), assuming a perfect time alignment of all tasks between ideal
+and drift models at the beginning of the worst-case busy
+window. Notice that the perfect alignment assumption makes sense,
+because we are not interested in absolute times, only in relative
+ones, and if perfect alignment was missing in the drift model, we
+would not be in the worst possible case there. Also notice that in
+this report, unlike in the Coq implementation, by drift model we
+actually mean reals-embedded ones.
+
+We assume that tasks are associated to priorities in a unique way,
+with $\leq$ as reverse priority order, and we write $\tau_i$ for the
+unique task with priority $i$ (also simply task $i$, when there is no
+ambiguity), for which $C_i$ is the worst-case execution time, $P_i$ is
+the period, $D_i$ is the relative deadline, and $\rho_i$ is the drift
+factor. We write $J_{in}$ for the $n$-th job of task $\tau_i$. We use
+$t$ as time variable, $W$ for workload functions, and $R$ for response
+times.
+
+Based on the workload function definition
+
+$$ W_i \ t \ = \ C_i \ + \ \Sigma_{j < i} \ \lceil t / P_j \rceil *
+C_j $$
+
+the well-known fixed-point definition of WCRT for FPP with implicit
+deadlines is
+
+$$ R_i \ = \ C_i \ + \ \Sigma_{j < i} \ \lceil R_i / P_j
+\rceil * C_j $$
+ 
+The workload function for the drift model is
+
+$$ W^{\rho}_i \ t \ = \ C_i * \rho_i \ + \ \Sigma_{j < i} \ \lceil
+t / P_j * \rho_j \rceil * C_j * \rho_j $$
+
+Correspondingly, the drifted WCRT is
+
+$$ R^{\rho}_i \ t \ = \ C_i * \rho_i \ + \ \Sigma_{j < i} \ \lceil
+R^{\rho}_i / P_j * \rho_j \rceil * C_j * \rho_j $$
+
+We can then define the difference $\delta$ between response times.
+
+$$ \delta \ = \ R^{\rho}_i \ - \ R_i $$
+
+This means that
+
+$$ R^{\rho}_i \ = \ R_i \ + \delta $$
+
+Notice that the factor $\lceil R_i / P_j \rceil$ represents the number
+of activation of task $j$ in $R_i$. We can abbreviate it as $A_j$, i.e.
+
+$$ A_j \ = \ \lceil R_i / P_j \rceil $$
+
+Similarly, we can introduce
+
+$$ A^{\rho}_j \ = \ \lceil R^{\rho}_i / P_j * \rho_j \rceil $$
+
+for the $j$ activations in $R^{\rho}_i$.
+We can then simply rewrite
+
+$$ R_i \ = \ C_i \ + \ \Sigma_{j < i} \ A_j * C_j $$
+
+and
+
+$$ R^{\rho}_i \ = \ C_i * \rho_i \ + \ \Sigma_{j < i}
+\ A^{\rho}_j * C_j * \rho_j $$
+
+By elementary transformation, we can see that the following holds 
+
+\begin{gather} \label{cond1}
+\delta \ = \ C_i * (\rho_i \ - \ 1) \ + \ \Sigma_{j < i} (A^{\rho}_j *
+\rho_j \ - \ A_j) * C_j
+\end{gather}
+
+%$$ \delta \ = \ C_i * (\rho_i \ - \ 1) \ + \
+%  \Sigma_{j < i} (A^{\rho}_j * \rho_j \ - \ A_j) * C_j  
+%$$
+
+Since of course 
+
+\begin{gather} \label{cond2}
+  A^{\rho}_j \ = \ \lceil R_i + \delta / P_j * \rho_j \rceil
+\end{gather}  
+
+holds, the expression in Eq. \ref{cond1} can be regarded as a
+fixed-point definition of $\delta$, which does not depend on
+$R^{\rho}_i$.
+
+We can still slightly improve on this. It can be useful to define a
+modified workload function that we denote $M^{\rho}_i$ (middle-way
+workload).
+
+$$ M^{\rho}_i \ t \ = \ C_i * \rho_i \ + \ \Sigma_{j < i} \ A_j *
+C_j * \rho_j $$
+
+This in fact coincides with $R^{\rho}_i$ under the assumptions that
+for each $j < i$, $A_j = A^{\rho}_j$, i.e. that activation numbers are
+unchanged. Of course
+
+$$ \delta \ = \ R^{\rho}_i \ - \ R_i \ - \ M^{\rho}_i  \ + \ M^{\rho}_i $$
+
+therefore
+
+$$ \delta \ = \ R^{\rho}_i \ - \ M^{\rho}_i \ - (R_i \ - \ M^{\rho}_i) $$
+
+and therefore, again by elementary transformations and simplifications
+
+\begin{gather} \label{cond3}
+\begin{array}{ll}  
+\delta \ = \ C_i * (\rho_i \ - \ 1) \ + \\ \qquad \qquad \Sigma_{j <
+  i} A_j * C_j * (\rho_j \ - \ 1) \ + \ \Sigma_{j < i} A_j * \rho_j *
+(A^{\rho}_j \ - \ A_j)
+\end{array}
+\end{gather}
+
+which again, by Eq. \ref{cond2}, can be regarded as a fixed-point
+definition of $\delta$, and which can be immediately simplified to the
+following, whenever $A_j = A^{\rho}_j$
+
+\begin{gather} \label{cond4}
+\delta \ = \ C_i * (\rho_i \ - \ 1) \ + \ \Sigma_{j < i} A_j * C_j
+* (\rho_j \ - \ 1) 
+\end{gather}
+
+
+This simple observation can actually be computationally useful, when
+we consider $\delta$ to be sufficiently small. In fact, assuming $ |
+\delta | \leq \Delta$ where $\Delta$ is given, finding a solution for
+either Eq. \ref{cond1} or Eq. \ref{cond3} (if there is) simply
+involves iterating through all the values between $- \Delta$ and
+$\Delta$. Computing $\delta$ in this way suffices to give the value of
+$R^{\rho}_i$, and it can be less expensive than computing $R^{\rho}_i$
+by direct application of WCRT analysis, particularly when the system
+is complex.
+
+Definition: Given a plain model $M$ and drifts $\rho$, we say that the
+drift model $(M, \rho)$ is D-sustainable, for a given value $\Delta
+\geq 0$, when Eq. \ref{cond1} has at least a solution, with $ | \delta |
+\leq \Delta$.
+
+By naming Eq. \ref{cond1} $\mathsf{wcrt\_drift} \ M \ \rho \ \delta$,
+the definition above can be written
+
+$$ \exists d. \ \mathsf{wcrt\_drift} \ M \ \rho \ d \quad \& \quad | d
+| \leq \Delta $$
+
+which of course can also be abstracted to a predicate on drifts that
+satisfy the condition (i.e. that are D-sustainable for $M$ and
+$\Delta$)
+
+$$ \lambda r. \ \exists d. \ \mathsf{wcrt\_drift} \ M \ r \ d \quad \&
+\quad | d | \leq \Delta $$
+
+
+\section{Further work}
+
+FPP with arbitrary deadlines, FPNP, \dots
+
+
+\end{document}
+
+
+
+\bibliographystyle{alpha}
+\bibliography{nano}
+
+\end{document}
