@@ -18,16 +18,17 @@ Import ListNotations.
   updating the task environment. Only needed for the initialisation of
   the scheduler with task policies (FP, TDMA) and budget policies
   (TDMA, RR) *) 
-Definition MODEL_init_task_policy : SchedState -> SchedState :=
+Definition MODEL_init_task_policy (M: Model) :
+  SchedState M -> SchedState M :=
   fun sst =>
-      let tp := comp_init_TaskPolicy sst in
+      let tp := comp_init_TaskPolicy M sst in
       let f := fun P => map_init_task_info (tp P) in         
       let g := fun P => map_init_core_info (tp P) in         
       let h := fun P => map_init_cluster_info (tp P) in         
       match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-               SST (f (task_pspec sst) x1) x2 (g (task_pspec sst) x3)
-                   x4 (h (task_pspec sst) x5) x6 x7 x8 end.    
+             | SST _ x1 x2 x3 x4 x5 x6 =>
+               SST M (f (task_pspec M sst) x1) x2 (g (task_pspec M sst) x3)
+                   x4 (h (task_pspec M sst) x5) x6 end.    
 
 
 (****** POST-INITIALISATION, arrival phase ****************************)
@@ -36,11 +37,17 @@ Definition MODEL_init_task_policy : SchedState -> SchedState :=
 
 (* updates the scheduler clock with the system-given one, and computes
    the duration of the last slice *)
-Definition TM_update_time (t: time) : SM0 :=
+Definition TM_update_time (M: Model) (t: duration) : SM0 M :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 _ x8 =>
-               Ret0 (SST x1 x2 x3 x4 x5 t (t - x6) x8) end. 
+             | SST _ x1 x2 x3 x4 x5 (TMM v1 v2 v3) =>
+               Ret0 M (SST M x1 x2 x3 x4 x5 (TMM (v1 + t) t v3)) end. 
 
+(* updates the next activation time *)
+Definition TM_update_activation_time (M: Model) : SM0 M :=
+  fun sst => match sst with
+             | SST _ x1 x2 x3 x4 x5 (TMM v1 v2 _) =>
+               let nv := act_pspec M sst x3 (preemptive_sections M sst) v1
+               in Ret0 M (SST M x1 x2 x3 x4 x5 (TMM v1 v2 nv)) end. 
 
 (******** Job arrival manager ***************************************)
 
@@ -48,18 +55,25 @@ Definition TM_update_time (t: time) : SM0 :=
 
 (* Initial update of the job environment, by adding the freshly
    initialised new arrivals *)
-Definition add_new_jobs (P: JPSpec) (arvs: arvs_type) :
-                               SchedState -> RS1 JEnv :=
-  fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-               update_jenv_with_new_jobs P (mcore2affinity sst)
-                               (maffinity2cluster sst) x6 x1 x2 arvs end.
+Definition add_new_jobs (M: Model) (arvs: arvs_type) :
+  SchedState M -> RS1 JEnv :=
+  fun sst => let P := model_job_pol M 
+     in match sst with
+             | SST _ x1 x2 x3 x4 x5 x6 =>
+               update_jenv_with_new_jobs P (mcore2affinity M sst)
+                                         (maffinity2cluster M sst)
+                                         (tmm_SchedTime x6)
+                                         x1 x2 arvs end.
 
 (* Initial update of the job environment, by adding the freshly
    initialised new arrivals *)
-Definition AM_add_new_jobs (P: JPSpec) (arvs: arvs_type) : SM0 :=
-  let ff := add_new_jobs P arvs 
-  in SST_jenv_update ff. 
+Definition AM_add_new_jobs (M: Model) (arvs: arvs_type) : SM0 M :=
+  let ff := add_new_jobs M arvs 
+  in SST_jenv_update M ff. 
+
+Definition API_add_new_jobs (MM: Model) (MD: ModelData) : SM0 MM :=
+  let arvs := job_arrivals MD 
+  in AM_add_new_jobs MM arvs. 
 
 
 (***** Adding preemptive sections *************************************)
@@ -67,29 +81,40 @@ Definition AM_add_new_jobs (P: JPSpec) (arvs: arvs_type) : SM0 :=
 (* add preemptive sections for cooperative preemption (coming from
    activation events) *)
 
-Definition map_add_preempt_secs (acts: acts_type) (sst: SchedState) :
+Definition map_add_preempt_secs (M: Model)
+           (acts: acts_type) (sst: SchedState M) :
   RS1 JEnv :=
   Ret1 (map (fun x => (fst x,
-                 add_preempt_secs acts (SchedTime sst) (fst x) (snd x)))
-      (job_env sst)).
+                 add_preempt_secs acts (SchedTime M sst) (fst x) (snd x)))
+      (job_env M sst)).
 
-Definition AM_add_preempt_secs (acts: acts_type) : SM0 :=
-   SST_jenv_update (map_add_preempt_secs acts).
+Definition AM_add_preempt_secs (M: Model) (acts: acts_type) : SM0 M :=
+   SST_jenv_update M (map_add_preempt_secs M acts).
+
+Definition API_add_preempt_secs (M: Model) (MD: ModelData) : SM0 M :=
+  let acts := act_arrivals MD
+  in AM_add_preempt_secs M acts.                         
 
 
 (***** Preempt out-of-budget jobs (for RR) ****************************)
 
-Definition budget_based_update (JP: JPSpec) (cs: list core_id) :
-  SchedState -> RS1 (JEnv * CEnv) :=
-  fun sst => match sst with
-              SST x1 env0 cenv0 x4 x5 x6 x7 x8 =>
-                 preempt_and_update_enq JP x6 env0 cenv0 cs end. 
+Definition budget_based_update (M: Model) (cs: list core_id) :
+  SchedState M -> RS1 (JEnv * CEnv) :=
+  fun sst => let JP := model_job_pol M 
+    in match sst with
+              SST _ x1 env0 cenv0 x4 x5 x6  =>
+              preempt_and_update_enq JP (tmm_SchedTime x6)
+                                     env0 cenv0 cs end. 
 
-Definition QM_preempt_out_of_budget (JP: JPSpec) (cs: list core_id) 
-                    : SM0 :=
-  SST_jenv_cenv_update (budget_based_update JP cs).
+Definition QM_preempt_out_of_budget (M: Model) 
+           (cs: list core_id) : SM0 M :=
+  SST_jenv_cenv_update M (budget_based_update M cs).
 
+Definition API_preempt_out_of_budget (MM: Model) : SM0 MM :=
+  let cs := model_cores MM
+  in QM_preempt_out_of_budget MM cs.                   
 
+  
 (******** TDMA budget manager ***************************************)
 (*
   updares the TDMA task budgets. 
@@ -102,19 +127,20 @@ Definition QM_preempt_out_of_budget (JP: JPSpec) (cs: list core_id)
 (* 1: TDMA-related: updates remaining task budgets, by subtracting the
   last slice duration.
 *)
-Definition AM_update_task_rem_budget : SM0 :=
+Definition AM_update_task_rem_budget (M: Model) : SM0 M :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-               Ret0 (SST x1 x2 x3 x4
-                         (map_update_task_rem_budget x7 x5) x6 x7 x8) end. 
+             | SST _ x1 x2 x3 x4 x5 x6 =>
+               Ret0 M (SST M x1 x2 x3 x4
+                         (map_update_task_rem_budget (tmm_LastSlice x6) x5)
+                         x6) end. 
 
 (* 2, 3: TDMA-related: switch active task and reset budgets *)
-Definition AM_switch_act_tasks : SM0 :=
-  fun sst => let ls := mclusters sst 
+Definition AM_switch_act_tasks (M: Model) : SM0 M :=
+  fun sst => let ls := mclusters M sst 
     in match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+             | SST _ x1 x2 x3 x4 x5 x6 =>
                let pp := map_switch_act_tasks x1 x5 x3 ls
-               in Ret0 (SST x1 x2 (snd pp) x4 (fst pp) x6 x7 x8) end. 
+               in Ret0 M (SST M x1 x2 (snd pp) x4 (fst pp) x6) end. 
 
 
 (*** Adding lock requests *********************************************)
@@ -124,32 +150,62 @@ Definition ILM_add_lock_reqs (env: JEnv) (larvs: larvs_type)
     (prev_t: time) : JEnv :=
   map (fun x => (fst x, add_lock_reqs larvs prev_t (fst x) (snd x))) env.
 
+(* 1. adding new lock requests to the job environment and updating
+      core received service *)
+Definition LM_add_lock_reqs (M: Model) (larvs: larvs_type) : SM0 M :=
+  fun sst => match sst with
+             | SST _ x1 x2 x3 x4 x5 x6 =>
+               let t := prev_time M sst 
+           in Ret0 M (SST M x1 (ILM_add_lock_reqs x2 larvs t) 
+                          x3 x4 x5 x6) end.
+
+Definition API_add_lock_reqs (M: Model) (MD: ModelData) : SM0 M :=
+  let larvs := res_int_arrivals MD
+  in LM_add_lock_reqs M larvs.                              
+
+
+(*** Update core received service ***************************************)
+
 (* updates core-received service *)
 Definition ILM_update_core_rec_service (larvs: larvs_type)
            (prev_t sl_dur: time) (cenv: CEnv) : CEnv :=
   map (fun x => (fst x, update_core_rec_service larvs prev_t sl_dur
                                                             (snd x))) cenv.
 
-(* 1. adding new lock requests to the job environment and updating
-      core received service *)
-Definition LM_add_lock_reqs (larvs: larvs_type) : SM0 :=
+Definition LM_update_core_rec_service (M: Model)
+           (larvs: larvs_type) : SM0 M :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-               let t := prev_time sst 
-           in Ret0 (SST x1 (ILM_add_lock_reqs x2 larvs t)
-                   (ILM_update_core_rec_service larvs t x7 x3)
-                                                 x4 x5 x6 x7 x8) end. 
+             | SST _ x1 x2 x3 x4 x5 x6 =>
+               let t := prev_time M sst 
+           in Ret0 M (SST M x1 x2 
+                (ILM_update_core_rec_service larvs t (tmm_LastSlice x6) x3)
+                                                 x4 x5 x6) end. 
 
+(* updates the received service, in Core_info *)  
+Definition API_update_core_service (M: Model) (MD: ModelData) : SM0 M :=
+  let larvs := res_int_arrivals MD
+  in LM_update_core_rec_service M larvs.                              
+                                                          
+(*
+Definition LM_add_lock_reqs (M: Model) (larvs: larvs_type) : SM0 M :=
+  fun sst => match sst with
+             | SST _ x1 x2 x3 x4 x5 x6 =>
+               let t := prev_time M sst 
+           in Ret0 M (SST M x1 (ILM_add_lock_reqs x2 larvs t)
+                (ILM_update_core_rec_service larvs t (tmm_LastSlice x6) x3)
+                                                 x4 x5 x6) end. 
+*)
 
 (****** Update service ********************************************)
 
 (* 2. update received service in Job_info, following the update in
    Core_info *)
-Definition QM_update_service (cs: list core_id) : SM0 :=
+Definition QM_update_service (M: Model) (* cs: list core_id *) : SM0 M :=
   fun sst => match sst with
-             | SST x1 env0 cenv x4 x5 x6 x7 x8 =>
-               let env := (fold_update_job_rec_service env0 cenv cs) in 
-               Ret0 (SST x1 env cenv x4 x5 x6 x7 x8) end. 
+             | SST _ x1 env0 cenv x4 x5 x6 =>
+               let cs := map fst cenv 
+               in let env := (fold_update_job_rec_service env0 cenv cs) 
+               in Ret0 M (SST M x1 env cenv x4 x5 x6) end. 
 
 
 (**** Delete completed jobs ****************************************)
@@ -160,60 +216,71 @@ Definition QM_update_service (cs: list core_id) : SM0 :=
 *)
   
 (* preempt from cenv0 and delete from env0 *)
-Definition QM_delete_completed : SM0 :=
+Definition QM_delete_completed (M: Model) : SM0 M :=
   fun sst => match sst with
-             | SST x1 env0 cenv0 x4 x5 x6 x7 x8 =>
+             | SST _ x1 env0 cenv0 x4 x5 x6 =>
                let cenv := map_preempt_complete env0 cenv0 
                in let jenv := delete_completed_jobs env0  
-         in Ret0 (SST x1 jenv cenv x4 x5 x6 x7 x8) end. 
+         in Ret0 M (SST M x1 jenv cenv x4 x5 x6) end. 
 
 
 (******* Delete resource lockings ***************************************)
 
 (* 3. delete resource lockings *)
-Definition LM_release_locks (larvs: larvs_type) : SM0 :=
-  fun sst => let rs := mresources sst 
+Definition LM_release_locks (M: Model) (larvs: larvs_type) : SM0 M :=
+  fun sst => let rs := mresources M sst 
    in match sst with
-         | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
+         | SST _ x1 x2 x3 x4 x5 x6 =>
            let renv1 := fold_delete_reling_update
-                          rs larvs x2 x4 (prev_time sst) in 
-           Ret0 (SST x1 x2 x3 renv1 x5 x6 x7 x8) end. 
+                          rs larvs x2 x4 (prev_time M sst) in 
+           Ret0 M (SST M x1 x2 x3 renv1 x5 x6) end. 
+
+Definition API_release_locks (M: Model) (MD: ModelData) : SM0 M :=
+  let larvs := res_int_arrivals MD
+  in LM_release_locks M larvs.                              
 
 
 (***** Preempt completed ******************************************)
 
 (* preempt completed jobs *)
-Definition QM_preempt_completed (cs: list core_id) : SM0 :=
+Definition QM_preempt_completed (M: Model) (* cs: list core_id *) :
+  SM0 M :=
   fun sst => match sst with
-       | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-         Ret0 (SST x1 x2 (IQM_preempt_comp x2 x3 cs) x4 x5 x6 x7 x8) end. 
+      | SST _ x1 x2 x3 x4 x5 x6 =>
+         let cs := map fst x3        
+         in Ret0 M (SST M x1 x2 (IQM_preempt_comp x2 x3 cs) x4 x5 x6) end. 
 
 
 (***** Preempt blocked *******************************************)
 
 (* preempt blocked jobs *)
-Definition QM_preempt_blocked (cs: list core_id) : SM0 :=
+Definition QM_preempt_blocked (M: Model) (* cs: list core_id *) :
+  SM0 M :=
   fun sst => match sst with
-       | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-         Ret0 (SST x1 x2 (IQM_preempt_blocked x2 x3 cs) x4 x5 x6 x7 x8) end. 
+      | SST _ x1 x2 x3 x4 x5 x6 =>
+        let cs := map fst x3         
+        in Ret0 M (SST M x1 x2 (IQM_preempt_blocked x2 x3 cs) x4 x5 x6) end. 
 
 (***** Lock info update **********************************************)
 
 (* updates Lock_info *)
-Definition LM_update_lock_info : SM0 :=
-  SST_jenv_update LMI_update_lock_info.
+Definition LM_update_lock_info (M: Model) : SM0 M :=
+  SST_jenv_update M (LMI_update_lock_info M).
 
 
 (***** LOCKING PROTOCOL RELATED ***************************************)
 
 (* updates critical section priorities *)
-Definition LMI_lock_prot_update (LP: LockProtocol) (sst: SchedState) :
-   RS1 JEnv := match sst with
- | SST x1 x2 x3 x4 x5 x6 x7 x8 => Ret1 (LMI_update_csec_prior LP x2) end.
+Definition LM_lock_prot_update (M: Model) (sst: SchedState M) :
+  RS1 JEnv := let LP := model_lock_protocol M
+  in match sst with              
+  | SST _ x1 x2 x3 x4 x5 x6 => Ret1 (LMI_update_csec_prior LP x2) end.
 
-Definition LM_lock_prot_update (LP: LockProtocol) : SM0 :=
-  SST_jenv_update (LMI_lock_prot_update LP).
- 
+Definition API_lock_prot_update (M: Model) : SM0 M :=
+  SST_jenv_update M (LM_lock_prot_update M).
+
+(* Definition API_lock_prot_update (MM: Model) : SM0 MM :=
+  LM_lock_prot_update MM.                             *) 
 
 (*********** Queueing phase (computation of budgets and priorities) *****)
 
@@ -221,48 +288,65 @@ Definition LM_lock_prot_update (LP: LockProtocol) : SM0 :=
 
 
 (* updates the job remaining budget in the currently executing jobs)*)
-Definition QM_update_rem_budget (cs: list core_id) : SM0 :=
+Definition QM_update_rem_budget (M: Model) (* cs: list core_id *) :
+  SM0 M :=
   fun sst => match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-               Ret0 (SST x1 (IQM_update_rem_budget cs x7 x2
-                                (currently_executing sst))
-                    x3 x4 x5 x6 x7 x8) end. 
+             | SST _ x1 x2 x3 x4 x5 x6 =>
+               let cs := map fst x3 
+               in Ret0 M (SST M x1
+                              (IQM_update_rem_budget cs
+                                (tmm_LastSlice x6) x2
+                                (currently_executing M sst))
+                    x3 x4 x5 x6) end. 
 
 (***** Job priority update *********************************************)
 
 (* updates job priorities in the job env *)
-Definition QM_update_job_priorities (JP: JPSpec) : SM0 :=
-  fun sst => match sst with
-       | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-         Ret0 (SST x1 (map_update_job_priority JP x2 x6)
-                   x3 x4 x5 x6 x7 x8) end. 
+Definition QM_update_job_priorities (M: Model) : SM0 M :=
+  fun sst => let JP := model_job_pol M 
+    in match sst with
+       | SST _ x1 x2 x3 x4 x5 x6 =>
+         Ret0 M (SST M x1 (map_update_job_priority JP x2 (tmm_SchedTime x6))
+                   x3 x4 x5 x6) end. 
 
-
+(*
+Definition API_update_job_priorities (MM: Model) : SM0 MM :=
+  QM_update_job_priorities MM.            
+ *)
 
 (**** Migration manager **********************************************)
 (* not integrated *)
 
 (* concrete application of the balancing policiy P *)
-Definition CM_cluster_migrate (A: Arch) (P: ClusterMigrPol) :
-  SchedState -> SchedState :=
-  fun sst => match sst with
-             | SST x1 je0 x3 x4 x5 x6 x7 x8 =>
+Definition CM_cluster_migrate (M: Model)
+           (*A: Arch) (P: ClusterMigrPol*) :
+  SchedState M -> SchedState M :=
+  fun sst => let A := model_arch M 
+             in let P := cluster_migr_pol (model_load_balancing_pol M) 
+    in match sst with
+             | SST _ x1 je0 x3 x4 x5 x6 =>
                let je1 := ClusterMigrate A P x1 je0
-                                         (mclusters sst) (mtasks sst)  
-               in SST x1 je1 x3 x4 x5 x6 x7 x8 end. 
+                                         (mclusters M sst) (mtasks M sst)  
+               in SST M x1 je1 x3 x4 x5 x6 end. 
 
-Definition CM_affinity_migrate (A: Arch) (P: ClusterMigrPol) :
-  SchedState -> SchedState :=
-  fun sst => match sst with
-             | SST x1 je0 x3 x4 x5 x6 x7 x8 =>
+Definition CM_affinity_migrate (M: Model)
+           (*A: Arch) (P: ClusterMigrPol*) :
+  SchedState M -> SchedState M :=
+  fun sst => let A := model_arch M 
+             in let P := affinity_migr_pol (model_load_balancing_pol M) 
+    in match sst with
+             | SST _ x1 je0 x3 x4 x5 x6 =>
                let je1 := AffinityMigrate A P x1 je0
-                                         (maffinities sst) (mtasks sst)  
-               in SST x1 je1 x3 x4 x5 x6 x7 x8 end. 
+                                         (maffinities M sst) (mtasks M sst)  
+               in SST M x1 je1 x3 x4 x5 x6 end. 
 
-Definition CM_core_migrate (A: Arch) (P: CoreMigrPol) :
-  SchedState -> SchedState :=
-  fun sst => match sst with
-             | SST x1 je0 x3 x4 x5 x6 x7 x8 =>
+Definition CM_core_migrate (M: Model)
+           (*A: Arch) (P: CoreMigrPol*) :
+  SchedState M -> SchedState M :=
+  fun sst => let A := model_arch M 
+             in let P := core_migr_pol (model_load_balancing_pol M) 
+    in match sst with
+             | SST _ x1 je0 x3 x4 x5 x6 =>
                let je1 := CoreMigrate A P x5 x1 je0
-                                         (mcores sst) (mtasks sst)  
-               in SST x1 je1 x3 x4 x5 x6 x7 x8 end. 
+                                         (mcores M sst) (mtasks M sst)  
+               in SST M x1 je1 x3 x4 x5 x6 end. 

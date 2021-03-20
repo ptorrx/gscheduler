@@ -387,11 +387,11 @@ Definition not_non_preemptible (ji: Job_info) : bool :=
   in orb 
   (orb (andb (outside_intvs t ls) (lift_eqb (job_budget ji) None))
        (lift_eqb (rem_budget ji) (Some 0)))
-  (orb (is_NP ji) (within_intvs t gs)).
+  (orb (negb (is_NP ji)) (within_intvs t gs)).
 
 (* wider preemptibility: if executing, the job is either strictly
    preemptible, or blocked, or completed *)
-Definition preemptible (x: Job_info) : bool :=
+Definition defacto_preemptible (x: Job_info) : bool :=
          orb (orb (not_non_preemptible x) (blocked x)) (negb (pending x)).
 
 (** Executing jobs *)

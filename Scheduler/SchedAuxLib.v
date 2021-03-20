@@ -113,11 +113,12 @@ Definition map_init_act_tasks (lenv: LEnv) (c: cluster_id) :
   list task_id := findL (mapE init_act_tasks lenv) c. 
 
 (* computes the task scheduling policy at initialisation time *)
-Definition comp_init_TaskPolicy (sst : SchedState) (P: TPSpec) :
+Definition comp_init_TaskPolicy (M: Model)
+           (sst : SchedState M) (P: TPSpec) :
   TaskPolicy :=
-  let tp := state_task_priority sst in
-  let mcc := map_init_act_tasks (cluster_env sst) in
-  let fc := fun _ => mcores sst in
+  let tp := state_task_priority M sst in
+  let mcc := map_init_act_tasks (cluster_env M sst) in
+  let fc := fun _ => mcores M sst in
   match P with
   | TDMA bdg => TSP tp bdg mcc 
   | FP prt => TSP tp NoMap fc
@@ -512,9 +513,10 @@ Definition map_update_lock_info (jenv: JEnv) (renv: REnv) : JEnv :=
   map (fun x => (fst x, update_lock_info jenv renv (fst x ) (snd x))) jenv.
 
 (* updates lock info *)
-Definition LMI_update_lock_info (sst: SchedState) : RS1 JEnv :=
+Definition LMI_update_lock_info (M: Model)
+           (sst: SchedState M) : RS1 JEnv :=
  match sst with
- | SST x1 x2 x3 x4 x5 x6 x7 x8 => Ret1 (map_update_lock_info x2 x4) end.
+ | SST _ x1 x2 x3 x4 x5 x6 => Ret1 (map_update_lock_info x2 x4) end.
 
 (* updates critical section priorities *)
 Definition LMI_update_csec_prior (LP: LockProtocol) (jenv: JEnv) : JEnv :=
@@ -606,11 +608,11 @@ Definition map_update_task_priority
   mapE2 (update_task_priority pr) env.                   
 
 (* updates priorities in the task env *) 
-Definition QM_update_task_priorities : SM0 := fun sst =>
-      let f := map_update_task_priority (state_task_priority sst) in  
+Definition QM_update_task_priorities (M: Model) : SM0 M := fun sst =>
+      let f := map_update_task_priority (state_task_priority M sst) in  
       match sst with
-             | SST x1 x2 x3 x4 x5 x6 x7 x8 =>
-               Ret0 (SST (f x1) x2 x3 x4 x5 x6 x7 x8) end.    
+             | SST _ x1 x2 x3 x4 x5 x6 =>
+               Ret0 M (SST M (f x1) x2 x3 x4 x5 x6) end.    
 
 
 (*
