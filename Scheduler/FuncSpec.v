@@ -256,7 +256,7 @@ Fixpoint core_assignR (TP: TPSpec)
    end end.                     
 
 (* tries to assign a core to job i, top level; None means i cannot be
-   scheduled, or an error *)
+   scheduled *)
 Definition core_assign (TP: TPSpec)   
            (tenv: TEnv) (env: JEnv) (lenv: LEnv)
            (cenv: CEnv) (renv: REnv) (l: cluster_id) 

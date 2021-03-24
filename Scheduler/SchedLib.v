@@ -67,13 +67,13 @@ Definition add_new_jobs (M: Model) (arvs: arvs_type) :
 
 (* Initial update of the job environment, by adding the freshly
    initialised new arrivals *)
-Definition AM_add_new_jobs (M: Model) (arvs: arvs_type) : SM0 M :=
+Definition IAM_add_new_jobs (M: Model) (arvs: arvs_type) : SM0 M :=
   let ff := add_new_jobs M arvs 
   in SST_jenv_update M ff. 
 
-Definition API_add_new_jobs (MM: Model) (MD: ModelData) : SM0 MM :=
+Definition AM_add_new_jobs (MM: Model) (MD: ModelData) : SM0 MM :=
   let arvs := job_arrivals MD 
-  in AM_add_new_jobs MM arvs. 
+  in IAM_add_new_jobs MM arvs. 
 
 
 (***** Adding preemptive sections *************************************)
@@ -88,12 +88,12 @@ Definition map_add_preempt_secs (M: Model)
                  add_preempt_secs acts (SchedTime M sst) (fst x) (snd x)))
       (job_env M sst)).
 
-Definition AM_add_preempt_secs (M: Model) (acts: acts_type) : SM0 M :=
+Definition IAM_add_preempt_secs (M: Model) (acts: acts_type) : SM0 M :=
    SST_jenv_update M (map_add_preempt_secs M acts).
 
-Definition API_add_preempt_secs (M: Model) (MD: ModelData) : SM0 M :=
+Definition AM_add_preempt_secs (M: Model) (MD: ModelData) : SM0 M :=
   let acts := act_arrivals MD
-  in AM_add_preempt_secs M acts.                         
+  in IAM_add_preempt_secs M acts.                         
 
 
 (***** Preempt out-of-budget jobs (for RR) ****************************)
@@ -106,13 +106,13 @@ Definition budget_based_update (M: Model) (cs: list core_id) :
               preempt_and_update_enq JP (tmm_SchedTime x6)
                                      env0 cenv0 cs end. 
 
-Definition QM_preempt_out_of_budget (M: Model) 
+Definition IQM_preempt_out_of_budget (M: Model) 
            (cs: list core_id) : SM0 M :=
   SST_jenv_cenv_update M (budget_based_update M cs).
 
-Definition API_preempt_out_of_budget (MM: Model) : SM0 MM :=
+Definition QM_preempt_out_of_budget (MM: Model) : SM0 MM :=
   let cs := model_cores MM
-  in QM_preempt_out_of_budget MM cs.                   
+  in IQM_preempt_out_of_budget MM cs.                   
 
   
 (******** TDMA budget manager ***************************************)
@@ -146,45 +146,45 @@ Definition AM_switch_act_tasks (M: Model) : SM0 M :=
 (*** Adding lock requests *********************************************)
 
 (* updates the job env by adding all the new lock requests *)
-Definition ILM_add_lock_reqs (env: JEnv) (larvs: larvs_type)
+Definition SILM_add_lock_reqs (env: JEnv) (larvs: larvs_type)
     (prev_t: time) : JEnv :=
   map (fun x => (fst x, add_lock_reqs larvs prev_t (fst x) (snd x))) env.
 
 (* 1. adding new lock requests to the job environment and updating
       core received service *)
-Definition LM_add_lock_reqs (M: Model) (larvs: larvs_type) : SM0 M :=
+Definition ILM_add_lock_reqs (M: Model) (larvs: larvs_type) : SM0 M :=
   fun sst => match sst with
              | SST _ x1 x2 x3 x4 x5 x6 =>
                let t := prev_time M sst 
-           in Ret0 M (SST M x1 (ILM_add_lock_reqs x2 larvs t) 
+           in Ret0 M (SST M x1 (SILM_add_lock_reqs x2 larvs t) 
                           x3 x4 x5 x6) end.
 
-Definition API_add_lock_reqs (M: Model) (MD: ModelData) : SM0 M :=
+Definition LM_add_lock_reqs (M: Model) (MD: ModelData) : SM0 M :=
   let larvs := res_int_arrivals MD
-  in LM_add_lock_reqs M larvs.                              
+  in ILM_add_lock_reqs M larvs.                              
 
 
 (*** Update core received service ***************************************)
 
 (* updates core-received service *)
-Definition ILM_update_core_rec_service (larvs: larvs_type)
+Definition SIQM_update_core_rec_service (larvs: larvs_type)
            (prev_t sl_dur: time) (cenv: CEnv) : CEnv :=
   map (fun x => (fst x, update_core_rec_service larvs prev_t sl_dur
                                                             (snd x))) cenv.
 
-Definition LM_update_core_rec_service (M: Model)
+Definition IQM_update_core_rec_service (M: Model)
            (larvs: larvs_type) : SM0 M :=
   fun sst => match sst with
              | SST _ x1 x2 x3 x4 x5 x6 =>
                let t := prev_time M sst 
            in Ret0 M (SST M x1 x2 
-                (ILM_update_core_rec_service larvs t (tmm_LastSlice x6) x3)
+                (SIQM_update_core_rec_service larvs t (tmm_LastSlice x6) x3)
                                                  x4 x5 x6) end. 
 
 (* updates the received service, in Core_info *)  
-Definition API_update_core_service (M: Model) (MD: ModelData) : SM0 M :=
+Definition QM_update_core_service (M: Model) (MD: ModelData) : SM0 M :=
   let larvs := res_int_arrivals MD
-  in LM_update_core_rec_service M larvs.                              
+  in IQM_update_core_rec_service M larvs.                              
                                                           
 (*
 Definition LM_add_lock_reqs (M: Model) (larvs: larvs_type) : SM0 M :=
@@ -227,7 +227,7 @@ Definition QM_delete_completed (M: Model) : SM0 M :=
 (******* Delete resource lockings ***************************************)
 
 (* 3. delete resource lockings *)
-Definition LM_release_locks (M: Model) (larvs: larvs_type) : SM0 M :=
+Definition ILM_release_locks (M: Model) (larvs: larvs_type) : SM0 M :=
   fun sst => let rs := mresources M sst 
    in match sst with
          | SST _ x1 x2 x3 x4 x5 x6 =>
@@ -235,9 +235,9 @@ Definition LM_release_locks (M: Model) (larvs: larvs_type) : SM0 M :=
                           rs larvs x2 x4 (prev_time M sst) in 
            Ret0 M (SST M x1 x2 x3 renv1 x5 x6) end. 
 
-Definition API_release_locks (M: Model) (MD: ModelData) : SM0 M :=
+Definition LM_release_locks (M: Model) (MD: ModelData) : SM0 M :=
   let larvs := res_int_arrivals MD
-  in LM_release_locks M larvs.                              
+  in ILM_release_locks M larvs.                              
 
 
 (***** Preempt completed ******************************************)
@@ -271,13 +271,13 @@ Definition LM_update_lock_info (M: Model) : SM0 M :=
 (***** LOCKING PROTOCOL RELATED ***************************************)
 
 (* updates critical section priorities *)
-Definition LM_lock_prot_update (M: Model) (sst: SchedState M) :
+Definition ILM_lock_prot_update (M: Model) (sst: SchedState M) :
   RS1 JEnv := let LP := model_lock_protocol M
   in match sst with              
   | SST _ x1 x2 x3 x4 x5 x6 => Ret1 (LMI_update_csec_prior LP x2) end.
 
-Definition API_lock_prot_update (M: Model) : SM0 M :=
-  SST_jenv_update M (LM_lock_prot_update M).
+Definition LM_lock_prot_update (M: Model) : SM0 M :=
+  SST_jenv_update M (ILM_lock_prot_update M).
 
 (* Definition API_lock_prot_update (MM: Model) : SM0 MM :=
   LM_lock_prot_update MM.                             *) 
