@@ -279,7 +279,7 @@ Record TimeMod : Type := TMM {
   tmm_LastSlice : duration ;
 
 (* 3: next activation *)
-  tmm_NextAct : duration ;                         
+  tmm_NextActBound : duration ;                         
 }.                             
 
 
@@ -312,7 +312,7 @@ Record SchedState (model : Model) : Type := SST {
 
   LastSlice := tmm_LastSlice time_mod ;
 
-  NextAct := tmm_NextAct time_mod ;
+  NextActBound := tmm_NextActBound time_mod ; 
   
   exec_tasks : core_id -> option task_id := mk_exec_tasks core_env ;
   
@@ -373,6 +373,16 @@ Record ModelData : Type := MD {
   act_arrivals : acts_type ;
   }.
 
+
+Record ActivationMod (MM: Model) : Type := AM {
+  (* 1: point in time realtive to the slice start *)
+  ASliceTime : duration ; 
+
+  (* 2: next activation *)
+  ANextAct : duration                          
+  }.                                             
+
+
 (** ABSTRACT SYSTEM STATE *)
 (* updated at each time unit *)
 Record ModelFrame (MM: Model) : Type := MF {
@@ -383,18 +393,20 @@ Record ModelFrame (MM: Model) : Type := MF {
   sched_state : SchedState MM ;
 
   (* 3: point in time realtive to the slice start *)
-  SliceTime : duration ; 
+  activation_mod : ActivationMod MM ; 
 
   (* computed *)
-  MNextAct := NextAct MM sched_state ;
+  NextAct := ANextAct MM activation_mod ;
 
+  SliceTime := ASliceTime MM activation_mod ;
+  
   LastSchedTime := SchedTime MM sched_state ;
 
-  NextSchedTime := SchedTime MM sched_state + MNextAct ;
+  NextSchedTime := SchedTime MM sched_state + NextAct ;
 
   ModelTime := LastSchedTime + SliceTime ;
 
-  is_start_frame : bool := eqb MNextAct SliceTime ;  
+  is_start_frame : bool := eqb NextAct SliceTime ;  
   }.
 
 

@@ -147,13 +147,14 @@ Definition SchedStateUpdate_main (M: Model)
 Definition ModelFrameUpdate (M: Model) (F: ModelFrame M) :
          RS1 (ModelFrame M) :=
   match F with
-  | MF _ md sst d =>
+  | MF _ md sst (AM _ d _) =>
     match M with
     | MM le te re ar ac sp lp mp =>   
       let nscs := SchedStateUpdate M md d sst 
       in match nscs with
-      | OK _ _ _ scs => OK1 (MF M (MD nil nil nil) scs 0) 
-      | _ => Error _ _ None
+         | OK _ _ _ scs => OK1 (MF M (MD nil nil nil) scs
+                                   (AM _ 0 (NextActBound M sst))) 
+         | _ => Error _ _ None
       end end end.
 
 
@@ -193,7 +194,10 @@ Definition GenInitModelFrame (M: Model) (sst: SchedState M) :
   ModelFrame M :=
      {| model_data := InitModelData ;
         sched_state := sst ;
-        SliceTime := 0 |}.
+        activation_mod := {| ASliceTime := 0 ;
+                             ANextAct := NextActBound M sst 
+                          |}
+      |}.                      
 
 Definition InitModelFrame (M: Model) : ModelFrame M :=
   GenInitModelFrame M (InitSchedState M).
@@ -204,7 +208,7 @@ Definition InitModelFrame (M: Model) : ModelFrame M :=
 Definition SliceModelFrameUpdate (M: Model) (arv: Arrival_seq)
            (mf: ModelFrame M) : ModelFrame M := 
   let t := SchedTime M (sched_state M mf)
-  in let d := NextAct M (sched_state M mf)
+  in let d := NextAct M mf (* sched_state M mf *)
      in MF M (intv_update_ModelData arv t d (model_data M mf))
            (sched_state M mf) 0.
 
