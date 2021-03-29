@@ -109,20 +109,23 @@ Definition act_in  (arv: Arrival_seq) (t: time) : act_type :=
   snd (timed_event_partition arv t).
 
 (* updates ModelData with t-time events *)
-Definition unit_update_ModelData (arv: Arrival_seq) (t: time)
+Definition unit_update_ModelData (EA: act_type -> bool)
+           (arv: Arrival_seq) (t: time)
   (md: ModelData) : ModelData :=
   match md with
-  | MD js rs cs =>   
-    MD (jobs_in arv t :: js) (res_int_in arv t :: rs)
-       (act_in arv t :: cs) end.
+  | MD js rs cs => let act := act_in arv t
+    in if EA act then md else                                
+      MD (jobs_in arv t :: js) (res_int_in arv t :: rs)
+         (act :: cs) end.
 
 (* updates ModelData with d-interval events *)
-Fixpoint intv_update_ModelData (arv: Arrival_seq) (t d: time)
+Fixpoint intv_update_ModelData (EA: act_type -> bool)
+         (arv: Arrival_seq) (t d: time)
   (md0: ModelData) : ModelData := 
   match d with
   | 0 => md0
-  | S n => intv_update_ModelData arv t n
-                                 (unit_update_ModelData arv (t + n) md0)
+  | S n => intv_update_ModelData EA arv t n
+                                 (unit_update_ModelData EA arv (t + n) md0)
                                  end.
            
 
@@ -175,7 +178,7 @@ Definition InitCoreEnv (M: Model) := map (fun x =>
          (x, init_Core_info (model_core2cluster M) x)) (model_core_list M).
 
 Definition InitTimeMod (M: Model) : TimeMod :=
-  TMM 0 0 (model_activation_pol M (InitCoreEnv M) nil 0).
+  TMM 0 0 (act_bound_pol (model_activation_pol M) (InitCoreEnv M) nil 0).
 
 Definition PreInitSchedState (M: Model) : SchedState M :=
   {| task_env := mapE init_Task_info (model_task_env M) ;
@@ -208,9 +211,14 @@ Definition InitModelFrame (M: Model) : ModelFrame M :=
 Definition SliceModelFrameUpdate (M: Model) (arv: Arrival_seq)
            (mf: ModelFrame M) : ModelFrame M := 
   let t := SchedTime M (sched_state M mf)
-  in let d := NextAct M mf (* sched_state M mf *)
-     in MF M (intv_update_ModelData arv t d (model_data M mf))
+  in let bd := NextActBound M (sched_state M mf) 
+(*  in let d := CompNextAct M mf  *)                  
+(*  in let d := NextAct M mf (* sched_state M mf *) *)
+     in MF M (intv_update_ModelData (EventActPol bd)
+                                    arv t bd (model_data M mf))
            (sched_state M mf) 0.
+
+(**  REMOVE activation_mod, not needed !!!!!!!!!!!!!!!!!!!!!!!!!  **)
 
 Definition EndSliceModelFrame (M: Model) (arv: Arrival_seq)
            (mf: ModelFrame M) :

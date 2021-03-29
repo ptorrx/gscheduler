@@ -46,7 +46,8 @@ Definition TM_update_time (M: Model) (t: duration) : SM0 M :=
 Definition TM_update_activation_time (M: Model) : SM0 M :=
   fun sst => match sst with
              | SST _ x1 x2 x3 x4 x5 (TMM v1 v2 _) =>
-               let nv := act_pspec M sst x3 (preemptive_sections M sst) v1
+               let nv := act_bound_pol (act_pspec M sst) x3
+                                       (preemptive_sections M sst) v1
                in Ret0 M (SST M x1 x2 x3 x4 x5 (TMM v1 v2 nv)) end. 
 
 (******** Job arrival manager ***************************************)

@@ -38,7 +38,14 @@ Record Arch : Type := AA {
 
 Definition activs_type := list (job_id * list (time * time)).
 
-Definition ActPol : Type := CEnv -> activs_type -> time -> duration.
+Definition ActBoundPol : Type := CEnv -> activs_type -> time -> duration.
+
+Definition EventActPol : Type := act_type -> time -> bool.
+
+Record ActPol : Type := {
+  act_bound_pol : ActBoundPol ;
+  event_act_pol : EventActPol 
+ }. 
 
 
 (*** SCHEDULING POLICIES *********************************************)
