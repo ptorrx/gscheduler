@@ -411,6 +411,21 @@ Definition Seq {S A B: Type} : SM S A -> SM S B -> SM S B :=
              | OK _ _ _ s' => y s'
              | Error _ _ z => Error S B z end.                     
 
+Definition RS_Lift {S A B: Type} : (A -> B) -> RS S A -> RS S B :=
+  fun f x => match x with
+             | OK _ _ a s => OK S B (f a) s
+             | Error _ _ z => Error S B z end.                    
+
+Definition RSB_Lift {S1 S2 A: Type} : (S1 -> S2) -> RS S1 A -> RS S2 A :=
+  fun f x => match x with
+             | OK _ _ a s => OK S2 A a (f s)
+             | Error _ _ z => Error S2 A z end.                    
+
+Definition SM_Lift {S A B: Type} : (A -> B) -> SM S A -> SM S B :=
+  fun f x s => match (x s) with
+               | OK _ _ a s' => OK S B (f a) s'
+               | Error _ _ z => Error S B z end.                    
+
 Definition RunState {S A: Type} (m : SM S A) (s : S)  : option S :=
    match m s with 
    | Error _ _ _ => None 
@@ -733,6 +748,8 @@ Definition RS1 (T: Type) := RS T unit.
 Definition OK1 {S: Type} (s: S) := OK S unit tt s. 
 Definition Error1 {S: Type} : RS S unit := Error S unit None.
 Definition Ret1 {S: Type} : SM S unit := fun x => OK S unit tt x.
+Definition Lift1 {S1 S2: Type} : (S1 -> S2) -> RS S1 unit -> RS S2 unit :=
+  fun f x => RSB_Lift f x.
 
 Definition SM1 (T: Type) := T -> RS T unit.
 

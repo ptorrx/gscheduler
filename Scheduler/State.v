@@ -40,7 +40,7 @@ Definition activs_type := list (job_id * list (time * time)).
 
 Definition ActBoundPol : Type := CEnv -> activs_type -> time -> duration.
 
-Definition EventActPol : Type := act_type -> time -> bool.
+Definition EventActPol : Type := time -> act_type -> bool.
 
 Record ActPol : Type := {
   act_bound_pol : ActBoundPol ;
@@ -380,7 +380,7 @@ Record ModelData : Type := MD {
   act_arrivals : acts_type ;
   }.
 
-
+(*
 Record ActivationMod (MM: Model) : Type := AM {
   (* 1: point in time realtive to the slice start *)
   ASliceTime : duration ; 
@@ -388,7 +388,7 @@ Record ActivationMod (MM: Model) : Type := AM {
   (* 2: next activation *)
   ANextAct : duration                          
   }.                                             
-
+*)
 
 (** ABSTRACT SYSTEM STATE *)
 (* updated at each time unit *)
@@ -400,20 +400,25 @@ Record ModelFrame (MM: Model) : Type := MF {
   sched_state : SchedState MM ;
 
   (* 3: point in time realtive to the slice start *)
-  activation_mod : ActivationMod MM ; 
+  slice_time : duration ; 
 
   (* computed *)
+  MNextActBound := NextActBound MM sched_state ;
+
+  NLastSlice := LastSlice MM sched_state ;
+
+(*
   NextAct := ANextAct MM activation_mod ;
 
   SliceTime := ASliceTime MM activation_mod ;
-  
+*)  
   LastSchedTime := SchedTime MM sched_state ;
 
-  NextSchedTime := SchedTime MM sched_state + NextAct ;
+  NextSchedTime := SchedTime MM sched_state + MNextActBound ;
 
-  ModelTime := LastSchedTime + SliceTime ;
+  ModelTime := LastSchedTime + slice_time ;
 
-  is_start_frame : bool := eqb NextAct SliceTime ;  
+(*  is_start_frame : bool := eqb NextAct slice_time ;  *)
   }.
 
 
