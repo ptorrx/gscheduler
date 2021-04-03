@@ -184,8 +184,8 @@ Definition locks_assign (TP: TPSpec) (LP: LockProtocol)
 (*  in let ji1 := lp_protocol_post LP tenv env i t rs *)
     let env2 := updateE env i ji1                            
     in match gg with
-    | (OK _ _ _ None) => OK1 None
-    | (OK _ _ _ (Some renv2)) =>
+    | OK _ (_, None) => OK1 None
+    | OK _ (_, Some renv2) =>
        (* update the job environment *) 
           OK1 (Some (env2, renv2))
     | _ => Error1
@@ -207,7 +207,7 @@ Definition preempt_condition (TP: TPSpec) (tenv: TEnv) (env: JEnv)
                  (* OK: x0 is in the environment *)  
                 | Some yi => let w := DPrior_HEq TP tenv env l x x0
                              in match w with
-                             | OK _ _ _ z =>      
+                             | OK _ (_, z) =>      
                                  OK1 (andb (orb (defacto_preemptible yi)
                                                 (eqb rs 0)) z)
                              | _ => Error1 end        
@@ -299,12 +299,12 @@ Fixpoint buildSchedule (TP: TPSpec) (LP: LockProtocol)
       let qq := locks_assign TP LP tenv env renv i ji t in
       (* qq is None iff (i,ji) is blocked - save for errors *)
       match qq with
-      | Error _ _ _ => Error1   
+      | Error _ _ => Error1   
         (* (i,ji) is blocked, and so it cannot be scheduled *)
-      | OK _ _ _ None => FF
+      | OK _ (_, None) => FF
         (* the lock requests of (i,ji) have been satisfied; job and
            resource environments are updated *)          
-      | OK _ _ _ (Some (env2, renv2)) =>             
+      | OK _ (_, Some (env2, renv2)) =>             
        (* let env2 := fst pp in
         let renv2 := snd pp in *)
         (* conservative meta-policy: the job is already executing and
@@ -320,9 +320,9 @@ Fixpoint buildSchedule (TP: TPSpec) (LP: LockProtocol)
                (no backtracking!) - save for errors *)
              match cc with
                (* i cannot be scheduled *)
-             | OK _ _ _ None => FF
+             | OK _ (_, None) => FF
                (* i has been scheduled; the core environment is updated *) 
-             | OK _ _ _ (Some cenv2) => buildSchedule TP LP tenv lenv t l ws
+             | OK _ (_, Some cenv2) => buildSchedule TP LP tenv lenv t l ws
                                                       env cenv2 renv2
              | _ => Error1                                         
       end end end end.                
@@ -363,7 +363,7 @@ Definition SM_gen_schedule (M: Model) (*TP: TPSpec) (LP: LockProtocol*) :
                let pp := BuildSchedule TP LP x1 x5 (tmm_SchedTime x6)
                                        x2 x3 x4 in
                match pp with
-               | OK _ _ _ (jenv1, cenv1, renv1) =>  
+               | OK _ (_, (jenv1, cenv1, renv1)) =>  
                  Ret0 M (SST M x1 jenv1 cenv1 renv1 x5 x6)
                | _ => Error1
                end end. 

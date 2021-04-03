@@ -193,6 +193,7 @@ Lemma StateUpdatePreserve_main (M: Model) : forall mf1 mf2,
 *)
 (*  remember (SchedStateUpdate m_dt1 sch_st1) as mb_sch_st. *)
   destruct mb_sch_st.
+  destruct a.
   2: { inversion H. }
   inversion H.
   rewrite H4 in *.
@@ -200,7 +201,7 @@ Lemma StateUpdatePreserve_main (M: Model) : forall mf1 mf2,
 
   eapply StateUpdatePreserve_basic; eauto.
   unfold OK1.
-  destruct a.
+  destruct u.
   exact Heqmb_sch_st.
 Qed.
   

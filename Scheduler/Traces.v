@@ -155,8 +155,8 @@ Definition ModelFrameUpdate (M: Model) (F: ModelFrame M) :
     | MM le te re ar ac sp lp mp =>   
       let nscs := SchedStateUpdate M md d sst 
       in match nscs with
-         | OK _ _ _ scs => OK1 (MF M (MD nil nil nil) scs 0) 
-         | _ => Error _ _ None
+         | OK _ (_, scs) => OK1 (MF M (MD nil nil nil) scs 0) 
+         | _ => Error _ None
       end end end.
 
 
@@ -237,14 +237,14 @@ Definition StartSliceModelFrame (M: Model) (arv: Arrival_seq)
   RS1 (ModelFrame M) :=
   let pmf1 := ModelFrameUpdate M mf            
   in match pmf1 with
-     | OK _ _ _ mf1 => OK1 (SliceModelFrameUpdate M arv mf1)
+     | OK _ (_, mf1) => OK1 (SliceModelFrameUpdate M arv mf1)
      | _ => Error1 end.                                      
 
 Definition SliceModelFrameUpdateS (M: Model) (arv: Arrival_seq)
            (pmf: RS1 (ModelFrame M)) : RS1 (ModelFrame M) :=
   match pmf with
-  | Error _ _ _ => Error1
-  | OK _ _ _ mf => OK1 (SliceModelFrameUpdate M arv mf) end.
+  | Error _ _ => Error1
+  | OK _ (_, mf) => OK1 (SliceModelFrameUpdate M arv mf) end.
 
 (* Scheduler trace, associating an arrival sequence and a sequence of
 model frames *)
@@ -266,7 +266,7 @@ Record Slice (M: Model) (arv: Arrival_seq) : Type :=
          EndSliceModelFrame M arv slice_start ;
 
        slice_ok : bool := match slice_complete with
-                          | OK _ _ _ _ => true
+                          | OK _ _ => true
                           | _ => false end ;
        slice_sched_state : SchedState M := sched_state M slice_start ;
        slice_model_data : ModelData :=
@@ -279,7 +279,7 @@ Record Slice (M: Model) (arv: Arrival_seq) : Type :=
        
        slice_end_sched_state : RS1 (SchedState M) :=
          match slice_complete with
-         | OK _ _ _ s => OK1 (sched_state M s)
+         | OK _ (_, s) => OK1 (sched_state M s)
          | _ => Error1 end ;
       }.
 
@@ -310,7 +310,7 @@ Record SliceS (M: Model) (arv: Arrival_seq) : Type :=
          SliceModelFrameUpdateS M arv slice_initS ;
 
        slice_okS : bool := match slice_endS with
-                          | OK _ _ _ _ => true
+                          | OK _ _ => true
                           | _ => false end ;
        slice_sched_stateS : RS1 (SchedState M) :=
          Lift1 (sched_state M) slice_endS ;
@@ -324,7 +324,7 @@ Record SliceS (M: Model) (arv: Arrival_seq) : Type :=
        
        slice_end_timeS : RS1 time :=
          match (slice_start_timeS, slice_lengthS) with
-         | (OK _ _ _ x1, OK _ _ _ x2) => OK1 (x1 + x2)
+         | (OK _ (_, x1), OK _ (_, x2)) => OK1 (x1 + x2)
          | _ => Error1 end ;
        
        slice_start_sched_stateS : SchedState M :=
@@ -351,7 +351,7 @@ Inductive SliceTraceS (M: Model) (arv: Arrival_seq) :
 
 Definition ModelTime_aux (M: Model) (x: RS1 (ModelFrame M)) : time :=
   match x with
-  | OK _ _ _ y => ModelTime M y
+  | OK _ (_, y) => ModelTime M y
   | _ => 0
   end.         
 

@@ -395,59 +395,49 @@ Definition countE2 {A B} (ls: list (A * list (nat * list B))) :
 
 (*** Error and State Monad *)
 
-Variant RS (T A: Type) := OK (a: A) (t: T) | Error (s: option nat). 
+Class Monad (M: Type -> Type) : Type := {
+  Ret : forall {A: Type}, A -> M A ;
+  Bind : forall {A B: Type}, M A -> (A -> M B) -> M B ;
 
-Definition SM (T A: Type) := T -> RS T A.
+  BindRet_simpl1 {A B: Type} : 
+    forall (a: A) (f: A -> M B), Bind (Ret a) f = f a ;
 
-Definition Ret {S A: Type} (a: A) : SM S A := fun x => OK S A a x.
+  BindRet_simpl2 {A B: Type} :
+    forall (x: M A), Bind x Ret = x ;
 
-Definition Bind {S A B: Type} : SM S A -> (A -> SM S B) -> SM S B :=
-  fun x f s => match (x s) with
-             | OK _ _ a s' => f a s'
-             | Error _ _ z => Error S B z end.                     
+  Bind_assoc {A B C: Type} : forall (x: M A) (f1: A -> M B)
+                                    (f2: B -> M C),
+    Bind (Bind x f1) f2 = Bind x (fun v => Bind (f1 v) f2) ;  
+  
+  Seq : forall {A B: Type}, M A -> M B -> M B :=
+    fun _ _ x y => Bind x (fun _ => y) ;
+  
+  Lift : forall {A B: Type}, (A -> B) -> M A -> M B :=
+    fun _ _ f x => let g := fun y => Ret (f y) in Bind x g                     
+}.  
 
-Definition Seq {S A B: Type} : SM S A -> SM S B -> SM S B :=
-  fun x y s => match (x s) with
-             | OK _ _ _ s' => y s'
-             | Error _ _ z => Error S B z end.                     
+(*
+Class Monad2 (M: Type -> Type -> Type) : Type := {
+  Ret2 : forall {A T: Type}, A -> T -> M A T ;
+  Bind : forall {A B T1 T2: Type}, M A T1 -> (A -> T1 -> M B T2) -> M B T2 ;
 
-Definition RS_Lift {S A B: Type} : (A -> B) -> RS S A -> RS S B :=
-  fun f x => match x with
-             | OK _ _ a s => OK S B (f a) s
-             | Error _ _ z => Error S B z end.                    
+  BindRet_simpl1 {A B T1 T2: Type} : 
+    forall (a: A) (t: T) (f: A -> T -> M B), Bind (Ret a t) f = f a t ;
 
-Definition RSB_Lift {S1 S2 A: Type} : (S1 -> S2) -> RS S1 A -> RS S2 A :=
-  fun f x => match x with
-             | OK _ _ a s => OK S2 A a (f s)
-             | Error _ _ z => Error S2 A z end.                    
+  BindRet_simpl2 {A B: Type} :
+    forall (x: M A), Bind x Ret = x ;
 
-Definition SM_Lift {S A B: Type} : (A -> B) -> SM S A -> SM S B :=
-  fun f x s => match (x s) with
-               | OK _ _ a s' => OK S B (f a) s'
-               | Error _ _ z => Error S B z end.                    
-
-Definition RunState {S A: Type} (m : SM S A) (s : S)  : option S :=
-   match m s with 
-   | Error _ _ _ => None 
-   | OK _ _ _ s' => Some s'
-   end. 
-
-Definition put {S: Type} (s : S) : SM S unit :=
-  fun _ => OK _ _ tt s.
-
-Definition get {S: Type} : SM S S :=
-  fun s => OK _ _ s s.
-
-Notation "'perform' x ':=' m 'in' e" := (Bind m (fun x => e))
-  (at level 60, x ident, m at level 200, e at level 60, format "'[v' '[' 'perform'  x  ':='  m  'in' ']' '/' '[' e ']' ']'") : state_scope.
-
-Notation "m1 ;; m2" := (Bind m1 (fun _ => m2)) (at level 60, right associativity) : state_scope.
-
-Open Scope state_scope.
-
-Definition modify {S: Type} (f : S -> S) : SM S unit :=
-  perform s := get in put (f s).
-
+  Bind_assoc {A B C: Type} : forall (x: M A) (f1: A -> M B)
+                                    (f2: B -> M C),
+    Bind (Bind x f1) f2 = Bind x (fun v => Bind (f1 v) f2) ;  
+  
+  Seq : forall {A B: Type}, M A -> M B -> M B :=
+    fun _ _ x y => Bind x (fun _ => y) ;
+  
+  Lift : forall {A B: Type}, (A -> B) -> M A -> M B :=
+    fun _ _ f x => let g := fun y => Ret (f y) in Bind x g                     
+}.  
+*)
 
 Notation "A >>= F" := (Bind A F) (at level 42, left associativity).
 
@@ -456,75 +446,155 @@ Notation "A >> B" := (Seq A B) (at level 42, left associativity).
 Notation "'do' X <- A ; B" := (Bind A (fun X => B))
           (at level 200, X ident, A at level 100, B at level 200).
 
+Variant RS (A: Type) := OK (a: A) | Error (s: option nat). 
 
-(* monad laws *)
+Definition RS_Ret : forall {A: Type}, A -> RS A := fun _ x => OK _ x.  
 
-Lemma BindRet_simpl1 {S A B: Type} : forall (a: A) (f: A -> SM S B),
-    Bind (Ret a) f = f a.
-  intros.
-  unfold Bind.
-  unfold Ret.
-  auto.
+Definition RS_Bind {A B: Type } (x: RS A) (f: A -> RS B) : RS B :=
+  match x with
+  | OK _ a => f a
+  | Error _ n => Error B n end.                  
+                                                  
+Lemma RS_BindRet_simpl1 {A B: Type} : 
+    forall (a: A) (f: A -> RS B), RS_Bind (RS_Ret a) f = f a.
+  intros; eauto.
+Qed.
+
+Lemma RS_BindRet_simpl2 {A B: Type} :
+    forall (x: RS A), RS_Bind x RS_Ret = x.
+  intros; destruct x; eauto.
+Qed.  
+  
+Lemma RS_Bind_assoc {A B C: Type} :
+  forall (x: RS A) (f1: A -> RS B) (f2: B -> RS C),
+    RS_Bind (RS_Bind x f1) f2 = RS_Bind x (fun v => RS_Bind (f1 v) f2).  
+  intros; destruct x; eauto.
+Qed.  
+
+Instance RS_Monad : Monad RS := {|
+  Ret := @RS_Ret ;
+  Bind := @RS_Bind ;
+  BindRet_simpl1 := @RS_BindRet_simpl1 ;
+  BindRet_simpl2 := @RS_BindRet_simpl2 ;
+  Bind_assoc := @RS_Bind_assoc
+  |}.
+                                                     
+Definition SM (T A: Type) := T -> RS (A * T).
+
+Definition SM_Ret {S A: Type} (a: A) : SM S A :=
+  fun x => OK (A * S) (a, x).
+
+Definition SM_Bind {S A B: Type} : SM S A -> (A -> SM S B) -> SM S B :=
+  fun x f s => match (x s) with
+             | OK _ (a, s') => f a s'
+             | Error _ z => Error (B * S) z end.                     
+
+(*
+Definition SM_Seq {S A B: Type} : SM S A -> SM S B -> SM S B :=
+  fun x y s => match (x s) with
+             | OK _ (_, s') => y s'
+             | Error _ z => Error (B * S) z end.                     
+*)
+
+Definition RS_Lift1 {A B S: Type} : (A -> B) -> RS (A * S) -> RS (B * S) :=
+  fun f x => match x with
+             | OK _ (a, s) => OK (B * S) (f a, s)
+             | Error _ z => Error (B * S) z end.                    
+
+Definition RS_Lift2 {A S1 S2: Type} :
+  (S1 -> S2) -> RS (A * S1) -> RS (A * S2) :=
+  fun f x => match x with
+             | OK _ (a, s) => OK (A * S2) (a, f s)
+             | Error _ z => Error (A * S2) z end.                    
+
+Definition RunState {S A: Type} (m : SM S A) (s : S)  : option S :=
+   match m s with 
+   | Error _ _ => None 
+   | OK _ (_, s') => Some s'
+   end. 
+
+Definition put {S: Type} (s : S) : SM S unit :=
+  fun _ => OK _ (tt, s).
+
+Definition get {S: Type} : SM S S :=
+  fun s => OK _ (s, s).
+
+Definition modify {S: Type} (f : S -> S) : SM S unit :=
+  SM_Bind get (fun s => put (f s)).
+
+
+Lemma SM_BindRet_simpl1 {S A B: Type} : forall (a: A) (f: A -> SM S B),
+    SM_Bind (SM_Ret a) f = f a.
+  intros; auto.
 Qed.
 
 Require Import FunctionalExtensionality.
 
-Lemma BindRet_simpl2 {S A B: Type} : forall (x: SM S A),
-    Bind x Ret = x.
+Lemma SM_BindRet_simpl2 {S A B: Type} : forall (x: SM S A),
+    SM_Bind x SM_Ret = x.
   intros.
-  unfold Bind.
-  unfold Ret.
+  unfold SM_Bind, SM_Ret.
   eapply functional_extensionality; intro.
-  destruct (x x0); auto.
+  destruct (x x0); eauto.
+  destruct a; eauto.
 Qed.
 
-Lemma Bind_assoc {S A B C: Type} : forall (x: SM S A)
+Lemma SM_Bind_assoc {S A B C: Type} : forall (x: SM S A)
                                     (f1: A -> SM S B) (f2: B -> SM S C),
-    Bind (Bind x f1) f2 = Bind x (fun v => Bind (f1 v) f2).
+    SM_Bind (SM_Bind x f1) f2 = SM_Bind x (fun v => SM_Bind (f1 v) f2).
   intros.
-  unfold Bind.
+  unfold SM_Bind.
   eapply functional_extensionality; intro.
   destruct (x x0); auto.
+  destruct a; eauto.
 Qed.  
-  
+
+Instance SM_Monad {S: Type} : Monad (SM S) := {|
+  Ret := @SM_Ret S ;
+  Bind := @SM_Bind S ;
+  BindRet_simpl1 := @SM_BindRet_simpl1 S ;
+  BindRet_simpl2 := @SM_BindRet_simpl2 S ;
+  Bind_assoc := @SM_Bind_assoc S
+  |}.
+
 Lemma Seq_assoc {S A B C: Type} : forall (v1: SM S A)
                                          (v2: SM S B) (v3: SM S C),
     v1 >> v2 >> v3 = v1 >> (v2 >> v3).
   unfold Seq.
-  intros.
-  eapply functional_extensionality; intro.
-  destruct (v1 x); auto.
+  intros; eapply Bind_assoc.
 Qed.  
+
   
 (* Hoare logic (weak) *)
 
 Definition HoareTripleF {S A : Type} (P : S -> Prop)
            (m : SM S A) (Q : A -> S -> Prop) : Prop :=
   forall s, P s -> match m s with
-    | OK _ _ a s' => Q a s'
-    | Error _ _ _ => True
+    | OK _ (a, s') => Q a s'
+    | Error _ _ => True
     end.
 
 Definition HoareTriple {S A : Type} (P : S -> Prop)
            (m : SM S A) (Q : S -> Prop) : Prop :=
   forall s, P s -> match m s with
-    | OK _ _ _ s' => Q s'
-    | Error _ _ _ => True
+    | OK _ (_, s') => Q s'
+    | Error _ _ => True
     end.
 
 Notation "{{{ P }}} m {{{ Q }}}" := (HoareTriple P m Q)
   (at level 90, format "'[' '[' {{{  P  }}}  ']' '/  ' '[' m ']' '['  {{{  Q  }}} ']' ']'") : state_scope.
 
+Open Scope state_scope.
 
 Definition Wkst_precF {S A : Type} (P : A -> S -> Prop)
            (m : SM S A) :=
-  fun s => match m s with OK _ _ a s' => P a s' |
-                       Error _ _ _ => True end.  
+  fun s => match m s with OK _ (a, s') => P a s' |
+                       Error _ _ => True end.  
 
 Definition Wkst_prec {S A : Type} (P : S -> Prop)
            (m : SM S A) :=
-  fun s => match m s with OK _ _ _ s' => P s' |
-                       Error _ _ _ => True end.
+  fun s => match m s with OK _ (_, s') => P s' |
+                       Error _ _ => True end.
 
 Lemma Wkst_prec_is_prec {S A : Type} (P : S -> Prop)
       (m : SM S A) :
@@ -547,18 +617,19 @@ Require Import Specif.
 Definition Stst_post {S A : Type} (P : S -> Prop)
            (m : SM S A) :=
   fun s => sig (fun s' => P s' /\ match m s' with
-                                   | OK _ _ _ s'' => s'' = s
-                                   | Error _ _ _ => False end).
+                                   | OK _ (_, s'') => s'' = s
+                                   | Error _ _ => False end).
 
 Lemma Stst_post_is_post {S A : Type} (P : S -> Prop)
       (m : SM S A) :
   forall s, P s -> match m s with
-                   | OK _ _ _ s' => (Stst_post P m) s'
-                   | Error _ _ _ => True end.
+                   | OK _ (_, s') => (Stst_post P m) s'
+                   | Error _ _ => True end.
   intros.
   unfold Stst_post.
   remember (m s) as k1.
   destruct k1.
+  destruct a; simpl in *.
   econstructor.
   econstructor.
   exact H.
@@ -577,10 +648,10 @@ Proof.
   destruct a.
   eapply H in H0.
   destruct (m x).
+  destruct a.
   subst; auto.
   intuition.
 Qed.
-
 
 Lemma Hoare_seq_comp (S A B: Type) (P1 P2 P3: S -> Prop)
       (m1 : SM S A) (m2: SM S B) :
@@ -590,7 +661,10 @@ Lemma Hoare_seq_comp (S A B: Type) (P1 P2 P3: S -> Prop)
   unfold Seq.
   intros.
   eapply (H s) in H1.
-  destruct (m1 s) as [a1 s1 H1 | _].
+  simpl.
+  unfold SM_Bind.
+  destruct (m1 s) as [w1 | _].
+  destruct w1 as [a1 s1]; simpl.
   eapply (H0 s1) in H1; auto.
   auto.
 Qed.  
@@ -616,6 +690,7 @@ Lemma Hoare_post_and (S A: Type) (P1 P2 Q: S -> Prop)
   eapply H in H1.
   eapply H0 in H2.
   destruct (m s); auto.
+  destruct a; auto.
 Qed.
 
 
@@ -624,15 +699,15 @@ Qed.
 Definition hoareTripleF {S A : Type} (P : S -> Prop)
            (m : SM S A) (Q : A -> S -> Prop) : Prop :=
   forall s, P s -> match m s with
-    | OK _ _ a s' => Q a s'
-    | Error _ _ _ => False 
+    | OK _ (a, s') => Q a s'
+    | Error _ _ => False 
     end.
 
 Definition hoareTriple {S A : Type} (P : S -> Prop)
            (m : SM S A) (Q : S -> Prop) : Prop :=
   forall s, P s -> match m s with
-    | OK _ _ _ s' => Q s'
-    | Error _ _ _ => False 
+    | OK _ (_, s') => Q s'
+    | Error _ _ => False 
     end.
 
 Notation "{{ P }} m {{ Q }}" := (hoareTriple P m Q)
@@ -641,13 +716,13 @@ Notation "{{ P }} m {{ Q }}" := (hoareTriple P m Q)
 
 Definition wkst_precF {S A : Type} (P : A -> S -> Prop)
            (m : SM S A) :=
-  fun s => match m s with OK _ _ a s' => P a s' |
-                       Error _ _ _ => False end.  
+  fun s => match m s with OK _ (a, s') => P a s' |
+                       Error _ _ => False end.  
 
 Definition wkst_prec {S A : Type} (P : S -> Prop)
            (m : SM S A) :=
-  fun s => match m s with OK _ _ _ s' => P s' |
-                     Error _ _ _ => False end. 
+  fun s => match m s with OK _ (_, s') => P s' |
+                     Error _ _ => False end. 
 
 Lemma wkst_prec_is_prec {S A : Type} (P : S -> Prop)
       (m : SM S A) :
@@ -668,19 +743,20 @@ Qed.
 Definition stst_post {S A : Type} (P : S -> Prop)
            (m : SM S A) :=
   fun s => sig (fun s' => P s' /\ match m s' with
-                                   | OK _ _ _ s'' => s'' = s
-                                   | Error _ _ _ => True end). 
+                                   | OK _ (_, s'') => s'' = s
+                                   | Error _ _ => True end). 
 
 
 Lemma stst_post_is_post {S A : Type} (P : S -> Prop)
       (m : SM S A) :
   forall s, P s -> match m s with
-                   | OK _ _ _ s' => (stst_post P m) s'
-                   | Error _ _ _ => True end. 
+                   | OK _ (_, s') => (stst_post P m) s'
+                   | Error _ _ => True end. 
   intros.
   unfold stst_post.
   remember (m s) as k1.
   destruct k1.
+  destruct a.
   econstructor.
   econstructor.
   exact H.
@@ -700,6 +776,7 @@ Proof.
   destruct a.
   eapply H in H0.
   destruct (m x).
+  destruct a.
   subst; auto.
   intuition.
 Qed.
@@ -713,7 +790,10 @@ Lemma seq_comp (S A B: Type) (P1 P2 P3: S -> Prop)
   unfold Seq.
   intros.
   eapply (H s) in H1.
-  destruct (m1 s) as [a1 s1 H1 | _].
+  simpl.
+  unfold SM_Bind; simpl.
+  destruct (m1 s) as [w1 | _].
+  destruct w1 as [a1 s1].
   eapply (H0 s1) in H1; auto.
   auto.
 Qed.  
@@ -739,19 +819,22 @@ Lemma post_and (S A: Type) (P1 P2 Q: S -> Prop)
   eapply H in H1.
   eapply H0 in H2.
   destruct (m s); auto.
+  destruct a; auto.
 Qed.
 
 
 (* fixing the return type *)
 
-Definition RS1 (T: Type) := RS T unit.
-Definition OK1 {S: Type} (s: S) := OK S unit tt s. 
-Definition Error1 {S: Type} : RS S unit := Error S unit None.
-Definition Ret1 {S: Type} : SM S unit := fun x => OK S unit tt x.
-Definition Lift1 {S1 S2: Type} : (S1 -> S2) -> RS S1 unit -> RS S2 unit :=
-  fun f x => RSB_Lift f x.
+Definition RS1 (T: Type) := RS (unit * T).
+Definition OK1 {S: Type} (s: S) := OK (unit * S) (tt, s). 
+Definition Error1 {S: Type} : RS (unit * S) := Error (unit * S) None.
+Definition Ret1 {S: Type} : SM S unit := fun x => OK (unit * S) (tt, x).
 
-Definition SM1 (T: Type) := T -> RS T unit.
+Definition Lift1 {S1 S2: Type} :
+  (S1 -> S2) -> RS (unit * S1) -> RS (unit * S2) :=
+                                    fun f x => RS_Lift2 f x.
+
+Definition SM1 (T: Type) := T -> RS (unit * T).
 
 
 (*******************************************************************)
@@ -801,17 +884,17 @@ Definition fold_rightP {A B}
 Definition fold_rightRS {A B}
            (f: B -> A -> RS1 A) (a: A) (ls: list B) : RS1 A :=
   let f1 := fun x y => match y with
-                       | OK _ _ _ z => f x z
-                       | Error _ _ _ => Error1 end in
+                       | OK _ (_, z) => f x z
+                       | Error _ _ => Error1 end in
   fold_right f1 (OK1 a) ls.
 
 Definition fold_rightRSP {A B}
            (f: B -> A -> RS1 (option A)) (a: A) (ls: list B) :
         RS1 (option A) :=
   let f1 := fun x y => match y with
-                       | OK _ _ _ (Some z) => f x z
-                       | OK _ _ _ None => Ret1 None                          
-                       | Error _ _ _ => Error1 end in
+                       | OK _ (_, Some z) => f x z
+                       | OK _ (_, None) => Ret1 None                          
+                       | Error _ _ => Error1 end in
   fold_right f1 (OK1 (Some a)) ls.
 
 Fixpoint fold_leftRS {A B}
@@ -819,7 +902,7 @@ Fixpoint fold_leftRS {A B}
   match ls with
   | nil => OK1 a
   | x :: xs => match f a x with
-               | OK _ _ _ z => fold_leftRS f xs z
+               | OK _ (_, z) => fold_leftRS f xs z
                | _ => Error1                             
                end end.  
 
@@ -921,3 +1004,163 @@ Definition leq_list (ls: list (nat * nat)) (t: nat) :
   list (nat * nat) :=
   filter (fun x => let y := snd x in eqb y (min y t)) ls.
 
+
+
+
+(*
+
+Variant RS (A T: Type) := OK (a: A) (t: T) | Error (s: option nat). 
+
+Definition RS_Ret {A T: Type } (x: A * T) : RS A T :=
+  OK _ _ (fst x) (snd x).  
+
+Definition RS_Bind {A B T1 T2: Type } (x: RS A T1)
+           (f: (A * T1) -> RS B T2) : RS B T2 :=
+  match x with
+  | OK _ _ a t => f (a, t)
+  | Error _ _ n => Error B T2 n end.                  
+                                                  
+Lemma RS_BindRet_simpl1 {A B T1 T2: Type} : 
+    forall (a: A * T1) (f: A * T1 -> RS B T2), RS_Bind (RS_Ret a) f = f a.
+  intros; destruct a; eauto.
+Qed.
+
+Lemma RS_BindRet_simpl2 {A B T1 T2: Type} :
+    forall (x: RS A T1), RS_Bind x RS_Ret = x.
+  intros; destruct x; eauto.
+Qed.  
+  
+Lemma RS_Bind_assoc {A B C T1 T2 T3: Type} :
+  forall (x: RS T1 A) (f1: (T1 * A) -> RS B T2)
+                                    (f2: (B * T2) -> RS C T3),
+    RS_Bind (RS_Bind x f1) f2 = RS_Bind x (fun v => RS_Bind (f1 v) f2).  
+  intros.
+  destruct x; eauto.
+Qed.  
+
+Instance RS_Monad {A: Type} : Monad (RS A) := {|
+  Ret := RS_Ret ;
+  Bind := RS_Bind ;
+  BindRet_simpl1 := RS_BindRet_simpl1 ;
+  BindRet_simpl2 := RS_BindRet_simpl2 ;
+  Bind_assoc := RS_Bind_assoc
+  |}.
+                                                     
+Definition SM (T A: Type) := T -> RS (A * T).
+
+Definition Ret1 {S A: Type} (a: A) : SM S A := fun x => OK S A a x.
+
+Definition Bind1 {S A B: Type} : SM S A -> (A -> SM S B) -> SM S B :=
+  fun x f s => match (x s) with
+             | OK _ _ a s' => f a s'
+             | Error _ _ z => Error S B z end.                     
+
+
+
+
+
+
+
+
+
+
+
+
+
+Definition SM (T A: Type) := T -> RS T A.
+
+
+Instance SMT (S: Type): Monad (SM S) := {|
+  Ret := @Ret1 S ;
+
+  Bind := @Bind1 S
+  |}.                       
+
+
+
+
+Definition Seq {S A B: Type} : SM S A -> SM S B -> SM S B :=
+  fun x y s => match (x s) with
+             | OK _ _ _ s' => y s'
+             | Error _ _ z => Error S B z end.                     
+
+Definition RS_Lift {S A B: Type} : (A -> B) -> RS S A -> RS S B :=
+  fun f x => match x with
+             | OK _ _ a s => OK S B (f a) s
+             | Error _ _ z => Error S B z end.                    
+
+Definition RSB_Lift {S1 S2 A: Type} : (S1 -> S2) -> RS S1 A -> RS S2 A :=
+  fun f x => match x with
+             | OK _ _ a s => OK S2 A a (f s)
+             | Error _ _ z => Error S2 A z end.                    
+
+Definition SM_Lift {S A B: Type} : (A -> B) -> SM S A -> SM S B :=
+  fun f x s => match (x s) with
+               | OK _ _ a s' => OK S B (f a) s'
+               | Error _ _ z => Error S B z end.                    
+
+Definition RunState {S A: Type} (m : SM S A) (s : S)  : option S :=
+   match m s with 
+   | Error _ _ _ => None 
+   | OK _ _ _ s' => Some s'
+   end. 
+
+Definition put {S: Type} (s : S) : SM S unit :=
+  fun _ => OK _ _ tt s.
+
+Definition get {S: Type} : SM S S :=
+  fun s => OK _ _ s s.
+
+Notation "'perform' x ':=' m 'in' e" := (Bind m (fun x => e))
+  (at level 60, x ident, m at level 200, e at level 60, format "'[v' '[' 'perform'  x  ':='  m  'in' ']' '/' '[' e ']' ']'") : state_scope.
+
+Notation "m1 ;; m2" := (Bind m1 (fun _ => m2)) (at level 60, right associativity) : state_scope.
+
+Open Scope state_scope.
+
+Definition modify {S: Type} (f : S -> S) : SM S unit :=
+  perform s := get in put (f s).
+
+
+
+
+(* monad laws *)
+
+Lemma BindRet_simpl1 {S A B: Type} : forall (a: A) (f: A -> SM S B),
+    Bind (Ret a) f = f a.
+  intros.
+  unfold Bind.
+  unfold Ret.
+  auto.
+Qed.
+
+Require Import FunctionalExtensionality.
+
+Lemma BindRet_simpl2 {S A B: Type} : forall (x: SM S A),
+    Bind x Ret = x.
+  intros.
+  unfold Bind.
+  unfold Ret.
+  eapply functional_extensionality; intro.
+  destruct (x x0); auto.
+Qed.
+
+Lemma Bind_assoc {S A B C: Type} : forall (x: SM S A)
+                                    (f1: A -> SM S B) (f2: B -> SM S C),
+    Bind (Bind x f1) f2 = Bind x (fun v => Bind (f1 v) f2).
+  intros.
+  unfold Bind.
+  eapply functional_extensionality; intro.
+  destruct (x x0); auto.
+Qed.  
+  
+Lemma Seq_assoc {S A B C: Type} : forall (v1: SM S A)
+                                         (v2: SM S B) (v3: SM S C),
+    v1 >> v2 >> v3 = v1 >> (v2 >> v3).
+  unfold Seq.
+  intros.
+  eapply functional_extensionality; intro.
+  destruct (v1 x); auto.
+Qed.  
+
+*)
