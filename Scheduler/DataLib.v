@@ -242,7 +242,8 @@ Definition mk_locking_map (renv: REnv) : lckm_type :=
 (* maps resources to requesting jobs *)
 Definition mk_lock_req_queue (jenv: JEnv) : res_id -> list job_id :=
   fun res =>
-    let ls := filter (fun x => inList (lock_request_list (snd x)) res) jenv
+    let ls := filter (fun x => inList
+                 ((*lock_request_list *) resource_reqs (snd x)) res) jenv
     in map fst ls.                 
 
 (* maps resources to requesting jobs, with request time *)
@@ -511,6 +512,16 @@ Definition reorder_cores (cenv: CEnv) : CEnv :=
   let pcs := part_idle_cores cenv in
   fst pcs ++ snd pcs.     
 
+
+(** strongly blocked ********************************************)
+
+Definition Locked_resources (renv: REnv) : list res_id :=
+  map fst (filter (fun x => is_locked (snd x)) renv).
+
+Definition strongly_blocked (renv: REnv) (ji: Job_info) : bool :=
+  let ls := resource_reqs ji
+  in let ks := filter (fun x => inList (Locked_resources renv) x) ls
+  in match ks with nil => false | _ => true end.                 
 
 (*******************************************************************)
 (* SUPERSEDED 

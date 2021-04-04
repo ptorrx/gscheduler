@@ -196,7 +196,8 @@ Definition locks_assign (TP: TPSpec) (LP: LockProtocol)
 Definition preempt_condition (TP: TPSpec) (tenv: TEnv) (env: JEnv)
            (l: cluster_id)
            (j: option job_id) (rs: time) (x: job_id) : RS1 bool := 
-    (* notice that if j is task-blocked, it has already been preempted *)    
+    (* notice that if j is task-blocked, it has already been preempted,
+       by TDMA_shift_act_task *)    
    match j with
     (* core is currently idle *)
    | None => OK1 true

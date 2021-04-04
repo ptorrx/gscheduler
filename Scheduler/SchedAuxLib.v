@@ -65,6 +65,32 @@ Definition preempt_and_update_enq_all (t: time)
   fold_rightRS h (env, cenv) cs.
 
 
+(* generic function, to preempt a job from the core environment when
+  the condition f holds *)
+Definition preempt_one 
+           (f: Job_info -> bool)
+           (c: core_id) (env: JEnv) (cenv: CEnv) : RS1 CEnv :=
+  match (findE cenv c) with
+  | None => Ret1 cenv  
+  | Some ci => let mi := ci_job ci in
+               match mi with
+               | None => Ret1 cenv
+               | Some j => match (findE env j) with  
+                           | None => Error1   
+                           | Some ji => if (f ji)
+                                        then Ret1 (preempt_jobE c cenv)
+                                        else Ret1 cenv      
+                           end end end.
+
+(* map preempts *)
+Definition preempt_all 
+           (f: Job_info -> bool)
+           (env: JEnv) (cenv: CEnv) (cs: list core_id) : RS1 CEnv :=
+  let h := (fun y x => preempt_one f y env x) in
+  fold_rightRS h cenv cs.
+
+
+
 (* updates Cluster_info, based on 1) active task shift and 2) budget
    update *)
 Definition abs_cluster_switch_update (tenv: TEnv) 
@@ -266,7 +292,13 @@ Definition preempt_and_update_enq (JP: JPSpec) (t: time)
                            (fun env j => map_update_enq_time JP t j env)
                            env cenv cs.
 
+(**** preempt strongly blocked *****************************************)
 
+Definition preempt_strongly_blocked (env: JEnv) (cenv: CEnv) (renv: REnv)
+           (cs: list core_id) : RS1 CEnv :=
+  preempt_all (strongly_blocked renv) env cenv cs.
+ 
+           
 (******** TDMA budget manager ***************************************)
 (*
   updares the TDMA task budgets. 

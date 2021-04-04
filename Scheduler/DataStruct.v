@@ -82,6 +82,10 @@ Record Res_info : Type := RFI {
    release_history : list (NotMs * duration) ;
    
    (* computed *)
+   is_locked : bool := match ri_locked with
+                       | Some x => true
+                       | _ => false end ;
+                            
    locking_job : option job_id := match ri_locked with
                                   | Some x => Some (fst x)
                                   | _ => None end ;
@@ -288,11 +292,20 @@ Record Job_info : Type := JFI {
 
   concur_jobs := li_concur_jobs lock_info ;
   
-  lock_request_list : list res_id := let mxs := lock_reqs  
+  resource_reqs : list res_id :=
+    map_csec_to_locks crt_secs (match lock_reqs with
+                                | None => nil
+                                | Some rs =>             
+                                   map_ReqMs2csecs (fst rs) end) ;
+
+  entry_locks : sec_id -> list res_id := csec_to_locks crt_secs ;
+
+(*  lock_request_list : list res_id := let mxs := lock_reqs  
   in match mxs with
      | None => nil
      | Some xs => let ys := fst xs
                   in map_ReqMs2ress crt_secs ys end ;
+*)
 
   lock_request_time : option time := let mxs := lock_reqs  
   in match mxs with
@@ -318,8 +331,9 @@ Record Job_info : Type := JFI {
  
   (* computed *)
   blocked : bool := match (lock_reqs) with
-            | None => false
-            | _ => true end ;
+                    | None => false
+                    | Some (nil, _) => false            
+                    | _ => true end ;
 
   abs_deadline : nat := sync_arrival + deadline ;
   
@@ -336,14 +350,6 @@ Record Job_info : Type := JFI {
   completed : bool := negb pending ;
 
   just_arrived : bool := Nat.eqb service 0 ;
-
-  resource_reqs : list res_id :=
-    map_csec_to_locks crt_secs (match lock_reqs with
-                                | None => nil
-                                | Some rs =>             
-                                   map_ReqMs2csecs (fst rs) end) ;
-
-  entry_locks : sec_id -> list res_id := csec_to_locks crt_secs ;
 
   is_NP : bool := match crs_sched_info with
                   | NP _ => true
