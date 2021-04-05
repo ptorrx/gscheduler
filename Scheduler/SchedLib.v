@@ -57,7 +57,7 @@ Definition TM_update_activation_time (M: Model) : SM0 M :=
 (* Initial update of the job environment, by adding the freshly
    initialised new arrivals *)
 Definition add_new_jobs (M: Model) (arvs: arvs_type) :
-  SchedState M -> RS1 JEnv :=
+  SchedState M -> RS JEnv :=
   fun sst => let P := model_job_pol M 
      in match sst with
              | SST _ x1 x2 x3 x4 x5 x6 =>
@@ -84,8 +84,8 @@ Definition AM_add_new_jobs (MM: Model) (MD: ModelData) : SM0 MM :=
 
 Definition map_add_preempt_secs (M: Model)
            (acts: acts_type) (sst: SchedState M) :
-  RS1 JEnv :=
-  Ret1 (map (fun x => (fst x,
+  RS JEnv :=
+  Ret (map (fun x => (fst x,
                  add_preempt_secs acts (SchedTime M sst) (fst x) (snd x)))
       (job_env M sst)).
 
@@ -100,12 +100,12 @@ Definition AM_add_preempt_secs (M: Model) (MD: ModelData) : SM0 M :=
 (***** Preempt out-of-budget jobs (for RR) ****************************)
 
 Definition budget_based_update (M: Model) (cs: list core_id) :
-  SchedState M -> RS1 (JEnv * CEnv) :=
+  SchedState M -> RS (JEnv * CEnv) :=
   fun sst => let JP := model_job_pol M 
     in match sst with
               SST _ x1 env0 cenv0 x4 x5 x6  =>
               preempt_and_update_enq JP (tmm_SchedTime x6)
-                                     env0 cenv0 cs end. 
+                                     env0 cenv0 end. 
 
 Definition IQM_preempt_out_of_budget (M: Model) 
            (cs: list core_id) : SM0 M :=
@@ -273,9 +273,9 @@ Definition LM_update_lock_info (M: Model) : SM0 M :=
 
 (* updates critical section priorities *)
 Definition ILM_lock_prot_update (M: Model) (sst: SchedState M) :
-  RS1 JEnv := let LP := model_lock_protocol M
+  RS JEnv := let LP := model_lock_protocol M
   in match sst with              
-  | SST _ x1 x2 x3 x4 x5 x6 => Ret1 (LMI_update_csec_prior LP x2) end.
+  | SST _ x1 x2 x3 x4 x5 x6 => Ret (LMI_update_csec_prior LP x2) end.
 
 Definition LM_lock_prot_update (M: Model) : SM0 M :=
   SST_jenv_update M (ILM_lock_prot_update M).

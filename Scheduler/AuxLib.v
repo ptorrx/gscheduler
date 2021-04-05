@@ -63,6 +63,15 @@ Fixpoint findE {V: Type} (m: Envr V) (k: nat) : option V :=
                             end               
     end.
 
+Fixpoint findE2 {V: Type} (m: Envr V) (k: nat) : option (nat * V) :=
+  match m with
+     | nil => None
+     | cons (k', x) ls => match (Nat.eqb k k') with
+                            | true => Some (k, x)
+                            | false => findE2 ls k
+                            end               
+    end.
+
 Fixpoint findE' {V: Type} (m: Envr V) (k: nat) : option V :=
   match m with
      | nil => None
@@ -825,6 +834,7 @@ Qed.
 
 (* fixing the return type *)
 
+Definition ErrorN {S: Type} : RS S := Error S None.
 Definition RS1 (T: Type) := RS (unit * T).
 Definition OK1 {S: Type} (s: S) := OK (unit * S) (tt, s). 
 Definition Error1 {S: Type} : RS (unit * S) := Error (unit * S) None.
@@ -881,14 +891,21 @@ Definition fold_rightP {A B}
                        | None => None end in
   fold_right f1 (Some a) ls.
 
-Definition fold_rightRS {A B}
+Definition fold_rightRS1 {A B}
            (f: B -> A -> RS1 A) (a: A) (ls: list B) : RS1 A :=
   let f1 := fun x y => match y with
                        | OK _ (_, z) => f x z
                        | Error _ _ => Error1 end in
   fold_right f1 (OK1 a) ls.
 
-Definition fold_rightRSP {A B}
+Definition fold_rightRS {A B}
+           (f: B -> A -> RS A) (a: A) (ls: list B) : RS A :=
+  let f1 := fun x y => match y with
+                       | OK _ z => f x z
+                       | Error _ _ => ErrorN end in
+  fold_right f1 (OK _ a) ls.
+
+Definition fold_rightRSP1 {A B}
            (f: B -> A -> RS1 (option A)) (a: A) (ls: list B) :
         RS1 (option A) :=
   let f1 := fun x y => match y with
@@ -897,13 +914,31 @@ Definition fold_rightRSP {A B}
                        | Error _ _ => Error1 end in
   fold_right f1 (OK1 (Some a)) ls.
 
-Fixpoint fold_leftRS {A B}
+Definition fold_rightRSP {A B}
+           (f: B -> A -> RS (option A)) (a: A) (ls: list B) :
+        RS (option A) :=
+  let f1 := fun x y => match y with
+                       | OK _ (Some z) => f x z
+                       | OK _ None => Ret None                          
+                       | Error _ _ => ErrorN end in
+  fold_right f1 (OK _ (Some a)) ls.
+
+Fixpoint fold_leftRS1 {A B}
            (f: A -> B -> RS1 A) (ls: list B) (a: A) : RS1 A :=
   match ls with
   | nil => OK1 a
   | x :: xs => match f a x with
-               | OK _ (_, z) => fold_leftRS f xs z
+               | OK _ (_, z) => fold_leftRS1 f xs z
                | _ => Error1                             
+               end end.  
+
+Fixpoint fold_leftRS {A B}
+           (f: A -> B -> RS A) (ls: list B) (a: A) : RS A :=
+  match ls with
+  | nil => OK _ a
+  | x :: xs => match f a x with
+               | OK _ z => fold_leftRS f xs z
+               | _ => ErrorN                             
                end end.  
 
 Definition EnvToPMap {A B} (f: A -> B) (env: Envr A) :

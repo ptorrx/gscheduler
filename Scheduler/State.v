@@ -440,59 +440,59 @@ Notation "A >>> B" := (Seq (Lift0 A) B)
                         (at level 42, left associativity).
 
 Definition SST_tenv_update (M: Model)
-           (ff: SchedState M -> RS1 TEnv) : SM0 M :=
+           (ff: SchedState M -> RS TEnv) : SM0 M :=
   fun sst => match sst with
              | SST _ x1 x2 x3 x4 x5 x6 =>
                let menv := ff sst 
                in match menv with
-                  | OK _ (_, tenv) => Ret0 M (SST M tenv x2 x3 x4 x5 x6)
-                  | Error1 => Error0 M end end. 
+                  | OK _ tenv => Ret0 M (SST M tenv x2 x3 x4 x5 x6)
+                  | ErrorN => Error0 M end end. 
 
 Definition SST_jenv_update (M: Model)
-           (ff: SchedState M -> RS1 JEnv) : SM0 M :=
+           (ff: SchedState M -> RS JEnv) : SM0 M :=
   fun sst => match sst with
              | SST _ x1 x2 x3 x4 x5 x6 =>
                let menv := ff sst 
                in match menv with
-                  | OK _ (_, jenv) => Ret0 M (SST M x1 jenv x3 x4 x5 x6)
-                  | Error1 => Error0 M end end. 
+                  | OK _ jenv => Ret0 M (SST M x1 jenv x3 x4 x5 x6)
+                  | ErrorN => Error0 M end end. 
 
 Definition SST_cenv_update (M: Model)
-           (ff: SchedState M -> RS1 CEnv) : SM0 M :=
+           (ff: SchedState M -> RS CEnv) : SM0 M :=
   fun sst => match sst with
              | SST _ x1 x2 x3 x4 x5 x6 =>
                let menv := ff sst 
                in match menv with
-                  | OK _ (_, cenv) => Ret0 M (SST M x1 x2 cenv x4 x5 x6)
-                  | Error1 => Error0 M end end. 
+                  | OK _ cenv => Ret0 M (SST M x1 x2 cenv x4 x5 x6)
+                  | ErrorN => Error0 M end end. 
 
 Definition SST_renv_update (M: Model)
-           (ff: SchedState M -> RS1 REnv) : SM0 M :=
+           (ff: SchedState M -> RS REnv) : SM0 M :=
   fun sst => match sst with
              | SST _ x1 x2 x3 x4 x5 x6 =>
                let menv := ff sst 
                in match menv with
-                  | OK _ (_, renv) => Ret0 M (SST M x1 x2 x3 renv x5 x6)
-                  | Error1 => Error0 M end end. 
+                  | OK _ renv => Ret0 M (SST M x1 x2 x3 renv x5 x6)
+                  | ErrorN => Error0 M end end. 
 
 Definition SST_lenv_update (M: Model)
-           (ff: SchedState M -> RS1 LEnv) : SM0 M :=
+           (ff: SchedState M -> RS LEnv) : SM0 M :=
   fun sst => match sst with
              | SST _ x1 x2 x3 x4 x5 x6 =>
                let menv := ff sst 
                in match menv with
-                  | OK _ (_, lenv) => Ret0 M (SST M x1 x2 x3 x4 lenv x6)
-                  | Error1 => Error0 M end end. 
+                  | OK _ lenv => Ret0 M (SST M x1 x2 x3 x4 lenv x6)
+                  | ErrorN => Error0 M end end. 
 
 Definition SST_jenv_cenv_update (M: Model)
-           (ff: SchedState M -> RS1 (JEnv * CEnv)) : SM0 M :=
+           (ff: SchedState M -> RS (JEnv * CEnv)) : SM0 M :=
   fun sst => match sst with
              | SST _ x1 x2 x3 x4 x5 x6 =>
                let menv := ff sst 
                in match menv with
-                  | OK _ (_, (jenv, cenv)) =>
+                  | OK _ (jenv, cenv) =>
                       Ret0 M (SST M x1 jenv cenv x4 x5 x6)
-                  | Error1 => Error0 M end end. 
+                  | ErrorN => Error0 M end end. 
 
 
 (*

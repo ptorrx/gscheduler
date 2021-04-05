@@ -42,25 +42,25 @@ Definition preempt_jobs (cenv: CEnv) (cs: list core_id) : CEnv :=
 Definition preempt_and_update_enq_one (t: time) 
            (f: Job_info -> bool)
            (g: JEnv -> job_id -> JEnv)
-           (c: core_id) (env: JEnv) (cenv: CEnv) : RS1 (JEnv * CEnv) :=
+           (c: core_id) (env: JEnv) (cenv: CEnv) : RS (JEnv * CEnv) :=
   match (findE cenv c) with
-  | None => Ret1 (env, cenv)  
+  | None => Ret (env, cenv)  
   | Some ci => let mi := ci_job ci in
                match mi with
-               | None => Ret1 (env, cenv)
+               | None => Ret (env, cenv)
                | Some j => match (findE env j) with  
-                           | None => Error1   
+                           | None => ErrorN   
                            | Some ji => if (f ji)
-                                        then Ret1 (g env j,
+                                        then Ret (g env j,
                                                  preempt_jobE c cenv)
-                                        else Ret1 (env, cenv)       
+                                        else Ret (env, cenv)       
                            end end end.
 
 (* map preempts *)
 Definition preempt_and_update_enq_all (t: time)
            (f: Job_info -> bool)
            (g: JEnv -> job_id -> JEnv)           
-           (env: JEnv) (cenv: CEnv) (cs: list core_id) : RS1 (JEnv * CEnv) :=
+           (env: JEnv) (cenv: CEnv) (cs: list core_id) : RS (JEnv * CEnv) :=
   let h := (fun y x => preempt_and_update_enq_one t f g y (fst x) (snd x)) in
   fold_rightRS h (env, cenv) cs.
 
@@ -69,26 +69,25 @@ Definition preempt_and_update_enq_all (t: time)
   the condition f holds *)
 Definition preempt_one 
            (f: Job_info -> bool)
-           (c: core_id) (env: JEnv) (cenv: CEnv) : RS1 CEnv :=
+           (c: core_id) (env: JEnv) (cenv: CEnv) : RS CEnv :=
   match (findE cenv c) with
-  | None => Ret1 cenv  
+  | None => Ret cenv  
   | Some ci => let mi := ci_job ci in
                match mi with
-               | None => Ret1 cenv
+               | None => Ret cenv
                | Some j => match (findE env j) with  
-                           | None => Error1   
+                           | None => ErrorN   
                            | Some ji => if (f ji)
-                                        then Ret1 (preempt_jobE c cenv)
-                                        else Ret1 cenv      
+                                        then Ret (preempt_jobE c cenv)
+                                        else Ret cenv      
                            end end end.
 
 (* map preempts *)
 Definition preempt_all 
            (f: Job_info -> bool)
-           (env: JEnv) (cenv: CEnv) (cs: list core_id) : RS1 CEnv :=
+           (env: JEnv) (cenv: CEnv) (cs: list core_id) : RS CEnv :=
   let h := (fun y x => preempt_one f y env x) in
   fold_rightRS h cenv cs.
-
 
 
 (* updates Cluster_info, based on 1) active task shift and 2) budget
@@ -235,13 +234,13 @@ Definition update_jenv_with_new_jobs (P: JPSpec)
            (g: affinity_id -> cluster_id)           
            (t: time)
            (tenv: TEnv) (env: JEnv)
-           (arvs: arvs_type) : RS1 JEnv :=
+           (arvs: arvs_type) : RS JEnv :=
   let arvs1 := concat (map snd arvs) 
   in let arvs2 := map (init_job_entry P f g tenv t) arvs1 
   in let arvs3 := unoptionL arvs2 
   in let arvs4 := arvs3 ++ env
      in if andb (Nat.eqb (length arvs2) (length arvs3)) (env_OK arvs4)
-        then OK1 arvs4 else Error1.
+        then OK _ arvs4 else ErrorN.
 
 
 (***** Adding preemptive sections *************************************)
@@ -286,8 +285,10 @@ Definition map_update_enq_time (JP: JPSpec) (t: time)
    preemption is forced, and the enqueing time is updated
    correspondingly *)
 Definition preempt_and_update_enq (JP: JPSpec) (t: time) 
-           (env: JEnv) (cenv: CEnv) (cs: list core_id) : RS1 (JEnv * CEnv) :=
-  preempt_and_update_enq_all t
+           (env: JEnv) (cenv: CEnv) (* cs: list core_id *)
+  : RS (JEnv * CEnv) :=
+  let cs := map fst cenv 
+  in preempt_and_update_enq_all t
                            (fun x => lift_eqb (rem_budget x) (Some 0))
                            (fun env j => map_update_enq_time JP t j env)
                            env cenv cs.
@@ -295,8 +296,9 @@ Definition preempt_and_update_enq (JP: JPSpec) (t: time)
 (**** preempt strongly blocked *****************************************)
 
 Definition preempt_strongly_blocked (env: JEnv) (cenv: CEnv) (renv: REnv)
-           (cs: list core_id) : RS1 CEnv :=
-  preempt_all (strongly_blocked renv) env cenv cs.
+  (* cs: list core_id *) : RS CEnv :=
+  let cs := map fst cenv
+  in preempt_all (strongly_blocked renv) env cenv cs.
  
            
 (******** TDMA budget manager ***************************************)
@@ -546,9 +548,9 @@ Definition map_update_lock_info (jenv: JEnv) (renv: REnv) : JEnv :=
 
 (* updates lock info *)
 Definition LMI_update_lock_info (M: Model)
-           (sst: SchedState M) : RS1 JEnv :=
+           (sst: SchedState M) : RS JEnv :=
  match sst with
- | SST _ x1 x2 x3 x4 x5 x6 => Ret1 (map_update_lock_info x2 x4) end.
+ | SST _ x1 x2 x3 x4 x5 x6 => Ret (map_update_lock_info x2 x4) end.
 
 (* updates critical section priorities *)
 Definition LMI_update_csec_prior (LP: LockProtocol) (jenv: JEnv) : JEnv :=
