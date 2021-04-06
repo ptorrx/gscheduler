@@ -311,7 +311,7 @@ Fixpoint core_assignR (TP: TPSpec)
 
 (* tries to assign a core to job i, top level; None means i cannot be
    scheduled *)
-Definition core_assign (TP: TPSpec)   
+Definition core_assign (TP: TPSpec) (LP: LockProtocol)  
            (tenv: TEnv) (env: JEnv) (lenv: LEnv)
            (cenv: CEnv) (renv: REnv) (l: cluster_id) 
            (i: job_id) : RS (option CEnv) :=
@@ -320,9 +320,10 @@ Definition core_assign (TP: TPSpec)
    (* error: i not in the environment *) 
   | None => ErrorN 
    (* OK: i in the environment *)           
-  | Some fi => 
-    core_assignR TP tenv env lenv cenv l i
-                 (TInf fi) (JInf fi) (map fst cenv) end.
+  | Some fi =>
+    let cs := map fst (SortedXFEnv TP LP tenv env renv cenv lenv l)
+    in core_assignR TP tenv env lenv cenv l i
+                 (TInf fi) (JInf fi) cs end.
 
 (* builds a schedule for the highest priority jobs in the list ls *)
 Fixpoint buildSchedule (TP: TPSpec) (LP: LockProtocol)  
@@ -368,7 +369,7 @@ Fixpoint buildSchedule (TP: TPSpec) (LP: LockProtocol)
          then FF 
         (* STEP 3: the job i is not already executing on a core on which it
            can keep running: then we try to assign a core to i *)
-         else let cc := core_assign TP tenv env2 lenv cenv1 renv2 l i in
+         else let cc := core_assign TP LP tenv env2 lenv cenv1 renv2 l i in
             (* cc is None iff i cannot be scheduled on any available core,
                given the current scheduling of the higher-priority jobs
                (no backtracking!) - save for errors *)
