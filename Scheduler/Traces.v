@@ -45,7 +45,7 @@ Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) :
   >> QM_update_job_priorities MM
   >> LM_update_lock_info MM
   >> LM_lock_prot_update MM
-  >> SM_gen_schedule MM
+  >> SM_gen_schedule1 MM
   >> TM_update_activation_time MM.
 
 Definition SchedStateUpdate_FP (MM: Model) (MD: ModelData) (t: time) :
@@ -57,7 +57,7 @@ Definition SchedStateUpdate_FP (MM: Model) (MD: ModelData) (t: time) :
   >> QM_preempt_completed MM
   >> QM_delete_completed MM
   >> QM_update_job_priorities MM
-  >> SM_gen_schedule MM
+  >> SM_gen_schedule1 MM
   >> TM_update_activation_time MM.
 
 
