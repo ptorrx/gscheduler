@@ -139,7 +139,8 @@ Record Lock_info : Type := LFI {
   (* 3: locked resources, with granting time *) 
   li_held_locks : list (res_id * time) ;
 
-  (* 4: concurrently blocked jobs *)
+  (* 4: concurrently blocked jobs; needed for priority inheritance
+     protocols *)
   li_concur_jobs : list job_id ;
   }.                               
 
@@ -207,6 +208,12 @@ Definition switch_sched_info (u: Sched_info) (v: LPPS) : Sched_info :=
   | PSInherit x => x   
   | PSNil => u end.
 
+Definition mk_switched_prior (u: Sched_info) (v: LPPS) : bool :=
+  match v with
+  | NP x => false  
+  | PSBoost x => true
+  | PSInherit x => true   
+  | PSNil => false end.
 
 (* Functions about critical sections *)
 
@@ -255,6 +262,8 @@ Record Job_info : Type := JFI {
    
   current_sched_info : Sched_info :=
     switch_sched_info sched_info crs_sched_info ;
+
+  switched_prior : bool := mk_switched_prior sched_info crs_sched_info ; 
   
   assigned_core : option core_id := si_assigned_core current_sched_info ;  
   
@@ -266,6 +275,17 @@ Record Job_info : Type := JFI {
   job_priority : option nat := si_job_priority current_sched_info ;
 
   job_budget : option duration := si_job_budget current_sched_info ;
+
+  base_assigned_core : option core_id := si_assigned_core sched_info ;  
+  
+  base_affinity : affinity_id := si_affinity sched_info ;
+
+  base_designated_cluster : cluster_id :=
+    si_designated_cluster sched_info ;
+  
+  base_job_priority : option nat := si_job_priority sched_info ;
+
+  base_job_budget : option duration := si_job_budget sched_info ;
 
   (* time manager *)
   last_ready : option instant := tm_last_ready time_info ;

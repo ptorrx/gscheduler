@@ -227,6 +227,8 @@ Definition CoreMigrate (A: Arch) (P: CoreMigrPol) (lenv: LEnv)
 
 (***** THE MODEL including the static information **********************)
 
+Variant Algo : Type := V1 | V2 | V3 | V4.
+
 (* model providing the immutable information about the policies, and
    by associating identifiers with values (for clusters, tasks, and
    resources). environments are key-value association lists (we
@@ -246,7 +248,9 @@ Record Model : Type := MM {
   model_lock_protocol : LockProtocol ;
   (* 8 *)
   model_load_balancing_pol : LoadBalPol ;
-
+  (* 9 *)
+  model_algorithm : Algo ;
+  
   (* derived *) 
   model_task_pol : TPSpec := task_pol model_scheduling_pol ;
   model_job_pol : JPSpec := job_pol model_scheduling_pol ;  

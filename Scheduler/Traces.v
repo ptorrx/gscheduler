@@ -152,7 +152,7 @@ Definition ModelFrameUpdate (M: Model) (F: ModelFrame M) :
   match F with
   | MF _ md sst d =>
     match M with
-    | MM le te re ar ac sp lp mp =>   
+    | MM le te re ar ac sp lp mp al =>   
       let nscs := SchedStateUpdate M md d sst 
       in match nscs with
          | OK _ (_, scs) => OK1 (MF M (MD nil nil nil) scs 0) 
