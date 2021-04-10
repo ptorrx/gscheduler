@@ -227,7 +227,7 @@ Definition CoreMigrate (A: Arch) (P: CoreMigrPol) (lenv: LEnv)
 
 (***** THE MODEL including the static information **********************)
 
-Variant Algo : Type := V1 | V2 | V3 | V4.
+Variant Algo : Type := V1 | V2 | V3 | V4 | V5.
 
 (* model providing the immutable information about the policies, and
    by associating identifiers with values (for clusters, tasks, and

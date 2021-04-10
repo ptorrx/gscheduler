@@ -529,7 +529,7 @@ Fixpoint buildSchedule_2 (TP: TPSpec) (LP: LockProtocol)
       end end end.                
 
 
-(* ALGO 3 *)
+(* ALGO 3 and 4 *)
 (* STEP 1: assign locks to the highest priority jobs *)
 Fixpoint LockAssign (TP: TPSpec) (LP: LockProtocol)  
          (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id)
@@ -649,6 +649,116 @@ Definition buildSchedule_4 (TP: TPSpec) (LP: LockProtocol)
                                      t l ls2 env2 cenv1 renv1)). 
 
 
+(* ALGO 5 *)
+(* STEP 1: assign locks to the highest priority jobs *)
+Fixpoint LockAssignMem (TP: TPSpec) (LP: LockProtocol)  
+         (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id)
+         (ls: list job_id)
+     (env: JEnv) (cenv: CEnv) (renv: REnv) :
+  RS (list (job_id * (JEnv * REnv))) :=
+  (* assumption: ls is ordered by priority *)
+  match ls with
+    (* no more jobs *)
+  | nil => OK _ nil
+    (* next trying i *)         
+  | i :: ws =>
+    let fenv := mkFEnv tenv env 
+    in match (findE fenv i) with
+      (* error: job i is not in the environment *)
+    | None => ErrorN 
+      (* OK: job i is in the environment *)          
+    | Some fi =>
+      let ti := TInf fi 
+      in let ji := JInf fi  
+      (* the continuation *)
+      in let FF := Bind 
+                     (LockAssignMem TP LP tenv lenv t l ws env cenv renv)
+                     (fun xs => OK _ ((i, (env, renv)) :: xs))
+      (* try to satisfy the (i,ji) lock requests *)
+      in let qq := locks_assign TP LP tenv env renv i ji t 
+      (* qq is None iff (i,ji) is blocked - save for errors *)
+      in match qq with
+        (* there is an error *)
+      | Error _ _ => ErrorN   
+        (* (i,ji) is blocked *)
+      | OK _ None => FF
+        (* the lock requests of (i,ji) have been satisfied; job and
+           resource environments have been updated *)          
+      | OK _ (Some (env2, renv2)) => Bind 
+                         (LockAssignMem TP LP tenv lenv t l ws
+                                     env cenv renv2)
+                         (fun xs => OK _ ((i, (env2, renv2)) :: xs))
+         end end end.
+
+(* STEP 2: builds a schedule for the highest priority jobs in the list
+   ls *)
+Fixpoint CoreAssignMem (TP: TPSpec) (LP: LockProtocol)  
+         (tenv: TEnv) (lenv: LEnv)
+         (ff: JEnv -> cluster_id -> job_id -> job_id -> RS bool)  
+         (t: time) (l: cluster_id)
+         (cenv: CEnv) (penv: JEnv * REnv)
+         (ls: list (job_id * (JEnv * REnv))) :
+  RS (JEnv * CEnv * REnv) :=
+  (* assumption: ls is ordered by priority *)
+  match ls with
+    (* no more jobs to be scheduled *)
+  | nil => let env := fst penv
+           in let renv := snd penv               
+           in OK _ (env, cenv, renv)
+    (* next trying to schedule i *)         
+  | jp :: ws =>
+    let i := fst jp
+    in let env := fst (snd jp)
+    in let renv := snd (snd jp)                   
+    in let fenv := mkFEnv tenv env 
+    in match (findE fenv i) with 
+      (* error: job i is not in the environment *)
+    | None => ErrorN 
+      (* OK: job i is in the environment *)          
+    | Some fi =>
+      let ti := TInf fi  
+      in let ji := JInf fi  
+      (* the continuation of the scheduling, in case either i cannot
+         be scheduled or it is already running (and can keep doing so
+         without migrating), and there is no error *)
+      in let FF := CoreAssignMem TP LP tenv lenv ff t l cenv penv ws
+        (* conservative meta-policy: the job is already executing and
+           it is not task-blocked - then it keeps executing *)
+(*        if (andb (is_executing lenv cenv i) (negb (blocked_task ti l)))  *)
+        in if (executing lenv cenv i) then FF 
+        (* STEP 3: the job i is not already executing on a core on which it
+           can keep running: then we try to assign a core to i *)
+        else (Bind (preempt_strongly_blocked env cenv renv)
+          (fun cenv1 =>
+             let cc := core_assign_CO TP LP tenv env lenv cenv1 renv ff l i 
+            (* cc is None iff i cannot be scheduled on any available core,
+               given the current scheduling of the higher-priority jobs
+               (no backtracking!) - save for errors *)
+             in match cc with
+               (* i cannot be scheduled *)
+             | OK _ None => FF
+               (* i has been scheduled; the core environment is updated *) 
+             | OK _ (Some cenv2) => CoreAssignMem TP LP tenv lenv ff t l 
+                                                      cenv2 (env, renv) ws
+             | _ => ErrorN                                         
+             end)) end end.                
+
+(* main: sequentialize step 1 and step 2, with blocked preemption
+   before 2 *)
+Definition buildSchedule_5 (TP: TPSpec) (LP: LockProtocol)  
+         (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id)
+         (ls: list job_id)
+     (env: JEnv) (cenv: CEnv) (renv: REnv) :
+  RS (JEnv * CEnv * REnv) :=
+  Bind (LockAssignMem TP LP tenv lenv t l ls env cenv renv)
+       (fun ls => Bind (preempt_strongly_blocked env cenv renv)
+                       (fun cenv1 =>
+                          CoreAssignMem TP LP tenv lenv
+                                     (base_DPrior_HEq TP tenv)
+                                     t l cenv1 (env, renv) ls)). 
+
+
+
 (**********************************************************************)
 
 (* build the generic schedule: order the jobs by priority, then build
@@ -669,6 +779,7 @@ Definition BuildScheduleC (TP: TPSpec) (LP: LockProtocol) (A: Algo)
      | V2 => buildSchedule_2 TP LP tenv lenv t l ls env cenv renv
      | V3 => buildSchedule_3 TP LP tenv lenv t l ls env cenv renv
      | V4 => buildSchedule_4 TP LP tenv lenv t l ls env cenv renv
+     | V5 => buildSchedule_5 TP LP tenv lenv t l ls env cenv renv      
      end.
 
      
