@@ -26,6 +26,16 @@ Definition is_not_blocked (M: Model) (sst: SchedState M)
   forall x: Job_info, findE (job_env M sst) j = Some x ->
                       blocked x = false.
 
+Definition is_strongly_blocked (M: Model) (sst: SchedState M)
+           (j: job_id) : Prop :=
+  forall x: Job_info, findE (job_env M sst) j = Some x ->
+                      strongly_blocked (res_env M sst) x = true.
+
+Definition is_not_strongly_blocked (M: Model) (sst: SchedState M)
+           (j: job_id) : Prop :=
+  forall x: Job_info, findE (job_env M sst) j = Some x ->
+                      strongly_blocked (res_env M sst) x = false.
+
 Definition is_preemptible (M: Model) (sst: SchedState M)
            (j: job_id) : Prop :=
   forall x: Job_info, findE (job_env M sst) j = Some x ->
@@ -113,7 +123,7 @@ Definition HrPrior (M: Model) (sst: SchedState M) (c: cluster_id)
   let m1 := findE fenv j1 in
   let m2 := findE fenv j2 in
   forall (fi1 fi2: FInfo), (m1 = Some fi1) -> (m2 = Some fi2) ->
-              DPrior_HEqB (model_task_pol M) c (j1, fi1) (j2, fi2) = true.
+              base_DPrior_HEqB (model_task_pol M) c (j1, fi1) (j2, fi2) = true.
   
 (* At the end of the scheduling cycle, every scheduled job is pending,
    runnable w.r.t to the cluster it is scheduled on, it is neither
@@ -140,7 +150,7 @@ Definition SchedState_correct (M: Model) (sst: SchedState M) : Prop :=
              is_preemptible M sst j1 ->          
     forall j2: job_id,
       is_runnable_in_cluster M sst j2 l ->          
-      is_not_blocked M sst j2 ->
+      is_not_strongly_blocked M sst j2 ->
       HrPrior M sst l j2 j1 ->
       is_executing M sst j2.
 
@@ -153,7 +163,7 @@ Definition SchedState_wconserv (M: Model) (sst: SchedState M) : Prop :=
                      is_idle M sst c ->
   forall j: job_id, is_pending M sst j -> 
                     is_nominally_runnable_on_core M sst j c ->
-                    is_blocked M sst j 
+                    is_strongly_blocked M sst j 
                     \/ is_task_blocked_on_core M sst c j 
                     \/ is_executing M sst j.
 

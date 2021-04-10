@@ -24,6 +24,8 @@ Import ListNotations.
 
 (** Relation with Prosa *)
 
+Section ProsaTr.
+
 (* The job definition that corresponds more closely to the Prosa one
  *)
 Record CJob : Type := CJ {
@@ -138,6 +140,7 @@ Definition Refinement (M: Model) (arr_seq: arrival_sequence Job) : Prop :=
             t < tm ->
             RelationOfInterest M arr_seq sched t.
 
+End ProsaTr.
 
 (* translation with the trivial activation model: the scheduler is
    activated by each job arrival. *)
