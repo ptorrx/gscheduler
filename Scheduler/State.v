@@ -126,7 +126,7 @@ Definition NPTrivLP : LockProtocol :=
                    | Some ji => 
                      match ji with
                      | JFI v1 v2 v3 v4 v5 v6 v7 =>
-                         Some (JFI v1 v2 v3 v4 v5 v6 (NP v3)) end end).  
+                         Some (JFI v1 v2 v3 v4 v5 v6 (NP v3 false)) end end).  
 
 
 (*** MIGRATION POLICIES ********************************************)

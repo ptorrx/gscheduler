@@ -39,7 +39,13 @@ Definition base_DPriorRel (TP: TPSpec) (c: cluster_id)
            (j1 j2: (job_id * FInfo)) : comparison :=
   AbsP4Rel (match TP with
             | NoTP => None  
-            | _ => Some (fun x => task_priority (TInf (snd x )) c) end) 
+            | _ => match (switched_prior (JInf (snd j1)),
+                          switched_prior (JInf (snd j2))) with 
+                   | (false, false) =>
+                     Some (fun x => task_priority (TInf (snd x )) c)
+                   | _ => None
+                   end end) 
+(*            | _ => Some (fun x => task_priority (TInf (snd x )) c) end) *)
            (fun x => base_job_priority (JInf (snd x)))
            (fun x => arrival_time (job (JInf (snd x))))
            (fun x => fst x) j1 j2.

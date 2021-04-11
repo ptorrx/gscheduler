@@ -193,9 +193,9 @@ Record Task_dep_info : Type := TDI {
 
 (* Critical section priority, used in locking protocols *)
 Variant LPPS := PSNil
-                | NP (s: Sched_info)   
-                | PSBoost (s: Sched_info) 
-                | PSInherit (s: Sched_info).
+                | NP (s: Sched_info) (b: bool)  
+                | PSBoost (s: Sched_info) (b: bool) 
+                | PSInherit (s: Sched_info) (b: bool).
 
 
 (********************************************************************)
@@ -203,17 +203,35 @@ Variant LPPS := PSNil
 
 Definition switch_sched_info (u: Sched_info) (v: LPPS) : Sched_info :=
   match v with
-  | NP x => x  
-  | PSBoost x => x
-  | PSInherit x => x   
+  | NP x _ => x  
+  | PSBoost x _ => x
+  | PSInherit x _ => x   
   | PSNil => u end.
 
-Definition mk_switched_prior (u: Sched_info) (v: LPPS) : bool :=
+Definition mk_switched_prior (v: LPPS) : bool :=
   match v with
-  | NP x => false  
-  | PSBoost x => true
-  | PSInherit x => true   
+  | NP x _ => true  
+  | PSBoost x _ => true
+  | PSInherit x _ => true   
   | PSNil => false end.
+
+Definition LPPS_on (x: LPPS) : bool :=
+  match x with
+  | NP _ b => b
+  | PSBoost _ b => b
+  | PSInherit _ b => b
+  | _ => false end.                     
+
+Definition base_switch_sched_info (u: Sched_info) (v: LPPS) :
+  Sched_info := if (LPPS_on v) then (switch_sched_info u v) else u.
+
+Definition switch_on (v: LPPS) : LPPS :=
+  match v with
+  | NP x b => NP x true
+  | PSBoost x b => PSBoost x true
+  | PSInherit x b => PSInherit x true
+  | PSNil => PSNil end.                     
+                                                     
 
 (* Functions about critical sections *)
 
@@ -263,7 +281,10 @@ Record Job_info : Type := JFI {
   current_sched_info : Sched_info :=
     switch_sched_info sched_info crs_sched_info ;
 
-  switched_prior : bool := mk_switched_prior sched_info crs_sched_info ; 
+  base_sched_info : Sched_info :=
+    base_switch_sched_info sched_info crs_sched_info ;
+
+  switched_prior : bool := mk_switched_prior crs_sched_info ; 
   
   assigned_core : option core_id := si_assigned_core current_sched_info ;  
   
@@ -276,16 +297,16 @@ Record Job_info : Type := JFI {
 
   job_budget : option duration := si_job_budget current_sched_info ;
 
-  base_assigned_core : option core_id := si_assigned_core sched_info ;  
+  base_assigned_core : option core_id := si_assigned_core base_sched_info ;  
   
-  base_affinity : affinity_id := si_affinity sched_info ;
+  base_affinity : affinity_id := si_affinity base_sched_info ;
 
   base_designated_cluster : cluster_id :=
-    si_designated_cluster sched_info ;
+    si_designated_cluster base_sched_info ;
   
-  base_job_priority : option nat := si_job_priority sched_info ;
+  base_job_priority : option nat := si_job_priority base_sched_info ;
 
-  base_job_budget : option duration := si_job_budget sched_info ;
+  base_job_budget : option duration := si_job_budget base_sched_info ;
 
   (* time manager *)
   last_ready : option instant := tm_last_ready time_info ;
@@ -375,7 +396,7 @@ Record Job_info : Type := JFI {
   just_arrived : bool := Nat.eqb service 0 ;
 
   is_NP : bool := match crs_sched_info with
-                  | NP _ => true
+                  | NP _ _ => true
                   | _ => false end ;            
   }.
 

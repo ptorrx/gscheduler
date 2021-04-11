@@ -315,6 +315,29 @@ Definition API_update_job_priorities (MM: Model) : SM0 MM :=
   QM_update_job_priorities MM.            
  *)
 
+(***** Priority switch **************************************************)
+
+Definition priority_switch_one (ji: Job_info) : Job_info :=
+  match ji with
+  | JFI x1 x2 x3 x4 x5 x6 x7 =>
+    JFI x1 x2 x3 x4 x5 x6 (switch_on x7) end.
+
+Definition priority_switch (cenv: CEnv) (env: JEnv) : JEnv :=
+  let js := on_core_jobs cenv
+  in fold_right (fun x xs => let x1 := fst x 
+                          in let x2 := snd x
+                          in (match (inList js x1) with
+                             | true => (x1, priority_switch_one x2)
+                             | false => x end) :: xs) nil env.                 
+
+Definition SM_priority_switch (M: Model) : SM0 M :=
+  fun sst => 
+       match sst with
+       | SST _ x1 x2 x3 x4 x5 x6 =>
+         let x2a := priority_switch x3 x2 
+         in Ret0 M (SST M x1 x2a x3 x4 x5 x6) end. 
+
+
 (**** Migration manager **********************************************)
 (* not integrated *)
 
