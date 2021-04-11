@@ -26,7 +26,7 @@ Definition SchedState_correct1 (M: Model) (sst: SchedState M) : Prop :=
         forall j2: job_id,
         is_pending M sst j2 ->         
         is_runnable_in_cluster M sst j2 l ->          
-        is_not_blocked M sst j2 ->
+        is_not_strongly_blocked M sst j2 ->
         HrPrior M sst l j2 j1 ->
         is_executing M sst j2.
 
@@ -88,6 +88,8 @@ Lemma TM_update_time_H_pres (M: Model) (t: time) :
   auto.
 Qed.    
 
+Parameter AlgoAx : forall M: Model, model_algorithm M = V2.
+
 Lemma H_StateUpdatePreserve (M: Model) (MD: ModelData) (d: time) :
   {{{ SchedState_correct1 M }}}
   SchedStateUpdate M MD d
@@ -105,6 +107,10 @@ Lemma H_StateUpdatePreserve (M: Model) (MD: ModelData) (d: time) :
   eapply Hoare_seq_comp.
 
   eapply TM_update_time_H_pres.
+
+  repeat (rewrite <- Seq_assoc). 
+  eapply Hoare_seq_comp.
+  
 Admitted.
 
 Lemma StateUpdatePreserve_basic (M: Model)
