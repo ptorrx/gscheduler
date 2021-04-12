@@ -138,11 +138,43 @@ Lemma eee M: forall sstS sstE, OK _ (tt, sstE) = SM_gen_schedule M sstS ->
                                SchedState_correct_step M sstS sstE.
   unfold SM_gen_schedule.
   unfold BuildSchedule.
+  remember (SortedClusters (lp_cluster_pol (model_lock_protocol M))) as fls.
+
+  intros.
+  remember sstS as sstS1.
+  destruct sstS1.
+
+  remember (fls cluster_env) as ls.
+  induction ls.
+  
+  simpl in *.
+  inversion H; subst.
+  unfold SchedState_correct_step.
+  intros.
+  assert (~ is_a_cluster M l) as L1.
+  admit.
+  intuition.
+
+  simpl in *.
+  eapply IHls.
+  admit.
+
+Admitted.  
+(*   
   unfold BuildScheduleC.
   rewrite AlgoAx.
+
+
+  destruct sstS.
+  simpl.
+
+  
+  unfold fold_leftRS.
   unfold buildSchedule_2.
 Admitted.
-  
+*)  
+
+
 Lemma StateUpdatePreserve_basic (M: Model)
       (sstA sstB: SchedState M) (MD: ModelData) (d: time) :
   OK1 sstB = SchedStateUpdate M MD d sstA ->
