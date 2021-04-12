@@ -17,18 +17,33 @@ Require Import Soundness.
 Import ListNotations.
 
 Definition SchedState_correct1 (M: Model) (sst: SchedState M) : Prop :=
-     forall l: cluster_id, is_a_cluster M sst l ->
-     forall c: core_id, is_a_core_in_cluster M sst c l ->                       
+     forall l: cluster_id, is_a_cluster M l ->
+     forall c: core_id, is_a_core_in_cluster M c l ->                       
      forall j1: job_id,
                 is_pending M sst j1 ->           
                 is_executing_on_core M sst j1 c -> 
                 is_preemptible M sst j1 ->          
         forall j2: job_id,
         is_pending M sst j2 ->         
-        is_runnable_in_cluster M sst j2 l ->          
+        is_runnable_on_core M sst j2 l ->          
         is_not_strongly_blocked M sst j2 ->
         HrPrior M sst l j2 j1 ->
         is_executing M sst j2.
+
+Definition SchedState_correct_step (M: Model)
+           (sstS sstE: SchedState M) : Prop :=
+     forall l: cluster_id, is_a_cluster M l ->
+     forall c: core_id, is_a_core_in_cluster M c l -> 
+     forall j1: job_id,
+                is_preemptible M sstS j1 ->          
+                is_executing_on_core M sstE j1 c -> 
+        forall j2: job_id,
+        is_pending M sstS j2 ->         
+        is_runnable_on_core M sstS j2 l ->          
+        is_not_strongly_blocked M sstS j2 ->
+        HrPrior M sstS l j2 j1 ->
+        is_executing M sstE j2.
+
 
 (* x7 *)
 Lemma H_abs1 : forall M tenv env cenv renv lenv tm0,
@@ -110,9 +125,24 @@ Lemma H_StateUpdatePreserve (M: Model) (MD: ModelData) (d: time) :
 
   repeat (rewrite <- Seq_assoc). 
   eapply Hoare_seq_comp.
+
+  eapply Hoare_seq_comp.
   
 Admitted.
 
+Lemma ddd M: forall c j1 j2, {{{ fun sst => HrPrior M sst c j1 j2 }}}  
+  SM_gen_schedule M  {{{ fun sst => HrPrior M sst c j1 j2 }}}.
+Admitted.
+  
+Lemma eee M: forall sstS sstE, OK _ (tt, sstE) = SM_gen_schedule M sstS -> 
+                               SchedState_correct_step M sstS sstE.
+  unfold SM_gen_schedule.
+  unfold BuildSchedule.
+  unfold BuildScheduleC.
+  rewrite AlgoAx.
+  unfold buildSchedule_2.
+Admitted.
+  
 Lemma StateUpdatePreserve_basic (M: Model)
       (sstA sstB: SchedState M) (MD: ModelData) (d: time) :
   OK1 sstB = SchedStateUpdate M MD d sstA ->
@@ -141,7 +171,7 @@ Admitted.
 *)    
 
 Lemma StateUpdatePreserve_main (M: Model) : forall mf1 mf2,
-      OK1 mf2 = ModelFrameUpdate M mf1 ->
+      OK _ mf2 = ModelFrameUpdate M mf1 ->
       SchedState_correct1 M (sched_state M mf1) ->
       SchedState_correct1 M (sched_state M mf2).
   unfold ModelFrameUpdate.
@@ -216,7 +246,7 @@ Lemma StateUpdatePreserve (M: Model) (arv: Arrival_seq)
         (sl: Slice M arv) :
     SchedState_correct1 M (sched_state M (slice_start M arv sl)) ->
     forall mf,
-      slice_complete M arv sl = OK1 mf ->
+      slice_complete M arv sl = OK _ mf ->
       SchedState_correct1 M (sched_state M mf).
   intros.
   unfold slice_complete in H0.
