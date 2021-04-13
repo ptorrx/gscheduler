@@ -25,7 +25,7 @@ Definition SchedState_correct1 (M: Model) (sst: SchedState M) : Prop :=
                 is_preemptible M sst j1 ->          
         forall j2: job_id,
         is_pending M sst j2 ->         
-        is_runnable_on_core M sst j2 l ->          
+        is_runnable_on_core M sst j2 c ->          
         is_not_strongly_blocked M sst j2 ->
         HrPrior M sst l j2 j1 ->
         is_executing M sst j2.
@@ -39,7 +39,32 @@ Definition SchedState_correct_step (M: Model)
                 is_executing_on_core M sstE j1 c -> 
         forall j2: job_id,
         is_pending M sstS j2 ->         
-        is_runnable_on_core M sstS j2 l ->          
+        is_runnable_on_core M sstS j2 c ->          
+        is_not_strongly_blocked M sstS j2 ->
+        HrPrior M sstS l j2 j1 ->
+        is_executing M sstE j2.
+
+Definition SchedState_correct_step_cluster (M: Model)
+           (sstS sstE: SchedState M) (l: cluster_id) : Prop :=
+     forall c: core_id, is_a_core_in_cluster M c l -> 
+     forall j1: job_id,
+                is_preemptible M sstS j1 ->          
+                is_executing_on_core M sstE j1 c -> 
+        forall j2: job_id,
+        is_pending M sstS j2 ->         
+        is_runnable_on_core M sstS j2 c ->          
+        is_not_strongly_blocked M sstS j2 ->
+        HrPrior M sstS l j2 j1 ->
+        is_executing M sstE j2.
+
+Definition SchedState_correct_step_core (M: Model)
+           (sstS sstE: SchedState M) (l: cluster_id) (c: core_id) : Prop :=
+     forall j1: job_id,
+                is_preemptible M sstS j1 ->          
+                is_executing_on_core M sstE j1 c -> 
+        forall j2: job_id,
+        is_pending M sstS j2 ->         
+        is_runnable_on_core M sstS j2 c ->          
         is_not_strongly_blocked M sstS j2 ->
         HrPrior M sstS l j2 j1 ->
         is_executing M sstE j2.
@@ -130,11 +155,13 @@ Lemma H_StateUpdatePreserve (M: Model) (MD: ModelData) (d: time) :
   
 Admitted.
 
-Lemma ddd M: forall c j1 j2, {{{ fun sst => HrPrior M sst c j1 j2 }}}  
+Lemma SM_gen_schedule_Preserve M :
+  forall c j1 j2, {{{ fun sst => HrPrior M sst c j1 j2 }}}  
   SM_gen_schedule M  {{{ fun sst => HrPrior M sst c j1 j2 }}}.
 Admitted.
   
-Lemma eee M: forall sstS sstE, OK _ (tt, sstE) = SM_gen_schedule M sstS -> 
+Lemma SM_gen_schedule_Correct M :
+  forall sstS sstE, OK _ (tt, sstE) = SM_gen_schedule M sstS -> 
                                SchedState_correct_step M sstS sstE.
   unfold SM_gen_schedule.
   unfold BuildSchedule.
@@ -158,8 +185,33 @@ Lemma eee M: forall sstS sstE, OK _ (tt, sstE) = SM_gen_schedule M sstS ->
   simpl in *.
   eapply IHls.
   admit.
-
 Admitted.  
+
+Lemma SM_gen_schedule_Correct_core M :
+  forall sstS l env1 cenv1 renv1 js,
+    let TP := model_task_pol M
+    in let LP := model_lock_protocol M                                 
+    in let tenv := task_env M sstS
+    in let env := job_env M sstS
+    in let cenv := core_env M sstS
+    in let renv := res_env M sstS
+    in let lenv := cluster_env M sstS
+    in let tm := time_mod M sstS                              
+    in let t := tmm_SchedTime tm
+    in let sstE := SST M tenv env1 cenv1 renv1 lenv tm
+    in model_algorithm M = V2 ->
+       is_a_cluster M l ->
+       js = map fst env ->   
+           OK _ (env1, cenv1, renv1) = buildSchedule_2 TP LP tenv lenv t l
+                                                     js env cenv renv-> 
+                               SchedState_correct_step_cluster M sstS sstE l.
+   unfold SchedState_correct_step_cluster.
+   unfold buildSchedule_2.
+   induction js; intros.
+   inversion H1; subst.   
+Admitted.
+
+
 (*   
   unfold BuildScheduleC.
   rewrite AlgoAx.

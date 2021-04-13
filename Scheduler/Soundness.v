@@ -149,7 +149,7 @@ Definition SchedState_correct (M: Model) (sst: SchedState M) : Prop :=
   forall j1: job_id, is_executing_on_core M sst j1 c ->
              is_preemptible M sst j1 ->          
     forall j2: job_id,
-      is_runnable_in_cluster M sst j2 l ->          
+      is_runnable_on_core M sst j2 c ->          
       is_not_strongly_blocked M sst j2 ->
       HrPrior M sst l j2 j1 ->
       is_executing M sst j2.
