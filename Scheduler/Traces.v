@@ -11,56 +11,10 @@ Require Import State.
 Require Import SchedAuxLib.
 Require Import SchedLib.
 Require Import FuncSpec.
+Require Import FuncSpecAlt.
+Require Import FuncSpecTop.
 
 Import ListNotations.
-
-Definition Arrival_Manager (M: Model) (MD: ModelData)
-           (t: time) : SM0 M :=
-  (TM_update_time M t)
-    >> (AM_add_new_jobs M MD)
-    >> (AM_add_preempt_secs M MD).
-
-Definition Lock_Manager (M: Model) (MD: ModelData) : SM0 M :=
-  LM_add_lock_reqs M MD
-  >> QM_update_core_service M MD                   
-  >> LM_release_locks M MD.
-
-Definition TDMA_Manager (M: Model) : SM0 M :=  
-  AM_update_task_rem_budget M
-  >> AM_switch_act_tasks M.
-
-Definition RR_Manager (M: Model) : SM0 M :=  
-  QM_update_rem_budget M
-  >> QM_preempt_out_of_budget M.
-
-Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) :
-  SM0 MM :=
-  Arrival_Manager MM MD t
-  >> Lock_Manager MM MD
-  >> TDMA_Manager MM
-  >> RR_Manager MM
-  >> QM_update_service MM
-  >> QM_preempt_completed MM
-  >> QM_delete_completed MM
-  >> QM_update_job_priorities MM
-  >> LM_update_lock_info MM
-  >> LM_lock_prot_update MM
-  >> SM_gen_schedule MM
-  >> SM_priority_switch MM
-  >> TM_update_activation_time MM.
-
-Definition SchedStateUpdate_FP (MM: Model) (MD: ModelData) (t: time) :
-  SM0 MM :=
-  TM_update_time MM t
-  >> AM_add_new_jobs MM MD
-  >> QM_update_core_service MM MD  
-  >> QM_update_service MM
-  >> QM_preempt_completed MM
-  >> QM_delete_completed MM
-  >> QM_update_job_priorities MM
-  >> SM_gen_schedule MM
-  >> TM_update_activation_time MM.
-
 
 (**********************************************************************)
 

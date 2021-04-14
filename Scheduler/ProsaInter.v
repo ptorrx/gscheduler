@@ -11,6 +11,8 @@ Require Import State.
 Require Import SchedAuxLib.
 Require Import SchedLib.
 Require Import FuncSpec.
+Require Import FuncSpecAlt.
+Require Import FuncSpecTop.
 Require Import Traces.
 Require Import Soundness.
 

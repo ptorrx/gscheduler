@@ -2,6 +2,7 @@ Require Import Nat.
 Require Import ListSet. 
 Require Import PeanoNat.
 Require Import List.
+Require Import FunctionalExtensionality.
 
 Require Import AuxLib.
 Require Import ArrivalData.
@@ -11,87 +12,13 @@ Require Import State.
 Require Import SchedAuxLib.
 Require Import SchedLib.
 Require Import FuncSpec.
+Require Import FuncSpecAlt.
+Require Import FuncSpecTop.
 Require Import Traces.
 Require Import Soundness.
+Require Import ProofSoundAux1.
 
 Import ListNotations.
-
-Definition SchedState_correct1 (M: Model) (sst: SchedState M) : Prop :=
-     forall l: cluster_id, is_a_cluster M l ->
-     forall c: core_id, is_a_core_in_cluster M c l ->                       
-     forall j1: job_id,
-                is_pending M sst j1 ->           
-                is_executing_on_core M sst j1 c -> 
-                is_preemptible M sst j1 ->          
-        forall j2: job_id,
-        is_pending M sst j2 ->         
-        is_runnable_on_core M sst j2 c ->          
-        is_not_strongly_blocked M sst j2 ->
-        HrPrior M sst l j2 j1 ->
-        is_executing M sst j2.
-
-Definition SchedState_correct_step (M: Model)
-           (sstS sstE: SchedState M) : Prop :=
-     forall l: cluster_id, is_a_cluster M l ->
-     forall c: core_id, is_a_core_in_cluster M c l -> 
-     forall j1: job_id,
-                is_preemptible M sstS j1 ->          
-                is_executing_on_core M sstE j1 c -> 
-        forall j2: job_id,
-        is_pending M sstS j2 ->         
-        is_runnable_on_core M sstS j2 c ->          
-        is_not_strongly_blocked M sstS j2 ->
-        HrPrior M sstS l j2 j1 ->
-        is_executing M sstE j2.
-
-(*
-Definition SchedState_correct_step_cluster (M: Model)
-           (sstS sstE: SchedState M) (l: cluster_id) : Prop :=
-     forall c: core_id, is_a_core_in_cluster M c l -> 
-     forall j1: job_id,
-                is_preemptible M sstS j1 ->          
-                is_executing_on_core M sstE j1 c -> 
-        forall j2: job_id,
-        is_pending M sstS j2 ->         
-        is_runnable_on_core M sstS j2 c ->          
-        is_not_strongly_blocked M sstS j2 ->
-        HrPrior M sstS l j2 j1 ->
-        is_executing M sstE j2.
-*)
-
-Definition SchedState_correct_step_job (M: Model)
-           (sstS sstE: SchedState M) (l: cluster_id) (j1: job_id)
-           (jbs: list job_id): Prop :=
-     forall c: core_id, is_a_core_in_cluster M c l -> 
-                is_preemptible M sstS j1 ->          
-                is_executing_on_core M sstE j1 c -> 
-        forall j2: job_id,
-          (*   is_pending M sstS j2 ->  *)
-        inList jbs j2 = true ->    
-        is_runnable_on_core M sstS j2 c ->          
-        is_not_strongly_blocked M sstS j2 ->
-        HrPrior M sstS l j2 j1 ->
-        is_executing M sstE j2.
-
-Definition SchedState_correct_step_cluster (M: Model)
-           (sstS sstE: SchedState M) (l: cluster_id)
-           (jbs: list job_id) : Prop :=
-     forall j1: job_id,
-        SchedState_correct_step_job M sstS sstE l j1 jbs.     
-
-
-Definition SchedState_correct_step_core (M: Model)
-           (sstS sstE: SchedState M) (l: cluster_id) (c: core_id) : Prop :=
-     forall j1: job_id,
-                is_preemptible M sstS j1 ->          
-                is_executing_on_core M sstE j1 c -> 
-        forall j2: job_id,
-        is_pending M sstS j2 ->         
-        is_runnable_on_core M sstS j2 c ->          
-        is_not_strongly_blocked M sstS j2 ->
-        HrPrior M sstS l j2 j1 ->
-        is_executing M sstE j2.
-
 
 (* x7 *)
 Lemma H_abs1 : forall M tenv env cenv renv lenv tm0,
@@ -108,8 +35,6 @@ Lemma H_abs1 : forall M tenv env cenv renv lenv tm0,
   specialize (H l H0 c H1 j1 H2 H3 H4 j2 H5 H6 H7).
   auto.
 Qed.  
-
-Require Import FunctionalExtensionality.
 
 Lemma Hoare_assoc (M: Model) : forall P Q (m1 m2 m3: SM0 M),
     {{{ P }}} m1 >> (m2 >> m3) {{{ Q }}} =
@@ -174,139 +99,8 @@ Lemma H_StateUpdatePreserve (M: Model) (MD: ModelData) (d: time) :
   repeat (rewrite <- Seq_assoc). 
   eapply Hoare_seq_comp.
 
-  eapply Hoare_seq_comp.
-  
+  eapply Hoare_seq_comp.  
 Admitted.
-
-Lemma SM_gen_schedule_Preserve M :
-  forall c j1 j2, {{{ fun sst => HrPrior M sst c j1 j2 }}}  
-  SM_gen_schedule M  {{{ fun sst => HrPrior M sst c j1 j2 }}}.
-Admitted.
-  
-Lemma SM_gen_schedule_Correct M :
-  forall sstS sstE, OK _ (tt, sstE) = SM_gen_schedule M sstS -> 
-                               SchedState_correct_step M sstS sstE.
-  unfold SM_gen_schedule.
-  unfold BuildSchedule.
-  remember (SortedClusters (lp_cluster_pol (model_lock_protocol M))) as fls.
-
-  intros.
-  remember sstS as sstS1.
-  destruct sstS1.
-
-  remember (fls cluster_env) as ls.
-  induction ls.
-  
-  simpl in *.
-  inversion H; subst.
-  unfold SchedState_correct_step.
-  intros.
-  assert (~ is_a_cluster M l) as L1.
-  admit.
-  intuition.
-
-  simpl in *.
-  eapply IHls.
-  admit.
-Admitted.  
-
-Lemma SM_gen_schedule_Correct_core M :
-  forall sstS l env1 cenv1 renv1 jsL jsR,
-    let TP := model_task_pol M
-    in let LP := model_lock_protocol M                                 
-    in let tenv := task_env M sstS
-    in let env := job_env M sstS
-    in let cenv := core_env M sstS
-    in let renv := res_env M sstS
-    in let lenv := cluster_env M sstS
-    in let tm := time_mod M sstS                              
-    in let t := tmm_SchedTime tm
-    in let sstE := SST M tenv env1 cenv1 renv1 lenv tm
-(*    in let jbs := map fst env *)                      
-    in model_algorithm M = V2 ->
-       is_a_cluster M l ->
-       jsL ++ jsR = map fst env -> 
-(*       (forall j, inList js j = true -> inList (map fst env) j = true) -> *)  
-           OK _ (env1, cenv1, renv1) = buildSchedule_2 TP LP tenv lenv t l
-                                                     jsR env cenv renv -> 
-           SchedState_correct_step_cluster M sstS sstE l jsL.
-Proof.                                           
-   unfold SchedState_correct_step_cluster.
-   unfold buildSchedule_2.
-
- buildSchedule_one TP LP tenv lenv t l i
-           (buildSchedule_2 TP LP tenv lenv t l jsR) env cenv renv
-
-   intros.
-   generalize (map fst (job_env M sstS)).
-   
-   induction js; intros.
-   
-   inversion H1; subst.
-   unfold is_pending in H5.
-   destruct H5.
-   destruct H5.
-   assert ([] = job_env M sstS) as K1.
-   admit.
-   rewrite <- K1 in H6.
-   simpl in H6.
-   inversion H6.   
-Admitted.
-
-
-
-Lemma SM_gen_schedule_Correct_core M :
-  forall sstS l env1 cenv1 renv1 jsL jsR,
-    let TP := model_task_pol M
-    in let LP := model_lock_protocol M                                 
-    in let tenv := task_env M sstS
-    in let env := job_env M sstS
-    in let cenv := core_env M sstS
-    in let renv := res_env M sstS
-    in let lenv := cluster_env M sstS
-    in let tm := time_mod M sstS                              
-    in let t := tmm_SchedTime tm
-    in let sstE := SST M tenv env1 cenv1 renv1 lenv tm
-(*    in let jbs := map fst env *)                      
-    in model_algorithm M = V2 ->
-       is_a_cluster M l ->
-       jsL ++ jsR = map fst env -> 
-(*       (forall j, inList js j = true -> inList (map fst env) j = true) -> *)  
-           OK _ (env1, cenv1, renv1) = buildSchedule_2 TP LP tenv lenv t l
-                                                     jsR env cenv renv -> 
-                          SchedState_correct_step_cluster M sstS sstE l jsL.
-   unfold SchedState_correct_step_cluster.
-   unfold buildSchedule_2.
-   intros.
-   generalize (map fst (job_env M sstS)).
-   
-   induction js; intros.
-   
-   inversion H1; subst.
-   unfold is_pending in H5.
-   destruct H5.
-   destruct H5.
-   assert ([] = job_env M sstS) as K1.
-   admit.
-   rewrite <- K1 in H6.
-   simpl in H6.
-   inversion H6.   
-Admitted.
-
-
-(*   
-  unfold BuildScheduleC.
-  rewrite AlgoAx.
-
-
-  destruct sstS.
-  simpl.
-
-  
-  unfold fold_leftRS.
-  unfold buildSchedule_2.
-Admitted.
-*)  
 
 
 Lemma StateUpdatePreserve_basic (M: Model)
