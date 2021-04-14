@@ -44,6 +44,7 @@ Definition SchedState_correct_step (M: Model)
         HrPrior M sstS l j2 j1 ->
         is_executing M sstE j2.
 
+(*
 Definition SchedState_correct_step_cluster (M: Model)
            (sstS sstE: SchedState M) (l: cluster_id) : Prop :=
      forall c: core_id, is_a_core_in_cluster M c l -> 
@@ -56,6 +57,28 @@ Definition SchedState_correct_step_cluster (M: Model)
         is_not_strongly_blocked M sstS j2 ->
         HrPrior M sstS l j2 j1 ->
         is_executing M sstE j2.
+*)
+
+Definition SchedState_correct_step_job (M: Model)
+           (sstS sstE: SchedState M) (l: cluster_id) (j1: job_id)
+           (jbs: list job_id): Prop :=
+     forall c: core_id, is_a_core_in_cluster M c l -> 
+                is_preemptible M sstS j1 ->          
+                is_executing_on_core M sstE j1 c -> 
+        forall j2: job_id,
+          (*   is_pending M sstS j2 ->  *)
+        inList jbs j2 = true ->    
+        is_runnable_on_core M sstS j2 c ->          
+        is_not_strongly_blocked M sstS j2 ->
+        HrPrior M sstS l j2 j1 ->
+        is_executing M sstE j2.
+
+Definition SchedState_correct_step_cluster (M: Model)
+           (sstS sstE: SchedState M) (l: cluster_id)
+           (jbs: list job_id) : Prop :=
+     forall j1: job_id,
+        SchedState_correct_step_job M sstS sstE l j1 jbs.     
+
 
 Definition SchedState_correct_step_core (M: Model)
            (sstS sstE: SchedState M) (l: cluster_id) (c: core_id) : Prop :=
@@ -188,7 +211,7 @@ Lemma SM_gen_schedule_Correct M :
 Admitted.  
 
 Lemma SM_gen_schedule_Correct_core M :
-  forall sstS l env1 cenv1 renv1 js,
+  forall sstS l env1 cenv1 renv1 jsL jsR,
     let TP := model_task_pol M
     in let LP := model_lock_protocol M                                 
     in let tenv := task_env M sstS
@@ -199,16 +222,75 @@ Lemma SM_gen_schedule_Correct_core M :
     in let tm := time_mod M sstS                              
     in let t := tmm_SchedTime tm
     in let sstE := SST M tenv env1 cenv1 renv1 lenv tm
+(*    in let jbs := map fst env *)                      
     in model_algorithm M = V2 ->
        is_a_cluster M l ->
-       js = map fst env ->   
+       jsL ++ jsR = map fst env -> 
+(*       (forall j, inList js j = true -> inList (map fst env) j = true) -> *)  
            OK _ (env1, cenv1, renv1) = buildSchedule_2 TP LP tenv lenv t l
-                                                     js env cenv renv-> 
-                               SchedState_correct_step_cluster M sstS sstE l.
+                                                     jsR env cenv renv -> 
+           SchedState_correct_step_cluster M sstS sstE l jsL.
+Proof.                                           
    unfold SchedState_correct_step_cluster.
    unfold buildSchedule_2.
+
+ buildSchedule_one TP LP tenv lenv t l i
+           (buildSchedule_2 TP LP tenv lenv t l jsR) env cenv renv
+
+   intros.
+   generalize (map fst (job_env M sstS)).
+   
    induction js; intros.
-   inversion H1; subst.   
+   
+   inversion H1; subst.
+   unfold is_pending in H5.
+   destruct H5.
+   destruct H5.
+   assert ([] = job_env M sstS) as K1.
+   admit.
+   rewrite <- K1 in H6.
+   simpl in H6.
+   inversion H6.   
+Admitted.
+
+
+
+Lemma SM_gen_schedule_Correct_core M :
+  forall sstS l env1 cenv1 renv1 jsL jsR,
+    let TP := model_task_pol M
+    in let LP := model_lock_protocol M                                 
+    in let tenv := task_env M sstS
+    in let env := job_env M sstS
+    in let cenv := core_env M sstS
+    in let renv := res_env M sstS
+    in let lenv := cluster_env M sstS
+    in let tm := time_mod M sstS                              
+    in let t := tmm_SchedTime tm
+    in let sstE := SST M tenv env1 cenv1 renv1 lenv tm
+(*    in let jbs := map fst env *)                      
+    in model_algorithm M = V2 ->
+       is_a_cluster M l ->
+       jsL ++ jsR = map fst env -> 
+(*       (forall j, inList js j = true -> inList (map fst env) j = true) -> *)  
+           OK _ (env1, cenv1, renv1) = buildSchedule_2 TP LP tenv lenv t l
+                                                     jsR env cenv renv -> 
+                          SchedState_correct_step_cluster M sstS sstE l jsL.
+   unfold SchedState_correct_step_cluster.
+   unfold buildSchedule_2.
+   intros.
+   generalize (map fst (job_env M sstS)).
+   
+   induction js; intros.
+   
+   inversion H1; subst.
+   unfold is_pending in H5.
+   destruct H5.
+   destruct H5.
+   assert ([] = job_env M sstS) as K1.
+   admit.
+   rewrite <- K1 in H6.
+   simpl in H6.
+   inversion H6.   
 Admitted.
 
 
