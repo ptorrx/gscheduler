@@ -1,12 +1,14 @@
 # SKIDS: Scheduling frameworK and locKing Interface Design Specification
 
-AuxLib: a library of generic auxiliary functions.
+AuxLib: a library of generic auxiliary functions, including functions
+to manipulate environments and a Monad type class.
 
-ArrivalData: the basic datastructures to model given input
-information, and functions to manipulate them.
+ArrivalData: the basic datastructures to model given input information
+(including events, tasks, clusters, resources, etc.), and functions to
+manipulate them.
 
 DataStruct: the basic datastructures to model the information used by
-the scheduler.
+the scheduler (the _info records associated with jobs, etc.).
 
 DataLib: functions to manipulate scheduler data.
 
@@ -18,13 +20,25 @@ SchedAuxLib: library of auxiliary functions used in scheduler actions.
 SchedLib: library of scheduler actions, defined by their functional
 specification.
 
-FuncSpec: the functional specification of the scheduler (i.e. the
-generic scheduling algorithm).
+FuncSpec: the main functions in the functional specification of the
+scheduler (i.e. the generic scheduling algorithm, which we can also
+call the scheduling engine).
 
-Traces: the scheduling routine and its traces (arrival sequences and
-schedules).
+FuncSpecAlt: alternative versions of the scheduling engine.
 
-Soundness: the specification of scheduler correctness.
+FuncSpecTop: top level functions for the scheduling engine, and
+examples of scheduling routines.
+
+Traces: time slices and scheduler traces (arrival sequences and
+schedules, independently of Prosa).
+
+Soundness: the specification of scheduler correctness (independent of
+Prosa).
+
+ProofSoundAux1: proofs about properties of the schedulign engine,
+needed for soundness.
+
+ProofSound: top-level proof of correctness.
 
 ProsaInter: the interface with Prosa.
 
@@ -65,10 +79,14 @@ ProsaInter: the interface with Prosa.
    sequenced and composed together to implement a specific scheduler,
    consistently with an instantiation of the model parameters.
 
-## Soundness.
+## Correctness.
 
-   We have formalized a notion of soundness, with respect to which the
-   scheduler should be verified.
+   We have formalized a notion of correctness, with respect to which
+   the scheduler should be verified. This notion is generic (i.e. it
+   should hold for any policy), and it basically boils down to
+   ensuring that the engine schedules the top-priority jobs
+   (regardless of how the priorities have been determined, and
+   therefore of which policies have been used).
 
 
 ### Modelling aspects
@@ -86,15 +104,14 @@ ProsaInter: the interface with Prosa.
 
    Clusters define a flat partition over the cores. Each cluster is
    statically associated with the set of tasks (i.e. those that can be
-   scheduled on its cores). Each cluster can be further partitioned in
-   (what we call) affinities. Clusters and affinities are treated
-   differently at the level of scheduling algorithm. Essentially,
-   clusters are used to enforce partitioned scheduling (the jobs in a
-   cluster are scheduled independetly of those in other clusters),
-   whereas affinities are used to constrain execution in global
-   scheduling (e.g. we need to constrain a job to run on certain
-   cores, but intensive use of global resources makes partitioned
-   scheduling actually impractical).
+   scheduled on its cores). Each cluster can be further partitioned by
+   affinities. Clusters and affinities are treated differently by the
+   scheduling algorithm. Clusters enforce partitioned scheduling (the
+   jobs in a cluster are scheduled independetly of those in other
+   clusters), whereas affinities constrain execution in the context of
+   global scheduling (this can be convenient, e.g. to constrain a job
+   to run on certain cores, while use of global resources makes
+   partitioned scheduling impractical).
 
 ## Scheduling algorithm.
 
