@@ -72,6 +72,13 @@ ProsaInter: the interface with Prosa.
 
    5) load balancing policies.
 
+   Additionally, in connection with the locking protocol, it is
+   possible to choose between different scheduling algorithms (the
+   default one is in FuncSpec.v, the four alternative ones are in
+   FuncSpecAlt.v. Finally, depending on the instantiations, it is
+   possible to rely on different templates for the scheduling
+   routine. Two templates are included in FuncSpecTop.v.
+
 ## Generality.
 
    The model provides a parametrized scheduling algorithm together
@@ -113,29 +120,46 @@ ProsaInter: the interface with Prosa.
    to run on certain cores, while use of global resources makes
    partitioned scheduling impractical).
 
-## Scheduling algorithm.
+## Clustered, partitioned and global scheduling.
 
    The generic algorithm is designed to support clustered scheduling,
    and so global and partitioned scheduling as special cases. In
    general, scheduling is partitioned between the clusters and global
-   within each. Notice however, that there may be two distinct ways to
-   think of partitioning, depending on the management of global
-   resources. Global scheduling is usually implemented by iterating
-   first on jobs, starting from the higher priority ones. On the other
-   hand, partitioned scheduling is usually implemented by iterating
-   first on cores, or equivalently, by first partitioning jobs between
-   cores. Nonetheless, in the presence of global resources a choice
-   needs to be made: either we try to assign the resource to the job
-   that has the highest global priority; in that case, scheduling can
-   be more easily, declaratively implemented as a constrained variant
-   of global scheduling (shallow partitioning); we rely on affinities
-   to generalize this form of scheduling. Alternatively, we can either
-   rely on the time order of the request for global resources, or on
-   the introduction of a priority on clusters (deep
+   within each. Notice that there may be two distinct ways to think of
+   partitioning, depending on the management of global resources. Here
+   global scheduling is implemented by first iterating over jobs
+   (starting from the higher priority ones). Partitioned scheduling is
+   implemented by first iterating over clusters (jobs being partioned
+   between them). In presence of job partitioning and global resources
+   a choice needs to be made: either we try to assign the resource to
+   the job that has the highest global priority; in that case, what we
+   really need is a constrained variant of global scheduling (shallow
+   partitioning); we rely on affinities (as opposed to clusters) to
+   express this form of paritioning. Alternatively, we can assign
+   resources on a different basis, e.g. either by relying on temporal
+   order, or on the introduction of a priority on clusters (deep
    partitioning). Both models are supported. Notice that in practice,
    also shallow partitioning might be managed in terms of some form of
    partitioned scheduling, but here we are dealing with a functional
    specification, therefore we do not worry about efficiency.
+
+## Scheduling algorithms.
+
+   We order cores according to the priority of the jobs that are
+   running on them, and we use this ordering to ensure lower priority
+   jobs are preempted first, in order to avoid excess context
+   switching. In presence of locks and of a locking protocol, it is
+   possible to either carry out the lock assignment before the core
+   assignment in two separate batches, or to do so point-wise for each
+   job. Crucially, if we go for the point-wise approach, job need to
+   be scheduled according to their base priorities. With the batch
+   approach, it is also possible to schedule jobs according to their
+   critical section mode priorities (though it is questionable whether
+   that can be really useful). Also, with the batch approach one can
+   choose whether to let the assignment be persistent (that is, not
+   cancelled in case the job is not scheduled) or to make it
+   cancellable. FuncSpec.v contains our default approach (poin-wise
+   with core ordering), FuncSpecAlt.v the alternative ones.
 
 ## Policies.
 
@@ -173,19 +197,24 @@ ProsaInter: the interface with Prosa.
 
    The management of resources depends dynamically on a class of
    events (lock events) which represents lock requests and lock
-   release notifications. These events are assumed to supplement the
-   job arrival sequence. Essentially, they give information about
-   executing jobs entering and leaving critical sections. We assume
+   release notifications.  These events are assumed to supplement the
+   job arrival sequence.  Essentially, they give information about
+   executing jobs entering and leaving critical sections.  We assume
    that a lock request is issued by a job whenever it tries to access
-   a critical section but has not all the required locks. The job
+   a critical section but has not all the required locks.  The job
    stops executing (and receiving service) as soon as it issues the
-   request. The request is handled at activation time. By default,
-   the scheduler tries to grant access to higher-priority jobs, but
+   request. The request is handled at activation time.  Depending on
+   the locking protocoal, the scheduler tries to grant access either
+   to higher-priority jobs (as by our default) or on a FIFO basis
+   (usually preferred with partitioned scheduling). In any case, it
    will assign a lock to a job only if it can satisfy all the job
-   requests (i.e. it will not assign a lock to a job that will be
+   requests (i.e. it does not assign a lock to a job that will be
    blocked anyway). When the locks are granted, the job resumes
    execution. If the locks are not granted, the job becomes blocked
-   and it is preempted (as mentioned above).
+   (strongly blocked) and it is preempted (as mentioned above).
+   Depending on the locking protocol, jobs may execute critical
+   sections in special mode: either non-preemptively, or with boosted
+   priorities, or using priority inheritance.
 
 ## Consistency of lock events.
 
@@ -209,9 +238,9 @@ ProsaInter: the interface with Prosa.
    jobs, cores, clusters and resources. The job environment contains
    all the pending jobs. The core environment says which jobs are
    running. In each cluster, tasks can be activated and deactivated
-   (useful for TDMA). Each resource maintains the queue of the
-   requests for the corresponding lock (we actually treat resources
-   and locks as the same).
+   (this is used to specify e.g. TDMA). Each resource maintains the
+   queue of the requests for the corresponding lock (we actually treat
+   resources and locks as the same).
 
 ## Error propagation.
 
