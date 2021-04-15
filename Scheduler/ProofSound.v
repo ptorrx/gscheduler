@@ -2,6 +2,7 @@ Require Import Nat.
 Require Import ListSet. 
 Require Import PeanoNat.
 Require Import List.
+Require Import FunctionalExtensionality.
 
 Require Import AuxLib.
 Require Import ArrivalData.
@@ -11,24 +12,13 @@ Require Import State.
 Require Import SchedAuxLib.
 Require Import SchedLib.
 Require Import FuncSpec.
+Require Import FuncSpecAlt.
+Require Import FuncSpecTop.
 Require Import Traces.
 Require Import Soundness.
+Require Import ProofSoundAux1.
 
 Import ListNotations.
-
-Definition SchedState_correct1 (M: Model) (sst: SchedState M) : Prop :=
-     forall l: cluster_id, is_a_cluster M sst l ->
-     forall c: core_id, is_a_core_in_cluster M sst c l ->                       
-     forall j1: job_id,
-                is_pending M sst j1 ->           
-                is_executing_on_core M sst j1 c -> 
-                is_preemptible M sst j1 ->          
-        forall j2: job_id,
-        is_pending M sst j2 ->         
-        is_runnable_in_cluster M sst j2 l ->          
-        is_not_blocked M sst j2 ->
-        HrPrior M sst l j2 j1 ->
-        is_executing M sst j2.
 
 (* x7 *)
 Lemma H_abs1 : forall M tenv env cenv renv lenv tm0,
@@ -45,8 +35,6 @@ Lemma H_abs1 : forall M tenv env cenv renv lenv tm0,
   specialize (H l H0 c H1 j1 H2 H3 H4 j2 H5 H6 H7).
   auto.
 Qed.  
-
-Require Import FunctionalExtensionality.
 
 Lemma Hoare_assoc (M: Model) : forall P Q (m1 m2 m3: SM0 M),
     {{{ P }}} m1 >> (m2 >> m3) {{{ Q }}} =
@@ -88,6 +76,8 @@ Lemma TM_update_time_H_pres (M: Model) (t: time) :
   auto.
 Qed.    
 
+Parameter AlgoAx : forall M: Model, model_algorithm M = V2.
+
 Lemma H_StateUpdatePreserve (M: Model) (MD: ModelData) (d: time) :
   {{{ SchedState_correct1 M }}}
   SchedStateUpdate M MD d
@@ -105,7 +95,13 @@ Lemma H_StateUpdatePreserve (M: Model) (MD: ModelData) (d: time) :
   eapply Hoare_seq_comp.
 
   eapply TM_update_time_H_pres.
+
+  repeat (rewrite <- Seq_assoc). 
+  eapply Hoare_seq_comp.
+
+  eapply Hoare_seq_comp.  
 Admitted.
+
 
 Lemma StateUpdatePreserve_basic (M: Model)
       (sstA sstB: SchedState M) (MD: ModelData) (d: time) :
@@ -135,7 +131,7 @@ Admitted.
 *)    
 
 Lemma StateUpdatePreserve_main (M: Model) : forall mf1 mf2,
-      OK1 mf2 = ModelFrameUpdate M mf1 ->
+      OK _ mf2 = ModelFrameUpdate M mf1 ->
       SchedState_correct1 M (sched_state M mf1) ->
       SchedState_correct1 M (sched_state M mf2).
   unfold ModelFrameUpdate.
@@ -210,7 +206,7 @@ Lemma StateUpdatePreserve (M: Model) (arv: Arrival_seq)
         (sl: Slice M arv) :
     SchedState_correct1 M (sched_state M (slice_start M arv sl)) ->
     forall mf,
-      slice_complete M arv sl = OK1 mf ->
+      slice_complete M arv sl = OK _ mf ->
       SchedState_correct1 M (sched_state M mf).
   intros.
   unfold slice_complete in H0.
