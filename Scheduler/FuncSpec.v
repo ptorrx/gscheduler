@@ -110,12 +110,12 @@ Definition LP_Prior_HEq (TP: TPSpec) (LP: LockProtocol)
   Abs_Prior_HEq tenv env (LP_Prior_HEqB TP LP tenv env) c j1 j2.
 
 (********************************************************************)
-(* Ordering of the cores *)
 
 Definition XFEnv : Type :=
   list (core_id * (Core_info * option (job_id * FInfo))).
 
-(* for each core id, combines core info and full info *)
+(* for each job id, combines job and task info; defined only if both
+   are *)
 Definition XFull_info (tenv: TEnv) (env: JEnv) (cenv: CEnv) (c: core_id) :
   option (core_id * (Core_info * option (job_id * FInfo))) :=
   let fenv := mkFEnv tenv env 
@@ -125,25 +125,22 @@ Definition XFull_info (tenv: TEnv) (env: JEnv) (cenv: CEnv) (c: core_id) :
              | _ => None end
      | _ => None end.          
   
-(* construct the executing full job environment *)
+(* construct the full job environment; also removes duplicates from
+   env (though there should be none) *)
 Definition mkXFEnv (tenv: TEnv) (env: JEnv) (cenv: CEnv) : XFEnv :=
   unoptionL (map (XFull_info tenv env cenv) (map fst cenv)).
 
-(* restrict xf env to the cores in a cluster *)
 Definition restrict_CEnv (cenv: CEnv) (lenv: LEnv) (c: cluster_id) :
   CEnv := match (findE lenv c) with
           | Some li => filter (fun x => inList (cls_cores li) (fst x)) cenv
           | _ => nil end.                    
 
-(* construct restrict xf environment *)
 Definition mkXFEnvC (tenv: TEnv) (env: JEnv) (cenv: CEnv) (lenv: LEnv)
            (c: cluster_id) : XFEnv :=
   let cenv1 := restrict_CEnv cenv lenv c
   in mkXFEnv tenv env cenv1.                           
 
-(* priority relation over cores, defined by the priority relation
-   between running jobs. idle cores have lowest priority. *)
-Definition XPrior_HEqB (TP: TPSpec) (LP: LockProtocol)
+Definition X_Prior_HEqB (TP: TPSpec) (LP: LockProtocol)
         (tenv: TEnv) (env: JEnv) (l: cluster_id)   
         (c1 c2: (core_id * (Core_info * option (job_id * FInfo)))) : bool :=
   let pj1 := snd (snd c1)
@@ -153,18 +150,17 @@ Definition XPrior_HEqB (TP: TPSpec) (LP: LockProtocol)
         | (None, Some _) => false
         | _ => true end.                      
 
-(* sorted restricted xf environment: we reverse the order, as we want
-   to start from lower priorirty cores *)
+(* sorted full environment *)
 Definition SortedXFEnv1 (TP: TPSpec) (tenv: TEnv) (env: JEnv)
            (c: cluster_id) : FEnv :=
-  rev (qsort (DPrior_HEqB TP c) (mkFEnvC tenv env c)).
+  qsort (DPrior_HEqB TP c) (mkFEnvC tenv env c).
 
-(* sorted xf environment *)
+(* sorted full environment *)
 Definition SortedXFEnv (TP: TPSpec) (LP: LockProtocol)
             (tenv: TEnv) (env: JEnv) 
             (renv: REnv) (cenv: CEnv) (lenv: LEnv) 
            (c: cluster_id) : XFEnv :=
-  rev (qsort (XPrior_HEqB TP LP tenv env c) (mkXFEnvC tenv env cenv lenv c)).
+  qsort (X_Prior_HEqB TP LP tenv env c) (mkXFEnvC tenv env cenv lenv c).
 
 
 (**** Sorting jobs ***************************************************)
@@ -191,10 +187,10 @@ Definition SortedClusters (P: ClusterPol) (lenv: LEnv) : list cluster_id :=
   qsort (ClstPrior P) (map fst lenv).
 
 
-(******** Generalised scheduling: basic actions ***********************)
+(******** Generalised scheduling *************************************)
 
-(* auxiliary: updates the resource environment with a locking by i for
-   r at t; returns None if r is already locked by another job *)
+(* updates the resource environment with a locking by i for r at t;
+   returns None if r is already locked by another job *)
 Definition update_res_env1 (i: job_id) (t: time) (r: res_id) (renv: REnv) :
   RS (option REnv) :=
   match (findE renv r) with
@@ -215,40 +211,40 @@ Definition update_res_env1 (i: job_id) (t: time) (r: res_id) (renv: REnv) :
   | None => ErrorN                         
   end.
 
-(* auxiliary: updates the resource environment with a list of lockings
-   by i for resources rs at t; returns None if any of the resources is
-   already locked by another job *)
+(* updates the resource environment with a list of lockings by i for
+   resources rs at t; returns None if any of the resources is already
+   locked by another job *)
 Definition update_res_envM (renv: REnv) (i: job_id) (t: time)
            (rs: list res_id) : RS (option REnv) :=
   fold_rightRSP (update_res_env1 i t) renv rs.  
 
-(* basic action: tries to satisfy the lock requests of a job *)
 Definition locks_assign (TP: TPSpec) (LP: LockProtocol)
            (tenv: TEnv) (env: JEnv) (renv: REnv) 
            (i: job_id) (ji: Job_info) (t: time) :
   RS (option (JEnv * REnv)) :=
    (* extracts the lock requests from the job info *)
   let rs := map fst (missing_locks ji) (* resource_reqs ji *)
-  (* try to update the resource environment *)
+   (* try to update the resource environment *)
   in let gg := update_res_envM renv i t rs
-     in match gg with
-     | Error _ _ => ErrorN     
-     | OK _ None => OK _ None
-     | OK _ (Some renv1) =>                  
-       (* first updates the lock info in every job info *)
-       let env1 := map_update_lock_info env renv1
-       (* updates the job info of i (in particular, its priority) 
-          depending on the locking protocol (e.g. PHP, boosting, etc.) *) 
-       in let mji := lp_protocol_post LP env1 i  
-       in match mji with
-       | None => ErrorN         
-       | Some ji1 =>                                
-         (* further updates the job environment, with the 'boosting' *) 
-         let env2 := updateE env1 i ji1
-         in OK _ (Some (env2, renv1)) end end.
 
-(* condition: provides the truth condition for x to preempt the
-   optional executing job j (assuming x can run on the same core) *)
+  in let env1 := map_update_lock_info env renv  
+  in let mji := lp_protocol_post LP env1 i  
+
+  in match mji with
+  | None => ErrorN         
+  | Some ji1 =>                                
+                                 
+    let env2 := updateE env i ji1                            
+    in match gg with
+    | OK _ None => OK _ None
+    | OK _ (Some renv2) =>
+       (* update the job environment *) 
+          OK _ (Some (env2, renv2))
+    | _ => ErrorN
+    end end.
+
+(* provides the truth condition for x to preempt the optional
+   executing job j (assuming x can run on the same core) *)
 Definition preempt_condition (TP: TPSpec) (tenv: TEnv) (env: JEnv)
            (l: cluster_id)
            (j: option job_id) (rs: time) (x: job_id) : RS bool := 
@@ -270,11 +266,9 @@ Definition preempt_condition (TP: TPSpec) (tenv: TEnv) (env: JEnv)
                              | _ => ErrorN end        
    end end.
 
-(* basic action: tries to assign a core to job i, recursing through
-   the core list (which we assume to be ordered by lower priority
-   first); returns an updated core environment if the scheduling is
-   possible; return None in case the scheduling is not possible, or
-   Error in case of error *)
+(* tries to assign a core to job i, recursing through the core list;
+   returns an updated core environment if the scheduling is possible;
+   return None in case the scheduling is not possible, or of error *)
 Fixpoint core_assignR (TP: TPSpec)   
          (tenv: TEnv) (env: JEnv) (lenv: LEnv) (cenv: CEnv)
          (l: cluster_id)
@@ -315,7 +309,7 @@ Fixpoint core_assignR (TP: TPSpec)
    end end.                     
 
 (* tries to assign a core to job i, top level; None means i cannot be
-   scheduled; Error means error *)
+   scheduled *)
 Definition core_assign (TP: TPSpec) (LP: LockProtocol)  
            (tenv: TEnv) (env: JEnv) (lenv: LEnv)
            (cenv: CEnv) (renv: REnv) (l: cluster_id) 
@@ -326,17 +320,11 @@ Definition core_assign (TP: TPSpec) (LP: LockProtocol)
   | None => ErrorN 
    (* OK: i in the environment *)           
   | Some fi =>
-    (* sorting of the cores *)
     let cs := map fst (SortedXFEnv TP LP tenv env renv cenv lenv l)
     in core_assignR TP tenv env lenv cenv l i
                  (TInf fi) (JInf fi) cs end.
 
-(**********************************************************************)
-(* main scheduling algorithms *)
-
-(* ALGO 1: *)
-(* main: builds a schedule for the highest priority jobs in the list
-   ls, solving locking and scheduling problems in parallel *)
+(* builds a schedule for the highest priority jobs in the list ls *)
 Fixpoint buildSchedule_1 (TP: TPSpec) (LP: LockProtocol)  
          (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id)
          (ls: list job_id)
@@ -375,6 +363,7 @@ Fixpoint buildSchedule_1 (TP: TPSpec) (LP: LockProtocol)
         Bind (preempt_strongly_blocked env2 cenv renv2)  
         (* conservative meta-policy: the job is already executing and
            it is not task-blocked - then it keeps executing *)
+(*        if (andb (is_executing lenv cenv i) (negb (blocked_task ti l)))  *)
         (fun cenv1 => if (executing lenv cenv i) 
          then FF 
         (* STEP 3: the job i is not already executing on a core on which it
@@ -394,8 +383,8 @@ Fixpoint buildSchedule_1 (TP: TPSpec) (LP: LockProtocol)
       end end end.                
 
 
-(* ALGO 2 *)
-(* STEP 1: assign locks to the highest priority jobs *)
+
+(* builds a schedule for the highest priority jobs in the list ls *)
 Fixpoint LockAssign (TP: TPSpec) (LP: LockProtocol)  
          (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id)
          (ls: list job_id)
@@ -403,9 +392,9 @@ Fixpoint LockAssign (TP: TPSpec) (LP: LockProtocol)
   RS (JEnv * REnv) :=
   (* assumption: ls is ordered by priority *)
   match ls with
-    (* no more jobs *)
+    (* no more jobs to be scheduled *)
   | nil => OK _ (env, renv)
-    (* next trying i *)         
+    (* next trying to schedule i *)         
   | i :: ws =>
     let fenv := mkFEnv tenv env in 
     match (findE fenv i) with
@@ -415,23 +404,24 @@ Fixpoint LockAssign (TP: TPSpec) (LP: LockProtocol)
     | Some fi =>
       let ti := TInf fi in
       let ji := JInf fi in 
-      (* the continuation *)
+      (* the continuation of the scheduling, in case either i cannot
+         be scheduled or it is already running (and can keep doing so
+         without migrating), and there is no error *)
       let FF := LockAssign TP LP tenv lenv t l ws env cenv renv in
-      (* try to satisfy the (i,ji) lock requests *)
+      (* STEP 1: try to satisfy the (i,ji) lock requests *)
       let qq := locks_assign TP LP tenv env renv i ji t in
       (* qq is None iff (i,ji) is blocked - save for errors *)
       match qq with
         (* there is an error *)
       | Error _ _ => ErrorN   
-        (* (i,ji) is blocked *)
+        (* (i,ji) is blocked, so it cannot be scheduled *)
       | OK _ None => FF
         (* the lock requests of (i,ji) have been satisfied; job and
            resource environments have been updated *)          
       | OK _ (Some (env2, renv2)) => LockAssign TP LP tenv lenv t l ws
                                                 env cenv renv2 end end end.
 
-(* STEP 2: builds a schedule for the highest priority jobs in the list
-ls *)
+(* builds a schedule for the highest priority jobs in the list ls *)
 Fixpoint CoreAssign (TP: TPSpec) (LP: LockProtocol)  
          (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id)
          (ls: list job_id)
