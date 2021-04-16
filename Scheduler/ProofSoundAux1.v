@@ -130,6 +130,85 @@ Lemma SM_gen_schedule_Correct M :
 Admitted.  
 
 Lemma SM_gen_schedule_Correct_core M :
+  forall l jsA,
+    let TP := model_task_pol M
+    in let LP := model_lock_protocol M                                 
+    in model_algorithm M = V2 ->
+       is_a_cluster M l ->
+       forall jsL jsR, 
+       jsL ++ jsR = jsA -> 
+       forall sstS env1 cenv1 renv1,    
+       let tenv := task_env M sstS
+       in let env := job_env M sstS
+       in let cenv := core_env M sstS
+       in let renv := res_env M sstS
+       in let lenv := cluster_env M sstS
+       in let tm := time_mod M sstS                              
+       in let t := tmm_SchedTime tm
+       in let sstE := SST M tenv env1 cenv1 renv1 lenv tm
+(*    in let jbs := map fst env *)                      
+(*       (forall j, inList js j = true -> inList (map fst env) j = true) -> *)  
+       in OK _ (env1, cenv1, renv1) = buildSchedule_2 TP LP tenv lenv t l
+                                                  jsR (env, cenv, renv) -> 
+           SchedState_correct_step_cluster M sstS sstE l jsL.
+Proof.                                           
+   unfold SchedState_correct_step_cluster.
+   unfold buildSchedule_2.
+
+   induction jsA.
+   
+   intros.
+   assert (jsL = []) as K1.
+   admit.
+   assert (jsR = []) as K2.
+   admit.
+   inversion K1; subst.
+   unfold SchedState_correct_step_job.
+   intros.
+   simpl in H7.
+   inversion H7.
+
+   intros A1 A2.
+   specialize (IHjsA A1 A2).
+   intros jsL jsR A3.
+   destruct jsL.
+
+   unfold SchedState_correct_step_job.
+   intros.
+   simpl in H3.
+   inversion H3.
+
+   simpl in A3.
+   inversion A3; subst.
+
+   specialize (IHjsA jsL jsR eq_refl).
+
+   intros.
+   
+(*****************************************)   
+   
+   
+   
+   
+
+   intros.
+   
+   
+   
+   induction jsR.
+   
+   simpl in H2.
+   inversion H2; subst.
+   unfold SchedState_correct_step_job.
+   intros.
+   simpl in H6.
+   inversion H6.
+
+Admitted.   
+
+
+
+Lemma SM_gen_schedule_Correct_core M :
   forall sstS l env1 cenv1 renv1 jsL jsR,
     let TP := model_task_pol M
     in let LP := model_lock_protocol M                                 
@@ -154,9 +233,11 @@ Proof.
    unfold buildSchedule_2.
 
    induction jsL.
+   
    intros.
    simpl in H1.
-   destruct jsR.
+   induction jsR.
+   
    simpl in H2.
    inversion H2; subst.
    unfold SchedState_correct_step_job.
