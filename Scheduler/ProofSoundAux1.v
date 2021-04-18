@@ -99,7 +99,7 @@ Definition SchedState_correct_step_jobA (M: Model)
           (* inList jbs j2 = true ->  *)  
         is_runnable_on_core M sstS j2 c ->          
         is_not_strongly_blocked M sstS j2 ->
-        HrPrior M sstS l j2 j1 ->
+        HrPrior M sstS l j2 j1 \/ j2 = j1 ->
         is_executing M sstE j2.
 
 Definition SchedState_correct_step_jobB (M: Model)
@@ -194,24 +194,63 @@ Admitted.
 
 Lemma SM_gen_schedule_Correct_job M :
   forall sst1 sst2 l j,
-(*    let TP := model_task_pol M
-    in let LP := model_lock_protocol M                                 
-    in let tenv := task_env M sstS
-    in let env := job_env M sstS
-    in let cenv := core_env M sstS
-    in let renv := res_env M sstS
-    in let lenv := cluster_env M sstS
-    in let tm := time_mod M sstS                              
-    in let t := tmm_SchedTime tm
-    in let sstE := SST M tenv env1 cenv1 renv1 lenv tm
-*)
-(*    in let jbs := map fst env *)                      
       model_algorithm M = V2 ->
-(*       is_a_cluster M l -> *)
-(*       jsL ++ jsR = map fst env ->  *)
-(*       (forall j, inList js j = true -> inList (map fst env) j = true) -> *)  
+       SchedState_correct_step_jobB M sst1 l j -> 
        OK _ sst2 = buildSchedule_one_W M l j sst1 -> 
        SchedState_correct_step_jobA M sst1 sst2 l j.
+Proof.
+  unfold SchedState_correct_step_jobA.
+  unfold buildSchedule_one_W.
+(*  unfold buildSchedule_one. *)
+  intros.
+  remember sst1 as sst1a.
+  destruct sst1.
+  rewrite Heqsst1a in H1.
+  unfold buildSchedule_one in H1.
+  
+  remember (findE (mkFEnv task_env (fst (fst (job_env, core_env, res_env)))) j)
+    as mj1.
+  destruct mj1.
+  2: {
+        simpl in H1.
+        inversion H1.
+     }   
+
+  remember (locks_assign (model_task_pol M) (model_lock_protocol M) task_env
+            (fst (fst (job_env, core_env, res_env)))
+            (snd (job_env, core_env, res_env)) j (JInf f)
+            (tmm_SchedTime time_mod)) as LA_comp.
+  destruct LA_comp.
+  2: {
+        simpl in H1.
+        inversion H1.
+     }   
+
+  destruct a.
+  2: {
+     unfold locks_assign in HeqLA_comp.
+     inversion HeqLA_comp; subst.
+     remember (update_res_envM res_env j (tmm_SchedTime time_mod)
+                               (map fst (missing_locks (JInf f)))) as URS_comp.
+     destruct URS_comp.
+     1: {
+       destruct a.
+       1: {
+         remember (lp_protocol_post (model_lock_protocol M)
+                                (map_update_lock_info job_env r) j) as LPP_comp.
+         destruct LPP_comp.
+         1: {
+           inversion H9.
+          } 
+         inversion H9.
+       }  
+     simpl in H1.
+     inversion H1; subst.  
+     admit.
+     }
+   admit.  
+  }
+  admit.
 Admitted.
 
 Lemma SM_gen_schedule_Correct_coreB M :
