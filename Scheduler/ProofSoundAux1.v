@@ -74,20 +74,7 @@ Definition SchedState_correct_step (M: Model)
         HrPrior M sstS l j2 j1 ->
         is_executing M sstE j2.
 
-(*
-Definition SchedState_correct_step_cluster (M: Model)
-           (sstS sstE: SchedState M) (l: cluster_id) : Prop :=
-     forall c: core_id, is_a_core_in_cluster M c l -> 
-     forall j1: job_id,
-                is_preemptible M sstS j1 ->          
-                is_executing_on_core M sstE j1 c -> 
-        forall j2: job_id,
-        is_pending M sstS j2 ->         
-        is_runnable_on_core M sstS j2 c ->          
-        is_not_strongly_blocked M sstS j2 ->
-        HrPrior M sstS l j2 j1 ->
-        is_executing M sstE j2.
-*)
+(**********************************************)
 
 Definition SchedState_correct_step_jobD (M: Model)
            (sstS sstE: SchedState M) (l: cluster_id)
@@ -126,14 +113,6 @@ Definition SchedState_correct_step_clusterC (M: Model)
 
 (******************)
 
-Lemma SM_gen_schedule_Correct_job_oneC M :
-  forall sst1 sst2 l jsL j,
-       model_algorithm M = V2 ->
-       SchedState_correct_step_clusterC M sst1 l jsL -> 
-       OK _ sst2 = buildSchedule_one_W M l j sst1 -> 
-       SchedState_correct_step_clusterC M sst2 l (jsL ++ [j]).
-Admitted.
-
 Lemma SM_gen_schedule_Correct_job_oneD M :
   forall sst1 sst2 l jsL j,
        model_algorithm M = V2 ->
@@ -142,18 +121,164 @@ Lemma SM_gen_schedule_Correct_job_oneD M :
        SchedState_correct_step_jobD M sst1 sst2 l jsL j.
 Admitted.
 
-Lemma SM_gen_schedule_Correct_jobs M :
-  forall sst1 sst2 l jsL jsR,
+Lemma SM_gen_schedule_Correct_job_oneC2 M :
+  forall sst1 sst2 l jsL j,
        model_algorithm M = V2 ->
        SchedState_correct_step_clusterC M sst1 l jsL -> 
-       OK _ sst2 = buildSchedule_2_W M l jsR sst1 -> 
-       SchedState_correct_step_clusterC M sst2 l (jsL ++ jsR).
+       OK _ sst2 = buildSchedule_one_W M l j sst1 -> 
+       SchedState_correct_step_clusterC M sst2 l jsL /\
+       SchedState_correct_step_jobC M sst2 l jsL j.
+Admitted.
+  
+Lemma SM_gen_schedule_Correct_job_oneC M :
+  forall sst1 sst2 l jsL j,
+       model_algorithm M = V2 ->
+       SchedState_correct_step_clusterC M sst1 l jsL -> 
+       OK _ sst2 = buildSchedule_one_W M l j sst1 -> 
+       SchedState_correct_step_clusterC M sst2 l (jsL ++ [j]).
+Proof.
+  unfold SchedState_correct_step_clusterC.
+  unfold buildSchedule_one_W.
+(*  unfold buildSchedule_one. *)
+  intros.
+  remember sst1 as sst1a.
+  destruct sst1.
+  rewrite Heqsst1a in H1.
+  unfold buildSchedule_one in H1.
+
+  remember (findE (mkFEnv task_env (fst (fst (job_env, core_env, res_env)))) j)
+    as mj1.
+  destruct mj1.
+  2: {
+        simpl in H1.
+        inversion H1.
+  }
+
+  remember (locks_assign (model_task_pol M) (model_lock_protocol M) task_env
+            (fst (fst (job_env, core_env, res_env)))
+            (snd (job_env, core_env, res_env)) j (JInf f)
+            (tmm_SchedTime time_mod)) as LA_comp.
+  destruct LA_comp.
+  2: {
+        simpl in H1.
+        inversion H1.
+  }   
+
+  assert (inList jsL j1 = true \/ j = j1) as K1. 
+  { admit. }
+  
+  destruct a.
+  2: {
+     unfold locks_assign in HeqLA_comp.
+     inversion HeqLA_comp; subst.
+     remember (update_res_envM res_env j (tmm_SchedTime time_mod)
+                            (map fst (missing_locks (JInf f)))) as URS_comp.
+     destruct URS_comp.
+     1: {
+       destruct a.
+       1: {
+         remember (lp_protocol_post (model_lock_protocol M)
+                            (map_update_lock_info job_env r) j) as LPP_comp.
+         destruct LPP_comp.
+         1: {
+           inversion H4.
+          } 
+         inversion H4.
+       }  
+     simpl in H1.
+     inversion H1; subst.  
+     admit.
+     }
+   admit.  
+  }
+  admit.
 Admitted.
 
 
+(**********************************************)  
 
+Lemma SM_gen_schedule_Correct_jobs M :
+  model_algorithm M = V2 ->
+  forall l jsR jsL sst2 sst1,
+       SchedState_correct_step_clusterC M sst1 l jsL -> 
+       OK _ sst2 = buildSchedule_2_W M l jsR sst1 -> 
+       SchedState_correct_step_clusterC M sst2 l (jsL ++ jsR).
+Proof.
+  intro.
+  induction jsR.
+  
+  unfold SchedState_correct_step_clusterC.
+  intros. 
+  simpl in H1.
+  assert (jsL ++ [] = jsL) as K.
+  { admit. }
+  rewrite K in H2.
+  specialize (H0 j1 H2).
+  rewrite K.
+  destruct sst1.  
+  inversion H1; subst; auto.
 
+  intros.
+  simpl in H1.
+  specialize (IHjsR (jsL ++ [a]) sst2).
+  
+  remember (buildSchedule_one_W M l a sst1) as BS_comp.
+  destruct BS_comp.
+  eapply SM_gen_schedule_Correct_job_oneC in H0; eauto.
+  specialize (IHjsR a0 H0).
+  simpl in H1.
+  rewrite H1 in IHjsR.
+  destruct sst1; simpl in *.
+  specialize (IHjsR eq_refl).
+
+  assert ((jsL ++ [a]) ++ jsR = jsL ++ a :: jsR) as K2.
+  { admit. }
+  rewrite K2 in IHjsR.
+  auto.
+
+  simpl in H1.
+  destruct sst1; simpl in *.
+  inversion H1.
+Admitted.  
+  
 (*************************************)
+
+Lemma SM_gen_schedule_Preserve M :
+  forall c j1 j2, {{{ fun sst => HrPrior M sst c j1 j2 }}}  
+  SM_gen_schedule M  {{{ fun sst => HrPrior M sst c j1 j2 }}}.
+Admitted.
+  
+Lemma SM_gen_schedule_Correct M :
+  forall sstS sstE, OK _ (tt, sstE) = SM_gen_schedule M sstS -> 
+                               SchedState_correct_step M sstS sstE.
+  unfold SM_gen_schedule.
+  unfold BuildSchedule.
+  remember (SortedClusters (lp_cluster_pol (model_lock_protocol M))) as fls.
+
+  intros.
+  remember sstS as sstS1.
+  destruct sstS1.
+
+  remember (fls cluster_env) as ls.
+  induction ls.
+  
+  simpl in *.
+  inversion H; subst.
+  unfold SchedState_correct_step.
+  intros.
+  assert (~ is_a_cluster M l) as L1.
+  admit.
+  intuition.
+
+  simpl in *.
+  eapply IHls.
+  admit.
+Admitted.  
+
+
+
+(************************************)
+(************************************)
 
 Definition SchedState_correct_step_jobA (M: Model)
            (sstS sstE: SchedState M) (l: cluster_id) (j1: job_id) : Prop :=
