@@ -89,6 +89,72 @@ Definition SchedState_correct_step_cluster (M: Model)
         is_executing M sstE j2.
 *)
 
+Definition SchedState_correct_step_jobD (M: Model)
+           (sstS sstE: SchedState M) (l: cluster_id)
+           (jbs: list job_id) (j1: job_id) : Prop :=
+     forall c: core_id, is_a_core_in_cluster M c l -> 
+                is_preemptible M sstS j1 ->          
+                is_executing_on_core M sstE j1 c -> 
+        forall j2: job_id,
+          (*   is_pending M sstS j2 ->  *)
+        inList jbs j2 = true ->    
+        is_runnable_on_core M sstS j2 c ->          
+        is_not_strongly_blocked M sstS j2 ->
+        HrPrior M sstS l j2 j1 ->
+        is_executing M sstE j2.
+
+Definition SchedState_correct_step_jobC (M: Model)
+           (sst: SchedState M) (l: cluster_id)
+           (jbs: list job_id) (j1: job_id) : Prop :=
+     forall c: core_id, is_a_core_in_cluster M c l -> 
+                is_preemptible M sst j1 ->          
+                is_executing_on_core M sst j1 c -> 
+        forall j2: job_id,
+          (*   is_pending M sstS j2 ->  *)
+        inList jbs j2 = true ->   
+        is_runnable_on_core M sst j2 c ->          
+        is_not_strongly_blocked M sst j2 ->
+        HrPrior M sst l j2 j1 ->
+        is_executing M sst j2.
+
+Definition SchedState_correct_step_clusterC (M: Model)
+           (sst: SchedState M) (l: cluster_id)
+           (jbs: list job_id) : Prop :=
+  forall j1: job_id,
+        inList jbs j1 = true ->
+        SchedState_correct_step_jobC M sst l jbs j1.     
+
+(******************)
+
+Lemma SM_gen_schedule_Correct_job_oneC M :
+  forall sst1 sst2 l jsL j,
+       model_algorithm M = V2 ->
+       SchedState_correct_step_clusterC M sst1 l jsL -> 
+       OK _ sst2 = buildSchedule_one_W M l j sst1 -> 
+       SchedState_correct_step_clusterC M sst2 l (jsL ++ [j]).
+Admitted.
+
+Lemma SM_gen_schedule_Correct_job_oneD M :
+  forall sst1 sst2 l jsL j,
+       model_algorithm M = V2 ->
+       SchedState_correct_step_clusterC M sst1 l jsL -> 
+       OK _ sst2 = buildSchedule_one_W M l j sst1 -> 
+       SchedState_correct_step_jobD M sst1 sst2 l jsL j.
+Admitted.
+
+Lemma SM_gen_schedule_Correct_jobs M :
+  forall sst1 sst2 l jsL jsR,
+       model_algorithm M = V2 ->
+       SchedState_correct_step_clusterC M sst1 l jsL -> 
+       OK _ sst2 = buildSchedule_2_W M l jsR sst1 -> 
+       SchedState_correct_step_clusterC M sst2 l (jsL ++ jsR).
+Admitted.
+
+
+
+
+(*************************************)
+
 Definition SchedState_correct_step_jobA (M: Model)
            (sstS sstE: SchedState M) (l: cluster_id) (j1: job_id) : Prop :=
      forall c: core_id, is_a_core_in_cluster M c l -> 
@@ -99,7 +165,7 @@ Definition SchedState_correct_step_jobA (M: Model)
           (* inList jbs j2 = true ->  *)  
         is_runnable_on_core M sstS j2 c ->          
         is_not_strongly_blocked M sstS j2 ->
-        HrPrior M sstS l j2 j1 \/ j2 = j1 ->
+        HrPrior M sstS l j2 j1 ->
         is_executing M sstE j2.
 
 Definition SchedState_correct_step_jobB (M: Model)
@@ -123,13 +189,12 @@ Definition SchedState_correct_step_clusterB (M: Model)
         SchedState_correct_step_jobB M sst l j1.     
 
 
-
 Definition SchedState_correct_step_job (M: Model)
            (sstS sstE: SchedState M) (l: cluster_id) (j1: job_id)
            (jbs: list job_id): Prop :=
      forall c: core_id, is_a_core_in_cluster M c l -> 
-                is_preemptible M sstS j1 ->          
-                is_executing_on_core M sstE j1 c -> 
+               is_preemptible M sstS j1 ->          
+               is_executing_on_core M sstE j1 c -> 
         forall j2: job_id,
           (*   is_pending M sstS j2 ->  *)
         inList jbs j2 = true ->    
@@ -274,6 +339,17 @@ Lemma SM_gen_schedule_Correct_coreB M :
        SchedState_correct_step_clusterB M sst1 l jsL -> 
        OK _ sst2 = buildSchedule_2_W M l jsR sst1 -> 
        SchedState_correct_step_clusterB M sst2 l (jsL ++ jsR).
+  unfold SchedState_correct_step_clusterB.
+  intros.
+  induction jsR.
+  simpl in H1.
+  assert (SchedState_correct_step_jobB M sst1 l j1) as K.
+  { admit. }
+  destruct sst1.
+  inversion H1; subst; auto.
+
+  simpl in H1.
+  
 Admitted.
 
 (* double check
