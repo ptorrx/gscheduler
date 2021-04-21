@@ -249,64 +249,10 @@ Proof.
            }
          *  inversion HeqLA_comp.
        + inversion HeqLA_comp.
-     - 
+     - inversion HeqLA_comp.
+Admitted.
        
        
-         
-           
-
-
-           
-
-                 
-                    {- inversion H1. }
-                 }
-                 {
-                       
-                       
-   
-
-              
-              {+ split; intros.
-
-                 {* remember (base_core_assign_CO (model_task_pol M)
-                                               (model_lock_protocol M)
-                      task_env (updateE (map_update_lock_info job_env r) j j0)
-                      cluster_env a r l j) as BC_comp.
-                    destruct BC_comp; simpl in H1.
-                    {- destruct a0; simpl in H1.
-                       {+ inversion H1; subst.
-                          (* job env update doesn't affect running *)
-                           admit.
-                       }
-                       {+ inversion H1; subst.
-                          eapply H0; eauto.
-                       }
-                    }
-                    {- inversion H1. }
-                 }
-                 {+ 
-                       
-                       
-                       
-                 
-         * inversion HeqLA_comp.
-       + simpl in H1.
-         inversion H1; subst.
-         clear H1 HeqLA_comp.
-         split; intros.
-         eapply H0; eauto.
-       (* need to use the fact that j is lower priority than lowest in jsL *)
-       admit.
-
-  
-   admit.  
-  }
-  admit.
-Admitted.
-
-
-Admitted.
   
 Lemma SM_gen_schedule_Correct_job_oneC M :
   forall sst1 sst2 l jsL j,
