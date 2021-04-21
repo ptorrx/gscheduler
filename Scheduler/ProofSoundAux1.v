@@ -121,13 +121,191 @@ Lemma SM_gen_schedule_Correct_job_oneD M :
        SchedState_correct_step_jobD M sst1 sst2 l jsL j.
 Admitted.
 
-Lemma SM_gen_schedule_Correct_job_oneC2 M :
+Lemma SM_gen_schedule_Correct_job_one_wkC M :
   forall sst1 sst2 l jsL j,
        model_algorithm M = V2 ->
        SchedState_correct_step_clusterC M sst1 l jsL -> 
        OK _ sst2 = buildSchedule_one_W M l j sst1 -> 
        SchedState_correct_step_clusterC M sst2 l jsL /\
        SchedState_correct_step_jobC M sst2 l jsL j.
+Proof.
+  unfold SchedState_correct_step_clusterC.
+  unfold buildSchedule_one_W.
+(*  unfold buildSchedule_one. *)
+  intros.
+  remember sst1 as sst1a.
+  destruct sst1.
+  rewrite Heqsst1a in H1.
+  unfold buildSchedule_one in H1.
+
+  remember (findE (mkFEnv task_env (fst (fst (job_env, core_env, res_env)))) j)
+    as mj1.
+  destruct mj1.
+  2: {
+        simpl in H1.
+        inversion H1.
+  }
+
+  remember (locks_assign (model_task_pol M) (model_lock_protocol M) task_env
+            (fst (fst (job_env, core_env, res_env)))
+            (snd (job_env, core_env, res_env)) j (JInf f)
+            (tmm_SchedTime time_mod)) as LA_comp.
+  destruct LA_comp.
+  2: {
+        simpl in H1.
+        inversion H1.
+  }   
+ 
+  destruct a; unfold locks_assign in HeqLA_comp; simpl in HeqLA_comp.
+  2: {
+     remember (update_res_envM res_env j (tmm_SchedTime time_mod)
+                            (map fst (missing_locks (JInf f)))) as URS_comp.
+     destruct URS_comp.
+     - destruct a.
+       + remember (lp_protocol_post (model_lock_protocol M)
+                            (map_update_lock_info job_env r) j) as LPP_comp.
+         destruct LPP_comp.
+         * inversion HeqLA_comp. 
+         * inversion HeqLA_comp.
+       + simpl in H1.
+         inversion H1; subst.
+         clear H1 HeqLA_comp.
+         split; intros.
+         eapply H0; eauto.
+       (* need to use the fact that j is lower priority than lowest in jsL *)
+       admit.
+
+     - split; intros.
+       (* need to use the fact that scheduling j does not change 
+          the scheduling in jsL *)
+       admit.
+
+       (* need to use the fact that j is lower priority than lowest in jsL *)
+       admit.            
+  }
+  1: {
+     remember (update_res_envM res_env j (tmm_SchedTime time_mod)
+                            (map fst (missing_locks (JInf f)))) as URS_comp.
+     destruct URS_comp.
+     
+     - destruct a.
+       + remember (lp_protocol_post (model_lock_protocol M)
+                            (map_update_lock_info job_env r) j) as LPP_comp.
+         destruct LPP_comp.
+         * inversion HeqLA_comp; subst.
+            
+           remember (preempt_strongly_blocked
+                 (updateE (map_update_lock_info job_env r) j j0)
+                 (snd (fst (job_env, core_env, res_env))) r) as PB_comp.
+           destruct PB_comp.
+           simpl in H1.
+
+           {- remember (executing cluster_env core_env j) as EX_comp.
+              destruct EX_comp; simpl in H1.
+
+              {+ inversion H1; subst.
+                 split; intros.
+                 {* eapply H0; eauto. }
+                 {*        
+       (* need to use the fact that j is lower priority than lowest in jsL *)
+                    admit. }
+              }
+              {+ remember (base_core_assign_CO (model_task_pol M)
+                                               (model_lock_protocol M)
+                      task_env (updateE (map_update_lock_info job_env r) j j0)
+                      cluster_env a r l j) as BC_comp.
+                 destruct BC_comp; simpl in H1.
+                 {* destruct a0; simpl in H1.
+                    {- inversion H1; subst.
+                       split; intros.
+                       {+ 
+                          (* job env update doesn't affect running *)
+                           admit.
+                       }
+                       {+ 
+                          (* job env update doesn't affect running,
+                             plus j is below jsL *)
+                           admit.
+                       }
+                    }   
+                    {- inversion H1; subst.
+                       split; intros.
+                     
+                       {+ eapply H0; eauto. }
+                       {+ (* j is below jsL *)
+                           admit.
+                       }
+                    }   
+                 }
+                 {- inversion H1. }
+              }
+           }
+
+           {- remember (executing cluster_env core_env j) as EX_comp.
+              destruct EX_comp; simpl in H1.
+
+              {+ inversion H1. }
+              {+ inversion H1. }
+           }
+         *  inversion HeqLA_comp.
+       + inversion HeqLA_comp.
+     - 
+       
+       
+         
+           
+
+
+           
+
+                 
+                    {- inversion H1. }
+                 }
+                 {
+                       
+                       
+   
+
+              
+              {+ split; intros.
+
+                 {* remember (base_core_assign_CO (model_task_pol M)
+                                               (model_lock_protocol M)
+                      task_env (updateE (map_update_lock_info job_env r) j j0)
+                      cluster_env a r l j) as BC_comp.
+                    destruct BC_comp; simpl in H1.
+                    {- destruct a0; simpl in H1.
+                       {+ inversion H1; subst.
+                          (* job env update doesn't affect running *)
+                           admit.
+                       }
+                       {+ inversion H1; subst.
+                          eapply H0; eauto.
+                       }
+                    }
+                    {- inversion H1. }
+                 }
+                 {+ 
+                       
+                       
+                       
+                 
+         * inversion HeqLA_comp.
+       + simpl in H1.
+         inversion H1; subst.
+         clear H1 HeqLA_comp.
+         split; intros.
+         eapply H0; eauto.
+       (* need to use the fact that j is lower priority than lowest in jsL *)
+       admit.
+
+  
+   admit.  
+  }
+  admit.
+Admitted.
+
+
 Admitted.
   
 Lemma SM_gen_schedule_Correct_job_oneC M :
