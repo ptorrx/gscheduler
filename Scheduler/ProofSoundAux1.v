@@ -79,6 +79,20 @@ Definition SST_correct (M: Model) (sst: SchedState M) : Prop :=
         HEqPrior M sst l j2 j1 ->
         is_executing M sst j2.
 
+
+Definition SST_correct_prosa (M: Model) (sst: SchedState M) : Prop :=
+     forall l: cluster_id, is_a_cluster M l ->
+     forall c: core_id, is_a_core_in_cluster M c l ->                       
+     forall j2: job_id,
+        ~ is_executing M sst j2 ->
+        is_runnable_on_core M sst j2 c ->          
+        is_not_strongly_blocked M sst j2 ->
+        exists j1: job_id,  
+                   is_executing_on_core M sst j1 c /\
+                   (HEqPrior M sst l j1 j2 \/
+                   ~ is_preemptible M sst j1).
+
+
 (*****************************************************************)
 
 Lemma inList_app_left ls1 ls2 x:
