@@ -18,19 +18,40 @@ Require Import Soundness.
 
 Import ListNotations.
 
-Definition buildSchedule_one_W (M: Model) (l: cluster_id) (j: job_id)
+Definition HrPrior {M: Model} (sst: SchedState M) (c: cluster_id)
+           (j1 j2: job_id) : Prop :=
+  let fenv := full_env M sst in
+  let m1 := findE fenv j1 in
+  let m2 := findE fenv j2 in
+  forall (fi1 fi2: FInfo), (m1 = Some fi1) -> (m2 = Some fi2) ->
+         base_DPrior_SHrB (model_task_pol M) c (j1, fi1) (j2, fi2) = true.
+
+Fixpoint ordered {M: Model} (sst: SchedState M) l
+         (ls: list job_id) : Prop :=
+  match ls with
+  | nil => True
+  | x :: xs => match xs with
+               | nil => True            
+               | y :: ys =>
+                 HrPrior sst l x y /\ ordered sst l xs
+               end                                 
+  end.
+
+(********************************************************************)
+
+Definition buildSched_step_W (M: Model) (l: cluster_id) (j: job_id)
            (sst: SchedState M) : RS (SchedState M) :=
   match sst with
   | SST _ tenv env cenv renv lenv tmod =>
     let t := tmm_SchedTime tmod
     in let TP := model_task_pol M
     in let LP := model_lock_protocol M              
-    in Bind (buildSchedule_one TP LP tenv lenv t l j (env, cenv, renv))
+    in Bind (buildSchedule_step TP LP tenv lenv t l j (env, cenv, renv))
             (fun x => let y := fst x
                       in Ret (SST M tenv (fst y) (snd y) (snd x) lenv tmod))
   end.        
   
-Fixpoint buildSchedule_2_W (M: Model) (l: cluster_id) (js: list job_id)
+Fixpoint buildSched_rec_W (M: Model) (l: cluster_id) (js: list job_id)
          (sst: SchedState M) : RS (SchedState M) :=
   match sst with
   | SST _ tenv env cenv renv lenv tmod =>
@@ -41,697 +62,925 @@ Fixpoint buildSchedule_2_W (M: Model) (l: cluster_id) (js: list job_id)
     (* no more jobs to be scheduled *)
     | nil => Ret sst
     (* next trying to schedule i *)         
-    | j :: js1 => Bind (buildSchedule_one_W M l j sst)
-                       (buildSchedule_2_W M l js1)
+    | j :: js1 => Bind (buildSched_step_W M l j sst)
+                       (buildSched_rec_W M l js1)
   end end.                               
 
-(*       in buildSchedule_2 TP LP tenv lenv t l js (env, cenv, renv) end.  *)                        
-Definition SchedState_correct1 (M: Model) (sst: SchedState M) : Prop :=
+                     
+Definition SST_correct (M: Model) (sst: SchedState M) : Prop :=
      forall l: cluster_id, is_a_cluster M l ->
      forall c: core_id, is_a_core_in_cluster M c l ->                       
      forall j1: job_id,
-                is_pending M sst j1 ->           
                 is_executing_on_core M sst j1 c -> 
                 is_preemptible M sst j1 ->          
         forall j2: job_id,
-        is_pending M sst j2 ->         
         is_runnable_on_core M sst j2 c ->          
         is_not_strongly_blocked M sst j2 ->
-        HrPrior M sst l j2 j1 ->
+        HEqPrior M sst l j2 j1 ->
         is_executing M sst j2.
 
-Definition SchedState_correct_step (M: Model)
-           (sstS sstE: SchedState M) : Prop :=
-     forall l: cluster_id, is_a_cluster M l ->
-     forall c: core_id, is_a_core_in_cluster M c l -> 
-     forall j1: job_id,
-                is_preemptible M sstS j1 ->          
-                is_executing_on_core M sstE j1 c -> 
-        forall j2: job_id,
-        is_pending M sstS j2 ->         
-        is_runnable_on_core M sstS j2 c ->          
-        is_not_strongly_blocked M sstS j2 ->
-        HrPrior M sstS l j2 j1 ->
-        is_executing M sstE j2.
+(*****************************************************************)
 
-(**********************************************)
+Lemma inList_app_left ls1 ls2 x:
+  inList ls1 x = true -> inList (ls1 ++ ls2) x = true.
+  induction ls1.
+  simpl; intros; intuition.
+  simpl.
+  destruct (Nat.eq_dec a x); auto.
+Qed.  
+  
+Lemma inList_app_right ls1 ls2 x:
+  inList ls2 x = true -> inList (ls1 ++ ls2) x = true.
+  induction ls1.
+  simpl; intros; intuition.
+  simpl; intros.
+  destruct (Nat.eq_dec a x); auto.
+Qed.  
 
-Definition SchedState_correct_step_jobD (M: Model)
-           (sstS sstE: SchedState M) (l: cluster_id)
-           (jbs: list job_id) (j1: job_id) : Prop :=
-     forall c: core_id, is_a_core_in_cluster M c l -> 
-                is_preemptible M sstS j1 ->          
-                is_executing_on_core M sstE j1 c -> 
-        forall j2: job_id,
-          (*   is_pending M sstS j2 ->  *)
-        inList jbs j2 = true ->    
-        is_runnable_on_core M sstS j2 c ->          
-        is_not_strongly_blocked M sstS j2 ->
-        HrPrior M sstS l j2 j1 ->
-        is_executing M sstE j2.
+Lemma inList_app_split ls1 ls2 x:
+  inList (ls1 ++ ls2) x = true -> inList ls1 x = true \/ inList ls2 x = true.
+  induction ls1.
+  simpl; auto.
+  simpl; intros.
+  destruct (Nat.eq_dec a x); auto.
+Qed.  
 
-Definition SchedState_correct_step_jobC (M: Model)
-           (sst: SchedState M) (l: cluster_id)
-           (jbs: list job_id) (j1: job_id) : Prop :=
-     forall c: core_id, is_a_core_in_cluster M c l -> 
-                is_preemptible M sst j1 ->          
-                is_executing_on_core M sst j1 c -> 
-        forall j2: job_id,
-          (*   is_pending M sstS j2 ->  *)
-        inList jbs j2 = true ->   
-        is_runnable_on_core M sst j2 c ->          
-        is_not_strongly_blocked M sst j2 ->
-        HrPrior M sst l j2 j1 ->
-        is_executing M sst j2.
-
-Definition SchedState_correct_step_clusterC (M: Model)
-           (sst: SchedState M) (l: cluster_id)
-           (jbs: list job_id) : Prop :=
-  forall j1: job_id,
-        inList jbs j1 = true ->
-        SchedState_correct_step_jobC M sst l jbs j1.     
-
-(******************)
-
-Lemma SM_gen_schedule_Correct_job_oneD M :
-  forall sst1 sst2 l jsL j,
-       model_algorithm M = V2 ->
-       SchedState_correct_step_clusterC M sst1 l jsL -> 
-       OK _ sst2 = buildSchedule_one_W M l j sst1 -> 
-       SchedState_correct_step_jobD M sst1 sst2 l jsL j.
-Admitted.
-
-Lemma SM_gen_schedule_Correct_job_one_wkC M :
-  forall sst1 sst2 l jsL j,
-       model_algorithm M = V2 ->
-       SchedState_correct_step_clusterC M sst1 l jsL -> 
-       OK _ sst2 = buildSchedule_one_W M l j sst1 -> 
-       SchedState_correct_step_clusterC M sst2 l jsL /\
-       SchedState_correct_step_jobC M sst2 l jsL j.
-Proof.
-  unfold SchedState_correct_step_clusterC.
-  unfold buildSchedule_one_W.
-(*  unfold buildSchedule_one. *)
+Lemma inList_app_split_1 ls x1 x2:
+  inList (ls ++ [x1]) x2 = true -> inList ls x2 = true \/ x2 = x1.
   intros.
+  eapply inList_app_split in H.
+  simpl in H.
+  destruct (Nat.eq_dec x1 x2); auto.
+  destruct H; intuition.
+Qed.
+
+Lemma inList_cons_split ls x1 x2:
+  inList (x1 :: ls) x2 = true -> inList ls x2 = true \/ x2 = x1.
+  induction ls; simpl; intros.
+  destruct (Nat.eq_dec x1 x2); eauto.
+  destruct (Nat.eq_dec x1 x2); eauto.
+Qed.  
+  
+Lemma inList_app_1f ls x1 x2:
+  inList (x1 :: ls) x2 = false -> inList ls x2 = false.
+  induction ls; simpl; auto.
+  destruct (Nat.eq_dec x1 x2); subst.
+  intro; congruence.
+  auto.
+Qed.  
+
+Lemma inList_app_1t ls x1 x2:
+  inList ls x2 = true -> inList (x1 :: ls) x2 = true.
+  induction ls; simpl; auto; intros.
+  destruct (Nat.eq_dec x1 x2); auto.
+  destruct (Nat.eq_dec x1 x2); auto.
+Qed.
+
+
+(*******************************************************************)
+
+Definition blocked_job_schema M
+           (P : SchedState M -> SchedState M -> cluster_id -> job_id -> Prop)
+           sst l := 
+  (forall j1, is_executing M sst j1 -> is_not_strongly_blocked M sst j1) ->
+  forall j f, 
+    Some f = findE (mkFEnv (task_env M sst) (job_env M sst)) j -> 
+    OK (option REnv) None =
+        update_res_envM (res_env M sst) j
+                      (tmm_SchedTime (time_mod M sst))
+                      (map fst (missing_locks (JInf f))) ->
+    P sst sst l j.
+
+Definition continue_job_schema M
+           (P : SchedState M -> SchedState M -> cluster_id -> job_id -> Prop)
+           sst1 l :=
+  forall sst2 j ti ji f0 env1 cenv1 renv1,
+  (forall j, is_executing M sst1 j -> is_not_strongly_blocked M sst1 j) ->
+           
+  Some (FI ti ji) = findE (mkFEnv (task_env M sst1) (job_env M sst1)) j ->
+  
+  OK (option REnv) (Some renv1) =
+       update_res_envM (res_env M sst1) j
+                       (tmm_SchedTime (time_mod M sst1))
+                       (map fst (missing_locks ji)) ->
+  
+  Some f0 = lp_protocol_post (model_lock_protocol M)
+                             (map_update_lock_info (job_env M sst1) renv1) j ->
+  
+  env1 = updateE (map_update_lock_info (job_env M sst1) renv1) j f0 ->
+  
+  OK CEnv cenv1 =
+      preempt_strongly_blocked env1 (core_env M sst1) renv1 ->
+  
+  sst2 = SST M (task_env M sst1) env1 cenv1 renv1 (cluster_env M sst1)
+             (time_mod M sst1) ->
+
+  P sst1 sst2 l j.
+  
+Definition switch_job_schema M
+           (P : SchedState M -> SchedState M -> cluster_id -> job_id -> Prop)
+           sst1 l :=
+  forall sst2 j ti ji f0 env1 cenv1 cenv2 renv1,
+  (forall j, is_executing M sst1 j -> is_not_strongly_blocked M sst1 j) ->
+           
+  Some (FI ti ji) = findE (mkFEnv (task_env M sst1) (job_env M sst1)) j ->
+  
+  OK (option REnv) (Some renv1) =
+       update_res_envM (res_env M sst1) j
+                       (tmm_SchedTime (time_mod M sst1))
+                       (map fst (missing_locks ji)) ->
+  
+  Some f0 = lp_protocol_post (model_lock_protocol M)
+                             (map_update_lock_info (job_env M sst1) renv1) j ->
+  
+  env1 = updateE (map_update_lock_info (job_env M sst1) renv1) j f0 ->
+  
+  OK CEnv cenv1 =
+      preempt_strongly_blocked env1 (core_env M sst1) renv1 ->
+  
+  sst2 = SST M (task_env M sst1) env1 cenv2 renv1 (cluster_env M sst1)
+             (time_mod M sst1) ->
+
+  false = (executing (cluster_env M sst1) cenv1 j &&
+                can_carry_on (task_env M sst1)
+                             env1 (cluster_env M sst1) cenv1 l j)%bool ->
+
+  OK (option CEnv) (Some cenv2) =
+               base_core_assign_CO (model_task_pol M) 
+                 (model_lock_protocol M) (task_env M sst1)
+                 env1 (cluster_env M sst1) cenv1 renv1 l j ->  
+
+  P sst1 sst2 l j.
+  
+
+Definition discard_job_schema M
+           (P : SchedState M -> SchedState M -> cluster_id -> job_id -> Prop)
+           sst l :=
+  forall j ti ji f0 env1 cenv1 renv1,  
+  (forall j, is_executing M sst j -> is_not_strongly_blocked M sst j) ->
+  Some (FI ti ji) = findE (mkFEnv (task_env M sst) (job_env M sst)) j -> 
+  OK (option REnv) (Some renv1) =
+       update_res_envM (res_env M sst) j
+                       (tmm_SchedTime (time_mod M sst))
+                       (map fst (missing_locks ji)) ->
+  Some f0 = lp_protocol_post (model_lock_protocol M)
+                             (map_update_lock_info (job_env M sst) renv1) j ->
+  env1 = updateE (map_update_lock_info (job_env M sst) renv1) j f0 ->
+  OK CEnv cenv1 =
+      preempt_strongly_blocked env1 (core_env M sst) renv1 ->
+  
+  false = (executing (cluster_env M sst) cenv1 j &&
+                can_carry_on (task_env M sst)
+                             env1 (cluster_env M sst) cenv1 l j)%bool ->
+
+  OK (option CEnv) None =
+               base_core_assign_CO (model_task_pol M) 
+                 (model_lock_protocol M) (task_env M sst)
+                 env1 (cluster_env M sst) cenv1 renv1 l j ->  
+  
+  P sst sst l j.
+  
+
+Lemma gen_prop_build_step M (P : SchedState M -> SchedState M ->
+                       cluster_id -> job_id -> Prop) :
+  model_algorithm M = V2 ->
+  forall sst1 l  
+         (W0: forall j1, is_executing M sst1 j1 ->
+                         is_not_strongly_blocked M sst1 j1)
+         (W1: blocked_job_schema M P sst1 l)
+         (W2: continue_job_schema M P sst1 l)
+         (W3: switch_job_schema M P sst1 l)
+         (W4: discard_job_schema M P sst1 l)
+         j sst2,
+    OK _ sst2 = buildSched_step_W M l j sst1 ->
+    P sst1 sst2 l j.
+Proof.
+  intros. 
   remember sst1 as sst1a.
   destruct sst1.
-  rewrite Heqsst1a in H1.
-  unfold buildSchedule_one in H1.
+  rewrite Heqsst1a in H0.
+  unfold buildSched_step_W in H0.
+  unfold buildSchedule_step in H0.
 
-  remember (findE (mkFEnv task_env (fst (fst (job_env, core_env, res_env)))) j)
-    as mj1.
-  destruct mj1.
+  simpl in H0.
+
+  remember (findE (mkFEnv task_env job_env) j) as mj1.
+  destruct mj1; simpl.
   2: {
-        simpl in H1.
-        inversion H1.
+        simpl in H0.
+        inversion H0.
   }
 
+  (* checks whether lock requests can be satisfied *)
   remember (locks_assign (model_task_pol M) (model_lock_protocol M) task_env
-            (fst (fst (job_env, core_env, res_env)))
-            (snd (job_env, core_env, res_env)) j (JInf f)
-            (tmm_SchedTime time_mod)) as LA_comp.
-  destruct LA_comp.
+             job_env res_env j (JInf f) (tmm_SchedTime time_mod)) as LA_comp.
+  destruct LA_comp; simpl.
   2: {
-        simpl in H1.
-        inversion H1.
+        simpl in H0.
+        inversion H0.
   }   
- 
+
   destruct a; unfold locks_assign in HeqLA_comp; simpl in HeqLA_comp.
-  2: {
+  2: { (* lock requests cannot be satisfied *)
      remember (update_res_envM res_env j (tmm_SchedTime time_mod)
                             (map fst (missing_locks (JInf f)))) as URS_comp.
-     destruct URS_comp.
+     destruct URS_comp; simpl.
      - destruct a.
        + remember (lp_protocol_post (model_lock_protocol M)
                             (map_update_lock_info job_env r) j) as LPP_comp.
          destruct LPP_comp.
          * inversion HeqLA_comp. 
          * inversion HeqLA_comp.
-       + simpl in H1.
-         inversion H1; subst.
-         clear H1 HeqLA_comp.
-         split; intros.
-         eapply H0; eauto.
-       (* need to use the fact that j is lower priority than lowest in jsL *)
-       admit.
+       + simpl in H0.
+         inversion H0; subst.
+         clear H0 HeqLA_comp.
 
-     - remember (Ret (job_env, core_env, res_env)) as Out_comp.
-       destruct Out_comp; simpl in H1.
-
-       + inversion H1; subst; clear H1.
-         inversion HeqLA_comp.  
-       + inversion H1.          
-
+         (* discard blocked job *)
+         eapply (W1 W0 j f); eauto.
+             
+     - inversion HeqLA_comp.
   }
   
-  1: {
+  1: {  (* lock requests can be satisfied *)
+     destruct p; simpl. 
      remember (update_res_envM res_env j (tmm_SchedTime time_mod)
                             (map fst (missing_locks (JInf f)))) as URS_comp.
      destruct URS_comp.
      
-     - destruct a.
+     - destruct a; simpl.
        + remember (lp_protocol_post (model_lock_protocol M)
-                            (map_update_lock_info job_env r) j) as LPP_comp.
-         destruct LPP_comp.
+                            (map_update_lock_info job_env r0) j) as LPP_comp.
+         destruct LPP_comp; simpl.
          * inversion HeqLA_comp; subst.
             
            remember (preempt_strongly_blocked
-                 (updateE (map_update_lock_info job_env r) j j0)
-                 (snd (fst (job_env, core_env, res_env))) r) as PB_comp.
-           destruct PB_comp.
-           simpl in H1.
+                 (updateE (map_update_lock_info job_env r0) j j1)
+                  core_env r0) as PB_comp.
+           destruct PB_comp; simpl.
+           simpl in H0.
 
-           {- remember (executing cluster_env core_env j) as EX_comp.
-              destruct EX_comp; simpl in H1.
+           {- (* check whther job can continue *)
+              remember ((executing cluster_env a j &&
+                        can_carry_on task_env
+                           (updateE (map_update_lock_info job_env r0) j j1)
+                                     cluster_env a l j)%bool) as EX_comp.
+              destruct EX_comp; simpl in H0.
 
-              {+ inversion H1; subst.
-                 split; intros.
-                 {* eapply H0; eauto. }
-                 {*        
-       (* need to use the fact that j is lower priority than lowest in jsL *)
-                    admit. }
-              }
-              {+ remember (base_core_assign_CO (model_task_pol M)
+              {+ inversion H0; subst.
+                 destruct f.
+                 simpl in *.
+
+                 (* job continues on same core *)
+                 eapply (W2 _ j TInf JInf j1 _ a); eauto. 
+              } 
+              {+ (* tries assigning a core to the job *)
+                 remember (base_core_assign_CO (model_task_pol M)
                                                (model_lock_protocol M)
-                      task_env (updateE (map_update_lock_info job_env r) j j0)
-                      cluster_env a r l j) as BC_comp.
-                 destruct BC_comp; simpl in H1.
-                 {* destruct a0; simpl in H1.
-                    {- inversion H1; subst.
-                       split; intros.
-                       {+ 
-                          (* hard case - j1 *)
-                           admit.
-                       }
-                       {+ 
-                          (* hard case - j *)
-                           admit.
-                       }
+                    task_env (updateE (map_update_lock_info job_env r0) j j1)
+                    cluster_env a r0 l j) as BC_comp.
+                 destruct BC_comp; simpl in H0.
+                 {* destruct a0; simpl in H0.
+                    {- inversion H0; subst.
+                       destruct f.
+                       simpl in *.
+                       clear HeqLA_comp.
+
+                       (* job scheduled on freshly selected core *)
+                       eapply (W3 _ j TInf JInf); simpl; eauto.
                     }   
-                    {- inversion H1; subst.
-                       split; intros.
-                     
-                       {+ eapply H0; eauto. }
-                       {+ (* j is below jsL *)
-                           admit.
-                       }
+                    {- inversion H0; subst.
+
+                       destruct f.
+                       simpl in *.
+                       clear HeqLA_comp.
+                       
+                       (* job discarded *)
+                       eapply (W4 j TInf JInf); simpl; eauto.
                     }   
                  }
-                 {- inversion H1. }
+                 {- inversion H0. }
               }
            }
 
            {- remember (executing cluster_env core_env j) as EX_comp.
-              destruct EX_comp; simpl in H1.
+              destruct EX_comp; simpl in H0.
 
-              {+ inversion H1. }
-              {+ inversion H1. }
+              {+ inversion H0. }
+              {+ inversion H0. }
            }
          *  inversion HeqLA_comp.
        + inversion HeqLA_comp.
      - inversion HeqLA_comp.
+ }      
+Qed.
+
+
+(******************************************************************)
+
+Definition SwitchJobPre M sst1 l j : Prop := 
+  is_not_strongly_blocked M sst1 j
+  /\ (~ is_executing M sst1 j
+      \/ (exists c, is_a_core_in_cluster M c l 
+                 /\ is_executing_on_core M sst1 j c
+                 /\ ~ is_runnable_on_core M sst1 j c)) 
+  /\ exists c, is_a_core_in_cluster M c l
+            /\ is_runnable_on_core M sst1 j c
+            /\ (is_idle M sst1 c 
+                \/ exists j0, HrPrior sst1 l j j0
+                           /\ is_preemptible M sst1 j0
+                           /\ is_executing_on_core M sst1 j0 c).
+
+Definition ContinueJobPre M sst1 l j : Prop := 
+  is_not_strongly_blocked M sst1 j
+  /\ exists c, is_a_core_in_cluster M c l
+             /\ is_runnable_on_core M sst1 j c
+             /\ is_executing_on_core M sst1 j c.                         
+
+Definition DiscardJobPre M sst1 l j : Prop :=
+  ~ SwitchJobPre M sst1 l j /\ ~ ContinueJobPre M sst1 l j.
+
+Definition SwitchJobPost M sst1 sst2 j : Prop :=
+  exists c, 
+  is_executing_on_core M sst2 j c
+  /\ forall j1, j1 <> j -> (is_executing M sst2 j1
+                             <->
+                             (is_executing M sst1 j1 /\
+                              ~ is_executing_on_core M sst1 j1 c /\ 
+                              is_not_strongly_blocked M sst2 j1)).
+
+Definition ContinueJobPost M sst1 sst2 : Prop :=
+  forall j1, (is_executing M sst2 j1 
+              <->
+              (is_executing M sst1 j1 /\
+               is_not_strongly_blocked M sst2 j1)).
+
+Definition DiscardJobPost M sst1 sst2 : Prop :=
+   forall j1, is_executing M sst2 j1
+               <->
+              is_executing M sst1 j1.  
+
+
+(******************************************************************)
+
+Definition LowCorrect M :
+  SchedState M -> SchedState M -> cluster_id -> job_id -> Prop :=
+  fun sst1 sst2 l j =>
+  (SwitchJobPre M sst1 l j -> SwitchJobPost M sst1 sst2 j) /\
+  (ContinueJobPre M sst1 l j -> ContinueJobPost M sst1 sst2) /\
+  (DiscardJobPre M sst1 l j -> DiscardJobPost M sst1 sst2).
+    
+
+Lemma blocked_job_base_prop M sst j f : 
+  Some f = findE (mkFEnv (task_env M sst) (job_env M sst)) j -> 
+  OK (option REnv) None =
+      update_res_envM (res_env M sst) j
+                      (tmm_SchedTime (time_mod M sst))
+                      (map fst (missing_locks (JInf f))) ->
+   is_strongly_blocked M sst j.
 Admitted.
-       
 
-Lemma SM_gen_schedule_Correct_job_oneC M :
-  forall sst1 sst2 l jsL j,
-       model_algorithm M = V2 ->
-       SchedState_correct_step_clusterC M sst1 l jsL -> 
-       OK _ sst2 = buildSchedule_one_W M l j sst1 -> 
-       SchedState_correct_step_clusterC M sst2 l (jsL ++ [j]).
+Lemma blocked_job_Low M sst l :
+   blocked_job_schema M (LowCorrect M) sst l. 
 Proof.
-Admitted.     
-(*  unfold SchedState_correct_step_clusterC.
-  unfold buildSchedule_one_W.
-*)
-
-(**********************************************)  
-
-Lemma SM_gen_schedule_Correct_jobs M :
-  model_algorithm M = V2 ->
-  forall l jsR jsL sst2 sst1,
-       SchedState_correct_step_clusterC M sst1 l jsL -> 
-       OK _ sst2 = buildSchedule_2_W M l jsR sst1 -> 
-       SchedState_correct_step_clusterC M sst2 l (jsL ++ jsR).
-Proof.
+  unfold blocked_job_schema, LowCorrect.
+  unfold SwitchJobPre, ContinueJobPost, DiscardJobPre, DiscardJobPost,
+         is_not_strongly_blocked.
+  intros.
+  split.
   intro.
-  induction jsR.
-  
-  unfold SchedState_correct_step_clusterC.
-  intros. 
-  simpl in H1.
-  assert (jsL ++ [] = jsL) as K.
-  { admit. }
-  rewrite K in H2.
-  specialize (H0 j1 H2).
-  rewrite K.
-  destruct sst1.  
-  inversion H1; subst; auto.
+  destruct H2.
+  eapply blocked_job_base_prop in H1; eauto.
+  unfold is_strongly_blocked in H1.
+  destruct f.
+  assert (findE (job_env M sst) j = Some JInf) as K0.
+  admit.
+  specialize (H1 JInf K0).
+  specialize (H2 JInf K0).
+  rewrite H1 in H2.
+  congruence.
+
+  split.
+  intros.
+  split; intros.
+  split; auto.
+  eapply H; auto.
+  destruct H3; auto.
 
   intros.
-  simpl in H1.
-  specialize (IHjsR (jsL ++ [a]) sst2).
-  
-  remember (buildSchedule_one_W M l a sst1) as BS_comp.
-  destruct BS_comp.
-  eapply SM_gen_schedule_Correct_job_oneC in H0; eauto.
-  specialize (IHjsR a0 H0).
-  simpl in H1.
-  rewrite H1 in IHjsR.
-  destruct sst1; simpl in *.
-  specialize (IHjsR eq_refl).
-
-  assert ((jsL ++ [a]) ++ jsR = jsL ++ a :: jsR) as K2.
-  { admit. }
-  rewrite K2 in IHjsR.
-  auto.
-
-  simpl in H1.
-  destruct sst1; simpl in *.
-  inversion H1.
+  split; intros; auto.
 Admitted.  
   
-(*************************************)
+Lemma continue_job_Low M sst l :
+   continue_job_schema M (LowCorrect M) sst l. 
+Admitted.
 
-Lemma SM_gen_schedule_Preserve_old M :
-  forall c j1 j2, {{{ fun sst => HrPrior M sst c j1 j2 }}}  
-  SM_gen_schedule M  {{{ fun sst => HrPrior M sst c j1 j2 }}}.
+Lemma switch_job_Low M sst l :
+   switch_job_schema M (LowCorrect M) sst l. 
 Admitted.
   
-Lemma SM_gen_schedule_Correct M :
-  forall sstS sstE, OK _ (tt, sstE) = SM_gen_schedule M sstS -> 
-                               SchedState_correct_step M sstS sstE.
-  unfold SM_gen_schedule.
-  unfold BuildSchedule.
-  remember (SortedClusters (lp_cluster_pol (model_lock_protocol M))) as fls.
+Lemma discard_job_Low M sst l :
+   discard_job_schema M (LowCorrect M) sst l. 
+Admitted.
 
-  intros.
-  remember sstS as sstS1.
-  destruct sstS1.
-
-  remember (fls cluster_env) as ls.
-  induction ls.
+Lemma LowCorrect_step M (K0: model_algorithm M = V2) sst1 l  
+         (W0: forall j1, is_executing M sst1 j1 ->
+                         is_not_strongly_blocked M sst1 j1)
+         j sst2 :
+    OK _ sst2 = buildSched_step_W M l j sst1 ->
+    LowCorrect M sst1 sst2 l j.
+Proof.
+  eapply (gen_prop_build_step M (LowCorrect M)); eauto.
+  eapply blocked_job_Low; eauto.
+  eapply continue_job_Low; eauto.
+  eapply switch_job_Low; eauto.
+  eapply discard_job_Low; eauto.
+Qed.     
   
-  simpl in *.
-  inversion H; subst.
-  unfold SchedState_correct_step.
-  intros.
-  assert (~ is_a_cluster M l) as L1.
-  admit.
-  intuition.
 
-  simpl in *.
-  eapply IHls.
-  admit.
-Admitted.  
+(*******************************************************************)
 
-
-
-(************************************)
-(************************************)
-
-Definition SchedState_correct_step_jobA (M: Model)
-           (sstS sstE: SchedState M) (l: cluster_id) (j1: job_id) : Prop :=
-     forall c: core_id, is_a_core_in_cluster M c l -> 
-                is_preemptible M sstS j1 ->          
-                is_executing_on_core M sstE j1 c -> 
-        forall j2: job_id,
-          (*   is_pending M sstS j2 ->  *)
-          (* inList jbs j2 = true ->  *)  
-        is_runnable_on_core M sstS j2 c ->          
-        is_not_strongly_blocked M sstS j2 ->
-        HrPrior M sstS l j2 j1 ->
-        is_executing M sstE j2.
-
-Definition SchedState_correct_step_jobB (M: Model)
-           (sst: SchedState M) (l: cluster_id) (j1: job_id) : Prop :=
+Definition okst_job {M: Model} (l: cluster_id)
+           (j1: job_id) (sst: SchedState M) : Prop :=
      forall c: core_id, is_a_core_in_cluster M c l -> 
                 is_preemptible M sst j1 ->          
                 is_executing_on_core M sst j1 c -> 
         forall j2: job_id,
-          (*   is_pending M sstS j2 ->  *)
-          (* inList jbs j2 = true ->  *)  
         is_runnable_on_core M sst j2 c ->          
         is_not_strongly_blocked M sst j2 ->
-        HrPrior M sst l j2 j1 ->
+        HEqPrior M sst l j2 j1 ->
         is_executing M sst j2.
 
-Definition SchedState_correct_step_clusterB (M: Model)
-           (sst: SchedState M) (l: cluster_id)
-           (jbs: list job_id) : Prop :=
+Definition okst_prefix {M: Model} (l: cluster_id)
+           (ls: list job_id) (sst: SchedState M) : Prop :=
   forall j1: job_id,
-        inList jbs j1 = true ->
-        SchedState_correct_step_jobB M sst l j1.     
+        inList ls j1 = true ->
+        okst_job l j1 sst.     
 
+Definition okst_prefixN {M: Model} (l: cluster_id) 
+           (js: list job_id) (sst: SchedState M) (n: nat) : Prop :=
+  forall j1: job_id,
+        inList (firstn n js) j1 = true ->
+        okst_job l j1 sst.     
 
-Definition SchedState_correct_step_job (M: Model)
-           (sstS sstE: SchedState M) (l: cluster_id) (j1: job_id)
-           (jbs: list job_id): Prop :=
-     forall c: core_id, is_a_core_in_cluster M c l -> 
-               is_preemptible M sstS j1 ->          
-               is_executing_on_core M sstE j1 c -> 
-        forall j2: job_id,
-          (*   is_pending M sstS j2 ->  *)
-        inList jbs j2 = true ->    
-        is_runnable_on_core M sstS j2 c ->          
-        is_not_strongly_blocked M sstS j2 ->
-        HrPrior M sstS l j2 j1 ->
-        is_executing M sstE j2.
+Require Import FunctionalExtensionality.
 
-Definition SchedState_correct_step_cluster (M: Model)
-           (sstS sstE: SchedState M) (l: cluster_id)
-           (jbs: list job_id) : Prop :=
-     forall j1: job_id,
-        SchedState_correct_step_job M sstS sstE l j1 jbs.     
-
-
-Definition SchedState_correct_step_core (M: Model)
-           (sstS sstE: SchedState M) (l: cluster_id) (c: core_id) : Prop :=
-     forall j1: job_id,
-                is_preemptible M sstS j1 ->          
-                is_executing_on_core M sstE j1 c -> 
-        forall j2: job_id,
-        is_pending M sstS j2 ->         
-        is_runnable_on_core M sstS j2 c ->          
-        is_not_strongly_blocked M sstS j2 ->
-        HrPrior M sstS l j2 j1 ->
-        is_executing M sstE j2.
-
-
-(***************)
-
-Lemma SM_gen_schedule_Preserve M :
-  forall c j1 j2, {{{ fun sst => HrPrior M sst c j1 j2 }}}  
-  SM_gen_schedule M  {{{ fun sst => HrPrior M sst c j1 j2 }}}.
-Admitted.
-  
-Lemma SM_gen_schedule_Correct_old M :
-  forall sstS sstE, OK _ (tt, sstE) = SM_gen_schedule M sstS -> 
-                               SchedState_correct_step M sstS sstE.
-  unfold SM_gen_schedule.
-  unfold BuildSchedule.
-  remember (SortedClusters (lp_cluster_pol (model_lock_protocol M))) as fls.
-
+Lemma okst_equiv {M: Model} (l: cluster_id) 
+      (js: list job_id) (sst: SchedState M) (n: nat) : 
+  let ls := firstn n js 
+  in n <= length js -> 
+     okst_prefix l ls sst = okst_prefixN l js sst n.
+Proof.  
+  induction n.
   intros.
-  remember sstS as sstS1.
-  destruct sstS1.
-
-  remember (fls cluster_env) as ls.
-  induction ls.
-  
-  simpl in *.
-  inversion H; subst.
-  unfold SchedState_correct_step.
-  intros.
-  assert (~ is_a_cluster M l) as L1.
-  admit.
-  intuition.
-
-  simpl in *.
-  eapply IHls.
-  admit.
-Admitted.  
-
-Lemma SM_gen_schedule_Correct_job M :
-  forall sst1 sst2 l j,
-      model_algorithm M = V2 ->
-       SchedState_correct_step_jobB M sst1 l j -> 
-       OK _ sst2 = buildSchedule_one_W M l j sst1 -> 
-       SchedState_correct_step_jobA M sst1 sst2 l j.
-Proof.
-  unfold SchedState_correct_step_jobA.
-  unfold buildSchedule_one_W.
-(*  unfold buildSchedule_one. *)
-  intros.
-  remember sst1 as sst1a.
-  destruct sst1.
-  rewrite Heqsst1a in H1.
-  unfold buildSchedule_one in H1.
-  
-  remember (findE (mkFEnv task_env (fst (fst (job_env, core_env, res_env)))) j)
-    as mj1.
-  destruct mj1.
-  2: {
-        simpl in H1.
-        inversion H1.
-     }   
-
-  remember (locks_assign (model_task_pol M) (model_lock_protocol M) task_env
-            (fst (fst (job_env, core_env, res_env)))
-            (snd (job_env, core_env, res_env)) j (JInf f)
-            (tmm_SchedTime time_mod)) as LA_comp.
-  destruct LA_comp.
-  2: {
-        simpl in H1.
-        inversion H1.
-     }   
-
-  destruct a.
-  2: {
-     unfold locks_assign in HeqLA_comp.
-     inversion HeqLA_comp; subst.
-     remember (update_res_envM res_env j (tmm_SchedTime time_mod)
-                               (map fst (missing_locks (JInf f)))) as URS_comp.
-     destruct URS_comp.
-     1: {
-       destruct a.
-       1: {
-         remember (lp_protocol_post (model_lock_protocol M)
-                                (map_update_lock_info job_env r) j) as LPP_comp.
-         destruct LPP_comp.
-         1: {
-           inversion H9.
-          } 
-         inversion H9.
-       }  
-     simpl in H1.
-     inversion H1; subst.  
-     admit.
-     }
-   admit.  
-  }
-  admit.
-Admitted.
-
-Lemma SM_gen_schedule_Correct_coreB M :
-  forall sst1 sst2 l jsL jsR,
-(*    let TP := model_task_pol M
-    in let LP := model_lock_protocol M                                 
-    in let tenv := task_env M sstS
-    in let env := job_env M sstS
-    in let cenv := core_env M sstS
-    in let renv := res_env M sstS
-    in let lenv := cluster_env M sstS
-    in let tm := time_mod M sstS                              
-    in let t := tmm_SchedTime tm
-    in let sstE := SST M tenv env1 cenv1 renv1 lenv tm
-*)
-(*    in let jbs := map fst env *)                      
-      model_algorithm M = V2 ->
-(*       is_a_cluster M l -> *)
-(*       jsL ++ jsR = map fst env ->  *)
-(*       (forall j, inList js j = true -> inList (map fst env) j = true) -> *)  
-       SchedState_correct_step_clusterB M sst1 l jsL -> 
-       OK _ sst2 = buildSchedule_2_W M l jsR sst1 -> 
-       SchedState_correct_step_clusterB M sst2 l (jsL ++ jsR).
-  unfold SchedState_correct_step_clusterB.
-  intros.
-  induction jsR.
-  simpl in H1.
-  assert (SchedState_correct_step_jobB M sst1 l j1) as K.
-  { admit. }
-  destruct sst1.
-  inversion H1; subst; auto.
-
-  simpl in H1.
-  
-Admitted.
-
-(* double check
-Print strongly_blocked.
-*)
-
-Lemma SM_gen_schedule_Correct_core M :
-  forall sstS l env1 cenv1 renv1 jsL jsR,
-    let TP := model_task_pol M
-    in let LP := model_lock_protocol M                                 
-    in let tenv := task_env M sstS
-    in let env := job_env M sstS
-    in let cenv := core_env M sstS
-    in let renv := res_env M sstS
-    in let lenv := cluster_env M sstS
-    in let tm := time_mod M sstS                              
-    in let t := tmm_SchedTime tm
-    in let sstE := SST M tenv env1 cenv1 renv1 lenv tm
-(*    in let jbs := map fst env *)                      
-    in model_algorithm M = V2 ->
-       is_a_cluster M l ->
-       jsL ++ jsR = map fst env -> 
-(*       (forall j, inList js j = true -> inList (map fst env) j = true) -> *)  
-           OK _ (env1, cenv1, renv1) = buildSchedule_2 TP LP tenv lenv t l
-                                                  jsR (env, cenv, renv) -> 
-           SchedState_correct_step_cluster M sstS sstE l jsL.
-Proof.                                           
-   unfold SchedState_correct_step_cluster.
-   unfold buildSchedule_2.
-
-   induction jsL.
-   intros.
-   simpl in H1.
-   destruct jsR.
-   simpl in H2.
-   inversion H2; subst.
-   unfold SchedState_correct_step_job.
-   intros.
-   simpl in H6.
-   inversion H6.
-
-Admitted.   
-
-(*   
-   simpl in H2.
-   destruct ls.
-   
-(* buildSchedule_one TP LP tenv lenv t l i
-           (buildSchedule_2 TP LP tenv lenv t l jsR) env cenv renv *)
-
-   intros.
-   generalize (map fst (job_env M sstS)).
-   
-   induction js; intros.
-   
-   inversion H1; subst.
-   unfold is_pending in H5.
-   destruct H5.
-   destruct H5.
-   assert ([] = job_env M sstS) as K1.
-   admit.
-   rewrite <- K1 in H6.
-   simpl in H6.
-   inversion H6.   
-Admitted.
-*)
-
-(*
-Lemma SM_gen_schedule_Correct_core1 M :
-  forall sstS l env1 cenv1 renv1 jsL jsR,
-    let TP := model_task_pol M
-    in let LP := model_lock_protocol M                                 
-    in let tenv := task_env M sstS
-    in let env := job_env M sstS
-    in let cenv := core_env M sstS
-    in let renv := res_env M sstS
-    in let lenv := cluster_env M sstS
-    in let tm := time_mod M sstS                              
-    in let t := tmm_SchedTime tm
-    in let sstE := SST M tenv env1 cenv1 renv1 lenv tm
-(*    in let jbs := map fst env *)                      
-    in model_algorithm M = V2 ->
-       is_a_cluster M l ->
-       jsL ++ jsR = map fst env -> 
-(*       (forall j, inList js j = true -> inList (map fst env) j = true) -> *)  
-           OK _ (env1, cenv1, renv1) = buildSchedule_2 TP LP tenv lenv t l
-                                                   jsR (env, cenv, renv) -> 
-                          SchedState_correct_step_cluster M sstS sstE l jsL.
-   unfold SchedState_correct_step_cluster.
-   unfold buildSchedule_2.
-   intros.
-   generalize (map fst (job_env M sstS)).
-   
-   induction js; intros.
-   
-   inversion H1; subst.
-   unfold is_pending in H5.
-   destruct H5.
-   destruct H5.
-   assert ([] = job_env M sstS) as K1.
-   admit.
-   rewrite <- K1 in H6.
-   simpl in H6.
-   inversion H6.   
-Admitted.
-*)
-
-(*   
-  unfold BuildScheduleC.
-  rewrite AlgoAx.
-
-
-  destruct sstS.
+  subst ls.
   simpl.
+  unfold okst_prefix, okst_prefixN.
 
-  
-  unfold fold_leftRS.
-  unfold buildSchedule_2.
-Admitted.
-*)  
+  assert (forall j1 : job_id, (inList [] j1 = true -> okst_job l j1 sst) =
+             (inList (firstn 0 js) j1 = true -> okst_job l j1 sst))
+         as w1.
 
-
-(*
-
-  
-Lemma SM_gen_schedule_Correct_job_oneC M :
-  forall sst1 sst2 l jsL j,
-       model_algorithm M = V2 ->
-       SchedState_correct_step_clusterC M sst1 l jsL -> 
-       OK _ sst2 = buildSchedule_one_W M l j sst1 -> 
-       SchedState_correct_step_clusterC M sst2 l (jsL ++ [j]).
-Proof.
-  unfold SchedState_correct_step_clusterC.
-  unfold buildSchedule_one_W.
-(*  unfold buildSchedule_one. *)
+  2: { eapply forall_extensionalityP; eauto. }
+       
   intros.
-  remember sst1 as sst1a.
-  destruct sst1.
-  rewrite Heqsst1a in H1.
-  unfold buildSchedule_one in H1.
+  simpl; auto.
 
-  remember (findE (mkFEnv task_env (fst (fst (job_env, core_env, res_env)))) j)
-    as mj1.
-  destruct mj1.
-  2: {
-        simpl in H1.
-        inversion H1.
-  }
-
-  remember (locks_assign (model_task_pol M) (model_lock_protocol M) task_env
-            (fst (fst (job_env, core_env, res_env)))
-            (snd (job_env, core_env, res_env)) j (JInf f)
-            (tmm_SchedTime time_mod)) as LA_comp.
-  destruct LA_comp.
-  2: {
-        simpl in H1.
-        inversion H1.
-  }   
-
-  assert (inList jsL j1 = true \/ j = j1) as K1. 
-  { admit. }
+  simpl; intro.
+  simpl in *.
+  assert (n <= length js) as w1.
+  admit.
+  intros.
+  destruct js.
+  unfold okst_prefix, okst_prefixN.
+  simpl; auto.
   
-  destruct a.
-  2: {
-     unfold locks_assign in HeqLA_comp.
-     inversion HeqLA_comp; subst.
-     remember (update_res_envM res_env j (tmm_SchedTime time_mod)
-                            (map fst (missing_locks (JInf f)))) as URS_comp.
-     destruct URS_comp.
-     1: {
-       destruct a.
-       1: {
-         remember (lp_protocol_post (model_lock_protocol M)
-                            (map_update_lock_info job_env r) j) as LPP_comp.
-         destruct LPP_comp.
-         1: {
-           inversion H4.
-          } 
-         inversion H4.
-       }  
-     simpl in H1.
-     inversion H1; subst.  
-     admit.
-     }
-   admit.  
-  }
+  specialize (IHn w1).
+
+  eapply forall_extensionalityP; eauto.
+Admitted.  
+  
+
+Lemma okst_equivE {M: Model} (l: cluster_id) 
+      (js: list job_id) (sst: SchedState M) (n: nat) :
+  forall (ls: list job_id), 
+  ls = firstn n js ->
+  n <= length js -> 
+  okst_prefix l ls sst = okst_prefixN l js sst n.
+Proof.
+  intros.
+  inversion H; subst.
+  eapply okst_equiv; eauto.
+Qed.  
+  
+(*******************************************************************)
+
+Definition HighCorrect M :
+  SchedState M -> SchedState M -> cluster_id -> job_id -> Prop :=
+  fun sst1 sst2 l j => forall js n, 
+      (*    js = map fst (job_env M sst1) -> *)
+    ordered sst1 l js ->   
+    Some j = nth_error js n -> 
+    okst_prefixN l js sst1 n -> 
+    okst_job l j sst2.
+
+
+Lemma blocked_job_High M sst l :
+  blocked_job_schema M (HighCorrect M) sst l.
+Proof.
+  unfold blocked_job_schema, HighCorrect.
+  intros.
+  unfold okst_prefixN in H4.
+  unfold update_res_envM in H1.
+  unfold okst_job.
+  intros.
+(* OK. H1 means j is blocked. Then by H it cannot be executing in sst.
+   Then j2 need to be executing only if it is higher-priority than (er
+   equal to) some job that is already higher-priority than j (by H2,
+   as js is ordered), hence covered by H4.  *)
+Admitted.
+
+Lemma continue_job_High M sst l : continue_job_schema M (HighCorrect
+                                                           M) sst l.
+Proof.
+  unfold continue_job_schema, HighCorrect.
+  intros.
+(* OK. by H4, cenv1 equals the original value less the freshly blocked
+   jobs. The rest of the information update in H5 is not really
+   relevant (bearing in mind that the pending jobs in sst2 are the
+   same as in sst1). *)
+Admitted.
+
+Lemma switch_job_High M sst l : switch_job_schema M (HighCorrect M)
+                                                  sst l.
+  unfold switch_job_schema, HighCorrect.
+  intros.  
+(* OK. As the case above for cenv1. morever, by H7, in cenv2, j
+   replaces a lower-priority job. *)
+Admitted.
+  
+Lemma discard_job_High M sst l : discard_job_schema M (HighCorrect M)
+                                                    sst l.
+  unfold discard_job_schema, HighCorrect.
+  intros.
+(* OK. Similar to the bocked case, but here j not being scheduled is
+   justified by H6. Previous hyps. are only needed for the args in H6. *)
+Admitted.
+
+
+Lemma HighCorrect_okst_step M (K0: model_algorithm M = V2) sst1 l
+   (W0: forall j1, is_executing M sst1 j1 ->
+                   is_not_strongly_blocked M sst1 j1) j sst2 : OK _ sst2 =
+  buildSched_step_W M l j sst1 -> HighCorrect M sst1 sst2 l j.
+Proof.
+  eapply (gen_prop_build_step M (HighCorrect M)); eauto.
+  eapply blocked_job_High; eauto.
+  eapply continue_job_High; eauto.
+  eapply switch_job_High; eauto.
+  eapply discard_job_High; eauto.
+Qed.
+
+Lemma okst_step M (K0: model_algorithm M = V2) sst1 l js
+   (W0: forall j1, is_executing M sst1 j1 ->
+                   is_not_strongly_blocked M sst1 j1) j sst2 :
+  OK (SchedState M) sst2 = buildSched_step_W M l j sst1 ->
+  forall n,
+    (*   js = map fst (job_env M sst1) -> *)
+    ordered sst1 l js ->
+    Some j = nth_error js n ->   
+    okst_prefixN l js sst1 n ->
+    okst_job l j sst2.
+Proof.
+  intros.
+  eapply HighCorrect_okst_step; eauto.
+Qed.
+
+
+(******************************************************************)
+
+
+Lemma split_okst_prefix M (sst: SchedState M) l js j :
+  okst_prefix l js sst ->
+  okst_job l j sst ->
+  okst_prefix l (js ++ [j]) sst.
+Proof.
+  unfold okst_prefix.
+  unfold okst_job.  
+  intros.
+  eapply inList_app_split_1 in H1.
+  destruct H1.
+
+  specialize (H j1 H1 c H2 H3 H4).
+  eapply H; eauto.
+
+  subst.
+  eapply H0; eauto.
+Qed.  
+
+Lemma split_okst_prefix_rev M (sst: SchedState M) l js j :
+  okst_prefix l (js ++ [j]) sst ->
+  okst_prefix l js sst /\
+  okst_job l j sst.
+Proof.
+  unfold okst_prefix.
+  unfold okst_job.  
+  intros.
+  split.
+  intros.
+  eapply (H j1); eauto.
+  eapply inList_app_left; auto.
+  intros.
+  eapply (H j); eauto.
+  eapply inList_app_right; simpl.
+  destruct (Nat.eq_dec j j); eauto.
+Qed.
+
+Lemma okst_preserve M (K0: model_algorithm M = V2) l j sst1 sst2 :
+  OK (SchedState M) sst2 = buildSched_step_W M l j sst1 ->
+  forall ls : list job_id,
+    okst_prefix l ls sst1 ->
+    okst_prefix l ls sst2.
+Admitted.
+
+Lemma okst_preserve_job M (K0: model_algorithm M = V2) l j sst1 sst2 :
+  OK (SchedState M) sst2 = buildSched_step_W M l j sst1 ->
+  forall j1 : job_id,
+    okst_job l j1 sst1 ->
+    okst_job l j1 sst2.
+Admitted.
+
+Lemma nsb_preserve M (K0: model_algorithm M = V2) l j sst1 sst2 :
+  OK (SchedState M) sst2 = buildSched_step_W M l j sst1 ->
+  forall ls : list job_id,
+    (forall j1, is_executing M sst1 j1 ->
+                is_not_strongly_blocked M sst1 j1) ->
+    (forall j1, is_executing M sst2 j1 ->
+                   is_not_strongly_blocked M sst2 j1).
+Admitted.
+
+
+(*******************************************************************)
+
+Lemma split_okst_prefixN M (sst: SchedState M) l js n j :
+  Some j = nth_error js n -> 
+  okst_prefixN l js sst n ->
+  okst_job l j sst ->
+  okst_prefixN l js sst (S n).
+Proof.
+  intros.
+  rewrite <- (okst_equivE l js sst n (firstn n js) eq_refl) in H0.
+  rewrite <- (okst_equivE l js sst (S n) (firstn (S n) js) eq_refl).
+  assert (firstn (S n) js = firstn n js ++ [j]) as w.
+  admit.
+  rewrite w.
+  
+  eapply split_okst_prefix; eauto.
+  admit.
+  admit.
+Admitted.
+  
+Lemma split_okst_prefixN_rev M (sst: SchedState M) l js n j :
+  Some j = nth_error js n -> 
+  okst_prefixN l js sst (S n) ->
+  okst_prefixN l js sst n /\
+  okst_job l j sst.
+Proof.
+  intros.
+  rewrite <- (okst_equivE l js sst n (firstn n js) eq_refl).
+  rewrite <- (okst_equivE l js sst (S n) (firstn (S n) js) eq_refl) in H0.
+  assert (firstn (S n) js = firstn n js ++ [j]) as w.
+  admit.
+  rewrite w in H0.
+  
+  eapply split_okst_prefix_rev; eauto.
+  admit.
   admit.
 Admitted.
 
+Lemma okst_preserveN M (K0: model_algorithm M = V2) l ls j sst1 sst2 :
+  OK (SchedState M) sst2 = buildSched_step_W M l j sst1 ->
+  forall n,
+    Some j = nth_error ls n ->       
+    okst_prefixN l ls sst1 n ->
+    okst_prefixN l ls sst2 n.
+Admitted.
+
+
+(* MAIN *)
+Lemma okst_prefixN_step M (K0: model_algorithm M = V2) sst1 l
+   (W0: forall j1, is_executing M sst1 j1 ->
+                   is_not_strongly_blocked M sst1 j1) js j sst2 :
+  OK (SchedState M) sst2 = buildSched_step_W M l j sst1 ->
+  forall n,
+    (*    js = map fst (job_env M sst1) -> *)
+    ordered sst1 l js ->
+    Some j = nth_error js n ->   
+    okst_prefixN l js sst1 n ->
+    okst_prefixN l js sst2 (S n).
+Proof.
+  intros.
+  eapply split_okst_prefixN; eauto.
+  eapply okst_preserveN; eauto.
+  eapply okst_step; eauto.
+Qed.  
+
+
+Lemma okst_prefixN_full M (K0: model_algorithm M = V2) sst1 l
+   (W0: forall j1, is_executing M sst1 j1 ->
+                   is_not_strongly_blocked M sst1 j1) js rs sst2 :
+  OK (SchedState M) sst2 = buildSched_rec_W M l rs sst1 ->
+  ordered sst1 l js ->
+  forall ls n,
+    ls = firstn n js ->
+    js = ls ++ rs -> 
+    okst_prefixN l js sst1 n ->
+    okst_prefixN l js sst2 (length js).
+Admitted.
+
+(*
+Lemma okst_prefix_full M (K0: model_algorithm M = V2) sst1 l
+   (W0: forall j1, is_executing M sst1 j1 ->
+                   is_not_strongly_blocked M sst1 j1) rs sst2 :
+  OK (SchedState M) sst2 = buildSched_rec_W M l rs sst1 ->
+  forall ls : list job_id,
+    okst_prefix l ls sst1 ->
+    okst_prefix l (ls ++ rs) sst2.
+Admitted.
 *)
+
+Require Import Coq.Program.Equality.
+
+
+Lemma okst_prefix_main M (K0: model_algorithm M = V2) sst1 l
+  (W0: forall j1, is_executing M sst1 j1 ->
+                   is_not_strongly_blocked M sst1 j1) ls 
+  (W1: ordered sst1 l ls) sst2
+  :
+  OK (SchedState M) sst2 = buildSched_rec_W M l ls sst1 ->
+  okst_prefix l ls sst2.
+Proof.
+  intros.
+  rewrite (okst_equivE l ls sst2 (length ls)); eauto.
+
+  2: { admit. }
+
+  remember (length ls) as n.
+
+(*  unfold okst_prefixN. *)
+  intros.
+
+  revert W1 Heqn sst2 H.
+  revert ls.
+  induction n; simpl; intros.
+
+  unfold okst_prefixN; intros. 
+  assert (ls = nil) as w0.
+  admit.
+  inversion w0; subst.
+  simpl in H0.
+  congruence.
+
+  assert (ordered sst1 l (firstn n ls)) as Y7.
+  admit.
+  
+  specialize (IHn (firstn n ls) Y7).
+
+  assert (n = length (firstn n ls)) as Y0.
+  admit.
+
+  specialize (IHn Y0).
+  
+  assert (exists j1 ls1, ls = ls1 ++ [j1]) as Y1.
+  admit.
+  destruct Y1 as [j2 Y1].
+  destruct Y1 as [ls2 Y1].
+
+  destruct ls.
+  simpl in Heqn.
+  congruence.
+
+  rewrite Y1 in IHn.
+  rewrite Y1 in H.
+  rewrite Y1.
+  
+  simpl in Heqn.
+
+  assert (ls2 = firstn n (ls2 ++ [j2])) as Y2.
+  admit.
+
+  assert (n = length ls2) as Y4.
+  admit.  
+  
+  assert (firstn n (ls2 ++ [j2]) = ls2) as Y3.
+  admit.
+
+  rewrite Y3 in IHn.
+
+  assert (buildSched_rec_W M l (ls2 ++ [j2]) sst1 =
+     Bind (buildSched_rec_W M l ls2 sst1) (buildSched_step_W M l j2)) as K5.
+  admit.
+  rewrite K5 in H.
+  simpl in H.
+
+  remember (buildSched_rec_W M l ls2 sst1) as W6.
+  destruct W6 as [sst3 | ].
+  2: { simpl in H. inversion H. }
+  simpl in H.
+    
+  specialize (IHn sst3 eq_refl).
+
+  eapply (okst_prefixN_step M K0 sst3); eauto.
+  
+  (* eapply nsb_preserve; eauto. *)
+  admit.
+  rewrite <- Y1; auto.
+  admit.
+  admit.
+  unfold okst_prefixN.
+  rewrite <- Y2.
+  unfold okst_prefixN in IHn.
+
+  assert (firstn n ls2 = ls2) as Y5.
+  admit.
+  rewrite Y5 in IHn.
+  auto.
+Admitted.  
+  
+
+Lemma gen_sched_correct M (K0: model_algorithm M = V2)
+      sst1 sst2 :
+  OK (unit * SchedState M) (tt, sst2) = SM_gen_schedule M sst1 ->
+  SST_correct M sst2.
+Admitted.
+
+
+(*******************************************************************)
+(****************************************************************)
+
+Lemma okst_prefix_lemma_Wrong M (K0: model_algorithm M = V2) sst1 l
+   (W0: forall j1, is_executing M sst1 j1 ->
+                   is_not_strongly_blocked M sst1 j1) ls
+   (W1: ordered sst1 l ls) sst2 :
+(*   (W0: forall j1, is_executing M sst1 j1 ->
+                   is_not_strongly_blocked M sst1 j1) ls sst2 : *)
+  OK (SchedState M) sst2 = buildSched_rec_W M l ls sst1 ->
+  okst_prefix l ls sst2.
+Proof.
+  intros.
+  revert H.
+  revert sst2.
+  revert W1.
+  revert W0.
+  revert sst1.
+  induction ls.
+  unfold okst_prefix.
+  simpl; intros.
+  congruence.
+
+  simpl.
+  unfold okst_prefix.
+  intros.
+  
+  remember (buildSched_step_W M l a sst1) as w2.
+  destruct w2 as [sst3 | ].
+
+  2: { simpl in H. destruct sst1. inversion H. }
+
+  specialize (IHls sst3).
+  assert (ordered sst3 l ls) as W2.
+  admit.
+  assert (forall j1 : job_id,
+        is_executing M sst3 j1 -> is_not_strongly_blocked M sst3 j1) as W3.
+  admit.
+  
+  specialize (IHls W3 W2 sst2).
+  simpl in H.
+  remember sst1 as sst0.
+  destruct sst1.
+  rewrite Heqsst0 in H.
+
+  assert (inList ls j1 = true \/ j1 = a) as W4.
+  admit.
+  destruct W4.
+  
+  eapply IHls; eauto.
+
+  inversion H1; subst.
+  clear H2.
+
+  remember ({|
+             task_env := task_env;
+             job_env := job_env;
+             core_env := core_env;
+             res_env := res_env;
+             cluster_env := cluster_env;
+             time_mod := time_mod |}) as sst1.
+  clear H0.
+  unfold okst_job.
+  intros.
+
+(** This fails, because only at the top level we can guarantee that j2
+    is in ls. In general, ls is only a suffix. So, using again the
+    induction hypothesis or assuming j2 = a won't suffice. *)  
+Admitted. 
+
+

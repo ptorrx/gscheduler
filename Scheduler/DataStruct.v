@@ -150,7 +150,10 @@ Record Sched_info : Type := SFI {
         to start execution; only used to forbid job-level migration *)
   si_assigned_core : option core_id ;  
 
-  (* 2 : affinity to which the job is assigned *)
+  (* 2 : affinity to which the job is assigned (notice: this needs to
+         be unique and exclusive; given two jobs, either they can run
+         on the same set of cores, or the sets they can run on are
+         disjoint) *)
   si_affinity : affinity_id ;
 
   (* 3: cluster to which the job is assigned *)

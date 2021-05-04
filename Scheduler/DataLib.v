@@ -414,7 +414,15 @@ Definition on_core (cenv: CEnv) (j: job_id) : bool :=
 Definition executing (lenv: LEnv) (cenv: CEnv) (j: job_id) : bool :=
   inList (executing_jobs lenv cenv) j.
 
-
+Fixpoint which_core (cenv: CEnv) (j: job_id) : option core_id :=
+  match cenv with
+  | nil => None
+  | c :: cs => let k := which_core cs j
+    in match (ci_job (snd c)) with
+       | Some x => if (eqb x j) then Some (fst c) else k
+       | _ => k
+       end end.         
+    
 (** Core-runnable jobs *)
 
 Definition can_run_on_target (lenv: LEnv) (fenv: FEnv) 
@@ -427,6 +435,13 @@ Definition can_run_on (lenv: LEnv) (fenv: FEnv)
            (j: job_id) (c: core_id) : bool :=
   can_run_on_target lenv fenv j c. 
 
+Definition can_carry_on (tenv: TEnv) (env: JEnv) (lenv : LEnv) (cenv: CEnv)
+           (l: cluster_id) (j : job_id) : bool :=
+ let fenv := mkFEnvC tenv env l in
+  match (which_core cenv j) with
+  | Some c => can_run_on lenv fenv j c
+  | _ => false end.                       
+  
 
 (** Schedulable jobs *)
 

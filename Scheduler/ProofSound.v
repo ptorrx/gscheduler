@@ -23,16 +23,16 @@ Import ListNotations.
 (* x7 *)
 Lemma H_abs1 : forall M tenv env cenv renv lenv tm0,
     let sst0 := SST M tenv env cenv renv lenv tm0
-    in SchedState_correct1 M sst0 ->
+    in SST_correct M sst0 ->
        forall tm1,
          let sst1 := SST M tenv env cenv renv lenv tm1 
-         in SchedState_correct1 M sst1.
-  unfold SchedState_correct1.
+         in SST_correct M sst1.
+  unfold SST_correct.
   unfold is_executing.
   unfold executing.
   intros.
   simpl in *.
-  specialize (H l H0 c H1 j1 H2 H3 H4 j2 H5 H6 H7).
+  specialize (H l H0 c H1 j1 H2 H3 j2 H4 H5 H6).
   auto.
 Qed.  
 
@@ -45,8 +45,8 @@ Lemma Hoare_assoc (M: Model) : forall P Q (m1 m2 m3: SM0 M),
 Qed.  
   
 Lemma TM_update_activation_time_H_pres (M: Model) :
-  {{{ SchedState_correct1 M }}} TM_update_activation_time M
-                            {{{ SchedState_correct1 M }}}.
+  {{{ SST_correct M }}} TM_update_activation_time M
+                            {{{ SST_correct M }}}.
   unfold HoareTriple. 
   intros.  
   remember (TM_update_activation_time M s) as k1.
@@ -61,8 +61,8 @@ Lemma TM_update_activation_time_H_pres (M: Model) :
 Qed.    
 
 Lemma TM_update_time_H_pres (M: Model) (t: time) :
-  {{{ SchedState_correct1 M }}} TM_update_time M t
-                            {{{ SchedState_correct1 M }}}.
+  {{{ SST_correct M }}} TM_update_time M t
+                            {{{ SST_correct M }}}.
   unfold HoareTriple. 
   intros.  
   remember (TM_update_time M t s) as k1.
@@ -79,9 +79,9 @@ Qed.
 Parameter AlgoAx : forall M: Model, model_algorithm M = V2.
 
 Lemma H_StateUpdatePreserve (M: Model) (MD: ModelData) (d: time) :
-  {{{ SchedState_correct1 M }}}
+  {{{ SST_correct M }}}
   SchedStateUpdate M MD d
-  {{{ SchedState_correct1 M }}}.
+  {{{ SST_correct M }}}.
   unfold SchedStateUpdate.
   unfold Arrival_Manager.
 (*  repeat (rewrite <- Hoare_assoc). *)
@@ -106,8 +106,8 @@ Admitted.
 Lemma StateUpdatePreserve_basic (M: Model)
       (sstA sstB: SchedState M) (MD: ModelData) (d: time) :
   OK1 sstB = SchedStateUpdate M MD d sstA ->
-  SchedState_correct1 M sstA -> 
-  SchedState_correct1 M sstB.
+  SST_correct M sstA -> 
+  SST_correct M sstB.
 Proof.
   intros.
   eapply (H_StateUpdatePreserve M MD d) in H0.
@@ -132,8 +132,8 @@ Admitted.
 
 Lemma StateUpdatePreserve_main (M: Model) : forall mf1 mf2,
       OK _ mf2 = ModelFrameUpdate M mf1 ->
-      SchedState_correct1 M (sched_state M mf1) ->
-      SchedState_correct1 M (sched_state M mf2).
+      SST_correct M (sched_state M mf1) ->
+      SST_correct M (sched_state M mf2).
   unfold ModelFrameUpdate.
   intros mf10 mf20 H H0. 
   remember mf10 as mf1.
@@ -204,10 +204,10 @@ Qed.
  
 Lemma StateUpdatePreserve (M: Model) (arv: Arrival_seq)
         (sl: Slice M arv) :
-    SchedState_correct1 M (sched_state M (slice_start M arv sl)) ->
+    SST_correct M (sched_state M (slice_start M arv sl)) ->
     forall mf,
       slice_complete M arv sl = OK _ mf ->
-      SchedState_correct1 M (sched_state M mf).
+      SST_correct M (sched_state M mf).
   intros.
   unfold slice_complete in H0.
   unfold EndSliceModelFrame in H0; simpl.
@@ -221,7 +221,7 @@ Lemma Correct1 (M: Model) (arv: Arrival_seq)
            (p: SliceTrace M arv sls) :
   forall sl: Slice M arv, In sl sls ->
                           let sst := slice_sched_state M arv sl in
-                          SchedState_correct1 M sst.
+                          SST_correct M sst.
   induction p.
   
 (* base case *)
@@ -233,15 +233,15 @@ Lemma Correct1 (M: Model) (arv: Arrival_seq)
   unfold InitSlice in *.
   simpl in sst.
   
-  unfold SchedState_correct1.
-  
+  unfold SST_correct.
   intros.
-  unfold is_pending in H1.
+(*  
   destruct H1 as [jj1 H1].
   destruct H1 as [H01 H02].
   simpl in H01.
   inversion H01.
-
+ *)
+  admit.
   (* step case *)
   
   intros.
@@ -261,7 +261,7 @@ Lemma Correct1 (M: Model) (arv: Arrival_seq)
   eapply IHp.
   intuition.
   auto.
-Qed.  
+Admitted.  
 
 
 (* 

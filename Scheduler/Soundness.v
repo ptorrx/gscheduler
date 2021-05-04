@@ -118,7 +118,7 @@ Definition is_runnable_in_cluster (M: Model) (sst: SchedState M)
    j2 are actually identifiers, and they are associated to
    (incomplete) jobs in the job environment of sst. The scheduling
    policy is specified in the model M. *)
-Definition HrPrior (M: Model) (sst: SchedState M) (c: cluster_id)
+Definition HEqPrior (M: Model) (sst: SchedState M) (c: cluster_id)
            (j1 j2: job_id) : Prop :=
   let fenv := full_env M sst in
   let m1 := findE fenv j1 in
@@ -152,7 +152,7 @@ Definition SchedState_correct (M: Model) (sst: SchedState M) : Prop :=
     forall j2: job_id,
       is_runnable_on_core M sst j2 c ->          
       is_not_strongly_blocked M sst j2 ->
-      HrPrior M sst l j2 j1 ->
+      HEqPrior M sst l j2 j1 ->
       is_executing M sst j2.
 
 (* Weak work conservation property, that needs to hold for the

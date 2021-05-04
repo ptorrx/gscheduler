@@ -62,10 +62,16 @@ Definition DPrior_HEqB (TP: TPSpec) (c: cluster_id)
 Definition base_DPrior_HEqB (TP: TPSpec) (c: cluster_id)     
            (j1 j2: (job_id * FInfo)) : bool :=
   match (base_DPriorRel TP c j1 j2) with
+  | Lt => true
+  | _ => false               
+  end.          
+
+Definition base_DPrior_SHrB (TP: TPSpec) (c: cluster_id)     
+           (j1 j2: (job_id * FInfo)) : bool :=
+  match (base_DPriorRel TP c j1 j2) with
   | Gt => false
   | _ => true               
   end.          
-
 
 (* select job with highest proprity from list js; None in case js is
    empty or of error *)
@@ -416,7 +422,7 @@ Definition full_core_assign_CO (TP: TPSpec) (LP: LockProtocol)
 (**********************************************************************)
 (* main scheduling algorithms *)
 
-Definition buildSchedule_one (TP: TPSpec) (LP: LockProtocol)  
+Definition buildSchedule_step (TP: TPSpec) (LP: LockProtocol)  
          (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id) (i: job_id)
 (*         (GG: JEnv -> CEnv -> REnv -> RS (JEnv * CEnv * REnv))  *)
          (penv: (JEnv * CEnv * REnv)) :
@@ -449,9 +455,11 @@ Definition buildSchedule_one (TP: TPSpec) (LP: LockProtocol)
       | OK _ (Some (env2, renv2)) =>
         (* STEP 2: preempts all the strongly blocked *)
         Bind (preempt_strongly_blocked env2 cenv renv2)  
-        (* conservative meta-policy: the job is already executing and
+        (* (FIXED) conservative meta-policy: the job is already executing and
            it is not task-blocked - then it keeps executing *)
-        (fun cenv1 => if (executing lenv cenv i) then Ret penv 
+          (fun cenv1 => if (andb (executing lenv cenv1 i)
+                                 (can_carry_on tenv env2 lenv cenv1 l i))
+             then Ret (env2, cenv1, renv2) 
         (* STEP 3: the job i is not already executing on a core on which it
            can keep running: then we try to assign a core to i *)
              else let cc := base_core_assign_CO TP LP tenv env2
@@ -481,7 +489,7 @@ Fixpoint buildSchedule_2 (TP: TPSpec) (LP: LockProtocol)
     (* no more jobs to be scheduled *)
   | nil => Ret (env, cenv, renv)
     (* next trying to schedule i *)         
-  | i :: ws => Bind (buildSchedule_one TP LP tenv lenv t l i penv)
+  | i :: ws => Bind (buildSchedule_step TP LP tenv lenv t l i penv)
                     (buildSchedule_2 TP LP tenv lenv t l ws)
   end.                               
 
