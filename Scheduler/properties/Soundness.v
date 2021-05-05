@@ -109,6 +109,12 @@ Definition is_runnable_in_cluster (M: Model) (sst: SchedState M)
   exists c1: core_id, is_a_core_in_cluster M c1 l
                       /\ is_runnable_on_core M sst j c1.
 
+Definition is_just_scheduled (M: Model) (sst: SchedState M)
+           (c: core_id) : Prop :=
+(*  is_executing_on_core M sst j c /\ *)
+  exists ci, Some ci = findE (core_env M sst) c /\
+             just_scheduled ci = true.
+
 
 (**********************************************************************)
 

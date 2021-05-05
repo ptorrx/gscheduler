@@ -5,13 +5,16 @@ Require Import ListSet.
 
 Require Import AuxLib.
 Require Import ArrivalData.
-Require Import DataStruct.
+Require Export DataStruct.
 Require Import DataLib.
 Require Import State.
 Require Import SchedAuxLib.
 Require Import SchedLib.
 
 Import ListNotations.
+
+Print Job_info.
+
 
 (***** Priority comparison ***********************************************)
 

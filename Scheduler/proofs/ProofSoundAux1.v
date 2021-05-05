@@ -90,7 +90,7 @@ Definition SST_correct_prosa (M: Model) (sst: SchedState M) : Prop :=
         exists j1: job_id,  
                    is_executing_on_core M sst j1 c /\
                    (HEqPrior M sst l j1 j2 \/
-                   ~ is_preemptible M sst j1).
+                   (~ is_preemptible M sst j1 /\ ~ is_just_scheduled M sst c)).
 
 
 (*****************************************************************)
@@ -998,3 +998,35 @@ Proof.
 Admitted. 
 
 
+(*
+
+Inductive TT : nat -> Type := CC : forall n, list (TT n) -> (TT (S n)).
+
+Fixpoint size n (ls: list (TT n)) : nat :=
+  match ls with
+  | nil => 0
+  | x :: xs => let z := match n with
+                        | 0 => 0
+                        | S m => match x with
+                                 | CC m ys => size m ys
+                                 end
+                        end
+  in 1 + size n xs + z end.                        
+
+Inductive TT := CC : list TT -> TT.
+
+Fixpoint size (ls: list TT) (n: nat) : nat :=
+  match ls with
+  | nil => 0
+  | x :: xs => let z := match n with
+               | 0 => 0
+               | S m => match x with
+                        | CC ys => size ys m
+                        end
+               end           
+  in 1 + size xs n + z
+  end.  
+
+Fixpoint size1 :=
+
+*)
