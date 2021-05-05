@@ -13,9 +13,6 @@ Require Import SchedLib.
 
 Import ListNotations.
 
-Print Job_info.
-
-
 (***** Priority comparison ***********************************************)
 
 (* comparison function on full job infos.
