@@ -111,9 +111,9 @@ Definition match_schedule (M: Model) (arv: Arrival_seq)
            (sls: list (Slice M arv)) (sched: schedule_CI) (tm: time) : Prop :=
   forall t, t < tm ->
             exists sl, In sl sls /\
-                       slice_start_time M arv sl <= t /\
-                       slice_end_time M arv sl > t /\
-                       core_env M (slice_sched_state M arv sl) = sched t.
+                       slice_start_time _ M arv sl <= t /\
+                       slice_end_time _ M arv sl > t /\
+                       core_env M (slice_sched_state _ M arv sl) = sched t.
 
 (* Prosa relation of interest, to be defined. This should be the
    translation of the correctness statement, parametried by the policy
@@ -135,7 +135,7 @@ Definition Refinement (M: Model) (arr_seq: arrival_sequence Job) : Prop :=
      let arr_seq_T := arrival_seq_translation arr_seq  
      in forall schedule_prefixes: list (Slice M arr_seq_T),  
        SliceTrace M arr_seq_T schedule_prefixes ->
-       let tm := end_seq_time M arr_seq_T schedule_prefixes 
+       let tm := end_seq_time _ M arr_seq_T schedule_prefixes 
        in exists sched: schedule_CI,
           match_schedule M arr_seq_T schedule_prefixes sched tm /\          
           forall t: time,

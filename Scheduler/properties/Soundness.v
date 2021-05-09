@@ -116,6 +116,14 @@ Definition is_just_scheduled (M: Model) (sst: SchedState M)
              just_scheduled ci = true.
 
 
+Definition Slice (M: Model) (arv: Arrival_seq) : Type :=
+  SliceP SchedStateUpdate M arv.
+
+Definition SliceTrace (M: Model) (arv: Arrival_seq) :
+  list (Slice M arv) -> Prop :=
+  SliceTraceP SchedStateUpdate MODEL_init_task_policy M arv.
+
+
 (**********************************************************************)
 
 (** Scheduler correctness *)
@@ -184,7 +192,7 @@ Definition Correctness (M: Model) (arv: Arrival_seq)
            (sls: list (Slice M arv))
            (p: SliceTrace M arv sls) : Prop :=
   forall sl: Slice M arv, In sl sls ->
-                          let sst := slice_sched_state M arv sl in
+                          let sst := slice_sched_state _ M arv sl in
                           SchedState_correct M sst 
                           /\ SchedState_wconserv M sst 
                           /\ SchedState_safe M sst.

@@ -8,11 +8,13 @@ Require Import ArrivalData.
 Require Import DataStruct.
 Require Import DataLib.
 Require Import State.
+(*
 Require Import SchedAuxLib.
 Require Import SchedLib.
 Require Import FuncSpec.
 Require Import FuncSpecAlt.
 Require Import FuncSpecTop.
+*)
 
 Import ListNotations.
 
@@ -102,13 +104,17 @@ Definition SchedStateUpdate_main (M: Model)
                           rs nt jobs reqs acts sst end.                
 *)
 
-Definition ModelFrameUpdate (M: Model) (F: ModelFrame M) :
+Section ModelUpdate.
+
+Variable SSTUpdate : forall M: Model, ModelData -> time -> SM0 M. 
+
+Definition ModelFrameUpdateP (M: Model) (F: ModelFrame M) :
          RS (ModelFrame M) :=
   match F with
   | MF _ md sst d =>
     match M with
     | MM le te re ar ac sp lp mp al =>   
-      let nscs := SchedStateUpdate M md d sst 
+      let nscs := SSTUpdate M md d sst 
       in match nscs with
          | OK _ (_, scs) => OK _ (MF M (MD nil nil nil) scs 0) 
          | _ => Error _ None
@@ -144,8 +150,10 @@ Definition PreInitSchedState (M: Model) : SchedState M :=
 
 Definition InitModelData : ModelData := MD nil nil nil.
 
+Variable MODEL_init : forall M: Model, SchedState M -> SchedState M.
+
 Definition InitSchedState (M: Model) : SchedState M :=
-  MODEL_init_task_policy M (PreInitSchedState M).
+  MODEL_init M (PreInitSchedState M).
 
 Definition GenInitModelFrame (M: Model) (sst: SchedState M) :
   ModelFrame M :=
@@ -173,7 +181,7 @@ Definition EndSliceModelFrame (M: Model) (arv: Arrival_seq)
            (mf: ModelFrame M) :
   RS (ModelFrame M) :=
   let mf1 := SliceModelFrameUpdate M arv mf
-  in ModelFrameUpdate M mf1.                                 
+  in ModelFrameUpdateP M mf1.                                 
 
 (* Scheduler trace, associating an arrival sequence and a sequence of
 model frames *)
@@ -190,7 +198,7 @@ Inductive ModelFrameTrace (M: Model) (arv: Arrival_seq) :
 Definition StartSliceModelFrame (M: Model) (arv: Arrival_seq)
            (mf: ModelFrame M) :
   RS (ModelFrame M) :=
-  let pmf1 := ModelFrameUpdate M mf            
+  let pmf1 := ModelFrameUpdateP M mf            
   in match pmf1 with
      | OK _ mf1 => OK _ (SliceModelFrameUpdate M arv mf1)
      | _ => ErrorN end.                                      
@@ -213,7 +221,7 @@ Inductive ModelFrameTraceS (M: Model) (arv: Arrival_seq) :
 
 (*** Slice Traces **)
 
-Record Slice (M: Model) (arv: Arrival_seq) : Type :=
+Record SliceP (M: Model) (arv: Arrival_seq) : Type :=
   SL { slice_start : ModelFrame M ;
        slice_end : ModelFrame M :=
          SliceModelFrameUpdate M arv slice_start ;
@@ -239,20 +247,20 @@ Record Slice (M: Model) (arv: Arrival_seq) : Type :=
       }.
 
 
-Definition InitSlice (M: Model) (arv: Arrival_seq) : Slice M arv :=
+Definition InitSlice (M: Model) (arv: Arrival_seq) : SliceP M arv :=
   {| slice_start := InitModelFrame M |}.
 
 (* Scheduler trace, associating an arrival sequence and a sequence of
 slices *)
-Inductive SliceTrace (M: Model) (arv: Arrival_seq) :
-  list (Slice M arv) -> Prop :=
-| SliceTraceNil : SliceTrace M arv [InitSlice M arv]
+Inductive SliceTraceP (M: Model) (arv: Arrival_seq) :
+  list (SliceP M arv) -> Prop :=
+| SliceTraceNil : SliceTraceP M arv [InitSlice M arv]
 | SliceTraceCons : forall sl1 sl2 sls0 sls1 sls2 s,
-    SliceTrace M arv sls1 ->
+    SliceTraceP M arv sls1 ->
     sls1 = sls0 ++ [sl1] -> sls2 = sls1 ++ [sl2] ->
     OK _ s = slice_complete M arv sl1 ->
     s = slice_start M arv sl2 ->
-    SliceTrace M arv sls2.
+    SliceTraceP M arv sls2.
 
 
 (***********************)
@@ -311,11 +319,12 @@ Definition ModelTime_aux (M: Model) (x: RS (ModelFrame M)) : time :=
   end.         
 
 Fixpoint end_seq_time (M: Model) (arv: Arrival_seq)
-         (sls: list (Slice M arv)) : time :=
+         (sls: list (SliceP M arv)) : time :=
   match sls with
   | nil => 0
   | [x] => ModelTime_aux M (slice_complete M arv x)
   | _ :: xs => end_seq_time M arv xs end.
+
 
 
 (*********************************************************************)
@@ -338,6 +347,8 @@ Definition unit_update_RModelData (arv: Arrival_seq) (t: time)
 Definition SliceC (M: Model) (arv: Arrival_seq)
            (mf1 mf2: ModelFrame M) : Prop :=
    OK _ mf2 = EndSliceModelFrame M arv mf1.
+
+End ModelUpdate.
 
 
 (*

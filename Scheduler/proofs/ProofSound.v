@@ -130,6 +130,10 @@ Qed.
 Admitted.
 *)    
 
+Definition ModelFrameUpdate (M: Model) (F: ModelFrame M) :
+         RS (ModelFrame M) := ModelFrameUpdateP SchedStateUpdate M F. 
+
+
 Lemma StateUpdatePreserve_main (M: Model) : forall mf1 mf2,
       OK _ mf2 = ModelFrameUpdate M mf1 ->
       SST_correct M (sched_state M mf1) ->
@@ -204,9 +208,9 @@ Qed.
  
 Lemma StateUpdatePreserve (M: Model) (arv: Arrival_seq)
         (sl: Slice M arv) :
-    SST_correct M (sched_state M (slice_start M arv sl)) ->
+    SST_correct M (sched_state M (slice_start _ M arv sl)) ->
     forall mf,
-      slice_complete M arv sl = OK _ mf ->
+      slice_complete _ M arv sl = OK _ mf ->
       SST_correct M (sched_state M mf).
   intros.
   unfold slice_complete in H0.
@@ -220,7 +224,7 @@ Lemma Correct1 (M: Model) (arv: Arrival_seq)
            (sls: list (Slice M arv))
            (p: SliceTrace M arv sls) :
   forall sl: Slice M arv, In sl sls ->
-                          let sst := slice_sched_state M arv sl in
+                          let sst := slice_sched_state _ M arv sl in
                           SST_correct M sst.
   induction p.
   

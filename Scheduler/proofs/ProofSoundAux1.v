@@ -79,7 +79,7 @@ Definition SST_correct (M: Model) (sst: SchedState M) : Prop :=
         HEqPrior M sst l j2 j1 ->
         is_executing M sst j2.
 
-
+(* Notice: preemptible implies not just scheduled *)
 Definition SST_correct_prosa (M: Model) (sst: SchedState M) : Prop :=
      forall l: cluster_id, is_a_cluster M l ->
      forall c: core_id, is_a_core_in_cluster M c l ->                       
@@ -90,7 +90,7 @@ Definition SST_correct_prosa (M: Model) (sst: SchedState M) : Prop :=
         exists j1: job_id,  
                    is_executing_on_core M sst j1 c /\
                    (HEqPrior M sst l j1 j2 \/
-                   (~ is_preemptible M sst j1 /\ ~ is_just_scheduled M sst c)).
+                    ~ is_preemptible M sst j1).
 
 
 (*****************************************************************)
