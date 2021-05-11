@@ -28,14 +28,14 @@ Definition Arrival_seq : Type := time -> list Event.
 (* discriminate over an event: either a job arrival, an activation
    event, or a lock event *)
 Definition discr_event (l: Event)
-                       (xs: list (job_id * Job) * list LEvent * list AEvent) :
+   (xs: list (job_id * Job) * list LEvent * list AEvent) :
   list (job_id * Job) * list LEvent * list AEvent :=
   match xs with
   | (xs1, xs2, xs3) =>    
     match l with
-    | AE t ae => (xs1, xs2, ae :: xs3)             
-    | JA t c i j => ((i, J3 t c j) :: xs1, xs2, xs3)
-    | LE t le => (xs1, le :: xs2, xs3) end end.                
+    | AE t ae => (xs1, xs2, ae :: xs3)              
+    | LE t le => (xs1, le :: xs2, xs3)          
+    | JA t c i j => ((i, J3 t c j) :: xs1, xs2, xs3) end end.      
 
 (* partition the list of the incoming events *)
 Definition part_events (ls: list Event) :

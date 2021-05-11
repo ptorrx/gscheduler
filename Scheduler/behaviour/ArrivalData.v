@@ -82,19 +82,25 @@ Record BaseJob : Type := BJ {
 
 (* a cluster of cores, and the tasks that are allowed to run on those
    cores. Clusters are meant to partition the cores exhaustively (each
-   core belongs to a single cluster). They can be further partitioned
-   in affinities. *)
+   core belongs to a single cluster). They are further partitioned by
+   affinities, and the set of the cluster cores is defined so to
+   ensure this.  *)
 Record Cluster : Type := {
   cluster_affinities : list affinity_id ;
   cluster_affinity_env : list (core_id * affinity_id) ;
   cluster_affinity_tasks : affinity_id -> list task_id ;
 
+  (* ensures in the cluster each core has (at most) a single affinity
+  *)
   cluster_affinity_map : core_id -> option affinity_id :=
     findE cluster_affinity_env ;
 
+  (* returns the cores in each affinity *)
   cluster_affinity_cores : affinity_id -> list core_id :=
     k_filter_vs cluster_affinity_env ;
 
+  (* ensures that each core in the cluster is in one and only one
+     affinity *)
   cluster_cores : list core_id :=
     concat (map cluster_affinity_cores cluster_affinities) ;
 
@@ -105,39 +111,48 @@ Record Cluster : Type := {
 (********************************************************************)
 (*** ARRIVAL SEQUENCE COMPONENTS *)
 
-(* Activation request events: job preemptible in preemption interval
-   (relative to global time) *)
-Variant AEvent := IAR (j: job_id) (d1 d2: duration).
+(* Purely dynamic events (advance notification, job termination,
+scheduler activation): true -> to preemptible, false -> to
+non-preemptible. job (non-)preemptible between d1 and d2, or after d1
+(relative to global time t, i.e. after t+d1) *)
+Variant AEvent := IAR (j: job_id) (d1 d2: duration) (b: bool) 
+                  | IAR1 (j: job_id) (d1: duration) (b: bool) 
+                  | JEND (j: job_id) 
+                  | ACT.
 
-(* Resource request message: it can be either a request of access to a
-   critical section (locks can then be derived), or a requests of a
-   set of locks (in this case, the critical section to access is only
-   needed for consistency checking) *)
-Variant ReqMs := AReq (z: sec_id) | LReq (rs: list res_id) (z: sec_id).
+(* Variant SEvent := SEnter (j: job_id) (z: sec_id) 
+                  | SExit (j: job_id) (z: sec_id).
+*)
 
-(* Release notification message. contains information only needed for
+(* Resource request message: requests set of locks (the critical
+   section to access is only needed for consistency checking) *)
+Variant ReqMs := LReq (rs: list res_id) (z: sec_id).
+
+(* Release notification message. also contains information needed for
    consistency checking: releasing job, last critical section, and
    previous ones (in case the lock has been used for more) *)
 Variant NotMs := RNot (j: job_id) (s: sec_id) (zs: list sec_id).
 
 (* lock events: LR- lock request (or access requests): a job requests
-         access to a critical section (explicitly or implicitly,
-         requesting the corresponding locks). RN- unlocking
-         notification: a resource is unlocked by a job, with a given
-         use history (the critical sections the lock has been used to
-         sequentially access), only needed for consistency
-         checking. *)
+         access to a critical section (implicitly, requesting the
+         corresponding locks). RN- unlocking notification: a resource
+         is unlocked by a job, with a given use history (the critical
+         sections the lock has been used to sequentially access), only
+         needed for consistency checking. SEnter - enter a
+         section. SExit - exit a section *)
 Variant LEvent : Type := 
        | LR : forall (j: job_id) (rq: ReqMs), LEvent
-       | RN : forall (r: res_id) (rn: NotMs), LEvent.
+       | RN : forall (r: res_id) (rn: NotMs), LEvent
+       | SEnter : forall (j: job_id) (z: sec_id), LEvent 
+       | SExit : forall (j: job_id) (z: sec_id), LEvent.
 
 (* events: AE- can request the scheduler to activate in the future;
    AE- event-based activation request; JA- job arrival (with data and
    id) on a core at given time; LE- timed lock event *)
-Variant Event : Type := AE : forall (t: instant) (a: AEvent), Event  
+Variant Event : Type := AE : forall (t: instant) (a: AEvent), Event 
+                      | LE : forall (t: instant) (le: LEvent), Event
                       | JA : forall (t: instant) (c: core_id) (i: job_id)
-                                    (j: BaseJob), Event
-                      | LE : forall (t: instant) (le: LEvent), Event. 
+                                    (j: BaseJob), Event.
 
 (* job including arrival info (time and core, but not the id) *)
 Record Job : Type := J3 {
@@ -174,11 +189,37 @@ Definition acts_type : Type := list act_type.
    themodel frame *)
 Definition mk_preempt_sections (ls: acts_type) (j: job_id) :
   list (time * time) :=
-  let ls1 := filter (fun x => match x with IAR y _ _ =>
-                               if eqb y j then true else false end)
-                    (concat (map snd ls))
-  in map (fun x => match x with IAR _ d1 d2 => (d1, d2) end) ls1.
+  fold_right (fun x xs => match x with
+                          | IAR y d1 d2 true =>
+                                if eqb y j then (d1,d2) :: xs else xs
+                          | _ => xs    
+                          end) nil (concat (map snd ls)).
 
+Definition mk_npreempt_sections (ls: acts_type) (j: job_id) :
+  list (time * time) :=
+  fold_right (fun x xs => match x with
+                          | IAR y d1 d2 false =>
+                                if eqb y j then (d1,d2) :: xs else xs
+                          | _ => xs    
+                          end) nil (concat (map snd ls)).
+
+Definition mk_toggle_points (ls: acts_type) (j: job_id) :
+  list (time * bool) :=
+  fold_right (fun x xs => match x with
+                          | IAR1 y d1 b =>
+                                if eqb y j then (d1,b) :: xs else xs
+                          | _ => xs    
+                          end) nil (concat (map snd ls)).
+
+
+(*
+  let ls1 := filter (fun x => match x with | IAR y _ _ true =>
+                                             if eqb y j then true else false
+                                           | _ => false    
+                              end)
+                    (concat (map snd ls))
+  in map (fun x => match x with IAR _ d1 d2 true => (d1, d2) end) ls1.
+*)
 
 (*** Partition lock envents *******************************************)
 
@@ -203,7 +244,9 @@ Definition discr_levent (l: LEvent) (ls: lrs_type * rns_type) :
   | (ls1, ls2) =>   
     match l with
     | LR j rq => ((j, rq) :: ls1, ls2)
-    | RN r rn => (ls1, (r, rn) :: ls2) end end.                
+    | RN r rn => (ls1, (r, rn) :: ls2)
+    | _ => ls
+    end end.                
 
 (* partition a list of lock events *)
 Definition part_levents (ls : list LEvent) :
@@ -295,9 +338,12 @@ Definition all_new_rel_notifs (larvs: larvs_type) (rs: list res_id) :
   list (res_id * option (time * NotMs)) :=
   map (map_rns_by_res larvs) rs.
 
+
+(*************************************************************************)
+
 Definition ReqMs2csec (r: ReqMs) : sec_id :=
   match r with
-  | AReq z => z
+(*  | AReq z => z *)
   | LReq _ z => z end.
 
 Definition map_ReqMs2csecs (rs: list ReqMs) : list sec_id :=
@@ -306,10 +352,10 @@ Definition map_ReqMs2csecs (rs: list ReqMs) : list sec_id :=
 Definition ReqMs2ress (css: list (sec_id * CSec)) (r: ReqMs) :
   list res_id :=
   match r with
-  | AReq z => match (findE css z) with
+(*  | AReq z => match (findE css z) with
               | Some x => cs_locks x
               | None => nil
-              end            
+              end            *)
   | LReq ls _ => ls end.
 
 Definition map_ReqMs2ress (css: list (sec_id * CSec)) (rs: list ReqMs) :
@@ -320,10 +366,10 @@ Definition TimedReqMs2ress (css: list (sec_id * CSec))
            (t: time) (r: ReqMs) :
   list (res_id * time) :=
   match r with
-  | AReq z => match (findE css z) with
+(*  | AReq z => match (findE css z) with
               | Some x => map (fun x => (x, t)) (cs_locks x)
               | None => nil
-              end            
+              end            *)
   | LReq ls _ => map (fun x => (x,t)) ls end.
 
 Definition map_TimedReqMs2ress (css: list (sec_id * CSec))
