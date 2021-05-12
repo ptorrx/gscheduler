@@ -18,9 +18,157 @@ Variant job_id := JId (x: nat).
 Variant sec_id := SId (x: nat).
 
 Import Nat.
-
-
 Require Import Equalities.
+
+(*
+Module JId1 <: Typ.
+Definition t := job_id.
+End JId1.
+
+Export JId1.
+
+Module JId2 <: HasEq JId1.
+Definition eq := @Logic.eq t. (* job_id. *)
+End JId2.
+
+Export JId2.
+
+Module JId3 <: Eq.
+   Definition t := job_id.
+   Definition eq :=  @Logic.eq t. 
+End JId3.
+
+Export JId3.
+
+Module JId4 <: EqNotation JId3.
+End JId4.
+
+Export JId4.
+*)
+
+(* OK *)
+
+Module JId5 <: Eq'.
+Definition t := job_id.
+Definition eq :=  @Logic.eq job_id.
+End JId5.
+
+Export JId5.
+
+Lemma JId_deq : forall (x y: job_id), {x = y} + {x <> y}.
+  intros.
+  destruct x.
+  destruct y.
+  assert ({x = x0} + {x <> x0}) as k.
+  eapply eq_dec.
+  destruct k.
+  inversion e; subst.
+  left; auto.
+  right; congruence.
+Qed.  
+
+Module JId6 <: HasEqDec JId5.
+(*  Definition t := JId5.t.
+  Definition eq := JId5.eq.*)
+  Definition eq_dec := JId_deq.
+End JId6.
+
+Export JId6.
+
+Definition JId_eqb (x y: job_id) : bool :=
+  match (x, y) with
+  | (JId n1, JId n2) => eqb n1 n2 end.   
+
+Module JId7 <: HasEqb JId5.
+(*  Definition t := JId5.t.
+  Definition eq := JId5.eq.*)
+  Definition eqb := JId_eqb.
+End JId7.
+
+Export JId7.
+
+Lemma JId_eqb_eq : forall x y, JId_eqb x y = true <-> @Logic.eq job_id x y.
+  intros.
+  destruct x.
+  destruct y.
+  intuition. 
+  unfold JId_eqb in H.
+  eapply eqb_eq in H.
+  inversion H; subst; auto.
+
+  unfold JId_eqb.
+  eapply Nat.eqb_eq.
+  congruence.
+Qed.  
+
+Instance JId_equiv : Equivalence (@Logic.eq job_id) : Prop.
+  econstructor; eauto.
+  unfold Transitive; intros.
+  rewrite H; auto.
+Qed.  
+  
+
+Module JId8 : EqbSpec JId5 JId5 JId7.
+  Definition eqb_eq := JId_eqb_eq.
+End JId8.
+
+Module JId9 : BooleanDecidableType.
+  Definition t := job_id.
+  Definition eq :=  @Logic.eq job_id.
+  Definition eq_dec := JId_deq.
+  Definition eqb := JId_eqb.
+  Definition eqb_eq := JId_eqb_eq.
+  Definition eq_equiv := JId_equiv.
+End JId9.
+
+
+
+Lemma pp : JId5.t = job_id.
+  auto.
+Qed.  
+(*
+Lemma pp1 : JId7.t = job_id.
+  auto.
+Qed.  
+*)
+
+
+Require Import FunctionalExtensionality.
+
+Check functional_extensionality.
+
+Lemma JId_eqb_eq1 : forall x y, JId7.eqb x y = JId_eqb x y.
+  intros.
+  assert (JId7.eqb = JId_eqb).
+  auto.
+  unfold JId7.eqb.
+  
+  rewrite functional_extensionality_dep.
+  
+
+Lemma JId_eqb_eq1 : forall x y, JId7.eqb x y = true <-> @Logic.eq job_id x y.
+  intros.
+  generalize JId_eqb_eq.
+  intros.
+  specialize (H x y).
+  assert (eqb = JId_eqb).
+  
+   
+  destruct x; eauto.
+  destruct y; eauto.
+  destruct x; eauto.
+  destruct x0; eauto.
+ 
+  
+Module JId8 : EqbSpec JId1 JId2 JId7.
+  Definition eqb_eq := JId_eqb_eq.
+End JId8.
+
+
+Module JId3 <: Eq JId1.
+End JId3.
+
+(***)
 
 Module JId1 <: Typ.
 Definition t := job_id.
