@@ -458,8 +458,7 @@ Instance list_T_BDT {T: Type} (X: BDT T) : BDT (list T).
 Defined.
 
       
-      
- 
+     
 (*
 
 Class BDT (T: Type) : Type := {
