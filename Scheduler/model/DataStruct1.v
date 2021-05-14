@@ -316,6 +316,44 @@ Class BDT (T: Type) : Type := {
     Logic_eq_equiv T 
 }.  
 
+Instance JId_BDT : BDT job_id.
+  econstructor.
+  eapply JId_eq_dec; eauto.
+  eapply JId_eqb_eq; eauto.
+Defined.
+
+Instance SId_BDT : BDT section_id.
+  econstructor.
+  eapply SId_eq_dec; eauto.
+  eapply SId_eqb_eq; eauto.
+Defined.
+
+Instance CId_BDT : BDT core_id.
+  econstructor.
+  eapply CId_eq_dec; eauto.
+  eapply CId_eqb_eq; eauto.
+Defined.
+
+Instance LId_BDT : BDT cluster_id.
+  econstructor.
+  eapply LId_eq_dec; eauto.
+  eapply LId_eqb_eq; eauto.
+Defined.
+
+Instance TId_BDT : BDT task_id.
+  econstructor.
+  eapply TId_eq_dec; eauto.
+  eapply TId_eqb_eq; eauto.
+Defined.
+
+Instance AId_BDT : BDT affinity_id.
+  econstructor.
+  eapply AId_eq_dec; eauto.
+  eapply AId_eqb_eq; eauto.
+Defined.
+
+(*********************************************************************)
+
 Definition option_T_eqb {T: Type} (X: BDT T) (x y: option T) : bool :=
   match (x, y) with
   | (Some n1, Some n2) => T_eqb n1 n2
@@ -369,7 +407,18 @@ Instance option_T_BDT {T: Type} (X: BDT T) : BDT (option T).
   eapply option_T_eqb_eq; eauto.
 Defined.
 
+(*
+Module option_T_M (T: Typ) <: BooleanDecidableType.
+  Definition t := option t.
+  Definition eq :=  @Logic.eq t.
+  Definition eq_dec := option_T_eq_dec.
+  Definition eqb := SId_eqb.
+  Definition eqb_eq := SId_eqb_eq.
+  Definition eq_equiv := Logic_eq_equiv t.
+End option_T_M.
+*)
 
+(*******************************************************************)
 
 Fixpoint list_T_eqb {T: Type} (X: BDT T) (xs ys: list T) : bool :=
   match (xs, ys) with
@@ -457,7 +506,289 @@ Instance list_T_BDT {T: Type} (X: BDT T) : BDT (list T).
   eapply list_T_eqb_eq; eauto.
 Defined.
 
-      
+(***********************************************************************)
+(** Environment types *)
+
+Definition nodupL {K: Type} (X: BDT K) := nodup T_eq_dec. 
+
+Definition unoptL {V: Type} (ls: list (option V)) : list V :=
+  @fold_right (list V) (option V)
+  (fun x k => match x with | Some y => y :: k | _ => k end) nil ls. 
+
+
+(* generic environment as association list *)
+Definition Env (K V: Type) : Type := list (K * V).
+
+(* make env from a function on a list *)
+Definition mkEnv {K V: Type} (f: K -> V) (ls: list K) : Env K V :=
+  map (fun x => (x, f x)) ls.
+
+(* returns optional value *)
+Fixpoint findE {K V: Type} {X: BDT K} (m: Env K V) (k: K) : option V :=
+  match m with
+     | nil => None
+     | cons (k', x) ls => match (T_eqb k k') with
+                            | true => Some x
+                            | false => findE ls k
+                            end               
+    end.
+
+Definition unoptE {K V} (ls: Env K (option V)) : Env K V :=
+  fold_right 
+  (fun x k => match x with | (i, Some y) => (i, y) :: k | _ => k end) nil ls. 
+
+(* no-duplicates environment: picks the first entries *)
+Definition nodupE {K V} {X: BDT K} (env: Env K V) : Env K V :=
+  let ls := nodupL X (map fst env) in
+  unoptE (map (fun x => (x, findE env x)) ls).
+
+(* environment packaged with equality class and no-duplicates env *)
+Record Envr (K V: Type) : Type := ENV {
+  bdt : BDT K ;
+  envr : Env K V ;
+  nd_envr : Env K V := nodupE envr }.
+
+Definition emptyE {K V: Type}: Env K V := nil.
+
+Definition singleE {K V: Type} (z: K) (t: V) : 
+   Env K V := (z, t) :: emptyE. 
+
+(* in-place update *)
+Definition updateE {K V: Type} {X: BDT K} (g: Env K V) (z: K) (t: V) :
+    Env K V := map (fun x => if (T_eqb (fst x) z) then (fst x, t) else x) g.
+
+(* not-in-place update *)
+Definition nip_updateE {K V: Type} (g: Env K V) (z: K) (t: V) :
+    Env K V := (z,t) :: g.
+
+(* returns optional pair *)
+Fixpoint findE2 {K V: Type} {X: BDT K} (m: Env K V) (k: K) :
+  option (K * V) :=
+  match m with
+     | nil => None
+     | cons (k', x) ls => match (T_eqb k k') with
+                            | true => Some (k, x)
+                            | false => findE2 ls k
+                            end               
+    end.
+
+(* returns value list *)
+Definition findEL {K V: Type} {X: BDT K} (m: Env K V) (k: K) :
+  list V :=
+  map snd (filter (fun x => T_eqb k (fst x)) m).
+
+(* make env with value lists *)
+Definition mkLEnv {K V: Type} {X: BDT K} (m: Env K V) :
+  Env K (list V) :=
+  mkEnv (findEL m) (nodupL X (map fst m)). 
+
+(* k is defined in env *)
+Fixpoint inEnv {K V: Type} {X: BDT K} (m: Env K V) (k: K) : bool :=
+  match m with
+     | nil => false
+     | cons (k', x) ls => match (T_eqb k k') with
+                            | true => true
+                            | false => inEnv ls k
+                            end               
+    end.
+
+(* map updateE *)
+Definition map_updateE {K V: Type} {X: BDT K}
+           (g: Env K V) (zs: list K) (f: K -> V) :
+  Env K V := fold_right (fun z env => updateE env z (f z)) g zs.    
+
+(* map over env *)
+Definition mapE {K V1 V2: Type} (f: V1 -> V2) (m: Env K V1) : Env K V2 :=
+  let f1 := fun x : K * V1 => (fst x, f (snd x)) in   
+  map f1 m. 
+
+(* map over env, with f depending on keys *)
+Definition mapEf2 {K V1 V2: Type} (f: K -> V1 -> V2) (m: Env K V1) :
+  Env K V2 :=
+  let f1 := fun x : K * V1 => (fst x, f (fst x) (snd x)) in   
+  map f1 m. 
+
+(**********************************************************************)
+
+Inductive disjointE {K V: Type} {X: BDT K} (m1 m2: Env K V) : Prop :=
+   disjointE1 : (forall x: K, or (findE m1 x = None) (findE m2 x = None)) -> 
+                   disjointE m1 m2.
+
+Inductive includeE {K V: Type} {X: BDT K} (m1 m2: Env K V) : Prop :=
+  includeE1 : (forall x: K, or (findE m1 x = None)
+                                 (findE m1 x = findE m2 x)) -> 
+                   includeE m1 m2.
+
+(***********************************************************************)
+
+
+
+
+
+
+(*
+Definition mapE {A V1 V2: Type} (f: V1 -> V2) (m: GEnvr A V1) : GEnvr A V2 :=
+  let f1 := fun x : A * V1 => (fst x, f (snd x)) in   
+  map f1 m. 
+
+Definition mapE2 {V1 V2: Type} (f: nat -> V1 -> V2) (m: Envr V1) : Envr V2 :=
+  let f1 := fun x : nat * V1 => (fst x, f (fst x) (snd x)) in   
+  map f1 m. 
+
+Definition unoptionE {K V} (ls: GEnvr K (option V)) : GEnvr K V :=
+  fold_right 
+  (fun x k => match x with | (i, Some y) => (i, y) :: k | _ => k end) nil ls. 
+
+Definition nodupE {A} (env: Envr A) : Envr A :=
+  let ls := nodupN (map fst env) in
+  unoptionE (map (fun x => (x, findE env x)) ls).
+
+ *)
+
+Definition unoptionE2 {K V1 V2} (ls: GEnvr K (V1 * option V2)) :
+  GEnvr K (V1 * V2) :=
+  fold_right 
+    (fun x k => match x with | (i, (v, Some y)) => (i, (v, y)) :: k
+                        | _ => k end) nil ls. 
+
+
+Definition updateEO {V: Type} (g: Envr V) (z: nat) (t: option V) :
+  Envr V := map (fun x => match (Nat.eqb (fst x) z, t) with
+                          | (true, Some v) => (fst x, v)
+                          | _ => x end) g.                      
+
+Definition map_updateEO {K V: Type} (g: Env K V) (zs: list K)
+           (f: K -> option V) :
+  Env K V := fold_right (fun z env => updateEO env z (f z)) g zs.    
+
+
+(* Check list_eq_dec *)
+Definition env_OK {V: Type} (m: Envr V) : bool :=
+  let ls := map fst m in
+  let ms := nodupN ls in
+  match (list_eq_dec Nat.eq_dec ls ms) with
+  | left _ => true
+  | right _ => false
+  end.             
+
+Definition env_OK_prop {V: Type} (m: Envr V) : Prop :=
+  let ls := map fst m in
+  NoDup ls.
+
+
+Definition unoptionRevE {K V} (ls: GEnvr (option K) V) : GEnvr K V :=
+  fold_right 
+  (fun x k => match x with | (Some i, y) => (i, y) :: k | _ => k end) nil ls. 
+
+
+Definition opt_bind_env {V1 V2: Type} (env: Envr V1)
+           (f: V1 -> option V2) : nat -> (option V2) :=
+  fun (j: nat) => match (findE env j) with
+                   | Some ji => f ji
+                   | None => None
+                   end. 
+
+Definition compare_option (m1 m2: option nat) :
+  option comparison := match (m1, m2) with
+                | (Some x1, Some x2) => Some (compare x1 x2)
+                | _ => None
+                end.         
+
+Definition Map_permute {A B} (ls: list (A * B)) : list (B * A) :=
+  map (fun x => (snd x, fst x)) ls.
+
+Definition Map_flip {A B C} (f: A -> B -> C) : B -> A -> C :=
+  fun y x => f x y.
+
+Definition LMap_flatten {A B} (f: A -> list B) (ls: list A) : list B :=
+  fold_right (fun x y => (f x) ++ y) nil ls.
+
+Definition LMap2_flatten {A1 A2 B} (f: A1 -> A2 -> list B)
+           (ls1: list A1) (ls2: list A2) : list B :=
+  concat (map (fun f => LMap_flatten f ls2)
+              (fold_right (fun x y => [f x] ++ y) nil ls1)).
+
+Definition opt_map {A} (f: A -> option A) (ls: list A) : list A :=
+  map (fun x => match (f x) with
+                       | Some y => y
+                       | _ => x end) ls.
+
+Definition opt_mapE {A B} (f: A -> option B) (env: GEnvr A B) : GEnvr A B :=
+  map (fun x => match (f (fst x)) with
+                       | Some y => (fst x, y)
+                       | _ => x end) env.
+
+Definition PMapToEnv {A B} (f: A -> option B) (ls: list A) : GEnvr A B :=
+  unoptionE (map (fun x => (x, f x)) ls). 
+
+Definition LMapToLEnv {A B} (f: A -> list B) (ls: list A) :
+  GEnvr A (list B) :=
+  fold_right (fun x y => (x, f x) :: y) nil ls.
+
+Definition LEnvToEnv {A B} (env: GEnvr A (list B)) : GEnvr A B :=
+  concat (map (fun x => map (fun y => ((fst x), y)) (snd x)) env).
+
+Definition LMapToEnv {A B} (f: A -> list B) (ls: list A) : GEnvr A B :=
+  LEnvToEnv (LMapToLEnv f ls).
+
+Definition Map2ToEnv2 {A1 A2 B} (f: A1 -> A2 -> B)
+           (ls1: list A1) (ls2: list A2) : GEnvr A1 (GEnvr A2 B) :=
+  map (fun x => (x, map (fun y => (y, f x y)) ls2)) ls1.
+
+Definition findLMap {A B} (f: A -> Envr B) (x: A) (y: nat) : option B :=
+  findE (f x) y.
+
+Definition findE4PMap {A B} (f: A -> option nat) (env: Envr B) (x: A) :
+  option B := match (f x) with
+              | Some y => findE env y  
+              | _ => None end.
+
+Fixpoint zip {A B} (ls1: list A) (ls2: list B) : list (A * B) :=
+  match (ls1, ls2) with
+  | (x :: xs, y :: ys) => (x, y) :: zip xs ys
+  | _ => nil
+  end.         
+
+(* quick sort *)
+Fixpoint qsort {A} (f: A -> A -> bool) (ls: list A) : list A :=
+  match ls with
+  | nil => nil
+  | x :: xs => let ys := qsort f xs in 
+               let xs1 := filter (fun y => Bool.eqb (f x y) true) ys in
+               let xs2 := filter (fun y => Bool.eqb (f x y) false) ys in
+               xs1 ++ (x :: xs2) end.
+
+Definition compareP {A} (f: A -> option nat) (x y: A)
+           (k: comparison) : comparison :=
+  match (f x, f y) with
+  | (Some v, Some w) => compare v w
+  | (Some v, None) => Lt
+  | (None, Some w) => Gt
+  | (None, None) => k
+  end.                    
+  
+Definition comparePP {A} (ff: option (A -> option nat)) (x y: A)
+           (k: comparison) : comparison :=
+  match ff with
+  | None => k
+  | Some f => compareP f x y k
+  end.                   
+
+Definition compareB {A} (f: A -> nat) (x y: A) : comparison :=
+  compare (f x) (f y).                    
+
+Definition compareF {A} (f: A -> nat) (x y: A)
+           (k: comparison) : comparison :=
+  let v := compareB f x y in
+  match v with
+  | Eq => k
+  | _ => v
+  end.         
+
+(*********************************************************************)
+
+
+
      
 (*
 
