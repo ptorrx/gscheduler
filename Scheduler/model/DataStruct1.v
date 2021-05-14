@@ -352,6 +352,13 @@ Instance AId_BDT : BDT affinity_id.
   eapply AId_eqb_eq; eauto.
 Defined.
 
+Instance nat_BDT : BDT nat.
+  econstructor.
+  eapply Nat.eq_dec; eauto.
+  eapply Nat.eqb_eq; eauto.
+Qed.  
+
+
 (*********************************************************************)
 
 Definition option_T_eqb {T: Type} (X: BDT T) (x y: option T) : bool :=
@@ -554,12 +561,20 @@ Definition singleE {K V: Type} (z: K) (t: V) :
    Env K V := (z, t) :: emptyE. 
 
 (* in-place update *)
-Definition updateE {K V: Type} {X: BDT K} (g: Env K V) (z: K) (t: V) :
+Definition updateE {K V: Type} {X: BDT K}
+           (g: Env K V) (z: K) (t: V) :
     Env K V := map (fun x => if (T_eqb (fst x) z) then (fst x, t) else x) g.
+
 
 (* not-in-place update *)
 Definition nip_updateE {K V: Type} (g: Env K V) (z: K) (t: V) :
     Env K V := (z,t) :: g.
+
+Definition unoptE2 {K V1 V2} (ls: Env K (V1 * option V2)) :
+  GEnvr K (V1 * V2) :=
+  fold_right 
+    (fun x k => match x with | (i, (v, Some y)) => (i, (v, y)) :: k
+                        | _ => k end) nil ls. 
 
 (* returns optional pair *)
 Fixpoint findE2 {K V: Type} {X: BDT K} (m: Env K V) (k: K) :
@@ -582,16 +597,6 @@ Definition mkLEnv {K V: Type} {X: BDT K} (m: Env K V) :
   Env K (list V) :=
   mkEnv (findEL m) (nodupL X (map fst m)). 
 
-(* k is defined in env *)
-Fixpoint inEnv {K V: Type} {X: BDT K} (m: Env K V) (k: K) : bool :=
-  match m with
-     | nil => false
-     | cons (k', x) ls => match (T_eqb k k') with
-                            | true => true
-                            | false => inEnv ls k
-                            end               
-    end.
-
 (* map updateE *)
 Definition map_updateE {K V: Type} {X: BDT K}
            (g: Env K V) (zs: list K) (f: K -> V) :
@@ -610,6 +615,16 @@ Definition mapEf2 {K V1 V2: Type} (f: K -> V1 -> V2) (m: Env K V1) :
 
 (**********************************************************************)
 
+(* k is defined in env *)
+Fixpoint inEnv {K V: Type} {X: BDT K} (m: Env K V) (k: K) : bool :=
+  match m with
+     | nil => false
+     | cons (k', x) ls => match (T_eqb k k') with
+                            | true => true
+                            | false => inEnv ls k
+                            end               
+    end.
+
 Inductive disjointE {K V: Type} {X: BDT K} (m1 m2: Env K V) : Prop :=
    disjointE1 : (forall x: K, or (findE m1 x = None) (findE m2 x = None)) -> 
                    disjointE m1 m2.
@@ -619,12 +634,266 @@ Inductive includeE {K V: Type} {X: BDT K} (m1 m2: Env K V) : Prop :=
                                  (findE m1 x = findE m2 x)) -> 
                    includeE m1 m2.
 
+(* Check list_eq_dec *)
+Definition env_OK {K V: Type} {X: BDT K} (m: Env K V) : bool :=
+  let ls := map fst m in
+  let ms := nodupL X ls in
+  match (list_T_eq_dec X ls ms) with
+  | left _ => true
+  | right _ => false
+  end.             
+
+Definition env_OK_prop {K V: Type} (m: Env K V) : Prop :=
+  let ls := map fst m in
+  NoDup ls.
+
 (***********************************************************************)
 
+(*** Monads *)
+
+Class Monad (M: Type -> Type) : Type := {
+  Ret : forall {A: Type}, A -> M A ;
+  Bind : forall {A B: Type}, M A -> (A -> M B) -> M B ;
+
+  BindRet_simpl1 {A B: Type} : 
+    forall (a: A) (f: A -> M B), Bind (Ret a) f = f a ;
+
+  BindRet_simpl2 {A B: Type} :
+    forall (x: M A), Bind x Ret = x ;
+
+  Bind_assoc {A B C: Type} : forall (x: M A) (f1: A -> M B)
+                                    (f2: B -> M C),
+    Bind (Bind x f1) f2 = Bind x (fun v => Bind (f1 v) f2) ;  
+  
+  Seq : forall {A B: Type}, M A -> M B -> M B :=
+    fun _ _ x y => Bind x (fun _ => y) ;
+  
+  Lift : forall {A B: Type}, (A -> B) -> M A -> M B :=
+    fun _ _ f x => let g := fun y => Ret (f y) in Bind x g                     
+}.  
+
+Notation "A >>= F" := (Bind A F) (at level 42, left associativity).
+
+Notation "A >> B" := (Seq A B) (at level 42, left associativity).
+
+Notation "'do' X <- A ; B" := (Bind A (fun X => B))
+          (at level 200, X ident, A at level 100, B at level 200).
+
+(*********************************************************************)
+
+Variant RS (A: Type) := OK (a: A) | Error (s: option nat). 
+
+Definition RS_Ret : forall {A: Type}, A -> RS A := fun _ x => OK _ x.  
+
+Definition RS_Bind {A B: Type } (x: RS A) (f: A -> RS B) : RS B :=
+  match x with
+  | OK _ a => f a
+  | Error _ n => Error B n end.                  
+                                                  
+Lemma RS_BindRet_simpl1 {A B: Type} : 
+    forall (a: A) (f: A -> RS B), RS_Bind (RS_Ret a) f = f a.
+  intros; eauto.
+Qed.
+
+Lemma RS_BindRet_simpl2 {A B: Type} :
+    forall (x: RS A), RS_Bind x RS_Ret = x.
+  intros; destruct x; eauto.
+Qed.  
+  
+Lemma RS_Bind_assoc {A B C: Type} :
+  forall (x: RS A) (f1: A -> RS B) (f2: B -> RS C),
+    RS_Bind (RS_Bind x f1) f2 = RS_Bind x (fun v => RS_Bind (f1 v) f2).  
+  intros; destruct x; eauto.
+Qed.  
+
+Instance RS_Monad : Monad RS := {|
+  Ret := @RS_Ret ;
+  Bind := @RS_Bind ;
+  BindRet_simpl1 := @RS_BindRet_simpl1 ;
+  BindRet_simpl2 := @RS_BindRet_simpl2 ;
+  Bind_assoc := @RS_Bind_assoc
+  |}.
+
+Definition RS_fold {A B: Type} (f: A -> B) (b: B) (x: RS A) : B :=
+  match x with
+  | OK _ a => f a
+  | _ => b
+  end.         
+
+Definition RS_fold2 {A B: Type} (f: A -> B) (g: nat -> B) (b: B)
+           (x: RS A) : B :=
+  match x with
+  | OK _ a => f a
+  | Error _ (Some n) => g n
+  | _ => b                        
+  end.         
+
+Definition RS_Lift1 {A B S: Type} :
+  (A -> B) -> RS (A * S) -> RS (B * S) :=
+  fun f x => match x with
+             | OK _ (a, s) => OK (B * S) (f a, s)
+             | Error _ z => Error (B * S) z end.                    
+
+Definition RS_Lift2 {A S1 S2: Type} :
+  (S1 -> S2) -> RS (A * S1) -> RS (A * S2) :=
+  fun f x => match x with
+             | OK _ (a, s) => OK (A * S2) (a, f s)
+             | Error _ z => Error (A * S2) z end.                    
 
 
+(*********************************************************************)
+
+Definition option_Ret : forall {A: Type}, A -> option A :=
+  fun _ x => Some x.  
+
+Definition option_Bind {A B: Type }
+           (x: option A) (f: A -> option B) : option B :=
+  match x with
+  | Some a => f a
+  | None => None end.                  
+                                                  
+Lemma option_BindRet_simpl1 {A B: Type} : 
+    forall (a: A) (f: A -> option B), option_Bind (option_Ret a) f = f a.
+  intros; eauto.
+Qed.
+
+Lemma option_BindRet_simpl2 {A B: Type} :
+    forall (x: option A), option_Bind x option_Ret = x.
+  intros; destruct x; eauto.
+Qed.  
+  
+Lemma option_Bind_assoc {A B C: Type} :
+  forall (x: option A) (f1: A -> option B) (f2: B -> option C),
+    option_Bind (option_Bind x f1) f2 =
+    option_Bind x (fun v => option_Bind (f1 v) f2).  
+  intros; destruct x; eauto.
+Qed.  
+
+Instance option_Monad : Monad option := {|
+  Ret := @option_Ret ;
+  Bind := @option_Bind ;
+  BindRet_simpl1 := @option_BindRet_simpl1 ;
+  BindRet_simpl2 := @option_BindRet_simpl2 ;
+  Bind_assoc := @option_Bind_assoc
+  |}.
+
+Definition option_fold {A B: Type} (f: A -> B) (b: B)
+           (x: option A) : B :=
+  match x with
+  | Some a => f a
+  | _ => b
+  end.         
 
 
+(*********************************************************************)
+
+Definition SM (T A: Type) := T -> RS (A * T).
+
+Definition SM_Ret {S A: Type} (a: A) : SM S A :=
+  fun x => OK (A * S) (a, x).
+
+Definition SM_Bind {S A B: Type} : SM S A -> (A -> SM S B) -> SM S B :=
+  fun x f s => match (x s) with
+             | OK _ (a, s') => f a s'
+             | Error _ z => Error (B * S) z end.                     
+
+Definition RunState {S A: Type} (m : SM S A) (s : S)  : option S :=
+   match m s with 
+   | Error _ _ => None 
+   | OK _ (_, s') => Some s'
+   end. 
+
+Definition put {S: Type} (s : S) : SM S unit :=
+  fun _ => OK _ (tt, s).
+
+Definition get {S: Type} : SM S S :=
+  fun s => OK _ (s, s).
+
+Definition modify {S: Type} (f : S -> S) : SM S unit :=
+  SM_Bind get (fun s => put (f s)).
+
+
+Lemma SM_BindRet_simpl1 {S A B: Type} : forall (a: A) (f: A -> SM S B),
+    SM_Bind (SM_Ret a) f = f a.
+  intros; auto.
+Qed.
+
+Require Import FunctionalExtensionality.
+
+Lemma SM_BindRet_simpl2 {S A B: Type} : forall (x: SM S A),
+    SM_Bind x SM_Ret = x.
+  intros.
+  unfold SM_Bind, SM_Ret.
+  eapply functional_extensionality; intro.
+  destruct (x x0); eauto.
+  destruct a; eauto.
+Qed.
+
+Lemma SM_Bind_assoc {S A B C: Type} : forall (x: SM S A)
+                                    (f1: A -> SM S B) (f2: B -> SM S C),
+    SM_Bind (SM_Bind x f1) f2 = SM_Bind x (fun v => SM_Bind (f1 v) f2).
+  intros.
+  unfold SM_Bind.
+  eapply functional_extensionality; intro.
+  destruct (x x0); auto.
+  destruct a; eauto.
+Qed.  
+
+Instance SM_Monad {S: Type} : Monad (SM S) := {|
+  Ret := @SM_Ret S ;
+  Bind := @SM_Bind S ;
+  BindRet_simpl1 := @SM_BindRet_simpl1 S ;
+  BindRet_simpl2 := @SM_BindRet_simpl2 S ;
+  Bind_assoc := @SM_Bind_assoc S
+  |}.
+
+Lemma Seq_assoc {S A B C: Type} : forall (v1: SM S A)
+                                         (v2: SM S B) (v3: SM S C),
+    v1 >> v2 >> v3 = v1 >> (v2 >> v3).
+  unfold Seq.
+  intros; eapply Bind_assoc.
+Qed.  
+
+(*********************************************************************)
+
+Definition updateE_opt {K V: Type} {X: BDT K} 
+           (g: Env K V) (z: K) (t: option V) :
+  Env K V := match t with
+             | Some v => updateE g z v
+             | _ => g end.                    
+
+Definition updateE_RS {K V: Type} {X: BDT K} 
+           (g: Env K V) (z: K) (t: RS V) :
+  Env K V := match t with
+             | OK _ v => updateE g z v
+             | _ => g end.                    
+
+(* map_updateE with options *) 
+Definition map_updateE_opt {K V: Type} {X: BDT K}
+           (g: Env K V) (zs: list K) (f: K -> option V) :
+  Env K V := fold_right (fun z env => updateE_opt env z (f z)) g zs.    
+
+Definition map_updateE_RS {K V: Type} {X: BDT K}
+           (g: Env K V) (zs: list K) (f: K -> RS V) :
+  Env K V := fold_right (fun z env => updateE_RS env z (f z)) g zs.    
+
+Definition unoptKeyE {K V} (ls: Env (option K) V) : Env K V :=
+  fold_right 
+  (fun x k => match x with | (Some i, y) => (i, y) :: k | _ => k end) nil ls. 
+
+Definition opt_bind_env {K V1 V2: Type} {X: BDT K} (env: Env K V1)
+           (f: V1 -> option V2) : K -> (option V2) :=
+  fun (j: K) => match (findE env j) with
+                   | Some ji => f ji
+                   | None => None
+                   end. 
+
+Definition opt_mapE {A B} (f: A -> option B) (env: GEnvr A B) : Env A B :=
+  map (fun x => match (f (fst x)) with
+                       | Some y => (fst x, y)
+                       | _ => x end) env.
+
+(*******************************************************************)
 
 (*
 Definition mapE {A V1 V2: Type} (f: V1 -> V2) (m: GEnvr A V1) : GEnvr A V2 :=
@@ -643,7 +912,10 @@ Definition nodupE {A} (env: Envr A) : Envr A :=
   let ls := nodupN (map fst env) in
   unoptionE (map (fun x => (x, findE env x)) ls).
 
- *)
+Definition map_updateEO {K V: Type} (g: Env K V) (zs: list K)
+           (f: K -> option V) :
+  Env K V := fold_right (fun z env => updateEO env z (f z)) g zs.    
+
 
 Definition unoptionE2 {K V1 V2} (ls: GEnvr K (V1 * option V2)) :
   GEnvr K (V1 * V2) :=
@@ -657,24 +929,6 @@ Definition updateEO {V: Type} (g: Envr V) (z: nat) (t: option V) :
                           | (true, Some v) => (fst x, v)
                           | _ => x end) g.                      
 
-Definition map_updateEO {K V: Type} (g: Env K V) (zs: list K)
-           (f: K -> option V) :
-  Env K V := fold_right (fun z env => updateEO env z (f z)) g zs.    
-
-
-(* Check list_eq_dec *)
-Definition env_OK {V: Type} (m: Envr V) : bool :=
-  let ls := map fst m in
-  let ms := nodupN ls in
-  match (list_eq_dec Nat.eq_dec ls ms) with
-  | left _ => true
-  | right _ => false
-  end.             
-
-Definition env_OK_prop {V: Type} (m: Envr V) : Prop :=
-  let ls := map fst m in
-  NoDup ls.
-
 
 Definition unoptionRevE {K V} (ls: GEnvr (option K) V) : GEnvr K V :=
   fold_right 
@@ -687,6 +941,37 @@ Definition opt_bind_env {V1 V2: Type} (env: Envr V1)
                    | Some ji => f ji
                    | None => None
                    end. 
+
+*)
+
+Definition PMapToEnv {A B} (f: A -> option B) (ls: list A) : Env A B :=
+  unoptE (map (fun x => (x, f x)) ls). 
+
+Definition LMapToLEnv {A B} (f: A -> list B) (ls: list A) :
+  Env A (list B) :=
+  fold_right (fun x y => (x, f x) :: y) nil ls.
+
+Definition LEnvToEnv {A B} (env: Env A (list B)) : Env A B :=
+  concat (map (fun x => map (fun y => ((fst x), y)) (snd x)) env).
+
+Definition LMapToEnv {A B} (f: A -> list B) (ls: list A) : Env A B :=
+  LEnvToEnv (LMapToLEnv f ls).
+
+Definition Map2ToEnv2 {A1 A2 B} (f: A1 -> A2 -> B)
+           (ls1: list A1) (ls2: list A2) : Env A1 (Env A2 B) :=
+  map (fun x => (x, map (fun y => (y, f x y)) ls2)) ls1.
+
+Definition findLMap {K A B} {X: BDT K}
+           (f: A -> Env K B) (x: A) (y: K) : option B :=
+  findE (f x) y.
+
+Definition findE4PMap {K A B} {X: BDT K}
+           (f: A -> option K) (env: Env K B) (x: A) :
+  option B := match (f x) with
+              | Some y => findE env y  
+              | _ => None end.
+
+(******************************************************************)
 
 Definition compare_option (m1 m2: option nat) :
   option comparison := match (m1, m2) with
@@ -712,36 +997,6 @@ Definition opt_map {A} (f: A -> option A) (ls: list A) : list A :=
   map (fun x => match (f x) with
                        | Some y => y
                        | _ => x end) ls.
-
-Definition opt_mapE {A B} (f: A -> option B) (env: GEnvr A B) : GEnvr A B :=
-  map (fun x => match (f (fst x)) with
-                       | Some y => (fst x, y)
-                       | _ => x end) env.
-
-Definition PMapToEnv {A B} (f: A -> option B) (ls: list A) : GEnvr A B :=
-  unoptionE (map (fun x => (x, f x)) ls). 
-
-Definition LMapToLEnv {A B} (f: A -> list B) (ls: list A) :
-  GEnvr A (list B) :=
-  fold_right (fun x y => (x, f x) :: y) nil ls.
-
-Definition LEnvToEnv {A B} (env: GEnvr A (list B)) : GEnvr A B :=
-  concat (map (fun x => map (fun y => ((fst x), y)) (snd x)) env).
-
-Definition LMapToEnv {A B} (f: A -> list B) (ls: list A) : GEnvr A B :=
-  LEnvToEnv (LMapToLEnv f ls).
-
-Definition Map2ToEnv2 {A1 A2 B} (f: A1 -> A2 -> B)
-           (ls1: list A1) (ls2: list A2) : GEnvr A1 (GEnvr A2 B) :=
-  map (fun x => (x, map (fun y => (y, f x y)) ls2)) ls1.
-
-Definition findLMap {A B} (f: A -> Envr B) (x: A) (y: nat) : option B :=
-  findE (f x) y.
-
-Definition findE4PMap {A B} (f: A -> option nat) (env: Envr B) (x: A) :
-  option B := match (f x) with
-              | Some y => findE env y  
-              | _ => None end.
 
 Fixpoint zip {A B} (ls1: list A) (ls2: list B) : list (A * B) :=
   match (ls1, ls2) with
@@ -786,9 +1041,6 @@ Definition compareF {A} (f: A -> nat) (x y: A)
   end.         
 
 (*********************************************************************)
-
-
-
      
 (*
 
