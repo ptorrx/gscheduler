@@ -1041,7 +1041,92 @@ Definition compareF {A} (f: A -> nat) (x y: A)
   end.         
 
 (*********************************************************************)
-     
+
+Variant SST_ft : Type := SST_ft1 (bb: Type) | SST_ft2 (bb: Type).
+
+Variant MD_ft : Type := MD_ft1 (bb: Type) | MD_ft2 (bb: Type).
+
+Variant FldTy : Type := FT1 (x: SST_ft) | FT2 (x: MD_ft).
+
+(* Variant FldTy (T: RecTy) : Type := Fld. *)
+
+
+
+(*********************************************************************)
+
+Variant RTag : Type := ST_tag | MD_tag | SU_tag.
+
+Variant SU_fd : Type := SU_f1 (x: bool) | SU_f2 (x: nat). 
+
+Variant ST_fd : Type := ST_f1 (x: bool) | ST_f2 (x: SU_fd).
+
+Variant MD_fd : Type := MD_f1 (x: bool) | MD_f2 (x: nat).
+
+Variant FD : Type := FD1 (x: SU_fd) | FD2 (x: ST_fd) | FD3 (x: MD_fd).
+
+Definition ppp : FD := FD2 (ST_f2 (SU_f1 true)).
+
+
+(*********************************************************************)
+
+Variant Tag : Type := SST_tag | MMD_tag.
+
+Variant SST_fd : Type := SST_f1 | SST_f2.
+
+Variant MMD_fd : Type := MMD_f1 | MMD_f2.
+
+Definition map_Tag (t: Tag) : Type :=
+  match t with
+  | SST_tag => SST_fd
+  | MMD_tag => MMD_fd
+  end.              
+
+Definition map_SST_fd (t: SST_fd) : Type :=
+  match t with
+  | SST_f1 => bool
+  | SST_f2 => nat
+  end.             
+
+Definition map_MMD_fd (t: MMD_fd) : Type :=
+  match t with
+  | MMD_f1 => bool
+  | MMD_f2 => nat
+  end.             
+
+Definition map_FD (T: Tag) : map_Tag T -> Type :=
+  match T with
+  | SST_tag => map_SST_fd
+  | MMD_tag => map_MMD_fd
+  end.              
+  
+Variant RField (T: Tag) (t: map_Tag T) (t0: map_FD T t) : Type :=
+  RF.
+
+Definition map_FD' (T: RTag) (t: map_Tag T) : Type :=
+  match T with
+  | SST_tag => match t with
+               | SST_f1 => bool
+               | SST_f2 => list nat
+               end               
+  | MD_tag => match t with
+              | MMD_f1 => bool
+              | MMD_f2 => nat
+              end             
+  end.              
+
+Record MModel := MM {
+                     fd1 : RField MMD_tag MMD_f1 bool;
+
+                     fd2 : RField MMD_tag MMD_f2 nat;
+}.
+
+
+
+Variant FTag : RTag -> Type :=
+  fun T => match T with
+  | SST_tag =>                                         
+
+
 (*
 
 Class BDT (T: Type) : Type := {
