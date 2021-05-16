@@ -4,11 +4,260 @@ Require Import List.
 Require Import ListSet. 
 Require Import Equalities.
 
+Require Import Equality.
+Require Import Eqdep.
+Require Import Omega.
+Require Import Eqdep FunctionalExtensionality Tactics.
+Require Import JMeq.
+Require Import ProofIrrelevance.
+
 Require Import AuxLib.
 Require Import ArrivalData.
 
 Import ListNotations.
 
+Variant Tag : Type := TC.
+Variant Rep : Type := RC1 | RC2.
+Definition map_Tag (t: Tag) : Type :=
+  match t with
+  | TC => Rep
+  end.
+Definition mt_simpl1 (T: Tag) (T0: Type) (pf: T0 = map_Tag T) :
+    T0 = Rep.
+  destruct T; auto.
+Qed.
+(*
+Definition mt_simpl0 (T: Tag) (T0: Type) (pf: T0 = Rep) :
+    Rep = T0.
+  destruct T; auto.
+Qed.
+*)
+(*
+Definition mt_simpl2 (T: Tag) (T0: Type) (pf: T0 = map_Tag T) :
+    Rep = T0.
+  destruct T; auto.
+Qed.
+*)
+Definition map_Rep (T: Tag) (T0: Type) (pf: T0 = map_Tag T) :
+  T0 -> Set.
+  refine
+  ((match T with
+   | TC => fun T0' pf2 pf' => match (pf' T0'
+                                     (match pf2 in (_ = T0')
+                                            return (T0' = map_Tag T) with
+                                     | eq_refl => pf end)) in (_ = T0')
+                  return (T0' -> Set) with
+                  | eq_refl => 
+                 fun t => match t with
+                             | RC1 => bool
+                             | RC2 => nat
+                             end 
+                end               
+  end) T0 eq_refl _).              
+  destruct T.
+  intros.
+  simpl in x2.
+  symmetry in x2.
+  auto. 
+Qed.  
+
+(*
+Definition map_Tag' (t: Tag) : Set :=
+  match t with
+  | TC => Rep
+  end.
+
+Definition map_Rep1 (T: Tag) (T0: Set) (pf: T0 = map_Tag' T) :
+  T0 -> Set.
+  refine
+  ((match T with
+   | TC => fun T0' pf' => match (pf' T0' pf) in (_ = T0')
+                  return (T0' -> Set) with
+                  | eq_refl => 
+                 fun t => match t with
+                             | RC1 => bool
+                             | RC2 => nat
+                             end 
+                end               
+    end) T0 _).
+  destruct T.
+  simpl in pf.
+  intros.
+  simpl in x1.
+(* no good *)
+*)
+
+Definition map_Rep (T: Tag) (T0: Set) (pf: T0 = map_Tag T) :
+   T0 -> Set :=
+  (match T with
+   | TC => fun T0' pf' => match (pf' T0' pf) in (_ = T0')
+                  return (T0' -> Set) with
+                  | eq_refl => 
+                 fun t => match t with
+                             | RC1 => bool
+                             | RC2 => nat
+                             end 
+                end               
+  end) T0 (mt_simpl2 T).              
+
+
+
+
+Definition map_Rep (T: Tag) (T0: Set) (pf: T0 = map_Tag T) :
+   T0 -> Set :=
+  (match T with
+   | TC => (match (mt_simpl2 T T0 pf) in (_ = T0)
+                  return (forall T1, T1 = map_Tag T -> T1 -> Set) with
+                  | eq_refl => 
+                 fun T0' =>
+                 fun pf' => 
+                 fun t => match t with
+                             | RC1 => bool
+                             | RC2 => nat
+                             end 
+                end)               
+  end) T0 pf.              
+
+
+
+(********************************************************************)
+
+Variant Tag : Type := TC.
+Variant Rep : Type := RC1 | RC2.
+Definition map_Tag (t: Tag) : Type :=
+  match t with
+  | TC => Rep
+  end.              
+Variant Rep'' (T: Type) : Type := RC1'' | RC2'' (t: T).
+
+Definition mt_simpl1 (T: Tag) (T0: Type) (pf: T0 = map_Tag T) :
+    T0 = Rep.
+  destruct T; auto.
+Qed.
+
+Definition mt_simpl2 (T: Tag) (T0: Type) (pf: map_Tag T = T0) :
+  T0 = Rep.
+  destruct T; auto.
+Qed.  
+
+(* Problematic (does not compile with T0: Type *)
+Definition mt_simpl0 (T: Tag) (T0: Set) (pf: map_Tag T = T0) :
+  Rep = T0.
+  destruct T; auto.
+Admitted.
+
+Variant Tag' : Set := TC'.
+Variant Rep' : Set := RC1' | RC2'.
+Definition map_Tag' (t: Tag') : Set :=
+  match t with
+  | TC' => Rep'
+  end.              
+
+Definition mt_simpl3 (T: Tag') (T0: Set) (pf: map_Tag' T = T0) :
+  Rep' = T0.
+  destruct T; auto.
+Qed.  
+
+
+Definition mt_simpl4 (T: Tag) (T0: Type) (pf: T0 = Rep) : True.
+  auto.
+Qed.  
+  
+Definition mt_simpl5 (T: Tag) (T0: Set) (pf: T0 = Rep) : 
+  Rep = T0.
+  destruct T.
+  simpl in pf.
+  symmetry in pf.
+  auto.
+Qed.
+
+(*****************************************************************)
+
+
+
+
+
+Variant Tag : Type := SST_tag.
+Variant SST_fd : Type := SST_f1 | SST_f2.
+Definition map_Tag (t: Tag) : Type :=
+  match t with
+  | SST_tag => SST_fd
+  end.              
+Definition map_SST_fd (t: SST_fd) : Type :=
+  match t with
+  | SST_f1 => bool
+  | SST_f2 => nat
+  end.             
+
+Definition eq_FD (T: Tag) (T0: Type) (pf: T0 = map_Tag T) :
+    T0 = SST_fd.
+  destruct T.
+  simpl in pf.
+  symmetry.
+  symmetry in pf.
+  auto.
+Defined.  
+
+Check eq_refl.
+
+Definition eq_FD'' (T: Tag) (T0: Type) (pf: T0 = map_Tag T) :
+    match pf with eq_refl => SST_fd = T0 end.
+  destruct T.
+  simpl in pf.
+  auto.
+Show Proof.  
+  exact pf.
+Defined.  
+
+
+Definition map_FD' (T: Tag) (T0: Type) (pf: map_Tag T = T0) :
+   T0 -> Set :=
+  (match T with
+  | SST_tag => (match (eq_FD T T0 pf) in (_ = T0) with
+                  | eq_refl => 
+                 fun T0' =>
+                 fun pf' => 
+                 fun t => match t with
+                             | SST_f1 => bool
+                             | SST_f2 => nat
+                             end 
+                end)               
+  end) T0 pf.              
+
+
+
+Definition map_FD' (T: Tag) (T0: Type) (pf: T0 = map_Tag T) :
+   T0 -> Set :=
+  (match T with
+  | SST_tag => (fun T0' =>
+                 fun pf' => 
+                   match (eq_FD T T0' pf') in (_ = SST_fd)
+                         return (T0' -> Set) with
+               | eq_refl => (fun t => match t with
+                             | SST_f1 => bool
+                             | SST_f2 => nat
+                             end) 
+                end)               
+  end) T0 pf.              
+
+
+Definition map_FD' (T: Tag) (T0: Type) (pf: T0 = map_Tag T) :
+   T0 -> Set :=
+  (match T as T2 return (forall T0':Type, T0' = map_Tag T2 -> T0' -> Set) with
+  | SST_tag => (fun T' =>
+                 fun pf' => 
+                  match pf' in (_ = T1) return (T1 -> Set) with
+               | eq_refl => (fun t => match t with
+                             | SST_f1 => bool
+                             | SST_f2 => nat
+                             end) 
+                end)               
+  end) T0 pf.              
+
+
+
+
+(********************************************************************)
 
 Variant cluster_id := LId (x: nat).
 Variant affinity_id := AId (x: nat).
@@ -1069,46 +1318,213 @@ Definition ppp : FD := FD2 (ST_f2 (SU_f1 true)).
 
 (*********************************************************************)
 
-Variant Tag : Type := SST_tag | MMD_tag.
-
-Variant SST_fd : Type := SST_f1 | SST_f2.
-
-Variant MMD_fd : Type := MMD_f1 | MMD_f2.
-
+Inductive Tag : Type := SST_tag.
+Inductive SST_fd : Type := SST_f1 | SST_f2.
 Definition map_Tag (t: Tag) : Type :=
   match t with
   | SST_tag => SST_fd
-  | MMD_tag => MMD_fd
   end.              
-
 Definition map_SST_fd (t: SST_fd) : Type :=
   match t with
   | SST_f1 => bool
   | SST_f2 => nat
   end.             
 
+Definition eq_FD (T: Tag) (T0: Type) (pf: T0 = map_Tag T) :
+    T0 = SST_fd.
+  destruct T.
+  simpl in pf.
+  auto.
+Defined.  
+
+Inductive SST_fd : Type := SST_f1 | SST_f2.
+
+Definition eq_FD'' (T: Tag) (T0: Set) (pf: map_Tag T = T0) :
+    SST_fd = T0.
+  destruct T.
+  simpl in pf.
+  auto.
+  exact pf.
+Defined.  
+
+
+Definition map_FD' (T: Tag) (T0: Type) (pf: map_Tag T = T0) :
+   T0 -> Set :=
+  (match T with
+  | SST_tag => (match (eq_FD T T0 pf) in (_ = T0) with
+                  | eq_refl => 
+                 fun T0' =>
+                 fun pf' => 
+                 fun t => match t with
+                             | SST_f1 => bool
+                             | SST_f2 => nat
+                             end 
+                end)               
+  end) T0 pf.              
+
+
+
+Definition map_FD' (T: Tag) (T0: Type) (pf: T0 = map_Tag T) :
+   T0 -> Set :=
+  (match T with
+  | SST_tag => (fun T0' =>
+                 fun pf' => 
+                   match (eq_FD T T0' pf') in (_ = SST_fd)
+                         return (T0' -> Set) with
+               | eq_refl => (fun t => match t with
+                             | SST_f1 => bool
+                             | SST_f2 => nat
+                             end) 
+                end)               
+  end) T0 pf.              
+
+
+Definition map_FD' (T: Tag) (T0: Type) (pf: T0 = map_Tag T) :
+   T0 -> Set :=
+  (match T as T2 return (forall T0':Type, T0' = map_Tag T2 -> T0' -> Set) with
+  | SST_tag => (fun T' =>
+                 fun pf' => 
+                  match pf' in (_ = T1) return (T1 -> Set) with
+               | eq_refl => (fun t => match t with
+                             | SST_f1 => bool
+                             | SST_f2 => nat
+                             end) 
+                end)               
+  end) T0 pf.              
+
+
+
+(*********************************************************************)
+
+Variant Tag : Type := SST_tag | MMD_tag.
+Variant SST_fd : Type := SST_f1 | SST_f2.
+Variant MMD_fd : Type := MMD_f1 | MMD_f2.
+Definition map_Tag (t: Tag) : Type :=
+  match t with
+  | SST_tag => SST_fd
+  | MMD_tag => MMD_fd
+  end.              
+Definition map_SST_fd (t: SST_fd) : Type :=
+  match t with
+  | SST_f1 => bool
+  | SST_f2 => nat
+  end.             
 Definition map_MMD_fd (t: MMD_fd) : Type :=
   match t with
   | MMD_f1 => bool
   | MMD_f2 => nat
   end.             
-
 Definition map_FD (T: Tag) : map_Tag T -> Type :=
   match T with
   | SST_tag => map_SST_fd
   | MMD_tag => map_MMD_fd
   end.              
-  
+
+Definition map_FD' (T0: Type) (T: Tag) (pf: map_Tag T = T0) :
+   map_Tag T -> option Set :=
+  (match T with
+  | SST_tag => (fun T' =>
+                 fun pf' => (fun t => 
+                  match pf' in (_ = T1) return (option Set) with
+               | eq_refl => (match t with
+                             | SST_f1 => Some bool
+                             | SST_f2 => Some nat
+                             end) 
+                end))               
+  | MMD_tag => fun _ _ _ => None                       
+  end) T pf.              
+
+
+
+Definition map_FD' (T0: Type) (T: Tag) (pf: T0 = map_Tag T) :
+  T0 -> Type :=
+  match T with
+  | SST_tag => (fun T' =>
+                 fun pf' => 
+                  match pf' in (_ = T1) return (T1 -> Type) with
+               | eq_refl => fun t => (match t with
+                                     | SST_f1 => fun x => bool
+                                     | SST_f2 => fun x => list nat
+                                     end) t
+                end)               
+  | MMD_tag => (fun T' =>
+                 fun pf' =>
+                  match pf' in (_ = T1) return (T1 -> Type) with
+               | eq_refl => fun t => (match t with
+                                     | MMD_f1 => fun x => bool
+                                     | MMD_f2 => fun x => nat
+                                     end) t
+               end)                          
+  end T pf.              
+
+
+
+
+Definition map_FD' (T: Tag) (T0: Type) (pf: T0 = map_Tag T) :
+  T0 -> Type :=
+  match T with
+  | SST_tag => match pf in (_ = T1) return (T1 -> Type) with
+               | eq_refl => fun (t: SST_fd) => match t with
+                                     | SST_f1 => bool
+                                     | SST_f2 => list nat
+                                     end
+                        end               
+  | MMD_tag => match pf in (_ = T1) return (T1 -> Type) with
+               | eq_refl => fun t => match t with
+                                     | MMD_f1 => bool
+                                     | MMD_f2 => nat
+                                     end
+               end                        
+  end.              
+
+
+
+Definition map_FD' (T: Tag) (T0: Type) (pf: T0 = map_Tag T) :
+  T0 -> Type :=
+  match T with
+  | SST_tag => match pf in (_ = T1) return (T1 -> Type) with
+               | eq_refl => fun t => match t with
+                                     | SST_f1 => bool
+                                     | SST_f2 => list nat
+                                     end
+               end               
+  | MMD_tag => match pf in (_ = T1) return (T1 -> Type) with
+               | eq_refl => fun t => match t with
+                                     | MMD_f1 => bool
+                                     | MMD_f2 => nat
+                                     end
+               end                        
+  end.              
+
 Variant RField (T: Tag) (t: map_Tag T) (t0: map_FD T t) : Type :=
   RF.
 
-Definition map_FD' (T: RTag) (t: map_Tag T) : Type :=
+
+Definition map_FD' (T: Tag) (t: map_Tag T) : Type :=
+  match T with
+  | SST_tag =>
+    (fun (pf: map_Tag T = SST_fd) =>
+       match pf in (_ = SST_fd) return Type with
+              | eq_refl => match t with
+                           | SST_f1 => bool
+                           | SST_f2 => list nat
+                           end
+              end) eq_refl                
+  | MMD_tag => match t with
+              | MMD_f1 => bool
+              | MMD_f2 => nat
+              end             
+  end.              
+
+
+
+Definition map_FD' (T: Tag) (t: map_Tag T) : Type :=
   match T with
   | SST_tag => match t with
                | SST_f1 => bool
                | SST_f2 => list nat
                end               
-  | MD_tag => match t with
+  | MMD_tag => match t with
               | MMD_f1 => bool
               | MMD_f2 => nat
               end             
