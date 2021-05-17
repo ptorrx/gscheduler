@@ -61,6 +61,105 @@ Definition map_Rep (T: Tag) (T0: Type) (pf: T0 = map_Tag T) :
   auto. 
 Qed.  
 
+Definition map_Rep1 (T: Tag) (T0: Type) (pf: T0 = map_Tag T) :
+  T0 -> Set.
+  refine
+  ((match T with
+   | TC => (fun T0' pf2 pf' => match (pf' T0'
+                                     (match pf2 in (_ = T0')
+                                            return (T0' = map_Tag T) with
+                                     | eq_refl => pf end)) in (_ = T0')
+                  return (T0' -> Set) with
+                  | eq_refl => 
+                 fun t => match t with
+                             | RC1 => bool
+                             | RC2 => nat
+                             end 
+                end) T0 eq_refl              
+  end) _).              
+  destruct T.
+  intros.
+  simpl in x0.
+  symmetry in x0.
+  auto. 
+Qed.  
+
+Definition map_Rep2 (T: Tag) (T0: Type) (pf: T0 = map_Tag T) :
+  T0 -> Set.
+  refine
+  ((match T with
+   | TC => (fun pf' => match (pf' T0 pf) in (_ = T0)
+                  return (T0 -> Set) with
+                  | eq_refl => 
+                 fun t => match t with
+                             | RC1 => bool
+                             | RC2 => nat
+                             end 
+                end)            
+  end) _).              
+  destruct T.
+  intros.
+  simpl in x0.
+  symmetry in x0.
+  auto. 
+Qed.  
+
+Definition map_Rep3 (T: Tag) (T0: Type) (pf: T0 = map_Tag T) :
+  T0 -> Set.
+  refine
+  ((match T with
+   | TC => (fun pf' => match pf' in (_ = T0)
+                  return (T0 -> Set) with
+                  | eq_refl => 
+                 fun t => match t with
+                             | RC1 => bool
+                             | RC2 => nat
+                             end 
+                end)            
+  end) _).              
+  destruct T.
+  simpl in pf.
+  symmetry in pf.
+  auto. 
+Qed.  
+
+Definition map_Rep4 (T: Tag) (T0: Type) (pf: T0 = map_Tag T) :
+  T0 -> Set.
+  refine
+  (match T with
+   | TC => match _ in (_ = T0)
+                  return (T0 -> Set) with
+                  | eq_refl => 
+                 fun t => match t with
+                             | RC1 => bool
+                             | RC2 => nat
+                             end 
+                end            
+  end).              
+  destruct T.
+  simpl in pf.
+  symmetry in pf.
+  auto. 
+Qed.  
+
+Definition map_Rep5 (T: Tag) (T0: Type) (pf: map_Tag T = T0) :
+  T0 -> Set.
+  refine
+  (match T with
+   | TC => match _ in (_ = T0)
+                  return (T0 -> Set) with
+                  | eq_refl => 
+                 fun t => match t with
+                             | RC1 => bool
+                             | RC2 => nat
+                             end 
+                end            
+  end).              
+  destruct T.
+  simpl in pf.
+  auto. 
+Qed.  
+
 (*
 Definition map_Tag' (t: Tag) : Set :=
   match t with
@@ -86,6 +185,144 @@ Definition map_Rep1 (T: Tag) (T0: Set) (pf: T0 = map_Tag' T) :
   simpl in x1.
 (* no good *)
 *)
+
+
+Variant TagT : Type := TC1 | TC2.
+Variant RepA : Type := AC1 | AC2.
+Variant RepB : Type := BC1 | BC2. 
+Definition map_TagT (t: TagT) : Type :=
+  match t with
+  | TC1 => RepA
+  | TC2 => RepB           
+  end.
+Definition tag_map1 (T: TagT) (pf1: T = TC1)
+           (T0: Type) (pf2: T0 = map_TagT T) :
+    T0 = RepA.
+  destruct T; auto.
+  inversion pf1; subst.
+Qed.
+Definition tag_map2 (T: TagT) (pf1: T = TC2)
+           (T0: Type) (pf2: T0 = map_TagT T) :
+    T0 = RepB.
+  destruct T; auto.
+  inversion pf1; subst.
+Qed.
+
+(** GOOD *)
+Definition map_RepT1 (T: TagT) (T0: Type) (pf: map_TagT T = T0) :
+  T0 -> Set.
+  refine
+  (match T as T2 return (map_TagT T2 = T0 -> T0 -> Set) with
+   | TC1 => (fun pf' => match pf' in (_ = T0)
+                  return (T0 -> Set) with
+                  | eq_refl => 
+(*     match _ in (_ = T0)
+                  return (T0 -> Set) with
+                  | eq_refl =>  *)
+                 fun t => match t with
+                             | AC1 => bool
+                             | AC2 => nat
+                             end 
+            end)
+   | TC2 => (fun pf' => match pf' in (_ = T0)
+                  return (T0 -> Set) with
+                  | eq_refl => 
+(*     match _ in (_ = T0)
+                  return (T0 -> Set) with
+                  | eq_refl => *)
+                 fun t => match t with
+                             | BC1 => bool
+                             | BC2 => nat
+                             end 
+            end)
+  end _).              
+  destruct T.
+  simpl in pf.
+  simpl.
+  auto.
+  simpl in pf.
+  simpl.
+  auto.
+Qed.  
+
+
+(*********************************************************************)
+
+
+Definition map_rep (T: TagT) (T0: Type) (pf: T0 = map_TagT T) :
+  T0 -> Set :=
+  ((match T as T2 return (forall T0', (T0' = T0') -> (T0' = map_TagT T2) -> T0' -> Type) with
+   | TC1 => fun T0' pf2 pf' => match (pf' T0'
+                                     (match pf2 in (_ = T0')
+                                            return (T0' = map_TagT T) with
+                                     | eq_refl => pf end)) in (_ = T0')
+                  return (T0' -> Set) with
+                  | eq_refl => 
+                 fun t => match t with
+                             | AC1 => bool
+                             | AC2 => nat
+                             end 
+                               end
+   | TC2 => fun T0' pf2 pf' => match (pf' T0'
+                                     (match pf2 in (_ = T0')
+                                            return (T0' = map_TagT T) with
+                                     | eq_refl => pf end)) in (_ = T0')
+                  return (T0' -> Set) with
+                  | eq_refl => 
+                 fun t => match t with
+                             | BC1 => bool
+                             | BC2 => nat
+                             end 
+                               end                                 
+    end) _ _ _).              
+  destruct T.
+  intros.
+  simpl in x2.
+  symmetry in x2.
+  auto. 
+Qed.  
+
+
+
+Definition map_rep (T: TagT) (T0: Type) (pf: T0 = map_TagT T) :
+  T0 -> Set.
+  refine
+  ((match T with
+   | TC1 => fun T0' pf2 pf' => match (pf' T0'
+                                     (match pf2 in (_ = T0')
+                                            return (T0' = map_TagT T) with
+                                     | eq_refl => pf end)) in (_ = T0')
+                  return (T0' -> Set) with
+                  | eq_refl => 
+                 fun t => match t with
+                             | AC1 => bool
+                             | AC2 => nat
+                             end 
+                               end
+   | TC2 => fun T0' pf2 pf' => match (pf' T0'
+                                     (match pf2 in (_ = T0')
+                                            return (T0' = map_TagT T) with
+                                     | eq_refl => pf end)) in (_ = T0')
+                  return (T0' -> Set) with
+                  | eq_refl => 
+                 fun t => match t with
+                             | BC1 => bool
+                             | BC2 => nat
+                             end 
+                               end                                 
+    end) _ _ _).              
+  destruct T.
+  intros.
+  simpl in x2.
+  symmetry in x2.
+  auto. 
+Qed.  
+
+
+
+
+
+(************************************************************************)
 
 Definition map_Rep (T: Tag) (T0: Set) (pf: T0 = map_Tag T) :
    T0 -> Set :=
