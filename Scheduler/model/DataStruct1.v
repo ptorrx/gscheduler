@@ -16,6 +16,32 @@ Require Import ArrivalData.
 
 Import ListNotations.
 
+(************************************************************)
+(** interesting example from Coq mailing list. notice the Lia import
+*)
+
+Require Import List Arith Lia.
+
+Theorem neq_nil_cons (A:Type) (x:A)(y:list A)(z:list A)(p:cons x y = z):
+  not (z=nil).
+Proof. now subst. Qed.
+
+Fixpoint proof1 (A:Type)(l:list A) : 2 <= length l -> tail l <> nil.
+Proof.
+  refine( match l with 
+    | x :: (y :: s) as ys => fun _ => neq_nil_cons A y s ys _
+    | _ => _
+  end).
+  1,2: now simpl; lia. (* here are the other cases nil and _::nil *)
+  reflexivity. (* here is the place of H0 *)
+Qed.
+
+(*****************************************************************)
+(*****************************************************************)
+
+(** Mapping datatypes to types ******************************)
+(** basic problem with one constructor and various solutions *)
+
 Variant Tag : Type := TC.
 Variant Rep : Type := RC1 | RC2.
 Definition map_Tag (t: Tag) : Type :=
@@ -186,6 +212,7 @@ Definition map_Rep1 (T: Tag) (T0: Set) (pf: T0 = map_Tag' T) :
 (* no good *)
 *)
 
+(***** non-trivial example with two constructors **********************)
 
 Variant TagT : Type := TC1 | TC2.
 Variant RepA : Type := AC1 | AC2.
@@ -245,7 +272,7 @@ Definition map_RepT1 (T: TagT) (T0: Type) (pf: map_TagT T = T0) :
   auto.
 Qed.  
 
-
+(************* The rest is just to show failed attempts **************)
 (*********************************************************************)
 
 
