@@ -1503,7 +1503,7 @@ Variant ClusT := L_cluster | L_active | L_budget.
 (* 3 task, 4 job *)
 Variant CoreT := C_cluster | C_task | C_job | C_service | C_speed. 
 
-Variant ResT := res_1 | res_2 | res_3. 
+Variant ResT := R_resource | R_locked | R_hist. 
 
 Variant TaskT := T_task | T_affinities | T_priority | T_budget.
 
@@ -1521,29 +1521,32 @@ Variant JobT := job_1 | job_2 | job_3 | job_4 | job_5.
 Variant StateT := state_t | state_j | state_c | state_l
                   | state_r | state_tm.
 
-Inductive GField (TT ID FT: Type) (c: TT) : Type :=
+Inductive GField (TT FT: Type) (c: TT) : Type :=
   FLD (x: FT).
 
+Definition EField (TT ID FT: Type) (c: TT) : Type := 
+  GField TT (Env ID FT) c. 
+
 Definition ClusField (T: Type) (t: ClusT) :=
-  GField ClusT clus_id (Env clus_id T) t.
+  EField ClusT clus_id (Env clus_id T) t.
 
 Definition CoreField (T: Type) (t: CoreT) :=
-  GField CoreT core_id (Env core_id T) t.
+  EField CoreT core_id (Env core_id T) t.
 
 Definition ResField (T: Type) (t: ResT) :=
-  GField ResT res_id (Env res_id T) t.
+  EField ResT res_id (Env res_id T) t.
 
 Definition TaskField (T: Type) (t: TaskT) :=
-  GField TaskT task_id (Env task_id T) t.
+  EField TaskT task_id (Env task_id T) t.
 
 Definition LockField (T: Type) (t: LockT) :=
-  GField LockT job_id (Env job_id T) t.
+  EField LockT job_id (Env job_id T) t.
 
 Definition SchedField (T: Type) (t: SchedT) :=
-  GField SchedT job_id (Env job_id T) t.
+  EField SchedT job_id (Env job_id T) t.
 
 Definition TimeField (T: Type) (t: TimeT) :=
-  GField TimeT job_id (Env job_id T) t.
+  EField TimeT job_id (Env job_id T) t.
 
 Record Lock_envs := LK_envs {
   lock_reqs : LockField (option ReqInfo) LK_reqs ;
@@ -1573,22 +1576,32 @@ Record Task_envs := T_envs {
   tenv_budget : TaskField (clus_id -> option duration) T_budget
 }.                        
 
-Record Clus_envs := CL_envs {
+Record Clus_envs := L_envs {
   lenv_cluster : ClusField Cluster L_cluster ;
   lenv_active : ClusField (list task_id) L_active ;
   lenv_budget : ClusField (option duration) L_budget 
 }.                        
 
-Record Core_envs := T_envs {
-  cenv_task : CoreField Task T_task ;
-  cenv_affinities : CoreField (list aff_id) T_affinities ;
-  cenv_priority : CoreField (clus_id -> option nat) T_priority ; 
-  cenv_budget : CoreField (clus_id -> option duration) T_budget
+Record Core_envs := C_envs {
+  cenv_cluster : CoreField clus_id C_cluster ;
+  cenv_task : CoreField (option task_id) C_task ;
+  cenv_job : CoreField (option job_id) C_job ; 
+  cenv_service : CoreField duration C_service ;  
+  cenv_speed : CoreField nat C_speed
+}.
+
+Record Res_envs := R_envs {
+  renv_resource : ResField Resource R_resource ;
+  renv_locked : ResField (list (job_id * time)) R_locked ;
+  renv_hist : ResField (list (NotMs * duration)) R_hist 
 }.                        
 
+Record Job_envs := J_envs {
+  
+}.
 
 
-
+(*
 Record Sched_envs := L_envs {
   lock_task : LockField L_lock_reqs (option ReqInfo) ;
   lock_affinities : LockField L_held_locks (list res_id * time);
@@ -1621,7 +1634,7 @@ Record Task_envs := T_envs {
   tenv_priority : TaskField T_priority (clus_id -> option nat); 
   tenv_budget : TaskField T_budget (clus_id -> option duration) 
 }.                        
-
+*)
 
 (** SCHEDULER STATE *)
 (* scheduler state type; updated at scheduler activation time *)
