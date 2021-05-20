@@ -1498,19 +1498,20 @@ Variant LPPS := PSNil | NP (b: bool)
                 | PSBoost (b: bool) | PSInherit (b: bool).
 *)
 
-Variant ClusterT := cluster_1 | cluster_2 | cluster_3.
+Variant ClusT := clus_1 | cluster_2 | cluster_3.
 
 (* 3 task, 4 job *)
 Variant CoreT := core_1 | core_2 | core_3 | core_4 | core_5. 
 
 Variant ResT := res_1 | res_2 | res_3. 
 
-Variant TaskT := task_1 | task_2 | task_3 | task_4.
+Variant TaskT := T_task | T_affinities | T_priority | T_budget.
 
 (* concurrently blocked can be computed *)
-Variant LockT := lock_1 | lock_2 | lock_3. 
+Variant LockT := L_reqs | L_held | L_concur | L_req_hist. 
 
-Variant SchedT := sched_1 | sched_2 | sched_3 | sched_4 | sched_5.
+Variant SchedT := SJ_core | SJ_affinity | SJ_cluster
+                  | SJ_priority | SJ_budget.
 
 Variant TimeT := time_1 | time_2 | time_3.
 
@@ -1520,7 +1521,219 @@ Variant JobT := job_1 | job_2 | job_3 | job_4 | job_5.
 Variant StateT := state_t | state_j | state_c | state_l
                   | state_r | state_tm.
 
+Inductive GField (TT: Type) (c: TT) (ID FT: Type) : Type :=
+  FLD (x: FT).
 
+Definition ClusField (t: ClusT) (T: Type) :=
+  GField ClusT t clus_id (Env clus_id T).
+
+Definition CoreField (t: CoreT) (T: Type) :=
+  GField CoreT t core_id (Env core_id T).
+
+Definition ResField (t: ResT) (T: Type) :=
+  GField ResT t res_id (Env res_id T).
+
+Definition TaskField (t: TaskT) (T: Type) :=
+  GField TaskT t task_id (Env task_id T).
+
+Definition LockField (t: LockT) (T: Type) :=
+  GField LockT t job_id (Env job_id T).
+
+Definition SchedField (t: SchedT) (T: Type) :=
+  GField SchedT t job_id (Env job_id T).
+
+Definition TimeField (t: TimeT) (T: Type) :=
+  GField TimeT t job_id (Env job_id T).
+
+Record Lock_envs := L_envs {
+  lock_reqs : LockField L_reqs (option ReqInfo) ;
+  lock_held : LockField L_held (list res_id * time);
+  lock_concur : LockField L_concur (list job_id); 
+  lock_req_hist : LockField L_req_hist (list ReqInfo) 
+}.                        
+
+Record Sched_envs := S_envs {
+  sched_core : SchedField SJ_core (option core_id) ;
+  sched_affinity : SchedField SJ_affinity (aff_id);
+  sched_cluster : SchedField SJ_cluster (clus_id); 
+  sched_priority : SchedField SJ_priority (option nat);
+  sched_budget : SchedField SJ_budget (option duration)           
+}.                        
+
+Record Task_envs := T_envs {
+  tenv_task : TaskField T_task Task ;
+  tenv_affinities : TaskField T_affinities (list aff_id);
+  tenv_priority : TaskField T_priority (clus_id -> option nat); 
+  tenv_budget : TaskField T_budget (clus_id -> option duration) 
+}.                        
+
+
+
+
+Record Sched_envs := L_envs {
+  lock_task : LockField L_lock_reqs (option ReqInfo) ;
+  lock_affinities : LockField L_held_locks (list res_id * time);
+  lock_priority : LockField L_concur_jobs (list job_id); 
+  lock_budget : LockField L_req_hist (list ReqInfo) 
+}.                        
+
+
+
+Record Job_envs := T_envs {
+  jenv_task : TaskField T_task Task ;
+  jenv_affinities : TaskField T_affinities (list aff_id);
+  jenv_priority : TaskField T_priority (clus_id -> option nat); 
+  jenv_budget : TaskField T_budget (clus_id -> option duration) 
+}.                        
+
+
+
+Record Task_envs := T_envs {
+  tenv_task : TaskField T_task Task ;
+  tenv_affinities : TaskField T_affinities (list aff_id);
+  tenv_priority : TaskField T_priority (clus_id -> option nat); 
+  tenv_budget : TaskField T_budget (clus_id -> option duration) 
+}.                        
+
+
+Record Task_envs := T_envs {
+  tenv_task : TaskField T_task Task ;
+  tenv_affinities : TaskField T_affinities (list aff_id);
+  tenv_priority : TaskField T_priority (clus_id -> option nat); 
+  tenv_budget : TaskField T_budget (clus_id -> option duration) 
+}.                        
+
+
+(** SCHEDULER STATE *)
+(* scheduler state type; updated at scheduler activation time *)
+Record SchedState (model : Model) : Type := SST {
+(* 1: task environment *)                                
+  task_env : TEnv ; 
+
+(* 2: job environment *)  
+  job_env : JEnv ;
+  
+(* 3: core environment *)                                
+  core_env : CEnv ; 
+
+(* 4: resource environment *)  
+  res_env : REnv ;
+
+(* 5: cluster environment *)  
+  cluster_env : LEnv ;
+
+(* 6: time module *)
+  time_mod : TimeMod ;   
+
+(* 7: model *)
+(*  model : Model ;   *)
+  
+(* DERIVED *)
+  SchedTime := tmm_SchedTime time_mod ;
+
+  LastSlice := tmm_LastSlice time_mod ;
+
+  NextActBound := tmm_NextActBound time_mod ; 
+  
+  exec_tasks : core_id -> option task_id := mk_exec_tasks core_env ;
+  
+  currently_executing : cex_type := mk_cur_executing core_env ;
+
+  locking_map : lckm_type := mk_locking_map res_env ;
+    
+  task_pspec : TPSpec := model_task_pol model ;   
+
+  job_pspec : JPSpec := model_job_pol model ;
+
+  act_pspec : ActPol := model_activation_pol model ;
+  
+  mcores : list core_id := model_cores model ;
+
+  mclusters : list cluster_id := model_clusters model ;
+
+  mtasks : list task_id := model_tasks model ;
+
+  mresources : list res_id := model_resources model ;
+
+  maffinities : list affinity_id := model_affinities model ;
+  
+  mcore2affinity : core_id -> affinity_id := model_core2affinity model ;
+
+  maffinity2cluster : affinity_id -> cluster_id :=
+    model_affinity2cluster model ;
+
+  mcore2cluster : core_id -> cluster_id :=
+    model_core2cluster model ;
+
+  preemptive_sections : list (job_id * (list (time * time))) :=
+    mapE preemptive_secs job_env ;
+ 
+(* full environment *)  
+  full_env : FEnv := mkFEnv task_env job_env ;
+
+(* TDMA or FP task priority *)  
+  state_task_priority : task_id -> core_id -> option nat :=
+    mk_state_task_priority task_pspec ;
+
+  job_ids : list job_id := nodupN (map fst job_env) ;
+
+  prev_time : time := SchedTime - LastSlice ;
+}.
+
+
+(** ABSTRACT SYSTEM STATE *)
+(* updated at each time unit *)
+Record ModelData : Type := MD {
+  (* 1: arriving jobs *)
+  job_arrivals : arvs_type ;
+
+  (* 2: arriving lock events *)
+  res_int_arrivals : larvs_type ;
+
+  (* 3: activation events *)
+  act_arrivals : acts_type ;
+  }.
+
+(*
+Record ActivationMod (MM: Model) : Type := AM {
+  (* 1: point in time realtive to the slice start *)
+  ASliceTime : duration ; 
+
+  (* 2: next activation *)
+  ANextAct : duration                          
+  }.                                             
+*)
+
+(** ABSTRACT SYSTEM STATE *)
+(* updated at each time unit *)
+Record ModelFrame (MM: Model) : Type := MF {
+  (* 1: system time *)                                         
+  model_data : ModelData ; 
+
+  (* 2: scheduler state *)
+  sched_state : SchedState MM ;
+
+  (* 3: point in time realtive to the slice start *)
+  slice_time : duration ; 
+
+  (* computed *)
+  MNextActBound := NextActBound MM sched_state ;
+
+  NLastSlice := LastSlice MM sched_state ;
+
+(*
+  NextAct := ANextAct MM activation_mod ;
+
+  SliceTime := ASliceTime MM activation_mod ;
+*)  
+  LastSchedTime := SchedTime MM sched_state ;
+
+  NextSchedTime := SchedTime MM sched_state + MNextActBound ;
+
+  ModelTime := LastSchedTime + slice_time ;
+
+(*  is_start_frame : bool := eqb NextAct slice_time ;  *)
+  }.
 
 
 
