@@ -1527,6 +1527,182 @@ Inductive GField (TT FT: Type) (c: TT) : Type :=
 Definition EField (TT ID FT: Type) (c: TT) : Type := 
   GField TT (Env ID FT) c. 
 
+Definition updt_field (TT FT: Type) (f: FT -> FT) (c: TT)
+           (x: GField TT FT c) : GField TT FT c :=
+  match x with
+  | FLD _ _ _ y => FLD TT FT c (f y) end.  
+
+(*************************************************************)
+
+Inductive GField2 (TT FT: Type) : Type :=
+  FLD2 (x: FT) (c: TT).
+
+Definition EField2 (TT ID FT: Type) : Type := 
+  GField2 TT (Env ID FT). 
+
+Definition updt_field2 (TT FT: Type) (X: BDT TT) (f: FT -> FT) (c: TT)
+           (x: GField2 TT FT) : GField2 TT FT :=
+  match x with
+  | FLD2 _ _ y c0 => if (T_eqb c c0) then FLD2 TT FT (f y) c0 else x end.  
+
+(* equality here does not make sense. *)
+Definition updt_field3 (TT FT: Type) (f: FT -> FT) (c: TT)
+           (x: GField2 TT FT) : GField2 TT FT :=
+  match x with
+  | FLD2 _ _ y c0 => match (c = c0) with
+                     | eq_refl => FLD2 TT FT (f y) c0 end end.  
+
+(******************)
+
+Inductive GField4 (TT: Type) (F: TT -> Type) : Type :=
+  FLD4 (c: TT) (x: F c).
+
+Lemma updt_field4 (TT: Type) (X: BDT TT) (F: TT -> Type)
+           (tr: sigT (fun (c: TT) => F c -> F c)) 
+           (x: GField4 TT F) : GField4 TT F.
+  destruct tr.
+  destruct x.
+  destruct X.
+  specialize (T_eq_dec0 x0 c).
+  destruct T_eq_dec0.
+  Show Proof.
+  rewrite <- e in x.
+  exact (FLD4 _ _ x0 (f x)).
+  exact (FLD4 _ _ c x).
+  Show Proof.
+Defined.
+
+Definition updt_field4a (TT: Type) (X: BDT TT) (F: TT -> Type)
+           (tr: sigT (fun (c: TT) => F c -> F c)) 
+           (x: GField4 TT F) : GField4 TT F :=
+ let (x0, f) := tr in
+ match x with
+ | FLD4 _ _ c x1 =>
+         match (T_eq_dec _ c) with
+         | left e =>
+             let x2 := eq_rect_r (fun c0 : TT => F c0) x1 e in
+             FLD4 TT F x0 (f x2)
+         | right _ => FLD4 TT F c x1
+         end
+ end.
+  
+(******************)
+
+Inductive HField (R: Type) (TT: R -> Type)
+          (F: forall r, TT r -> Type) : Type :=
+    HFLD (r: R) (c: TT r) (x: F r c).
+
+Lemma updt_fieldH (R: Type) (X: BDT R) (TT: R -> Type)
+          (Y: forall r, BDT (TT r))
+          (F: forall r, TT r -> Type)
+           (tr: sigT (fun (r: R) => sigT (fun (c: TT r) => F r c -> F r c)))
+           (x: HField R TT F) : HField R TT F.
+  destruct tr.
+  destruct s.
+  destruct x.
+  destruct X.
+  specialize (T_eq_dec0 x0 r).
+  destruct T_eq_dec0.
+  - inversion e; subst.
+    specialize (Y r).
+    destruct Y.
+    specialize (T_eq_dec0 x1 c).
+    destruct T_eq_dec0.
+    + rewrite e in f.
+      exact (HFLD _ _ _ r c (f x)). 
+    + exact (HFLD _ _ _ r c x).
+  - exact (HFLD _ _ _ r c x).
+Show Proof.    
+Defined.
+
+Definition updt_fieldH1 (R: Type) (X: BDT R) (TT: R -> Type)
+          (Y: forall r, BDT (TT r))
+          (F: forall r, TT r -> Type)
+           (tr: sigT (fun (r: R) => sigT (fun (c: TT r) => F r c -> F r c)))
+           (x: HField R TT F) : HField R TT F :=
+let (x0, s) := tr in
+ let (x1, f) := s in
+ match x with
+ | HFLD _ _ _ r c x2 =>
+         match (T_eq_dec x0 r) with 
+         | left e =>
+             let X0 :=
+               match e in (_ = y) return (y = r -> HField R TT F) with
+               | Logic.eq_refl =>
+                   fun H : x0 = r =>
+                   (fun H0 : x0 = r =>
+                    let H1 : x0 = r := H0 in
+                    eq_rect_r (fun _ : R => HField R TT F)
+                      (eq_rect_r
+                         (fun x3 : R =>
+                          forall x4 : TT x3,
+                          (F x3 x4 -> F x3 x4) -> x3 = r -> HField R TT F)
+                         (fun (x3 : TT r) (f0 : F r x3 -> F r x3) (_ : r = r)
+                          =>
+                              match (@T_eq_dec (TT r) (Y r) x3 c) with   
+                              | left e0 =>
+                                  let f1 :=
+                                    eq_rect x3
+                                      (fun x4 : TT r => F r x4 -> F r x4) f0 c
+                                      e0 in
+                                  HFLD R TT F r c (f1 x2)
+                              | right _ => HFLD R TT F r c x2
+                              end) e x1 f H0) H1) H
+               end in
+             X0 Logic.eq_refl
+         | right _ => HFLD R TT F r c x2
+         end
+     end.
+  
+
+
+
+(*
+Definition updt_field3a (TT FT: Type) (f: FT -> FT) (c: TT)
+           (x: GField2 TT FT) : GField2 TT FT.
+refine(
+  match x with
+  | FLD2 _ _ y c0 => (fun (pf: c = c0) => match pf in (_ = c0) with
+                                          | eq_refl => FLD2 TT FT (f y) c0 end) _ end).
+exact Logic.eq_refl.
+
+Check eq_refl.
+Print Reflexive. 
+Print Logic.eq.
+
+  exact eq_refl.
+*)
+
+
+(*
+Lemma updt_field4b (TT: Type) (X: BDT TT) (F: TT -> Type)
+           (tr: sigT (fun (c: TT) => F c -> F c)) 
+           (x: GField3 TT F) : GField3 TT F.
+  destruct tr.
+  destruct x.
+  destruct X.
+  remember (T_eqb0 x0 c) as e.
+  destruct e.
+  destruct T_eq_dec0.
+  Show Proof.
+  rewrite <- e in x.
+  exact (FLD3 _ _ x0 (f x)).
+  exact (FLD3 _ _ c x).
+  Show Proof.
+Defined.
+
+
+Definition updt_field4 (TT: Type) (F: TT -> Type)
+           (tr: sigT (fun (c: TT) => F c -> F c)) 
+           (x: GField3 TT F) : GField3 TT F :=
+  match (x, tr) return (_ = _ -> GField3 TT F) with
+  | (FLD3 _ _ c0 y, existT _ c f) =>
+    (fun (pf: c0 = c) => match pf with
+                     | eq_refl => FLD3 TT F c0 (f y) end) end eq_refl.  
+ *)
+                 
+(*************************************************************)
+
 Definition ClusField (T: Type) (t: ClusT) :=
   EField ClusT clus_id (Env clus_id T) t.
 
