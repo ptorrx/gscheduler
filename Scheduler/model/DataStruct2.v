@@ -1516,10 +1516,104 @@ Variant SchedT := SJ_core | SJ_affinity | SJ_cluster
 Variant TimeT := TM_last | TM_budget | TM_service.
 
 (* job and sync_arrival packed together; td_info not needed *) 
-Variant JobT := job_1 | job_2 | job_3 | job_4 | job_5.
+Variant JobT := J_job | J_arrival | J_sched | J_lock | J_time | J_csec.
 
-Variant StateT := state_t | state_j | state_c | state_l
-                  | state_r | state_tm.
+Variant StateT := ST_t | ST_j | ST_c | ST_l
+                  | ST_r | ST_tm.
+
+(**************************************************************)
+
+Variant RTag := clusT | coreT | resT | taskT | lockT | schedT | timeT |
+                jobT | stateT.
+
+Variant FTag : RTag -> Type :=
+  L1_cluster : FTag clusT
+| L1_active  : FTag clusT
+| L1_budget  : FTag clusT
+| C1_cluster : FTag coreT
+| C1_task    : FTag coreT
+| C1_job     : FTag coreT
+| C1_service : FTag coreT
+| C1_speed   : FTag coreT
+| R1_resource : FTag resT
+| R1_locked   : FTag resT
+| R1_hist     : FTag resT
+| T1_task       : FTag taskT 
+| T1_affinities : FTag taskT 
+| T1_priority   : FTag taskT 
+| T1_budget     : FTag taskT 
+| LK1_reqs      : FTag lockT
+| LK1_held      : FTag lockT
+| LK1_concur    : FTag lockT
+| LK1_req_hist  : FTag lockT
+| SJ1_core      : FTag schedT
+| SJ1_affinity  : FTag schedT
+| SJ1_cluster   : FTag schedT
+| SJ1_priority  : FTag schedT
+| SJ1_budget    : FTag schedT
+| TM1_last      : FTag timeT  
+| TM1_budget    : FTag timeT 
+| TM1_service   : FTag timeT
+| J1_job       : FTag jobT 
+| J1_arrival   : FTag jobT 
+| J1_sched     : FTag jobT 
+| J1_lock      : FTag jobT 
+| J1_time      : FTag jobT 
+| J1_csec      : FTag jobT 
+| ST1_t   : FTag stateT 
+| ST1_j   : FTag stateT 
+| ST1_c   : FTag stateT 
+| ST1_l   : FTag stateT 
+| ST1_r   : FTag stateT 
+| ST1_tm  : FTag stateT.
+
+(*
+Definition FTag_map (r: RTag) (x: FTag r) : Type :=
+  match x with 
+    L1_cluster => bool
+  | L1_active  => nat                    
+  | L1_budget  : FTag clusT
+| C1_cluster : FTag coreT
+| C1_task    : FTag coreT
+| C1_job     : FTag coreT
+| C1_service : FTag coreT
+| C1_speed   : FTag coreT
+| R1_resource : FTag resT
+| R1_locked   : FTag resT
+| R1_hist     : FTag resT
+| T1_task       : FTag taskT 
+| T1_affinities : FTag taskT 
+| T1_priority   : FTag taskT 
+| T1_budget     : FTag taskT 
+| LK1_reqs      : FTag lockT
+| LK1_held      : FTag lockT
+| LK1_concur    : FTag lockT
+| LK1_req_hist  : FTag lockT
+| SJ1_core      : FTag schedT
+| SJ1_affinity  : FTag schedT
+| SJ1_cluster   : FTag schedT
+| SJ1_priority  : FTag schedT
+| SJ1_budget    : FTag schedT
+| TM1_last      : FTag timeT  
+| TM1_budget    : FTag timeT 
+| TM1_service   : FTag timeT
+| J1_job       : FTag jobT 
+| J1_arrival   : FTag jobT 
+| J1_sched     : FTag jobT 
+| J1_lock      : FTag jobT 
+| J1_time      : FTag jobT 
+| J1_csec      : FTag jobT 
+| ST1_t   : FTag stateT 
+| ST1_j   : FTag stateT 
+| ST1_c   : FTag stateT 
+| ST1_l   : FTag stateT 
+| ST1_r   : FTag stateT 
+| ST1_tm  : FTag stateT.
+                      
+*)
+
+
+(**************************************************************)
 
 Inductive GField (TT FT: Type) (c: TT) : Type :=
   FLD (x: FT).
@@ -1654,7 +1748,19 @@ let (x0, s) := tr in
          end
      end.
   
+Inductive PPP : Type -> Type :=
+   pp1 : PPP bool
+ | pp2 : PPP bool
+ | pp3 : PPP nat
+ | pp4 : PPP unit
+ | pp5 : PPP (list nat).
 
+Definition chechit (x: PPP bool) : nat :=
+  match x with
+  | pp1 => 1
+  | pp2 => 2
+  | _ => 3 end.           
+                                     
 
 
 (*
@@ -1773,7 +1879,7 @@ Record Res_envs := R_envs {
 }.                        
 
 Record Job_envs := J_envs {
-  
+  job:   
 }.
 
 
