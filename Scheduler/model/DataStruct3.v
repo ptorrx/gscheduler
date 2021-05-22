@@ -1200,6 +1200,16 @@ Record Job_info : Type := JFI {
   crs_sched_info : LPPS
 }.                     
 
+Record TimeMod : Type := TMM {
+(* 1: clock *)
+  tmm_SchedTime : instant ;
+
+(* 2: preceeding slice duration *)
+  tmm_LastSlice : duration ;
+
+(* 3: next activation *)
+  tmm_NextActBound : duration ;                         
+}.                             
 
 (***** MODEL POLICIES *************************************************)
 
@@ -1524,10 +1534,10 @@ Variant StateT := ST_t | ST_j | ST_c | ST_l
 (**************************************************************)
 
 Variant RTag : nat -> Type :=
-  clusT  : RTag 1
-| coreT  : RTag 1
-| resT   : RTag 1
-| taskT  : RTag 1
+  clusT  : RTag 0
+| coreT  : RTag 0
+| resT   : RTag 0
+| taskT  : RTag 0
 | lockT  : RTag 0
 | schedT : RTag 0
 | timeT  : RTag 0 
@@ -1535,6 +1545,21 @@ Variant RTag : nat -> Type :=
 | stateT : RTag 2.
 
 Variant FTag0 : RTag 0 -> Type :=
+  L0_cluster    : FTag0 clusT
+| L0_active     : FTag0 clusT
+| L0_budget     : FTag0 clusT 
+| C0_cluster    : FTag0 coreT 
+| C0_task       : FTag0 coreT 
+| C0_job        : FTag0 coreT 
+| C0_service    : FTag0 coreT 
+| C0_speed      : FTag0 coreT 
+| R0_resource   : FTag0 resT 
+| R0_locked     : FTag0 resT 
+| R0_hist       : FTag0 resT 
+| T0_task       : FTag0 taskT  
+| T0_affinities : FTag0 taskT  
+| T0_priority   : FTag0 taskT  
+| T0_budget     : FTag0 taskT  
 | LK0_reqs      : FTag0 lockT 
 | LK0_held      : FTag0 lockT 
 | LK0_concur    : FTag0 lockT 
@@ -1548,8 +1573,38 @@ Variant FTag0 : RTag 0 -> Type :=
 | TM0_budget    : FTag0 timeT  
 | TM0_service   : FTag0 timeT.
 
+Variant FTag1 : RTag 1 -> Type :=
+  J1_job       : FTag1 jobT  
+| J1_sched     : FTag1 jobT  
+| J1_lock      : FTag1 jobT  
+| J1_time      : FTag1 jobT  
+| J1_csec      : FTag1 jobT.  
+
+Variant FTag2 : RTag 2 -> Type :=
+  ST2_t   : FTag2 stateT  
+| ST2_j   : FTag2 stateT  
+| ST2_c   : FTag2 stateT  
+| ST2_l   : FTag2 stateT  
+| ST2_r   : FTag2 stateT  
+| ST2_tm  : FTag2 stateT.
+
 Definition FTag0_map (r: RTag 0) (x: FTag0 r) : Type :=
   match x with 
+  | L0_cluster    => LEnv Cluster
+  | L0_active     => LEnv (list task_id)                  
+  | L0_budget     => LEnv (option duration)
+  | C0_cluster    => CEnv clus_id
+  | C0_task       => CEnv (option task_id)
+  | C0_job        => CEnv (option job_id)
+  | C0_service    => CEnv duration
+  | C0_speed      => CEnv nat
+  | R0_resource   => REnv Resource
+  | R0_locked     => REnv (list (job_id * time))
+  | R0_hist       => REnv (list (NotMs * duration))
+  | T0_task       => TEnv Task
+  | T0_affinities => TEnv (list aff_id) 
+  | T0_priority   => TEnv (clus_id -> option nat)
+  | T0_budget     => TEnv (clus_id -> option duration)
   | LK0_reqs      => JEnv (option ReqInfo)
   | LK0_held      => JEnv (list res_id * time)
   | LK0_concur    => JEnv (list job_id)
@@ -1614,6 +1669,21 @@ Qed.
 
 Definition FTag0_eqb (r: RTag 0) (x y: FTag0 r) : bool :=
   match (x, y) with
+    (L0_cluster, L0_cluster)    => true
+  | (L0_active, L0_active)     => true                   
+  | (L0_budget, L0_budget)     => true 
+  | (C0_cluster, C0_cluster)    => true 
+  | (C0_task, C0_task)       => true 
+  | (C0_job, C0_job)        => true
+  | (C0_service, C0_service)    => true 
+  | (C0_speed, C0_speed)      => true 
+  | (R0_resource, R0_resource)   => true
+  | (R0_locked, R0_locked)     => true
+  | (R0_hist, R0_hist)       => true 
+  | (T0_task, T0_task)       => true 
+  | (T0_affinities, T0_affinities) => true 
+  | (T0_priority, T0_priority)   => true 
+  | (T0_budget, T0_budget)     => true 
   | (LK0_reqs, LK0_reqs) => true
   | (LK0_held, LK0_held) => true
   | (LK0_concur, LK0_concur) => true
@@ -1651,11 +1721,53 @@ Definition update_GField0 (r: RTag 0) :
            (v: GField0 r), GField0 r :=
   update_GField (FTag0 r) (FTag0_BDT r) (FTag0_map r).
 
+Record Clus_Rec := L_R {
+  L_cluster_f    : GField0 clusT ;
+  L_active_f     : GField0 clusT ;
+  L_budget_f     : GField0 clusT ;
+}.
+
+Record Core_Rec := C_R {
+  C_cluster_f    : GField0 coreT ;
+  C_task_f       : GField0 coreT ;
+  C_job_f        : GField0 coreT ;
+  C_service_f    : GField0 coreT ;
+  C_speed_f      : GField0 coreT ;
+}.
+
+Record Res_Rec := R_R {
+  R_resource_f   : GField0 resT ;
+  R_locked_f     : GField0 resT ;
+  R_hist_f       : GField0 resT ;
+}.                      
+
+Record Task_Rec := T_R {
+  T_task_f       : GField0 taskT ; 
+  T_affinities_f : GField0 taskT ;  
+  T_priority_f   : GField0 taskT ; 
+  T_budget_f     : GField0 taskT ; 
+}.                       
+
 Record Lock_Rec := LK_R {
-  LK_reqs_f : GField0 lockT ;
-  LK_held_f : GField0 lockT ;
-  LK_concur_f : GField0 lockT ;
+  LK_reqs_f     : GField0 lockT ;
+  LK_held_f     : GField0 lockT ;
+  LK_concur_f   : GField0 lockT ;
   LK_req_hist_f : GField0 lockT ;                       
+}.                       
+
+Record Sched_Rec := SJ_R {
+  SJ_core_f      : GField0 schedT ;
+  SJ_affinity_f  : GField0 schedT ;
+  SJ_cluster_f   : GField0 schedT ;
+  SJ_priority_f  : GField0 schedT ;
+  SJ_budget_f    : GField0 schedT ;
+
+}.         
+
+Record Time_Rec := TM_R {
+  TM_last_f      : GField0 timeT ;   
+  TM_budget_f    : GField0 timeT ; 
+  TM_service_f   : GField0 timeT ;
 }.                       
 
 Definition Lock_Trafo (x0: FTag0 lockT)
@@ -1665,7 +1777,30 @@ Definition Lock_Trafo (x0: FTag0 lockT)
   in match lr with
      | LK_R x1 x2 x3 x4 =>
           LK_R (f1 x1) (f1 x2) (f1 x3) (f1 x4) end.
-    
+
+Definition FTag1_map (r: RTag 1) (x: FTag1 r) : Type :=
+  match x with 
+  | J1_job   => JEnv (Job * instant)  
+  | J1_sched => Sched_Rec 
+  | J1_lock  => Lock_Rec   
+  | J1_time  => Time_Rec   
+  | J1_csec  => Sched_Rec 
+end.
+
+Definition GField1 (r: RTag 1) := GField (FTag1 r) (FTag1_map r).
+
+Definition FTag2_map (r: RTag 2) (x: FTag2 r) : Type :=
+  match x with 
+  | ST2_t   => Task_Rec 
+  | ST2_j   => GField1 jobT  
+  | ST2_c   => Core_Rec 
+  | ST2_l   => Clus_Rec  
+  | ST2_r   => Res_Rec   
+  | ST2_tm  => TimeMod
+end.
+
+Definition GField2 (r: RTag 2) := GField (FTag2 r) (FTag2_map r).
+
 Variable chg2 : JEnv (list res_id * time) -> JEnv (list res_id * time).
 
 Variable lck : Lock_Rec.
