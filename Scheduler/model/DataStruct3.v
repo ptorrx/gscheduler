@@ -1523,54 +1523,201 @@ Variant StateT := ST_t | ST_j | ST_c | ST_l
 
 (**************************************************************)
 
-Variant RTag := clusT | coreT | resT | taskT | lockT | schedT | timeT |
-                jobT | stateT.
+Variant RTag : nat -> Type :=
+  clusT  : RTag 1
+| coreT  : RTag 1
+| resT   : RTag 1
+| taskT  : RTag 1
+| lockT  : RTag 0
+| schedT : RTag 0
+| timeT  : RTag 0 
+| jobT   : RTag 1
+| stateT : RTag 2.
 
-Variant FTag : RTag -> Type :=
-  L1_cluster : FTag clusT
-| L1_active  : FTag clusT
-| L1_budget  : FTag clusT
-| C1_cluster : FTag coreT
-| C1_task    : FTag coreT
-| C1_job     : FTag coreT
-| C1_service : FTag coreT
-| C1_speed   : FTag coreT
-| R1_resource : FTag resT
-| R1_locked   : FTag resT
-| R1_hist     : FTag resT
-| T1_task       : FTag taskT 
-| T1_affinities : FTag taskT 
-| T1_priority   : FTag taskT 
-| T1_budget     : FTag taskT 
-| LK1_reqs      : FTag lockT
-| LK1_held      : FTag lockT
-| LK1_concur    : FTag lockT
-| LK1_req_hist  : FTag lockT
-| SJ1_core      : FTag schedT
-| SJ1_affinity  : FTag schedT
-| SJ1_cluster   : FTag schedT
-| SJ1_priority  : FTag schedT
-| SJ1_budget    : FTag schedT
-| TM1_last      : FTag timeT  
-| TM1_budget    : FTag timeT 
-| TM1_service   : FTag timeT
-| J1_job       : FTag jobT 
-| J1_arrival   : FTag jobT 
-| J1_sched     : FTag jobT 
-| J1_lock      : FTag jobT 
-| J1_time      : FTag jobT 
-| J1_csec      : FTag jobT 
-| ST1_t   : FTag stateT 
-| ST1_j   : FTag stateT 
-| ST1_c   : FTag stateT 
-| ST1_l   : FTag stateT 
-| ST1_r   : FTag stateT 
-| ST1_tm  : FTag stateT.
+Variant FTag0 : RTag 0 -> Type :=
+| LK0_reqs      : FTag0 lockT 
+| LK0_held      : FTag0 lockT 
+| LK0_concur    : FTag0 lockT 
+| LK0_req_hist  : FTag0 lockT 
+| SJ0_core      : FTag0 schedT 
+| SJ0_affinity  : FTag0 schedT 
+| SJ0_cluster   : FTag0 schedT 
+| SJ0_priority  : FTag0 schedT 
+| SJ0_budget    : FTag0 schedT 
+| TM0_last      : FTag0 timeT   
+| TM0_budget    : FTag0 timeT  
+| TM0_service   : FTag0 timeT.
+
+Definition FTag0_map (r: RTag 0) (x: FTag0 r) : Type :=
+  match x with 
+  | LK0_reqs      => JEnv (option ReqInfo)
+  | LK0_held      => JEnv (list res_id * time)
+  | LK0_concur    => JEnv (list job_id)
+  | LK0_req_hist  => JEnv (list ReqInfo)
+  | SJ0_core      => JEnv (option core_id)
+  | SJ0_affinity  => JEnv aff_id
+  | SJ0_cluster   => JEnv clus_id
+  | SJ0_priority  => JEnv (option nat)
+  | SJ0_budget    => JEnv (option duration)
+  | TM0_last      => JEnv (option instant)  
+  | TM0_budget    => JEnv (option duration)
+  | TM0_service   => JEnv duration end.
 
 Inductive GField (TT: Type) (F: TT -> Type) : Type :=
   FLD (c: TT) (x: F c).
 
-Fixpoint FTag_map (r: RTag) (x: FTag r) : Type :=
+Definition update_GField (TT: Type) (X: BDT TT) (F: TT -> Type)
+           (x0: TT) (f: F x0 -> F x0) 
+           (v: GField TT F) : GField TT F :=
+ match v with
+ | FLD _ _ c x1 =>
+         match (T_eq_dec _ c) with
+         | left e =>
+             let x2 := eq_rect_r (fun c0 : TT => F c0) x1 e in
+             FLD TT F x0 (f x2)
+         | right _ => FLD TT F c x1
+         end
+ end.
+
+Definition GField0 (r: RTag 0) := GField (FTag0 r) (FTag0_map r).
+
+Definition RTag_eqb (n: nat) (x y: RTag n) : bool :=
+  match (x, y) with
+  | (clusT, clusT) => true
+  | (coreT, coreT) => true
+  | (resT, resT) => true
+  | (taskT, taskT) => true
+  | (lockT, lockT) => true
+  | (schedT, schedT) => true
+  | (timeT, timeT) => true
+  | (jobT, jobT) => true
+  | (stateT, stateT) => true
+  | _ => false
+  end.   
+
+Lemma RTag_eq_dec (n: nat) : forall (x y: RTag n), {x = y} + {x <> y}.
+  destruct x;
+  dependent destruction y; intuition; try (right; congruence).
+Qed.
+
+Lemma RTag_eqb_eq (n: nat) : forall x y,
+    RTag_eqb n x y = true <-> @Logic.eq (RTag n) x y.
+  destruct x;
+  dependent destruction y; intuition; eauto ; (try congruence).
+Qed.  
+
+Instance RTag_BDT (n: nat) : BDT (RTag n).
+  econstructor.
+  eapply RTag_eq_dec; eauto.
+  eapply RTag_eqb_eq; eauto.
+Qed.
+
+Definition FTag0_eqb (r: RTag 0) (x y: FTag0 r) : bool :=
+  match (x, y) with
+  | (LK0_reqs, LK0_reqs) => true
+  | (LK0_held, LK0_held) => true
+  | (LK0_concur, LK0_concur) => true
+  | (LK0_req_hist, LK0_req_hist) => true
+  | (SJ0_core, SJ0_core) => true
+  | (SJ0_affinity, SJ0_affinity) => true
+  | (SJ0_cluster, SJ0_cluster) => true
+  | (SJ0_priority, SJ0_priority) => true
+  | (SJ0_budget, SJ0_budget) => true
+  | (TM0_last, TM0_last) => true
+  | (TM0_budget, TM0_budget ) => true
+  | (TM0_service, TM0_service) => true
+  | _ => false
+  end.   
+
+Lemma FTag0_eq_dec (r: RTag 0) : forall (x y: FTag0 r), {x = y} + {x <> y}.
+  destruct x;
+  dependent destruction y; intuition; try (right; congruence).
+Qed.
+
+Lemma FTag0_eqb_eq (r: RTag 0) : forall x y,
+    FTag0_eqb r x y = true <-> @Logic.eq (FTag0 r) x y.
+  destruct x;
+  dependent destruction y; intuition; eauto ; (try congruence).
+Qed.  
+
+Instance FTag0_BDT (r: RTag 0) : BDT (FTag0 r).
+  econstructor.
+  eapply FTag0_eq_dec; eauto.
+  eapply FTag0_eqb_eq; eauto.
+Qed.
+
+Definition update_GField0 (r: RTag 0) :
+  forall (x0: FTag0 r) (f: FTag0_map r x0 -> FTag0_map r x0) 
+           (v: GField0 r), GField0 r :=
+  update_GField (FTag0 r) (FTag0_BDT r) (FTag0_map r).
+
+Record Lock_Rec := LK_R {
+  LK_reqs_f : GField0 lockT ;
+  LK_held_f : GField0 lockT ;
+  LK_concur_f : GField0 lockT ;
+  LK_req_hist_f : GField0 lockT ;                       
+}.                       
+
+Definition Lock_Trafo (x0: FTag0 lockT)
+           (f: FTag0_map lockT x0 -> FTag0_map lockT x0)
+           (lr: Lock_Rec) : Lock_Rec :=
+  let f1 := update_GField0 lockT x0 f 
+  in match lr with
+     | LK_R x1 x2 x3 x4 =>
+          LK_R (f1 x1) (f1 x2) (f1 x3) (f1 x4) end.
+    
+Variable chg2 : JEnv (list res_id * time) -> JEnv (list res_id * time).
+
+Variable lck : Lock_Rec.
+
+Definition chg2_trafo := Lock_Trafo LK0_held chg2 lck.
+
+(*********************************************************************)
+(*********************************************************************)
+
+Variant FTag : forall n: nat, RTag n -> Type :=
+  L1_cluster : FTag 1 clusT
+| L1_active  : FTag 1 clusT
+| L1_budget  : FTag 1 clusT 
+| C1_cluster : FTag 1 coreT 
+| C1_task    : FTag 1 coreT 
+| C1_job     : FTag 1 coreT 
+| C1_service : FTag 1 coreT 
+| C1_speed   : FTag 1 coreT 
+| R1_resource : FTag 1 resT 
+| R1_locked   : FTag 1 resT 
+| R1_hist     : FTag 1 resT 
+| T1_task       : FTag 1 taskT  
+| T1_affinities : FTag 1 taskT  
+| T1_priority   : FTag 1 taskT  
+| T1_budget     : FTag 1 taskT  
+| LK0_reqs      : FTag 0 lockT 
+| LK0_held      : FTag 0 lockT 
+| LK0_concur    : FTag 0 lockT 
+| LK0_req_hist  : FTag 0 lockT 
+| SJ0_core      : FTag 0 schedT 
+| SJ0_affinity  : FTag 0 schedT 
+| SJ0_cluster   : FTag 0 schedT 
+| SJ0_priority  : FTag 0 schedT 
+| SJ0_budget    : FTag 0 schedT 
+| TM0_last      : FTag 0 timeT   
+| TM0_budget    : FTag 0 timeT  
+| TM0_service   : FTag 0 timeT 
+| J1_job       : FTag 1 jobT  
+| J1_arrival   : FTag 1 jobT  
+| J1_sched     : FTag 1 jobT  
+| J1_lock      : FTag 1 jobT  
+| J1_time      : FTag 1 jobT  
+| J1_csec      : FTag 1 jobT  
+| ST2_t   : FTag 2 stateT  
+| ST2_j   : FTag 2 stateT  
+| ST2_c   : FTag 2 stateT  
+| ST2_l   : FTag 2 stateT  
+| ST2_r   : FTag 2 stateT  
+| ST2_tm  : FTag 2 stateT.
+
+
+Fixpoint FTag_map (n: nat) (r: RTag n) (x: FTag r) {struct n} : Type :=
   match x with 
     L1_cluster => LEnv Cluster
   | L1_active  => LEnv (list task_id)                  
