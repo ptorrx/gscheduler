@@ -1914,6 +1914,29 @@ Definition update_HField (TT: Type) (X: BDT TT) (F: TT -> Type)
 
 Definition HField0 (r: RTag 0) := HField (FTag0 r) (FTag0_map r).
 
+Definition HField1 (r: RTag 1) := HField (FTag1 r) (FTag1_map r).
+
+Definition HField2 (r: RTag 2) := HField (FTag2 r) (FTag2_map r).
+
+Definition update_HField0 (r: RTag 0) :
+  forall (x0: FTag0 r) (f: FTag0_map r x0 -> FTag0_map r x0) 
+         (x1: FTag0 r) (v: HField0 r x1), HField0 r x1 :=
+  update_HField (FTag0 r) (FTag0_BDT r) (FTag0_map r).
+
+
+Record Clus_HRec := L_HR {
+  L_cluster_hf    : HField0 clusT L0_cluster ;
+  L_active_hf     : HField0 clusT L0_active ;
+  L_budget_hf     : HField0 clusT L0_budget ;
+}.
+
+Definition Clus_HTrafo (x0: FTag0 clusT)
+           (f: FTag0_map clusT x0 -> FTag0_map clusT x0)
+           (lr: Clus_HRec) : Clus_HRec :=
+  let f1 := update_HField0 clusT x0 f 
+  in match lr with
+     | L_HR x1 x2 x3 =>
+          L_HR (f1 L0_cluster x1) (f1 L0_active x2) (f1 L0_budget x3) end.
 
 
 
