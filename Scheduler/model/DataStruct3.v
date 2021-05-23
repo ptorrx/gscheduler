@@ -1875,12 +1875,47 @@ Record State_Rec := ST_R {
 }.
 
 
-
 Variable chg2 : JEnv (list res_id * time) -> JEnv (list res_id * time).
 
 Variable lck : Lock_Rec.
 
 Definition chg2_trafo := Lock_Trafo LK0_held chg2 lck.
+
+(*******************************************************************)
+
+Inductive HField (TT: Type) (F: TT -> Type) (c: TT) : Type :=
+  HFLD (x: F c).
+
+Definition update_HField' (TT: Type) (X: BDT TT) (F: TT -> Type)
+           (c0: TT) (f: F c0 -> F c0) 
+           (c1: TT) (v: HField TT F c1) : HField TT F c1.
+  destruct v.
+  destruct X.
+  specialize (T_eq_dec0 c0 c1).
+  destruct T_eq_dec0.
+  rewrite <- e in x.
+  rewrite <- e.
+  exact (HFLD _ _ _ (f x)).
+  exact (HFLD _ _ _ x).
+Defined.  
+  
+Definition update_HField (TT: Type) (X: BDT TT) (F: TT -> Type)
+           (c0: TT) (f: F c0 -> F c0) 
+           (c1: TT) (v: HField TT F c1) : HField TT F c1 :=
+ match v with
+ | HFLD _ _ _ x =>
+         match (T_eq_dec c0 c1) with
+         | left e =>
+           let x0 := eq_rect_r (fun c2 : TT => F c2) x e 
+           in eq_rect c0 (fun c2 : TT => HField TT F c2)  
+               (HFLD TT F c0 (f x0)) c1 e
+         | right _ => HFLD TT F c1 x
+         end
+ end.
+
+Definition HField0 (r: RTag 0) := HField (FTag0 r) (FTag0_map r).
+
+
 
 
 (*********************************************************************)
