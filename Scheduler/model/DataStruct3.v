@@ -1669,7 +1669,7 @@ Qed.
 
 Definition FTag0_eqb (r: RTag 0) (x y: FTag0 r) : bool :=
   match (x, y) with
-    (L0_cluster, L0_cluster)    => true
+  | (L0_cluster, L0_cluster)    => true
   | (L0_active, L0_active)     => true                   
   | (L0_budget, L0_budget)     => true 
   | (C0_cluster, C0_cluster)    => true 
@@ -1787,6 +1787,16 @@ Definition FTag1_map (r: RTag 1) (x: FTag1 r) : Type :=
   | J1_csec  => Sched_Rec 
 end.
 
+Definition FTag1_eqb (r: RTag 1) (x y: FTag1 r) : bool :=
+  match (x, y) with
+  | (J1_job, J1_job)     => true
+  | (J1_sched, J1_sched) => true                   
+  | (J1_lock, J1_lock)   => true 
+  | (J1_time, J1_time)   => true        
+  | (J1_csec, J1_csec)   => true
+  | _ => false
+  end.       
+
 Definition GField1 (r: RTag 1) := GField (FTag1 r) (FTag1_map r).
 
 Definition FTag2_map (r: RTag 2) (x: FTag2 r) : Type :=
@@ -1799,13 +1809,60 @@ Definition FTag2_map (r: RTag 2) (x: FTag2 r) : Type :=
   | ST2_tm  => TimeMod
 end.
 
+Definition FTag2_eqb (r: RTag 2) (x y: FTag2 r) : bool :=
+  match (x, y) with
+  | (ST2_t, ST2_t)     => true
+  | (ST2_j, ST2_j)     => true
+  | (ST2_c, ST2_c)     => true
+  | (ST2_l, ST2_l)     => true
+  | (ST2_r, ST2_r)     => true
+  | (ST2_tm, ST2_tm)     => true
+  | _ => false
+  end.       
+
 Definition GField2 (r: RTag 2) := GField (FTag2 r) (FTag2_map r).
+
+Lemma FTag1_eq_dec (r: RTag 1) : forall (x y: FTag1 r), {x = y} + {x <> y}.
+  destruct x;
+  dependent destruction y; intuition; try (right; congruence).
+Qed.
+
+Lemma FTag1_eqb_eq (r: RTag 1) : forall x y,
+    FTag1_eqb r x y = true <-> @Logic.eq (FTag1 r) x y.
+  destruct x;
+  dependent destruction y; intuition; eauto ; (try congruence).
+Qed.  
+
+Instance FTag1_BDT (r: RTag 1) : BDT (FTag1 r).
+  econstructor.
+  eapply FTag1_eq_dec; eauto.
+  eapply FTag1_eqb_eq; eauto.
+Qed.
+
+Lemma FTag2_eq_dec (r: RTag 2) : forall (x y: FTag2 r), {x = y} + {x <> y}.
+  destruct x;
+  dependent destruction y; intuition; try (right; congruence).
+Qed.
+
+Lemma FTag2_eqb_eq (r: RTag 2) : forall x y,
+    FTag2_eqb r x y = true <-> @Logic.eq (FTag2 r) x y.
+  destruct x;
+  dependent destruction y; intuition; eauto ; (try congruence).
+Qed.  
+
+Instance FTag2_BDT (r: RTag 2) : BDT (FTag2 r).
+  econstructor.
+  eapply FTag2_eq_dec; eauto.
+  eapply FTag2_eqb_eq; eauto.
+Qed.
+
 
 Variable chg2 : JEnv (list res_id * time) -> JEnv (list res_id * time).
 
 Variable lck : Lock_Rec.
 
 Definition chg2_trafo := Lock_Trafo LK0_held chg2 lck.
+
 
 (*********************************************************************)
 (*********************************************************************)
