@@ -1856,6 +1856,25 @@ Instance FTag2_BDT (r: RTag 2) : BDT (FTag2 r).
   eapply FTag2_eqb_eq; eauto.
 Qed.
 
+Record Job_Rec := J_R {
+  J_job_f       : GField1 jobT ; 
+  J_arrival_f   : GField1 jobT ; 
+  J_sched_f     : GField1 jobT ; 
+  J_lock_f      : GField1 jobT ; 
+  J_time_f      : GField1 jobT ; 
+  J_csec_f      : GField1 jobT ; 
+}.
+
+Record State_Rec := ST_R {
+  ST_t_f   : GField2 stateT ;  
+  ST_j_f   : GField2 stateT ; 
+  ST_c_f   : GField2 stateT ; 
+  ST_l_f   : GField2 stateT ;  
+  ST_r_f   : GField2 stateT ;  
+  ST_tm_f  : GField2 stateT ;
+}.
+
+
 
 Variable chg2 : JEnv (list res_id * time) -> JEnv (list res_id * time).
 
