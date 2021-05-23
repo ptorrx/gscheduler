@@ -1904,13 +1904,12 @@ Definition update_HField (TT: Type) (X: BDT TT) (F: TT -> Type)
            (c1: TT) (v: HField TT F c1) : HField TT F c1 :=
  match v with
  | HFLD _ _ _ x =>
-         match (T_eq_dec c0 c1) with
-         | left e =>
-           let x0 := eq_rect_r (fun c2 : TT => F c2) x e 
-           in eq_rect c0 (fun c2 : TT => HField TT F c2)  
-               (HFLD TT F c0 (f x0)) c1 e
-         | right _ => HFLD TT F c1 x
-         end
+   match (T_eq_dec c0 c1) with
+   | left e =>
+     let x0 := eq_rect_r (fun c2 : TT => F c2) x e  (* turns x to c0 *)
+     in eq_rect c0 (fun c2 : TT => HField TT F c2)  (* turns _ to c1 *)
+                (HFLD TT F c0 (f x0)) c1 e          
+   | right _ => HFLD TT F c1 x end
  end.
 
 Definition HField0 (r: RTag 0) := HField (FTag0 r) (FTag0_map r).
