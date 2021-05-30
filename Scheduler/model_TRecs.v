@@ -17,7 +17,7 @@ Import Nat.
 (********************************************************************)
 
 (* Tag datatypes (one for each record to be tagged) *)
-
+(*
 Variant ClusT := L_cluster | L_active | L_budget.
 
 Variant CoreT := C_cluster | C_task | C_job | C_service | C_speed. 
@@ -37,7 +37,7 @@ Variant JobT := J_job | J_arrival | J_sched | J_lock | J_time | J_csec.
 
 Variant StateT := ST_t | ST_j | ST_c | ST_l | ST_r | ST_tm.
 
-
+*)
 (**************************************************************)
 
 (* Tag type families *)
