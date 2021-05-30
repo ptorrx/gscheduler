@@ -391,6 +391,47 @@ Record Time_Rec := TM_R {
 
 (**************************************************************)
 
+(* 1-field tag type map (implicit): 
+   maps 1-field tags to types (the corresponding concrete field type) *)
+Definition IFTag1_map (r: RTag 1) (x: FTag1 r) : Type :=
+  match x with 
+  | J1_job   => JEnv (Job * instant)  
+  | J1_sched => Sched_Rec 
+  | J1_lock  => Lock_Rec   
+  | J1_time  => Time_Rec   
+  | J1_csec  => Sched_Rec 
+end.
+
+(**************************************************************)
+
+(* 1-field implicitly tagged records *) 
+
+Definition GField1 (r: RTag 1) := GField (FTag1 r) (IFTag1_map r).
+
+Record Job_Rec := J_R {
+  J_job_f       : GField1 jobT ; 
+  J_sched_f     : GField1 jobT ; 
+  J_lock_f      : GField1 jobT ; 
+  J_time_f      : GField1 jobT ; 
+  J_csec_f      : GField1 jobT ; 
+}.
+
+(**************************************************************)
+
+(* 2-field tag type map: maps 2-field tags to types (the corresponding
+   concrete field type) *)
+Definition IFTag2_map (r: RTag 2) (x: FTag2 r) : Type :=
+  match x with 
+  | ST2_t   => Task_Rec 
+  | ST2_j   => GField1 jobT  
+  | ST2_c   => Core_Rec 
+  | ST2_l   => Clus_Rec  
+  | ST2_r   => Res_Rec   
+  | ST2_tm  => TimeMod
+end.
+
+(**************************************************************)
+
 (* Generic 0-field transformation (implicit) *)
 Definition update_GField0 (r: RTag 0) :
   forall (x0: FTag0 r) (f: FTag0_map r x0 -> FTag0_map r x0) 
@@ -408,51 +449,9 @@ Definition Lock_Trafo (x0: FTag0 lockT)
 
 (**************************************************************)
 
-(* 1-field tag type map: maps 1-field tags to types (the corresponding
-   concrete field type) *)
-Definition FTag1_map (r: RTag 1) (x: FTag1 r) : Type :=
-  match x with 
-  | J1_job   => JEnv (Job * instant)  
-  | J1_sched => Sched_Rec 
-  | J1_lock  => Lock_Rec   
-  | J1_time  => Time_Rec   
-  | J1_csec  => Sched_Rec 
-end.
-
-(**************************************************************)
-
-(* 1-field implicitly tagged records *) 
-
-Definition GField1 (r: RTag 1) := GField (FTag1 r) (FTag1_map r).
-
-Record Job_Rec := J_R {
-  J_job_f       : GField1 jobT ; 
-  J_arrival_f   : GField1 jobT ; 
-  J_sched_f     : GField1 jobT ; 
-  J_lock_f      : GField1 jobT ; 
-  J_time_f      : GField1 jobT ; 
-  J_csec_f      : GField1 jobT ; 
-}.
-
-(**************************************************************)
-
-(* 2-field tag type map: maps 2-field tags to types (the corresponding
-   concrete field type) *)
-Definition FTag2_map (r: RTag 2) (x: FTag2 r) : Type :=
-  match x with 
-  | ST2_t   => Task_Rec 
-  | ST2_j   => GField1 jobT  
-  | ST2_c   => Core_Rec 
-  | ST2_l   => Clus_Rec  
-  | ST2_r   => Res_Rec   
-  | ST2_tm  => TimeMod
-end.
-
-(**************************************************************)
-
 (* 2-field implicitly tagged records *) 
 
-Definition GField2 (r: RTag 2) := GField (FTag2 r) (FTag2_map r).
+Definition GField2 (r: RTag 2) := GField (FTag2 r) (IFTag2_map r).
 
 Record State_Rec := ST_R {
   ST_t_f   : GField2 stateT ;  
@@ -474,6 +473,7 @@ Variable lck : Lock_Rec.
 
 Definition chg2_trafo := Lock_Trafo LK0_held chg2 lck.
 
+
 (*******************************************************************)
 
 (* 0-field explicitly tagged records *) 
@@ -486,16 +486,102 @@ Record Clus_HRec := L_HR {
   L_budget_hf     : HField0 clusT L0_budget ;
 }.
 
+Record Core_HRec := C_HR {
+  C_cluster_hf    : HField0 coreT C0_cluster ;
+  C_task_hf       : HField0 coreT C0_task ;
+  C_job_hf        : HField0 coreT C0_job ;
+  C_service_hf    : HField0 coreT C0_service ;
+  C_speed_hf      : HField0 coreT C0_speed ;
+}.
+
+Record Res_HRec := R_HR {
+  R_resource_hf   : HField0 resT R0_resource ;
+  R_locked_hf     : HField0 resT R0_locked ;
+  R_hist_hf       : HField0 resT R0_hist ;
+}.                      
+
+Record Task_HRec := T_HR {
+  T_task_hf       : HField0 taskT T0_task ; 
+  T_affinities_hf : HField0 taskT T0_affinities ;  
+  T_priority_hf   : HField0 taskT T0_priority ; 
+  T_budget_hf     : HField0 taskT T0_budget ; 
+}.                       
+
+Record Lock_HRec := LK_HR {
+  LK_reqs_hf     : HField0 lockT LK0_reqs ;
+  LK_held_hf     : HField0 lockT LK0_held ;
+  LK_concur_hf   : HField0 lockT LK0_concur ;
+  LK_req_hist_hf : HField0 lockT LK0_req_hist ;                       
+}.                       
+
+Record Sched_HRec := SJ_HR {
+  SJ_core_hf      : HField0 schedT SJ0_core ;
+  SJ_affinity_hf  : HField0 schedT SJ0_affinity ;
+  SJ_cluster_hf   : HField0 schedT SJ0_cluster ;
+  SJ_priority_hf  : HField0 schedT SJ0_priority ;
+  SJ_budget_hf    : HField0 schedT SJ0_budget ;
+
+}.         
+
+Record Time_HRec := TM_HR {
+  TM_last_hf      : HField0 timeT TM0_last ;   
+  TM_budget_hf    : HField0 timeT TM0_budget ; 
+  TM_service_hf   : HField0 timeT TM0_service ;
+}.   
+
+(**************************************************************)
+
+(* 1-field tag type map (explicit): 
+   maps 1-field tags to types (the corresponding concrete field type) *)
+Definition FTag1_map (r: RTag 1) (x: FTag1 r) : Type :=
+  match x with 
+  | J1_job   => JEnv (Job * instant)  
+  | J1_sched => Sched_HRec 
+  | J1_lock  => Lock_HRec   
+  | J1_time  => Time_HRec   
+  | J1_csec  => Sched_HRec 
+end.
+
 (*******************************************************************)
 
 (* 1-field explicitly tagged records *) 
 Definition HField1 (r: RTag 1) := HField (FTag1 r) (FTag1_map r).
+
+Record Job_HRec := J_HR {
+  J_job_hf       : HField1 jobT J1_job ; 
+  J_sched_hf     : HField1 jobT J1_sched ; 
+  J_lock_hf      : HField1 jobT J1_lock ; 
+  J_time_hf      : HField1 jobT J1_time ; 
+  J_csec_hf      : HField1 jobT J1_csec ; 
+}.
+
+(**************************************************************)
+
+(* 2-field tag type map: maps 2-field tags to types (the corresponding
+   concrete field type) *)
+Definition FTag2_map (r: RTag 2) (x: FTag2 r) : Type :=
+  match x with 
+  | ST2_t   => Task_HRec 
+  | ST2_j   => GField1 jobT  
+  | ST2_c   => Core_HRec 
+  | ST2_l   => Clus_HRec  
+  | ST2_r   => Res_HRec   
+  | ST2_tm  => TimeMod
+end.
 
 (*******************************************************************)
 
 (* 2-field explicitly tagged records *) 
 Definition HField2 (r: RTag 2) := HField (FTag2 r) (FTag2_map r).
 
+Record State_HRec := ST_HR {
+  ST_t_hf   : HField2 stateT ST2_t ;  
+  ST_j_hf   : HField2 stateT ST2_j ; 
+  ST_c_hf   : HField2 stateT ST2_c ; 
+  ST_l_hf   : HField2 stateT ST2_l ;  
+  ST_r_hf   : HField2 stateT ST2_r ;  
+  ST_tm_hf  : HField2 stateT ST2_tm ;
+}.
 
 (*******************************************************************)
 
