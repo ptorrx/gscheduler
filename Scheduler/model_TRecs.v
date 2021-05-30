@@ -380,7 +380,6 @@ Record Sched_Rec := SJ_R {
   SJ_cluster_f   : GField0 schedT ;
   SJ_priority_f  : GField0 schedT ;
   SJ_budget_f    : GField0 schedT ;
-
 }.         
 
 Record Time_Rec := TM_R {
@@ -600,6 +599,97 @@ Definition Clus_HTrafo (x0: FTag0 clusT)
      | L_HR x1 x2 x3 =>
           L_HR (f1 L0_cluster x1) (f1 L0_active x2) (f1 L0_budget x3) end.
 
+(* Generic core record transformation (explicit) *)
+Definition Core_HTrafo (x0: FTag0 coreT)
+           (f: FTag0_map coreT x0 -> FTag0_map coreT x0)
+           (lr: Core_HRec) : Core_HRec :=
+  let f1 := update_HField0 coreT x0 f 
+  in match lr with
+     | C_HR x1 x2 x3 x4 x5 =>
+       C_HR (f1 C0_cluster x1) (f1 C0_task x2)
+            (f1 C0_job x3) (f1 C0_service x4) (f1 C0_speed x5) end.
+
+(* Generic resource record transformation (explicit) *)
+Definition Res_HTrafo (x0: FTag0 resT)
+           (f: FTag0_map resT x0 -> FTag0_map resT x0)
+           (lr: Res_HRec) : Res_HRec :=
+  let f1 := update_HField0 resT x0 f 
+  in match lr with
+     | R_HR x1 x2 x3 =>
+          R_HR (f1 R0_resource x1) (f1 R0_locked x2) (f1 R0_hist x3) end.
+
+(* Generic task record transformation (explicit) *)
+Definition Task_HTrafo (x0: FTag0 taskT)
+           (f: FTag0_map taskT x0 -> FTag0_map taskT x0)
+           (lr: Task_HRec) : Task_HRec :=
+  let f1 := update_HField0 taskT x0 f 
+  in match lr with
+     | T_HR x1 x2 x3 x4 =>
+       T_HR (f1 T0_task x1) (f1 T0_affinities x2)
+            (f1 T0_priority x3) (f1 T0_budget x4) end.
+
+(* Generic lock record transformation (explicit) *)
+Definition Lock_HTrafo (x0: FTag0 lockT)
+           (f: FTag0_map lockT x0 -> FTag0_map lockT x0)
+           (lr: Lock_HRec) : Lock_HRec :=
+  let f1 := update_HField0 lockT x0 f 
+  in match lr with
+     | LK_HR x1 x2 x3 x4 =>
+       LK_HR (f1 LK0_reqs x1) (f1 LK0_held x2)
+            (f1 LK0_concur x3) (f1 LK0_req_hist x4) end.
+
+(* Generic scheduling info record transformation (explicit) *)
+Definition Sched_HTrafo (x0: FTag0 schedT)
+           (f: FTag0_map schedT x0 -> FTag0_map schedT x0)
+           (lr: Sched_HRec) : Sched_HRec :=
+  let f1 := update_HField0 schedT x0 f 
+  in match lr with
+     | SJ_HR x1 x2 x3 x4 x5 =>
+       SJ_HR (f1 SJ0_core x1) (f1 SJ0_affinity x2)
+            (f1 SJ0_cluster x3) (f1 SJ0_priority x4) (f1 SJ0_budget x5) end.
+
+(* Generic time record transformation (explicit) *)
+Definition Time_HTrafo (x0: FTag0 timeT)
+           (f: FTag0_map timeT x0 -> FTag0_map timeT x0)
+           (lr: Time_HRec) : Time_HRec :=
+  let f1 := update_HField0 timeT x0 f 
+  in match lr with
+     | TM_HR x1 x2 x3 =>
+          TM_HR (f1 TM0_last x1) (f1 TM0_budget x2) (f1 TM0_service x3) end.
+
+
+(* Generic 1-field transformation (explicit) *)
+Definition update_HField1 (r: RTag 1) :
+  forall (x0: FTag1 r) (f: FTag1_map r x0 -> FTag1_map r x0) 
+         (x1: FTag1 r) (v: HField1 r x1), HField1 r x1 :=
+  update_HField (FTag1 r) (FTag1_BDT r) (FTag1_map r).
+
+(* Generic job info record transformation (explicit) *)
+Definition Job_HTrafo (x0: FTag1 jobT)
+           (f: FTag1_map jobT x0 -> FTag1_map jobT x0)
+           (lr: Job_HRec) : Job_HRec :=
+  let f1 := update_HField1 jobT x0 f 
+  in match lr with
+     | J_HR x1 x2 x3 x4 x5 =>
+       J_HR (f1 J1_job x1) (f1 J1_sched x2)
+            (f1 J1_lock x3) (f1 J1_time x4) (f1 J1_csec x5) end.
+
+
+(* Generic 2-field transformation (explicit) *)
+Definition update_HField2 (r: RTag 2) :
+  forall (x0: FTag2 r) (f: FTag2_map r x0 -> FTag2_map r x0) 
+         (x1: FTag2 r) (v: HField2 r x1), HField2 r x1 :=
+  update_HField (FTag2 r) (FTag2_BDT r) (FTag2_map r).
+
+(* Generic job info record transformation (explicit) *)
+Definition State_HTrafo (x0: FTag2 stateT)
+           (f: FTag2_map stateT x0 -> FTag2_map stateT x0)
+           (lr: State_HRec) : State_HRec :=
+  let f1 := update_HField2 stateT x0 f 
+  in match lr with
+     | ST_HR x1 x2 x3 x4 x5 x6 =>
+       ST_HR (f1 ST2_t x1) (f1 ST2_j x2) (f1 ST2_c x3)
+             (f1 ST2_l x4) (f1 ST2_r x5) (f1 ST2_tm x6) end.
 
 
 (*********************************************************************)
