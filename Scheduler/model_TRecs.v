@@ -300,6 +300,42 @@ Definition update_HField (TT: Type) (X: BDT TT) (F: TT -> Type)
    | right _ => HFLD TT F c1 x end
  end.
 
+(* generic monadic update function for an explictly tagged field (in
+   proof mode) *)
+Definition update_MField' {M: Type -> Type} (K: Monad M)
+           (TT: Type) (X: BDT TT) (F: TT -> Type)
+           (c0: TT) (f: F c0 -> M (F c0)) 
+           (c1: TT) (v: HField TT F c1) : M (HField TT F c1).
+  destruct v.
+  destruct X.
+  destruct K.
+  specialize (T_eq_dec c0 c1).
+  destruct T_eq_dec.
+  
+  rewrite <- e in x.
+  rewrite <- e.
+  exact (Bind _ _ (f x) (fun y => Ret _ (HFLD _ _ _ y))).
+  exact (Ret _ (HFLD _ _ _ x)). 
+Defined.  
+  
+(* generic monadic update function for an explictly tagged field (as a
+   proof term) *)
+Definition update_MField {M: Type -> Type} (K: Monad M)
+           (TT: Type) (X: BDT TT) (F: TT -> Type)
+           (c0: TT) (f: F c0 -> M (F c0)) 
+           (c1: TT) (v: HField TT F c1) : M (HField TT F c1) :=
+ match v with
+ | HFLD _ _ _ x =>
+   match (T_eq_dec c0 c1) with
+   | left e =>
+     let x0 := eq_rect_r (fun c2 : TT => F c2) x e  (* turns x to c0 *)
+     in eq_rect c0 (fun c2 : TT => M (HField TT F c2))  (* turns _ to c1 *)
+                (Bind (f x0) (fun y : F c0 => Ret (HFLD TT F c0 y)))    
+                c1 e          
+   | right _ => Ret (HFLD TT F c1 x) end
+ end.
+
+
 (**************************************************************)
 
 (* 0-field tag type map: maps 0-field tags to types (the corresponding
@@ -689,6 +725,122 @@ Definition State_HTrafo (x0: FTag2 stateT)
   in match lr with
      | ST_HR x1 x2 x3 x4 x5 x6 =>
        ST_HR (f1 ST2_t x1) (f1 ST2_j x2) (f1 ST2_c x3)
+             (f1 ST2_l x4) (f1 ST2_r x5) (f1 ST2_tm x6) end.
+
+(********************************************************************)
+
+(* Monadic functions *)
+
+(* Generic 0-field transformation (explicit) *)
+Definition update_MField0 {M: Type -> Type} (K: Monad M) (r: RTag 0) :
+  forall (x0: FTag0 r) (f: FTag0_map r x0 -> M (FTag0_map r x0)) 
+         (x1: FTag0 r) (v: HField0 r x1), M (HField0 r x1) :=
+  update_MField K (FTag0 r) (FTag0_BDT r) (FTag0_map r).
+
+(* Generic 1-field transformation (explicit) *)
+Definition update_MField1 {M: Type -> Type} (K: Monad M) (r: RTag 1) :
+  forall (x0: FTag1 r) (f: FTag1_map r x0 -> M (FTag1_map r x0)) 
+         (x1: FTag1 r) (v: HField1 r x1), M (HField1 r x1) :=
+  update_MField K (FTag1 r) (FTag1_BDT r) (FTag1_map r).
+
+(* Generic 2-field transformation (explicit) *)
+Definition update_MField2 {M: Type -> Type} (K: Monad M) (r: RTag 2) :
+  forall (x0: FTag2 r) (f: FTag2_map r x0 -> M (FTag2_map r x0)) 
+         (x1: FTag2 r) (v: HField2 r x1), M (HField2 r x1) :=
+  update_MField K (FTag2 r) (FTag2_BDT r) (FTag2_map r).
+
+(********************************************************************)
+
+(* Monadic record transformation rules *)
+
+(* Generic cluster record transformation (explicit) *)
+Definition Clus_MTrafo (x0: FTag0 clusT)
+           (f: FTag0_map clusT x0 -> RS (FTag0_map clusT x0))
+           (lr: Clus_HRec) : RS Clus_HRec :=
+  let f1 := update_MField0 RS_Monad clusT x0 f 
+  in match lr with
+     | L_HR x1 x2 x3 =>
+       Bind3 RS_Monad L_HR (f1 L0_cluster x1) (f1 L0_active x2)
+             (f1 L0_budget x3) end.
+
+(* Generic core record transformation (explicit) *)
+Definition Core_MTrafo (x0: FTag0 coreT)
+           (f: FTag0_map coreT x0 -> RS (FTag0_map coreT x0))
+           (lr: Core_HRec) : RS Core_HRec :=
+  let f1 := update_MField0 RS_Monad coreT x0 f 
+  in match lr with
+     | C_HR x1 x2 x3 x4 x5 =>
+       Bind5 RS_Monad C_HR (f1 C0_cluster x1) (f1 C0_task x2)
+            (f1 C0_job x3) (f1 C0_service x4) (f1 C0_speed x5) end.
+
+(* Generic resource record transformation (explicit) *)
+Definition Res_MTrafo (x0: FTag0 resT)
+           (f: FTag0_map resT x0 -> RS (FTag0_map resT x0))
+           (lr: Res_HRec) : RS Res_HRec :=
+  let f1 := update_MField0 RS_Monad resT x0 f 
+  in match lr with
+     | R_HR x1 x2 x3 =>
+       Bind3 RS_Monad R_HR (f1 R0_resource x1)
+             (f1 R0_locked x2) (f1 R0_hist x3) end.
+
+(* Generic task record transformation (explicit) *)
+Definition Task_MTrafo (x0: FTag0 taskT)
+           (f: FTag0_map taskT x0 -> RS (FTag0_map taskT x0))
+           (lr: Task_HRec) : RS Task_HRec :=
+  let f1 := update_MField0 RS_Monad taskT x0 f 
+  in match lr with
+     | T_HR x1 x2 x3 x4 =>
+       Bind4 RS_Monad T_HR (f1 T0_task x1) (f1 T0_affinities x2)
+            (f1 T0_priority x3) (f1 T0_budget x4) end.
+
+(* Generic lock record transformation (explicit) *)
+Definition Lock_MTrafo (x0: FTag0 lockT)
+           (f: FTag0_map lockT x0 -> RS (FTag0_map lockT x0))
+           (lr: Lock_HRec) : RS Lock_HRec :=
+  let f1 := update_MField0 RS_Monad lockT x0 f 
+  in match lr with
+     | LK_HR x1 x2 x3 x4 =>
+       Bind4 RS_Monad LK_HR (f1 LK0_reqs x1) (f1 LK0_held x2)
+            (f1 LK0_concur x3) (f1 LK0_req_hist x4) end.
+
+(* Generic scheduling info record transformation (explicit) *)
+Definition Sched_MTrafo (x0: FTag0 schedT)
+           (f: FTag0_map schedT x0 -> RS (FTag0_map schedT x0))
+           (lr: Sched_HRec) : RS Sched_HRec :=
+  let f1 := update_MField0 RS_Monad schedT x0 f 
+  in match lr with
+     | SJ_HR x1 x2 x3 x4 x5 =>
+       Bind5 RS_Monad SJ_HR (f1 SJ0_core x1) (f1 SJ0_affinity x2)
+            (f1 SJ0_cluster x3) (f1 SJ0_priority x4) (f1 SJ0_budget x5) end.
+
+(* Generic time record transformation (explicit) *)
+Definition Time_MTrafo (x0: FTag0 timeT)
+           (f: FTag0_map timeT x0 -> RS (FTag0_map timeT x0))
+           (lr: Time_HRec) : RS Time_HRec :=
+  let f1 := update_MField0 RS_Monad timeT x0 f 
+  in match lr with
+     | TM_HR x1 x2 x3 =>
+       Bind3 RS_Monad TM_HR (f1 TM0_last x1)
+             (f1 TM0_budget x2) (f1 TM0_service x3) end.
+
+(* Generic job info record transformation (explicit) *)
+Definition Job_MTrafo (x0: FTag1 jobT)
+           (f: FTag1_map jobT x0 -> RS (FTag1_map jobT x0))
+           (lr: Job_HRec) : RS Job_HRec :=
+  let f1 := update_MField1 RS_Monad jobT x0 f 
+  in match lr with
+     | J_HR x1 x2 x3 x4 x5 =>
+       Bind5 RS_Monad J_HR (f1 J1_job x1) (f1 J1_sched x2)
+            (f1 J1_lock x3) (f1 J1_time x4) (f1 J1_csec x5) end.
+
+(* Generic job info record transformation (explicit) *)
+Definition State_MTrafo (x0: FTag2 stateT)
+           (f: FTag2_map stateT x0 -> RS (FTag2_map stateT x0))
+           (lr: State_HRec) : RS State_HRec :=
+  let f1 := update_MField2 RS_Monad stateT x0 f 
+  in match lr with
+     | ST_HR x1 x2 x3 x4 x5 x6 =>
+       Bind6 RS_Monad ST_HR (f1 ST2_t x1) (f1 ST2_j x2) (f1 ST2_c x3)
              (f1 ST2_l x4) (f1 ST2_r x5) (f1 ST2_tm x6) end.
 
 

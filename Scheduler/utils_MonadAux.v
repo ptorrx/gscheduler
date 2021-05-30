@@ -38,6 +38,47 @@ Notation "A >> B" := (Seq A B) (at level 42, left associativity).
 Notation "'do' X <- A ; B" := (Bind A (fun X => B))
           (at level 200, X ident, A at level 100, B at level 200).
 
+Definition Bind2 {A1 A2 B: Type} {M: Type -> Type} (K: Monad M)
+           (x1: M A1) (x2: M A2) (f: A1 -> A2 -> B) : M B :=
+  Bind x1 (fun y1 => Bind x2 (fun y2 => Ret (f y1 y2))).
+
+Definition Bind3 {A1 A2 A3 B: Type} {M: Type -> Type} (K: Monad M)
+           (f: A1 -> A2 -> A3 -> B)
+           (x1: M A1) (x2: M A2) (x3: M A3) : M B :=
+  Bind x1 (fun y1 =>
+       Bind x2 (fun y2 =>
+            Bind x3 (fun y3 => Ret (f y1 y2 y3)))).
+
+Definition Bind4 {A1 A2 A3 A4 B: Type} {M: Type -> Type} (K: Monad M)
+           (f: A1 -> A2 -> A3 -> A4 -> B)
+           (x1: M A1) (x2: M A2) (x3: M A3) (x4: M A4) : M B :=
+  Bind x1 (fun y1 =>
+       Bind x2 (fun y2 =>
+            Bind x3 (fun y3 =>
+                 Bind x4 (fun y4 => Ret (f y1 y2 y3 y4))))).
+
+Definition Bind5 {A1 A2 A3 A4 A5 B: Type} {M: Type -> Type} (K: Monad M)
+           (f: A1 -> A2 -> A3 -> A4 -> A5 -> B)
+           (x1: M A1) (x2: M A2) (x3: M A3) (x4: M A4) (x5: M A5) : M B :=
+  Bind x1 (fun y1 =>
+       Bind x2 (fun y2 =>
+            Bind x3 (fun y3 =>
+                 Bind x4 (fun y4 =>
+                      Bind x5 (fun y5 =>
+                           Ret (f y1 y2 y3 y4 y5)))))).
+
+Definition Bind6 {A1 A2 A3 A4 A5 A6 B: Type} {M: Type -> Type} (K: Monad M)
+           (f: A1 -> A2 -> A3 -> A4 -> A5 -> A6 -> B)
+           (x1: M A1) (x2: M A2) (x3: M A3) (x4: M A4)
+           (x5: M A5) (x6: M A6) : M B :=
+  Bind x1 (fun y1 =>
+       Bind x2 (fun y2 =>
+            Bind x3 (fun y3 =>
+                 Bind x4 (fun y4 =>
+                      Bind x5 (fun y5 =>
+                           Bind x6 (fun y6 =>             
+                                Ret (f y1 y2 y3 y4 y5 y6))))))).
+
 (*********************************************************************)
 
 Variant RS (A: Type) := OK (a: A) | Error (s: option nat). 
