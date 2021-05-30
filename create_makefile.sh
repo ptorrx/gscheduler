@@ -1,7 +1,8 @@
 #!/bin/bash 
 
 # options passed to `find` for locating relevant source files
-FIND_OPTS=( . -name '*.v' ! -name '*#*' ! -path './.git/*' ! -path './with-proof-state/*' ! -path './clocks/*' ! -path './ASchedMod/*' )
+FIND_OPTS=( . -name '*.v' ! -name '*#*' ! -path './.git/*' ! -path './with-proof-state/*' ! -path './clocks/*' ! -path './ASchedMod/*' ! -path './classic/*'
+	  ! -path './results/*' )
 
 while ! [ -z "$1" ]
 do

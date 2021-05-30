@@ -1,0 +1,771 @@
+Require Import Nat.
+Require Import List.
+Require Import Equalities.
+
+Require Import Equality.
+
+Require Import utils_BaseAux.
+Require Import utils_EnvAux.
+Require Import input_ArrivalData.
+Require Import model_DerDataStruct.
+Require Import model_Policies.
+
+Import ListNotations.
+Import Nat.
+
+(* TAGGED RECORDS *)
+(********************************************************************)
+
+(* Tag datatypes (one for each record to be tagged) *)
+
+Variant ClusT := L_cluster | L_active | L_budget.
+
+Variant CoreT := C_cluster | C_task | C_job | C_service | C_speed. 
+
+Variant ResT := R_resource | R_locked | R_hist. 
+
+Variant TaskT := T_task | T_affinities | T_priority | T_budget.
+
+Variant LockT := LK_reqs | LK_held | LK_concur | LK_req_hist. 
+
+Variant SchedT := SJ_core | SJ_affinity | SJ_cluster
+                  | SJ_priority | SJ_budget.
+
+Variant TimeT := TM_last | TM_budget | TM_service.
+
+Variant JobT := J_job | J_arrival | J_sched | J_lock | J_time | J_csec.
+
+Variant StateT := ST_t | ST_j | ST_c | ST_l | ST_r | ST_tm.
+
+
+(**************************************************************)
+
+(* Tag type families *)
+
+(* Record tag type family: maps record tags to a tag type *)
+Variant RTag : nat -> Type :=
+  clusT  : RTag 0
+| coreT  : RTag 0
+| resT   : RTag 0
+| taskT  : RTag 0
+| lockT  : RTag 0
+| schedT : RTag 0
+| timeT  : RTag 0 
+| jobT   : RTag 1
+| stateT : RTag 2.
+
+(* 0-field tag type family *) 
+Variant FTag0 : RTag 0 -> Type :=
+  L0_cluster    : FTag0 clusT
+| L0_active     : FTag0 clusT
+| L0_budget     : FTag0 clusT 
+| C0_cluster    : FTag0 coreT 
+| C0_task       : FTag0 coreT 
+| C0_job        : FTag0 coreT 
+| C0_service    : FTag0 coreT 
+| C0_speed      : FTag0 coreT 
+| R0_resource   : FTag0 resT 
+| R0_locked     : FTag0 resT 
+| R0_hist       : FTag0 resT 
+| T0_task       : FTag0 taskT  
+| T0_affinities : FTag0 taskT  
+| T0_priority   : FTag0 taskT  
+| T0_budget     : FTag0 taskT  
+| LK0_reqs      : FTag0 lockT 
+| LK0_held      : FTag0 lockT 
+| LK0_concur    : FTag0 lockT 
+| LK0_req_hist  : FTag0 lockT 
+| SJ0_core      : FTag0 schedT 
+| SJ0_affinity  : FTag0 schedT 
+| SJ0_cluster   : FTag0 schedT 
+| SJ0_priority  : FTag0 schedT 
+| SJ0_budget    : FTag0 schedT 
+| TM0_last      : FTag0 timeT   
+| TM0_budget    : FTag0 timeT  
+| TM0_service   : FTag0 timeT.
+
+(* 1-field tag type family (job info fields) *) 
+Variant FTag1 : RTag 1 -> Type :=
+  J1_job       : FTag1 jobT  
+| J1_sched     : FTag1 jobT  
+| J1_lock      : FTag1 jobT  
+| J1_time      : FTag1 jobT  
+| J1_csec      : FTag1 jobT.  
+
+(* 2-field tag type family (state fields) *)
+Variant FTag2 : RTag 2 -> Type :=
+  ST2_t   : FTag2 stateT  
+| ST2_j   : FTag2 stateT  
+| ST2_c   : FTag2 stateT  
+| ST2_l   : FTag2 stateT  
+| ST2_r   : FTag2 stateT  
+| ST2_tm  : FTag2 stateT.
+
+(**************************************************************)
+
+(* Decidable equality and Boolean for tags *)
+
+(* Decidable Boolean equality for record tags *)
+Definition RTag_eqb (n: nat) (x y: RTag n) : bool :=
+  match (x, y) with
+  | (clusT, clusT) => true
+  | (coreT, coreT) => true
+  | (resT, resT) => true
+  | (taskT, taskT) => true
+  | (lockT, lockT) => true
+  | (schedT, schedT) => true
+  | (timeT, timeT) => true
+  | (jobT, jobT) => true
+  | (stateT, stateT) => true
+  | _ => false
+  end.   
+
+Lemma RTag_eq_dec (n: nat) : forall (x y: RTag n), {x = y} + {x <> y}.
+  destruct x;
+  dependent destruction y; intuition; try (right; congruence).
+Qed.
+
+Lemma RTag_eqb_eq (n: nat) : forall x y,
+    RTag_eqb n x y = true <-> @Logic.eq (RTag n) x y.
+  destruct x;
+  dependent destruction y; intuition; eauto ; (try congruence).
+Qed.  
+
+Instance RTag_BDT (n: nat) : BDT (RTag n).
+  econstructor.
+  eapply RTag_eq_dec; eauto.
+  eapply RTag_eqb_eq; eauto.
+Qed.
+
+(* Decidable Boolean equality for 0-field tags *)
+Definition FTag0_eqb (r: RTag 0) (x y: FTag0 r) : bool :=
+  match (x, y) with
+  | (L0_cluster, L0_cluster)    => true
+  | (L0_active, L0_active)     => true                   
+  | (L0_budget, L0_budget)     => true 
+  | (C0_cluster, C0_cluster)    => true 
+  | (C0_task, C0_task)       => true 
+  | (C0_job, C0_job)        => true
+  | (C0_service, C0_service)    => true 
+  | (C0_speed, C0_speed)      => true 
+  | (R0_resource, R0_resource)   => true
+  | (R0_locked, R0_locked)     => true
+  | (R0_hist, R0_hist)       => true 
+  | (T0_task, T0_task)       => true 
+  | (T0_affinities, T0_affinities) => true 
+  | (T0_priority, T0_priority)   => true 
+  | (T0_budget, T0_budget)     => true 
+  | (LK0_reqs, LK0_reqs) => true
+  | (LK0_held, LK0_held) => true
+  | (LK0_concur, LK0_concur) => true
+  | (LK0_req_hist, LK0_req_hist) => true
+  | (SJ0_core, SJ0_core) => true
+  | (SJ0_affinity, SJ0_affinity) => true
+  | (SJ0_cluster, SJ0_cluster) => true
+  | (SJ0_priority, SJ0_priority) => true
+  | (SJ0_budget, SJ0_budget) => true
+  | (TM0_last, TM0_last) => true
+  | (TM0_budget, TM0_budget ) => true
+  | (TM0_service, TM0_service) => true
+  | _ => false
+  end.   
+
+Lemma FTag0_eq_dec (r: RTag 0) : forall (x y: FTag0 r), {x = y} + {x <> y}.
+  destruct x;
+  dependent destruction y; intuition; try (right; congruence).
+Qed.
+
+Lemma FTag0_eqb_eq (r: RTag 0) : forall x y,
+    FTag0_eqb r x y = true <-> @Logic.eq (FTag0 r) x y.
+  destruct x;
+  dependent destruction y; intuition; eauto ; (try congruence).
+Qed.  
+
+Instance FTag0_BDT (r: RTag 0) : BDT (FTag0 r).
+  econstructor.
+  eapply FTag0_eq_dec; eauto.
+  eapply FTag0_eqb_eq; eauto.
+Qed.
+
+(* Decidable Boolean equality for 1-field tags *)
+Definition FTag1_eqb (r: RTag 1) (x y: FTag1 r) : bool :=
+  match (x, y) with
+  | (J1_job, J1_job)     => true
+  | (J1_sched, J1_sched) => true                   
+  | (J1_lock, J1_lock)   => true 
+  | (J1_time, J1_time)   => true        
+  | (J1_csec, J1_csec)   => true
+  | _ => false
+  end.       
+
+Lemma FTag1_eq_dec (r: RTag 1) : forall (x y: FTag1 r), {x = y} + {x <> y}.
+  destruct x;
+  dependent destruction y; intuition; try (right; congruence).
+Qed.
+
+Lemma FTag1_eqb_eq (r: RTag 1) : forall x y,
+    FTag1_eqb r x y = true <-> @Logic.eq (FTag1 r) x y.
+  destruct x;
+  dependent destruction y; intuition; eauto ; (try congruence).
+Qed.  
+
+Instance FTag1_BDT (r: RTag 1) : BDT (FTag1 r).
+  econstructor.
+  eapply FTag1_eq_dec; eauto.
+  eapply FTag1_eqb_eq; eauto.
+Qed.
+
+(* Decidable Boolean equality for 2-field tags *)
+Definition FTag2_eqb (r: RTag 2) (x y: FTag2 r) : bool :=
+  match (x, y) with
+  | (ST2_t, ST2_t)     => true
+  | (ST2_j, ST2_j)     => true
+  | (ST2_c, ST2_c)     => true
+  | (ST2_l, ST2_l)     => true
+  | (ST2_r, ST2_r)     => true
+  | (ST2_tm, ST2_tm)     => true
+  | _ => false
+  end.       
+
+Lemma FTag2_eq_dec (r: RTag 2) : forall (x y: FTag2 r), {x = y} + {x <> y}.
+  destruct x;
+  dependent destruction y; intuition; try (right; congruence).
+Qed.
+
+Lemma FTag2_eqb_eq (r: RTag 2) : forall x y,
+    FTag2_eqb r x y = true <-> @Logic.eq (FTag2 r) x y.
+  destruct x;
+  dependent destruction y; intuition; eauto ; (try congruence).
+Qed.  
+
+Instance FTag2_BDT (r: RTag 2) : BDT (FTag2 r).
+  econstructor.
+  eapply FTag2_eq_dec; eauto.
+  eapply FTag2_eqb_eq; eauto.
+Qed.
+
+(**************************************************************)
+
+(* Tagged field types *)
+
+(* implicit type definition: it does not expose the field tag *)
+Inductive GField (TT: Type) (F: TT -> Type) : Type :=
+  FLD (c: TT) (x: F c).
+
+(* generic update function for an implicitly tagged field *)
+Definition update_GField (TT: Type) (X: BDT TT) (F: TT -> Type)
+           (x0: TT) (f: F x0 -> F x0) 
+           (v: GField TT F) : GField TT F :=
+ match v with
+ | FLD _ _ c x1 =>
+         match (T_eq_dec _ c) with
+         | left e =>
+             let x2 := eq_rect_r (fun c0 : TT => F c0) x1 e in
+             FLD TT F x0 (f x2)
+         | right _ => FLD TT F c x1
+         end
+ end.
+
+(* explicit type definition: expose the field tag *)
+Inductive HField (TT: Type) (F: TT -> Type) (c: TT) : Type :=
+  HFLD (x: F c).
+
+(* generic update function for an explictly tagged field 
+   (in proof mode) *)
+Definition update_HField' (TT: Type) (X: BDT TT) (F: TT -> Type)
+           (c0: TT) (f: F c0 -> F c0) 
+           (c1: TT) (v: HField TT F c1) : HField TT F c1.
+  destruct v.
+  destruct X.
+  specialize (T_eq_dec c0 c1).
+  destruct T_eq_dec.
+  rewrite <- e in x.
+  rewrite <- e.
+  exact (HFLD _ _ _ (f x)).
+  exact (HFLD _ _ _ x).
+Defined.  
+  
+(* generic update function for an explictly tagged field 
+   (as a proof term) *)
+Definition update_HField (TT: Type) (X: BDT TT) (F: TT -> Type)
+           (c0: TT) (f: F c0 -> F c0) 
+           (c1: TT) (v: HField TT F c1) : HField TT F c1 :=
+ match v with
+ | HFLD _ _ _ x =>
+   match (T_eq_dec c0 c1) with
+   | left e =>
+     let x0 := eq_rect_r (fun c2 : TT => F c2) x e  (* turns x to c0 *)
+     in eq_rect c0 (fun c2 : TT => HField TT F c2)  (* turns _ to c1 *)
+                (HFLD TT F c0 (f x0)) c1 e          
+   | right _ => HFLD TT F c1 x end
+ end.
+
+(**************************************************************)
+
+(* 0-field tag type map: maps 0-field tags to types (the corresponding
+   concrete field type) *)
+Definition FTag0_map (r: RTag 0) (x: FTag0 r) : Type :=
+  match x with 
+  | L0_cluster    => LEnv Cluster
+  | L0_active     => LEnv (list task_id)                  
+  | L0_budget     => LEnv (option duration)
+  | C0_cluster    => CEnv clus_id
+  | C0_task       => CEnv (option task_id)
+  | C0_job        => CEnv (option job_id)
+  | C0_service    => CEnv duration
+  | C0_speed      => CEnv nat
+  | R0_resource   => REnv Resource
+  | R0_locked     => REnv (list (job_id * time))
+  | R0_hist       => REnv (list (NotMs * duration))
+  | T0_task       => TEnv Task
+  | T0_affinities => TEnv (list aff_id) 
+  | T0_priority   => TEnv (clus_id -> option nat)
+  | T0_budget     => TEnv (clus_id -> option duration)
+  | LK0_reqs      => JEnv (option ReqInfo)
+  | LK0_held      => JEnv (list res_id * time)
+  | LK0_concur    => JEnv (list job_id)
+  | LK0_req_hist  => JEnv (list ReqInfo)
+  | SJ0_core      => JEnv (option core_id)
+  | SJ0_affinity  => JEnv aff_id
+  | SJ0_cluster   => JEnv clus_id
+  | SJ0_priority  => JEnv (option nat)
+  | SJ0_budget    => JEnv (option duration)
+  | TM0_last      => JEnv (option instant)  
+  | TM0_budget    => JEnv (option duration)
+  | TM0_service   => JEnv duration end.
+
+(**************************************************************)
+
+(* 0-field implicitly tagged records *) 
+
+Definition GField0 (r: RTag 0) := GField (FTag0 r) (FTag0_map r).
+
+Record Clus_Rec := L_R {
+  L_cluster_f    : GField0 clusT ;
+  L_active_f     : GField0 clusT ;
+  L_budget_f     : GField0 clusT ;
+}.
+
+Record Core_Rec := C_R {
+  C_cluster_f    : GField0 coreT ;
+  C_task_f       : GField0 coreT ;
+  C_job_f        : GField0 coreT ;
+  C_service_f    : GField0 coreT ;
+  C_speed_f      : GField0 coreT ;
+}.
+
+Record Res_Rec := R_R {
+  R_resource_f   : GField0 resT ;
+  R_locked_f     : GField0 resT ;
+  R_hist_f       : GField0 resT ;
+}.                      
+
+Record Task_Rec := T_R {
+  T_task_f       : GField0 taskT ; 
+  T_affinities_f : GField0 taskT ;  
+  T_priority_f   : GField0 taskT ; 
+  T_budget_f     : GField0 taskT ; 
+}.                       
+
+Record Lock_Rec := LK_R {
+  LK_reqs_f     : GField0 lockT ;
+  LK_held_f     : GField0 lockT ;
+  LK_concur_f   : GField0 lockT ;
+  LK_req_hist_f : GField0 lockT ;                       
+}.                       
+
+Record Sched_Rec := SJ_R {
+  SJ_core_f      : GField0 schedT ;
+  SJ_affinity_f  : GField0 schedT ;
+  SJ_cluster_f   : GField0 schedT ;
+  SJ_priority_f  : GField0 schedT ;
+  SJ_budget_f    : GField0 schedT ;
+
+}.         
+
+Record Time_Rec := TM_R {
+  TM_last_f      : GField0 timeT ;   
+  TM_budget_f    : GField0 timeT ; 
+  TM_service_f   : GField0 timeT ;
+}.                       
+
+(**************************************************************)
+
+(* Generic 0-field transformation (implicit) *)
+Definition update_GField0 (r: RTag 0) :
+  forall (x0: FTag0 r) (f: FTag0_map r x0 -> FTag0_map r x0) 
+           (v: GField0 r), GField0 r :=
+  update_GField (FTag0 r) (FTag0_BDT r) (FTag0_map r).
+
+(* Generic lock record transformation (implicit) *)
+Definition Lock_Trafo (x0: FTag0 lockT)
+           (f: FTag0_map lockT x0 -> FTag0_map lockT x0)
+           (lr: Lock_Rec) : Lock_Rec :=
+  let f1 := update_GField0 lockT x0 f 
+  in match lr with
+     | LK_R x1 x2 x3 x4 =>
+          LK_R (f1 x1) (f1 x2) (f1 x3) (f1 x4) end.
+
+(**************************************************************)
+
+(* 1-field tag type map: maps 1-field tags to types (the corresponding
+   concrete field type) *)
+Definition FTag1_map (r: RTag 1) (x: FTag1 r) : Type :=
+  match x with 
+  | J1_job   => JEnv (Job * instant)  
+  | J1_sched => Sched_Rec 
+  | J1_lock  => Lock_Rec   
+  | J1_time  => Time_Rec   
+  | J1_csec  => Sched_Rec 
+end.
+
+(**************************************************************)
+
+(* 1-field implicitly tagged records *) 
+
+Definition GField1 (r: RTag 1) := GField (FTag1 r) (FTag1_map r).
+
+Record Job_Rec := J_R {
+  J_job_f       : GField1 jobT ; 
+  J_arrival_f   : GField1 jobT ; 
+  J_sched_f     : GField1 jobT ; 
+  J_lock_f      : GField1 jobT ; 
+  J_time_f      : GField1 jobT ; 
+  J_csec_f      : GField1 jobT ; 
+}.
+
+(**************************************************************)
+
+(* 2-field tag type map: maps 2-field tags to types (the corresponding
+   concrete field type) *)
+Definition FTag2_map (r: RTag 2) (x: FTag2 r) : Type :=
+  match x with 
+  | ST2_t   => Task_Rec 
+  | ST2_j   => GField1 jobT  
+  | ST2_c   => Core_Rec 
+  | ST2_l   => Clus_Rec  
+  | ST2_r   => Res_Rec   
+  | ST2_tm  => TimeMod
+end.
+
+(**************************************************************)
+
+(* 2-field implicitly tagged records *) 
+
+Definition GField2 (r: RTag 2) := GField (FTag2 r) (FTag2_map r).
+
+Record State_Rec := ST_R {
+  ST_t_f   : GField2 stateT ;  
+  ST_j_f   : GField2 stateT ; 
+  ST_c_f   : GField2 stateT ; 
+  ST_l_f   : GField2 stateT ;  
+  ST_r_f   : GField2 stateT ;  
+  ST_tm_f  : GField2 stateT ;
+}.
+
+(**********************************************************************)
+
+(* Examples *)
+
+(* with implicitly tagged types *)
+Variable chg2 : JEnv (list res_id * time) -> JEnv (list res_id * time).
+
+Variable lck : Lock_Rec.
+
+Definition chg2_trafo := Lock_Trafo LK0_held chg2 lck.
+
+(*******************************************************************)
+
+(* 0-field explicitly tagged records *) 
+
+Definition HField0 (r: RTag 0) := HField (FTag0 r) (FTag0_map r).
+
+Record Clus_HRec := L_HR {
+  L_cluster_hf    : HField0 clusT L0_cluster ;
+  L_active_hf     : HField0 clusT L0_active ;
+  L_budget_hf     : HField0 clusT L0_budget ;
+}.
+
+(*******************************************************************)
+
+(* 1-field explicitly tagged records *) 
+Definition HField1 (r: RTag 1) := HField (FTag1 r) (FTag1_map r).
+
+(*******************************************************************)
+
+(* 2-field explicitly tagged records *) 
+Definition HField2 (r: RTag 2) := HField (FTag2 r) (FTag2_map r).
+
+
+(*******************************************************************)
+
+(* Generic 0-field transformation (explicit) *)
+Definition update_HField0 (r: RTag 0) :
+  forall (x0: FTag0 r) (f: FTag0_map r x0 -> FTag0_map r x0) 
+         (x1: FTag0 r) (v: HField0 r x1), HField0 r x1 :=
+  update_HField (FTag0 r) (FTag0_BDT r) (FTag0_map r).
+
+(* Generic cluster record transformation (explicit) *)
+Definition Clus_HTrafo (x0: FTag0 clusT)
+           (f: FTag0_map clusT x0 -> FTag0_map clusT x0)
+           (lr: Clus_HRec) : Clus_HRec :=
+  let f1 := update_HField0 clusT x0 f 
+  in match lr with
+     | L_HR x1 x2 x3 =>
+          L_HR (f1 L0_cluster x1) (f1 L0_active x2) (f1 L0_budget x3) end.
+
+
+
+(*********************************************************************)
+(*********************************************************************)
+
+(* Require Import PeanoNat. *)
+(* Require Import ListSet. *)
+(*
+Require Import Eqdep.
+Require Import Omega.
+Require Import Eqdep FunctionalExtensionality Tactics.
+Require Import JMeq.
+Require Import ProofIrrelevance.
+*)
+
+(*
+
+Variant FTag : forall n: nat, RTag n -> Type :=
+  L1_cluster : FTag 1 clusT
+| L1_active  : FTag 1 clusT
+| L1_budget  : FTag 1 clusT 
+| C1_cluster : FTag 1 coreT 
+| C1_task    : FTag 1 coreT 
+| C1_job     : FTag 1 coreT 
+| C1_service : FTag 1 coreT 
+| C1_speed   : FTag 1 coreT 
+| R1_resource : FTag 1 resT 
+| R1_locked   : FTag 1 resT 
+| R1_hist     : FTag 1 resT 
+| T1_task       : FTag 1 taskT  
+| T1_affinities : FTag 1 taskT  
+| T1_priority   : FTag 1 taskT  
+| T1_budget     : FTag 1 taskT  
+| LK0_reqs      : FTag 0 lockT 
+| LK0_held      : FTag 0 lockT 
+| LK0_concur    : FTag 0 lockT 
+| LK0_req_hist  : FTag 0 lockT 
+| SJ0_core      : FTag 0 schedT 
+| SJ0_affinity  : FTag 0 schedT 
+| SJ0_cluster   : FTag 0 schedT 
+| SJ0_priority  : FTag 0 schedT 
+| SJ0_budget    : FTag 0 schedT 
+| TM0_last      : FTag 0 timeT   
+| TM0_budget    : FTag 0 timeT  
+| TM0_service   : FTag 0 timeT 
+| J1_job       : FTag 1 jobT  
+| J1_arrival   : FTag 1 jobT  
+| J1_sched     : FTag 1 jobT  
+| J1_lock      : FTag 1 jobT  
+| J1_time      : FTag 1 jobT  
+| J1_csec      : FTag 1 jobT  
+| ST2_t   : FTag 2 stateT  
+| ST2_j   : FTag 2 stateT  
+| ST2_c   : FTag 2 stateT  
+| ST2_l   : FTag 2 stateT  
+| ST2_r   : FTag 2 stateT  
+| ST2_tm  : FTag 2 stateT.
+
+
+Fixpoint FTag_map (n: nat) (r: RTag n) (x: FTag r) {struct n} : Type :=
+  match x with 
+    L1_cluster => LEnv Cluster
+  | L1_active  => LEnv (list task_id)                  
+  | L1_budget  => LEnv (option duration)
+  | C1_cluster => CEnv clus_id
+  | C1_task    => CEnv (option task_id)
+  | C1_job     => CEnv (option job_id)
+  | C1_service => CEnv duration
+  | C1_speed   => CEnv nat
+  | R1_resource => REnv Resource
+  | R1_locked   => REnv (list (job_id * time))
+  | R1_hist     => REnv (list (NotMs * duration))
+  | T1_task       => TEnv Task
+  | T1_affinities => TEnv (list aff_id) 
+  | T1_priority   => TEnv (clus_id -> option nat)
+  | T1_budget     => TEnv (clus_id -> option duration)
+  | LK1_reqs      => JEnv (option ReqInfo)
+  | LK1_held      => JEnv (list res_id * time)
+  | LK1_concur    => JEnv (list job_id)
+  | LK1_req_hist  => JEnv (list ReqInfo)
+  | SJ1_core      => JEnv (option core_id)
+  | SJ1_affinity  => JEnv aff_id
+  | SJ1_cluster   => JEnv clus_id
+  | SJ1_priority  => JEnv (option nat)
+  | SJ1_budget    => JEnv (option duration)
+  | TM1_last      => JEnv (option instant)  
+  | TM1_budget    => JEnv (option duration)
+  | TM1_service   => JEnv duration
+  | J1_job        => GField (FTag jobT) (FTag_map jobT)
+  | _ => bool end.
+                            
+  | J1_arrival   : FTag jobT 
+  | J1_sched     : FTag jobT 
+  | J1_lock      : FTag jobT 
+  | J1_time      : FTag jobT 
+  | J1_csec      : FTag jobT 
+| ST1_t   : FTag stateT 
+| ST1_j   : FTag stateT 
+| ST1_c   : FTag stateT 
+| ST1_l   : FTag stateT 
+| ST1_r   : FTag stateT 
+| ST1_tm  : FTag stateT.
+                      
+
+
+
+(**************************************************************)
+
+Inductive GField (TT FT: Type) (c: TT) : Type :=
+  FLD (x: FT).
+
+Definition EField (TT ID FT: Type) (c: TT) : Type := 
+  GField TT (Env ID FT) c. 
+
+Definition updt_field (TT FT: Type) (f: FT -> FT) (c: TT)
+           (x: GField TT FT c) : GField TT FT c :=
+  match x with
+  | FLD _ _ _ y => FLD TT FT c (f y) end.  
+
+(*************************************************************)
+
+Inductive GField2 (TT FT: Type) : Type :=
+  FLD2 (x: FT) (c: TT).
+
+Definition EField2 (TT ID FT: Type) : Type := 
+  GField2 TT (Env ID FT). 
+
+Definition updt_field2 (TT FT: Type) (X: BDT TT) (f: FT -> FT) (c: TT)
+           (x: GField2 TT FT) : GField2 TT FT :=
+  match x with
+  | FLD2 _ _ y c0 => if (T_eqb c c0) then FLD2 TT FT (f y) c0 else x end.  
+
+(* equality here does not make sense. *)
+Definition updt_field3 (TT FT: Type) (f: FT -> FT) (c: TT)
+           (x: GField2 TT FT) : GField2 TT FT :=
+  match x with
+  | FLD2 _ _ y c0 => match (c = c0) with
+                     | eq_refl => FLD2 TT FT (f y) c0 end end.  
+
+(******************)
+
+Inductive GField4 (TT: Type) (F: TT -> Type) : Type :=
+  FLD4 (c: TT) (x: F c).
+
+Lemma updt_field4 (TT: Type) (X: BDT TT) (F: TT -> Type)
+           (tr: sigT (fun (c: TT) => F c -> F c)) 
+           (x: GField4 TT F) : GField4 TT F.
+  destruct tr.
+  destruct x.
+  destruct X.
+  specialize (T_eq_dec0 x0 c).
+  destruct T_eq_dec0.
+  Show Proof.
+  rewrite <- e in x.
+  exact (FLD4 _ _ x0 (f x)).
+  exact (FLD4 _ _ c x).
+  Show Proof.
+Defined.
+
+Definition updt_field4a (TT: Type) (X: BDT TT) (F: TT -> Type)
+           (tr: sigT (fun (c: TT) => F c -> F c)) 
+           (x: GField4 TT F) : GField4 TT F :=
+ let (x0, f) := tr in
+ match x with
+ | FLD4 _ _ c x1 =>
+         match (T_eq_dec _ c) with
+         | left e =>
+             let x2 := eq_rect_r (fun c0 : TT => F c0) x1 e in
+             FLD4 TT F x0 (f x2)
+         | right _ => FLD4 TT F c x1
+         end
+ end.
+  
+(******************)
+
+Inductive HField (R: Type) (TT: R -> Type)
+          (F: forall r, TT r -> Type) : Type :=
+    HFLD (r: R) (c: TT r) (x: F r c).
+
+Lemma updt_fieldH (R: Type) (X: BDT R) (TT: R -> Type)
+          (Y: forall r, BDT (TT r))
+          (F: forall r, TT r -> Type)
+           (tr: sigT (fun (r: R) => sigT (fun (c: TT r) => F r c -> F r c)))
+           (x: HField R TT F) : HField R TT F.
+  destruct tr.
+  destruct s.
+  destruct x.
+  destruct X.
+  specialize (T_eq_dec0 x0 r).
+  destruct T_eq_dec0.
+  - inversion e; subst.
+    specialize (Y r).
+    destruct Y.
+    specialize (T_eq_dec0 x1 c).
+    destruct T_eq_dec0.
+    + rewrite e in f.
+      exact (HFLD _ _ _ r c (f x)). 
+    + exact (HFLD _ _ _ r c x).
+  - exact (HFLD _ _ _ r c x).
+Show Proof.    
+Defined.
+
+Definition updt_fieldH1 (R: Type) (X: BDT R) (TT: R -> Type)
+          (Y: forall r, BDT (TT r))
+          (F: forall r, TT r -> Type)
+           (tr: sigT (fun (r: R) => sigT (fun (c: TT r) => F r c -> F r c)))
+           (x: HField R TT F) : HField R TT F :=
+let (x0, s) := tr in
+ let (x1, f) := s in
+ match x with
+ | HFLD _ _ _ r c x2 =>
+         match (T_eq_dec x0 r) with 
+         | left e =>
+             let X0 :=
+               match e in (_ = y) return (y = r -> HField R TT F) with
+               | Logic.eq_refl =>
+                   fun H : x0 = r =>
+                   (fun H0 : x0 = r =>
+                    let H1 : x0 = r := H0 in
+                    eq_rect_r (fun _ : R => HField R TT F)
+                      (eq_rect_r
+                         (fun x3 : R =>
+                          forall x4 : TT x3,
+                          (F x3 x4 -> F x3 x4) -> x3 = r -> HField R TT F)
+                         (fun (x3 : TT r) (f0 : F r x3 -> F r x3) (_ : r = r)
+                          =>
+                              match (@T_eq_dec (TT r) (Y r) x3 c) with   
+                              | left e0 =>
+                                  let f1 :=
+                                    eq_rect x3
+                                      (fun x4 : TT r => F r x4 -> F r x4) f0 c
+                                      e0 in
+                                  HFLD R TT F r c (f1 x2)
+                              | right _ => HFLD R TT F r c x2
+                              end) e x1 f H0) H1) H
+               end in
+             X0 Logic.eq_refl
+         | right _ => HFLD R TT F r c x2
+         end
+     end.
+  
+Inductive PPP : Type -> Type :=
+   pp1 : PPP bool
+ | pp2 : PPP bool
+ | pp3 : PPP nat
+ | pp4 : PPP unit
+ | pp5 : PPP (list nat).
+
+Definition chechit (x: PPP bool) : nat :=
+  match x with
+  | pp1 => 1
+  | pp2 => 2
+  | _ => 3 end.           
+                     
+*)

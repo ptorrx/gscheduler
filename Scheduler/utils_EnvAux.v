@@ -1,8 +1,8 @@
 Require Import Nat.
 Require Import List.
 
-Require Import utils_DecEqAux.
-Require Import utils_MonadAux. 
+Require Export utils_DecEqAux.
+Require Export utils_MonadAux. 
 
 Import ListNotations.
 Import Nat.
