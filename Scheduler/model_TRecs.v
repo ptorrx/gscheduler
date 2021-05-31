@@ -7,10 +7,6 @@ Require Import Equality.
 Require Import utils_BaseAux.
 Require Import utils_EnvAux.
 Require Import input_ArrivalData.
-(*
-Require Import model_DerDataStruct.
-Require Import model_Policies.
-*)
 
 Import ListNotations.
 Import Nat.
@@ -254,24 +250,6 @@ Qed.
 
 (* Tagged field types *)
 
-(* implicit type definition: it does not expose the field tag *)
-Inductive GField (TT: Type) (F: TT -> Type) : Type :=
-  FLD (c: TT) (x: F c).
-
-(* generic update function for an implicitly tagged field *)
-Definition update_GField (TT: Type) (X: BDT TT) (F: TT -> Type)
-           (x0: TT) (f: F x0 -> F x0) 
-           (v: GField TT F) : GField TT F :=
- match v with
- | FLD _ _ c x1 =>
-         match (T_eq_dec _ c) with
-         | left e =>
-             let x2 := eq_rect_r (fun c0 : TT => F c0) x1 e in
-             FLD TT F x0 (f x2)
-         | right _ => FLD TT F c x1
-         end
- end.
-
 (* explicit type definition: expose the field tag *)
 Inductive HField (TT: Type) (F: TT -> Type) (c: TT) : Type :=
   HFLD (x: F c).
@@ -376,144 +354,6 @@ Definition FTag0_map (r: RTag 0) (x: FTag0 r) : Type :=
   | TM0_budget    => JEnv (option duration)
   | TM0_service   => JEnv duration end.
 
-(**************************************************************)
-
-(* 0-field implicitly tagged records *) 
-
-Definition GField0 (r: RTag 0) := GField (FTag0 r) (FTag0_map r).
-
-Record Clus_Rec := L_R {
-  L_cluster_f    : GField0 clusT ;
-  L_active_f     : GField0 clusT ;
-  L_budget_f     : GField0 clusT ;
-}.
-
-Record Core_Rec := C_R {
-  C_cluster_f    : GField0 coreT ;
-  C_task_f       : GField0 coreT ;
-  C_job_f        : GField0 coreT ;
-  C_service_f    : GField0 coreT ;
-  C_speed_f      : GField0 coreT ;
-}.
-
-Record Res_Rec := R_R {
-  R_resource_f   : GField0 resT ;
-  R_locked_f     : GField0 resT ;
-  R_hist_f       : GField0 resT ;
-}.                      
-
-Record Task_Rec := T_R {
-  T_task_f       : GField0 taskT ; 
-  T_affinities_f : GField0 taskT ;  
-  T_priority_f   : GField0 taskT ; 
-  T_budget_f     : GField0 taskT ; 
-}.                       
-
-Record Lock_Rec := LK_R {
-  LK_reqs_f     : GField0 lockT ;
-  LK_held_f     : GField0 lockT ;
-  LK_concur_f   : GField0 lockT ;
-  LK_req_hist_f : GField0 lockT ;                       
-}.                       
-
-Record Sched_Rec := SJ_R {
-  SJ_core_f      : GField0 schedT ;
-  SJ_affinity_f  : GField0 schedT ;
-  SJ_cluster_f   : GField0 schedT ;
-  SJ_priority_f  : GField0 schedT ;
-  SJ_budget_f    : GField0 schedT ;
-}.         
-
-Record Time_Rec := TM_R {
-  TM_last_f      : GField0 timeT ;   
-  TM_budget_f    : GField0 timeT ; 
-  TM_service_f   : GField0 timeT ;
-}.                       
-
-(**************************************************************)
-
-(* 1-field tag type map (implicit): 
-   maps 1-field tags to types (the corresponding concrete field type) *)
-Definition IFTag1_map (r: RTag 1) (x: FTag1 r) : Type :=
-  match x with 
-  | J1_job   => JEnv (Job * instant)  
-  | J1_sched => Sched_Rec 
-  | J1_lock  => Lock_Rec   
-  | J1_time  => Time_Rec   
-  | J1_csec  => Sched_Rec 
-end.
-
-(**************************************************************)
-
-(* 1-field implicitly tagged records *) 
-
-Definition GField1 (r: RTag 1) := GField (FTag1 r) (IFTag1_map r).
-
-Record Job_Rec := J_R {
-  J_job_f       : GField1 jobT ; 
-  J_sched_f     : GField1 jobT ; 
-  J_lock_f      : GField1 jobT ; 
-  J_time_f      : GField1 jobT ; 
-  J_csec_f      : GField1 jobT ; 
-}.
-
-(**************************************************************)
-
-(* 2-field tag type map: maps 2-field tags to types (the corresponding
-   concrete field type) *)
-Definition IFTag2_map (r: RTag 2) (x: FTag2 r) : Type :=
-  match x with 
-  | ST2_t   => Task_Rec 
-  | ST2_j   => GField1 jobT  
-  | ST2_c   => Core_Rec 
-  | ST2_l   => Clus_Rec  
-  | ST2_r   => Res_Rec   
-  | ST2_tm  => TimeMod
-end.
-
-(**************************************************************)
-
-(* Generic 0-field transformation (implicit) *)
-Definition update_GField0 (r: RTag 0) :
-  forall (x0: FTag0 r) (f: FTag0_map r x0 -> FTag0_map r x0) 
-           (v: GField0 r), GField0 r :=
-  update_GField (FTag0 r) (FTag0_BDT r) (FTag0_map r).
-
-(* Generic lock record transformation (implicit) *)
-Definition Lock_Trafo (x0: FTag0 lockT)
-           (f: FTag0_map lockT x0 -> FTag0_map lockT x0)
-           (lr: Lock_Rec) : Lock_Rec :=
-  let f1 := update_GField0 lockT x0 f 
-  in match lr with
-     | LK_R x1 x2 x3 x4 =>
-          LK_R (f1 x1) (f1 x2) (f1 x3) (f1 x4) end.
-
-(**************************************************************)
-
-(* 2-field implicitly tagged records *) 
-
-Definition GField2 (r: RTag 2) := GField (FTag2 r) (IFTag2_map r).
-
-Record State_Rec := ST_R {
-  ST_t_f   : GField2 stateT ;  
-  ST_j_f   : GField2 stateT ; 
-  ST_c_f   : GField2 stateT ; 
-  ST_l_f   : GField2 stateT ;  
-  ST_r_f   : GField2 stateT ;  
-  ST_tm_f  : GField2 stateT ;
-}.
-
-(**********************************************************************)
-
-(* Examples *)
-
-(* with implicitly tagged types *)
-Variable chg2 : JEnv (list res_id * time) -> JEnv (list res_id * time).
-
-Variable lck : Lock_Rec.
-
-Definition chg2_trafo := Lock_Trafo LK0_held chg2 lck.
-
 
 (*******************************************************************)
 
@@ -603,7 +443,7 @@ Record Job_HRec := J_HR {
 Definition FTag2_map (r: RTag 2) (x: FTag2 r) : Type :=
   match x with 
   | ST2_t   => Task_HRec 
-  | ST2_j   => GField1 jobT  
+  | ST2_j   => Job_HRec  
   | ST2_c   => Core_HRec 
   | ST2_l   => Clus_HRec  
   | ST2_r   => Res_HRec   
@@ -852,6 +692,167 @@ Definition State_MTrafo (x0: FTag2 stateT)
 
 (*********************************************************************)
 (*********************************************************************)
+
+
+
+(* implicit type definition: it does not expose the field tag *)
+Inductive GField (TT: Type) (F: TT -> Type) : Type :=
+  FLD (c: TT) (x: F c).
+
+(* generic update function for an implicitly tagged field *)
+Definition update_GField (TT: Type) (X: BDT TT) (F: TT -> Type)
+           (x0: TT) (f: F x0 -> F x0) 
+           (v: GField TT F) : GField TT F :=
+ match v with
+ | FLD _ _ c x1 =>
+         match (T_eq_dec _ c) with
+         | left e =>
+             let x2 := eq_rect_r (fun c0 : TT => F c0) x1 e in
+             FLD TT F x0 (f x2)
+         | right _ => FLD TT F c x1
+         end
+ end.
+
+(* 0-field implicitly tagged records *) 
+
+Definition GField0 (r: RTag 0) := GField (FTag0 r) (FTag0_map r).
+
+Record Clus_Rec := L_R {
+  L_cluster_f    : GField0 clusT ;
+  L_active_f     : GField0 clusT ;
+  L_budget_f     : GField0 clusT ;
+}.
+
+Record Core_Rec := C_R {
+  C_cluster_f    : GField0 coreT ;
+  C_task_f       : GField0 coreT ;
+  C_job_f        : GField0 coreT ;
+  C_service_f    : GField0 coreT ;
+  C_speed_f      : GField0 coreT ;
+}.
+
+Record Res_Rec := R_R {
+  R_resource_f   : GField0 resT ;
+  R_locked_f     : GField0 resT ;
+  R_hist_f       : GField0 resT ;
+}.                      
+
+Record Task_Rec := T_R {
+  T_task_f       : GField0 taskT ; 
+  T_affinities_f : GField0 taskT ;  
+  T_priority_f   : GField0 taskT ; 
+  T_budget_f     : GField0 taskT ; 
+}.                       
+
+Record Lock_Rec := LK_R {
+  LK_reqs_f     : GField0 lockT ;
+  LK_held_f     : GField0 lockT ;
+  LK_concur_f   : GField0 lockT ;
+  LK_req_hist_f : GField0 lockT ;                       
+}.                       
+
+Record Sched_Rec := SJ_R {
+  SJ_core_f      : GField0 schedT ;
+  SJ_affinity_f  : GField0 schedT ;
+  SJ_cluster_f   : GField0 schedT ;
+  SJ_priority_f  : GField0 schedT ;
+  SJ_budget_f    : GField0 schedT ;
+}.         
+
+Record Time_Rec := TM_R {
+  TM_last_f      : GField0 timeT ;   
+  TM_budget_f    : GField0 timeT ; 
+  TM_service_f   : GField0 timeT ;
+}.                       
+
+(**************************************************************)
+
+(* 1-field tag type map (implicit): 
+   maps 1-field tags to types (the corresponding concrete field type) *)
+Definition IFTag1_map (r: RTag 1) (x: FTag1 r) : Type :=
+  match x with 
+  | J1_job   => JEnv (Job * instant)  
+  | J1_sched => Sched_Rec 
+  | J1_lock  => Lock_Rec   
+  | J1_time  => Time_Rec   
+  | J1_csec  => Sched_Rec 
+end.
+
+(**************************************************************)
+
+(* 1-field implicitly tagged records *) 
+
+Definition GField1 (r: RTag 1) := GField (FTag1 r) (IFTag1_map r).
+
+Record Job_Rec := J_R {
+  J_job_f       : GField1 jobT ; 
+  J_sched_f     : GField1 jobT ; 
+  J_lock_f      : GField1 jobT ; 
+  J_time_f      : GField1 jobT ; 
+  J_csec_f      : GField1 jobT ; 
+}.
+
+(**************************************************************)
+
+(* 2-field tag type map: maps 2-field tags to types (the corresponding
+   concrete field type) *)
+Definition IFTag2_map (r: RTag 2) (x: FTag2 r) : Type :=
+  match x with 
+  | ST2_t   => Task_Rec 
+  | ST2_j   => GField1 jobT  
+  | ST2_c   => Core_Rec 
+  | ST2_l   => Clus_Rec  
+  | ST2_r   => Res_Rec   
+  | ST2_tm  => TimeMod
+end.
+
+(**************************************************************)
+
+(* Generic 0-field transformation (implicit) *)
+Definition update_GField0 (r: RTag 0) :
+  forall (x0: FTag0 r) (f: FTag0_map r x0 -> FTag0_map r x0) 
+           (v: GField0 r), GField0 r :=
+  update_GField (FTag0 r) (FTag0_BDT r) (FTag0_map r).
+
+(* Generic lock record transformation (implicit) *)
+Definition Lock_Trafo (x0: FTag0 lockT)
+           (f: FTag0_map lockT x0 -> FTag0_map lockT x0)
+           (lr: Lock_Rec) : Lock_Rec :=
+  let f1 := update_GField0 lockT x0 f 
+  in match lr with
+     | LK_R x1 x2 x3 x4 =>
+          LK_R (f1 x1) (f1 x2) (f1 x3) (f1 x4) end.
+
+(**************************************************************)
+
+(* 2-field implicitly tagged records *) 
+
+Definition GField2 (r: RTag 2) := GField (FTag2 r) (IFTag2_map r).
+
+Record State_Rec := ST_R {
+  ST_t_f   : GField2 stateT ;  
+  ST_j_f   : GField2 stateT ; 
+  ST_c_f   : GField2 stateT ; 
+  ST_l_f   : GField2 stateT ;  
+  ST_r_f   : GField2 stateT ;  
+  ST_tm_f  : GField2 stateT ;
+}.
+
+(**********************************************************************)
+
+(* Examples *)
+
+(* with implicitly tagged types *)
+Variable chg2 : JEnv (list res_id * time) -> JEnv (list res_id * time).
+
+Variable lck : Lock_Rec.
+
+Definition chg2_trafo := Lock_Trafo LK0_held chg2 lck.
+
+
+(**************************************************************)
+(**************************************************************)
+
 
 (* Tag datatypes (one for each record to be tagged) *)
 (*
