@@ -2,7 +2,8 @@ Require Import Nat.
 Require Import List.
 
 Require Import utils_DecEqAux.
-Require Import ArrivalData.
+Require Import input_ArrivalData.
+Require Import model_TRecs.
 
 Import ListNotations.
 Import Nat.
@@ -58,24 +59,19 @@ Record Task_info : Type := TKI {
                                
   (* 2: affinities associated with the task (clusters can be derived,
       and so the cores on which the task can run) *)
-  task_affinities : list affinity_id ;  
+  task_affinities : list aff_id ;  
 
   (* 3: used for task-based policies; defined for the task clusters,
     to allow for partitioned TDMA *)
-  task_priority : cluster_id -> option nat ; 
+  task_priority : clus_id -> option nat ; 
 
   (* 4: full budget (used in TDMA); defined for all and only the
      task clusters *)
-  task_budget : cluster_id -> option duration ;   
+  task_budget : clus_id -> option duration ;   
   }.
 
 
 (* JOB-RELATED DATA *)
-
-(* the type of the lock request info of a job: that is, the request,
-   the request time, and received service at request time (unvaried at
-   granting time) *) 
-Definition ReqInfo : Type := (list ReqMs * (time * duration)).
 
 (* lock manager info. *)
 Record Lock_info : Type := LFI {
@@ -157,13 +153,3 @@ Record Job_info : Type := JFI {
   crs_sched_info : LPPS
 }.                     
 
-Record TimeMod : Type := TMM {
-(* 1: clock *)
-  tmm_SchedTime : instant ;
-
-(* 2: preceeding slice duration *)
-  tmm_LastSlice : duration ;
-
-(* 3: next activation *)
-  tmm_NextActBound : duration ;                         
-}.                             

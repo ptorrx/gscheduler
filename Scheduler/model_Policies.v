@@ -1,10 +1,10 @@
 Require Import Nat.
 Require Import List.
 
-Require Import utils_DecEqAux.
 Require Import utils_EnvAux.
 Require Import input_ArrivalData.
-Require Import model_DerDataStruct.
+Require Import model_TRecs.
+Require Import model_DerDataStruct. 
 
 Import ListNotations.
 Import Nat.
@@ -35,18 +35,9 @@ Record Arch : Type := AA {
 (* gives the next scheduler activation (relative time), based on
    current time, processor state and activation events *)
 
-Definition JEnv : Type -> Type := Env job_id.
-Definition TEnv : Type -> Type := Env task_id.
-Definition CEnv : Type -> Type := Env core_id.
-Definition LEnv : Type -> Type := Env clus_id.
-Definition AEnv : Type -> Type := Env aff_id.
-Definition SEnv : Type -> Type := Env sec_id.
-Definition REnv : Type -> Type := Env res_id.
-
-
 Definition activs_type := list (job_id * list (time * time)).
 
-Definition ActBoundPol : Type := CEnv Job_info ->
+Definition ActBoundPol : Type := CEnv Job_info -> 
                                  activs_type -> time -> duration.
 
 Definition EventActPol : Type := time -> act_type -> bool.

@@ -7,38 +7,44 @@ Require Import Equality.
 Require Import utils_BaseAux.
 Require Import utils_EnvAux.
 Require Import input_ArrivalData.
+(*
 Require Import model_DerDataStruct.
 Require Import model_Policies.
+*)
 
 Import ListNotations.
 Import Nat.
 
-(* TAGGED RECORDS *)
+(* BASE STRUCTURES *)
+
+(* the type of the lock request info of a job: that is, the request,
+   the request time, and received service at request time (unvaried at
+   granting time) *) 
+Definition ReqInfo : Type := (list ReqMs * (time * duration)).
+
+Definition JEnv : Type -> Type := Env job_id.
+Definition TEnv : Type -> Type := Env task_id.
+Definition CEnv : Type -> Type := Env core_id.
+Definition LEnv : Type -> Type := Env clus_id.
+Definition AEnv : Type -> Type := Env aff_id.
+Definition SEnv : Type -> Type := Env sec_id.
+Definition REnv : Type -> Type := Env res_id.
+
+Record TimeMod : Type := TMM {
+(* 1: clock *)
+  tmm_SchedTime : instant ;
+
+(* 2: preceeding slice duration *)
+  tmm_LastSlice : duration ;
+
+(* 3: next activation *)
+  tmm_NextActBound : duration ;                         
+}.                             
+
+
 (********************************************************************)
 
-(* Tag datatypes (one for each record to be tagged) *)
-(*
-Variant ClusT := L_cluster | L_active | L_budget.
-
-Variant CoreT := C_cluster | C_task | C_job | C_service | C_speed. 
-
-Variant ResT := R_resource | R_locked | R_hist. 
-
-Variant TaskT := T_task | T_affinities | T_priority | T_budget.
-
-Variant LockT := LK_reqs | LK_held | LK_concur | LK_req_hist. 
-
-Variant SchedT := SJ_core | SJ_affinity | SJ_cluster
-                  | SJ_priority | SJ_budget.
-
-Variant TimeT := TM_last | TM_budget | TM_service.
-
-Variant JobT := J_job | J_arrival | J_sched | J_lock | J_time | J_csec.
-
-Variant StateT := ST_t | ST_j | ST_c | ST_l | ST_r | ST_tm.
-
-*)
-(**************************************************************)
+(* TAGGED RECORDS *)
 
 (* Tag type families *)
 
@@ -846,6 +852,30 @@ Definition State_MTrafo (x0: FTag2 stateT)
 
 (*********************************************************************)
 (*********************************************************************)
+
+(* Tag datatypes (one for each record to be tagged) *)
+(*
+Variant ClusT := L_cluster | L_active | L_budget.
+
+Variant CoreT := C_cluster | C_task | C_job | C_service | C_speed. 
+
+Variant ResT := R_resource | R_locked | R_hist. 
+
+Variant TaskT := T_task | T_affinities | T_priority | T_budget.
+
+Variant LockT := LK_reqs | LK_held | LK_concur | LK_req_hist. 
+
+Variant SchedT := SJ_core | SJ_affinity | SJ_cluster
+                  | SJ_priority | SJ_budget.
+
+Variant TimeT := TM_last | TM_budget | TM_service.
+
+Variant JobT := J_job | J_arrival | J_sched | J_lock | J_time | J_csec.
+
+Variant StateT := ST_t | ST_j | ST_c | ST_l | ST_r | ST_tm.
+
+*)
+(**************************************************************)
 
 (* Require Import PeanoNat. *)
 (* Require Import ListSet. *)
