@@ -321,6 +321,36 @@ Definition update_MField {M: Type -> Type} (K: Monad M)
 
 
 (**************************************************************)
+(*
+Inductive FTyp0 : forall (r: RTag 0) (x: FTag0 r), Type -> Type :=
+  | L_cluster (v: LEnv Cluster) : FTyp0 clusT L0_cluster (LEnv Cluster). 
+  | L0_active     => LEnv (list task_id)                  
+  | L0_budget     => LEnv (option duration)
+  | C0_cluster    => CEnv clus_id
+  | C0_task       => CEnv (option task_id)
+  | C0_job        => CEnv (option job_id)
+  | C0_service    => CEnv duration
+  | C0_speed      => CEnv nat
+  | R0_resource   => REnv Resource
+  | R0_locked     => REnv (list (job_id * time))
+  | R0_hist       => REnv (list (NotMs * duration))
+  | T0_task       => TEnv Task
+  | T0_affinities => TEnv (list aff_id) 
+  | T0_priority   => TEnv (clus_id -> option nat)
+  | T0_budget     => TEnv (clus_id -> option duration)
+  | LK0_reqs      => JEnv (option ReqInfo)
+  | LK0_held      => JEnv (list res_id * time)
+  | LK0_concur    => JEnv (list job_id)
+  | LK0_req_hist  => JEnv (list ReqInfo)
+  | SJ0_core      => JEnv (option core_id)
+  | SJ0_affinity  => JEnv aff_id
+  | SJ0_cluster   => JEnv clus_id
+  | SJ0_priority  => JEnv (option nat)
+  | SJ0_budget    => JEnv (option duration)
+  | TM0_last      => JEnv (option instant)  
+  | TM0_budget    => JEnv (option duration)
+  | TM0_service   => JEnv duration end.
+*)
 
 (* 0-field tag type map: maps 0-field tags to types (the corresponding
    concrete field type) *)
@@ -354,6 +384,90 @@ Definition FTag0_map (r: RTag 0) (x: FTag0 r) : Type :=
   | TM0_budget    => JEnv (option duration)
   | TM0_service   => JEnv duration end.
 
+
+(********************************************************************)
+
+(* extended, explicit type definition: expose the field tag, requires 
+   equality with mapped type *)
+Inductive WField (TT: Type) (F: TT -> Type) (c: TT) (CT: Type) : Type :=
+  WFLD (e: CT = F c) (x: CT).
+
+(* generic update function for an explictly tagged field 
+   (in proof mode) *)
+Definition update_WField' (TT: Type) (X: BDT TT) (F: TT -> Type)
+           (c0: TT) (CT0: Type) (e: CT0 = F c0) (f: CT0 -> CT0) 
+           (c1: TT) (CT1: Type) (v: WField TT F c1 CT1) :
+  WField TT F c1 CT1.
+  destruct v.
+  destruct X.
+  specialize (T_eq_dec c0 c1).
+  destruct T_eq_dec.
+  rewrite <- e1 in e0.
+  rewrite <- e1.
+  rewrite <- e in e0.
+  rewrite e0.
+  rewrite e0 in x.
+  exact (WFLD _ _ _ _ e (f x)).
+  exact (WFLD _ _ _ _ e0 x).
+Defined.  
+  
+Definition update_WField (TT: Type) (X: BDT TT) (F: TT -> Type)
+           (c0: TT) (CT0: Type) (e: CT0 = F c0) (f: CT0 -> CT0) 
+           (c1: TT) (CT1: Type) (v: WField TT F c1 CT1) :
+  WField TT F c1 CT1 :=
+  match v with
+  | WFLD _ _ _ _ e0 x =>
+         match T_eq_dec c0 c1 with
+         | left e1 =>
+             let e2 := eq_ind_r (fun c2 : TT => CT1 = F c2) e0 e1
+             in let e3 := eq_ind_r (fun T : Type => CT1 = T) e2 e
+             in let e4 := eq_rect CT1 (fun CT2 : Type => CT2) x CT0 e3 
+             in let e5 := eq_rect_r (fun CT2 : Type => WField TT F c0 CT2)
+                                           (WFLD TT F c0 CT0 e (f e4)) e3    
+             in eq_rect c0 (fun c2 : TT => WField TT F c2 CT1) e5 c1 e1
+         | right _ => WFLD TT F c1 CT1 e0 x
+         end
+  end.
+
+Definition update_ZField' {M: Type -> Type} (K: Monad M)
+           (TT: Type) (X: BDT TT) (F: TT -> Type)
+           (c0: TT) (CT0: Type) (e: CT0 = F c0) (f: CT0 -> M CT0) 
+           (c1: TT) (CT1: Type) (v: WField TT F c1 CT1) :
+  M (WField TT F c1 CT1).
+  destruct v.
+  destruct X.
+  destruct K.
+  specialize (T_eq_dec c0 c1).
+  destruct T_eq_dec.
+  rewrite <- e1 in e0.
+  rewrite <- e1.
+  rewrite <- e in e0.
+  rewrite e0.
+  rewrite e0 in x.
+  exact (Bind _ _ (f x) (fun y => Ret _ (WFLD _ _ _ _ e y))).
+  exact (Ret _ (WFLD _ _ _ _ e0 x)).
+  Show Proof.
+Defined.  
+
+Definition update_ZField {M: Type -> Type} (K: Monad M)
+           (TT: Type) (X: BDT TT) (F: TT -> Type)
+           (c0: TT) (CT0: Type) (e: CT0 = F c0) (f: CT0 -> M CT0) 
+           (c1: TT) (CT1: Type) (v: WField TT F c1 CT1) :
+  M (WField TT F c1 CT1) :=
+  match v with 
+  | WFLD _ _ _ _ e0 x =>
+    match T_eq_dec c0 c1 with
+    | left e1 =>
+      let e2 := eq_ind_r (fun c2 : TT => CT1 = F c2) e0 e1 
+      in let e3 := eq_ind_r (fun T : Type => CT1 = T) e2 e
+      in let e4 := eq_rect CT1 (fun CT2 : Type => CT2) x CT0 e3
+      in let w := Bind (f e4) (fun y : CT0 => Ret (WFLD TT F c0 CT0 e y))       
+      in let e5 := eq_rect_r (fun CT2 : Type => M (WField TT F c0 CT2))
+                             w e3  
+      in eq_rect c0 (fun c2 : TT => M (WField TT F c2 CT1)) e5 c1 e1
+    | right _ => Ret (WFLD TT F c1 CT1 e0 x)
+    end
+  end.
 
 (*******************************************************************)
 
