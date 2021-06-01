@@ -246,85 +246,10 @@ Instance FTag2_BDT (r: RTag 2) : BDT (FTag2 r).
   eapply FTag2_eqb_eq; eauto.
 Qed.
 
-(**************************************************************)
+(*********************************************************************)
 
-(* Tagged field types *)
-
-(* explicit type definition: expose the field tag *)
-Inductive HField (TT: Type) (F: TT -> Type) (c: TT) : Type :=
-  HFLD (x: F c).
-
-(* generic update function for an explictly tagged field 
-   (in proof mode) *)
-Definition update_HField' (TT: Type) (X: BDT TT) (F: TT -> Type)
-           (c0: TT) (f: F c0 -> F c0) 
-           (c1: TT) (v: HField TT F c1) : HField TT F c1.
-  destruct v.
-  destruct X.
-  specialize (T_eq_dec c0 c1).
-  destruct T_eq_dec.
-  rewrite <- e in x.
-  rewrite <- e.
-  exact (HFLD _ _ _ (f x)).
-  exact (HFLD _ _ _ x).
-Defined.  
-  
-(* generic update function for an explictly tagged field 
-   (as a proof term) *)
-Definition update_HField (TT: Type) (X: BDT TT) (F: TT -> Type)
-           (c0: TT) (f: F c0 -> F c0) 
-           (c1: TT) (v: HField TT F c1) : HField TT F c1 :=
- match v with
- | HFLD _ _ _ x =>
-   match (T_eq_dec c0 c1) with
-   | left e =>
-     let x0 := eq_rect_r (fun c2 : TT => F c2) x e  (* turns x to c0 *)
-     in eq_rect c0 (fun c2 : TT => HField TT F c2)  (* turns _ to c1 *)
-                (HFLD TT F c0 (f x0)) c1 e          
-   | right _ => HFLD TT F c1 x end
- end.
-
-(* generic monadic update function for an explictly tagged field (in
-   proof mode) *)
-Definition update_MField' {M: Type -> Type} (K: Monad M)
-           (TT: Type) (X: BDT TT) (F: TT -> Type)
-           (c0: TT) (f: F c0 -> M (F c0)) 
-           (c1: TT) (v: HField TT F c1) : M (HField TT F c1).
-  destruct v.
-  destruct X.
-  destruct K.
-  specialize (T_eq_dec c0 c1).
-  destruct T_eq_dec.
-  
-  rewrite <- e in x.
-  rewrite <- e.
-  exact (Bind _ _ (f x) (fun y => Ret _ (HFLD _ _ _ y))).
-  exact (Ret _ (HFLD _ _ _ x)). 
-Defined.  
-  
-(* generic monadic update function for an explictly tagged field (as a
-   proof term) *)
-Definition update_MField {M: Type -> Type} (K: Monad M)
-           (TT: Type) (X: BDT TT) (F: TT -> Type)
-           (c0: TT) (f: F c0 -> M (F c0)) 
-           (c1: TT) (v: HField TT F c1) : M (HField TT F c1) :=
- match v with
- | HFLD _ _ _ x =>
-   match (T_eq_dec c0 c1) with
-   | left e =>
-     let x0 := eq_rect_r (fun c2 : TT => F c2) x e  (* turns x to c0 *)
-     in eq_rect c0 (fun c2 : TT => M (HField TT F c2))  (* turns _ to c1 *)
-                (Bind (f x0) (fun y : F c0 => Ret (HFLD TT F c0 y)))    
-                c1 e          
-   | right _ => Ret (HFLD TT F c1 x) end
- end.
-
-
-(**************************************************************)
-
-
-(* 0-field tag type map: maps 0-field tags to types (the corresponding
-   concrete field type) *)
+(* 0-field concrete type map: maps 0-field tags to types (the
+   corresponding field concrete type) *)
 Definition FTag0_map (r: RTag 0) (x: FTag0 r) : Type :=
   match x with 
   | L0_cluster    => Cluster
@@ -355,6 +280,8 @@ Definition FTag0_map (r: RTag 0) (x: FTag0 r) : Type :=
   | TJ0_budget    => option duration
   | TJ0_service   => duration end.
 
+(* 0-record lifting map: maps each record tag to a type function to
+   lift associated field types *)
 Definition RTag0_map (r: RTag 0) : Type -> Type :=
      match r with
      | clusT => LEnv 
@@ -368,55 +295,26 @@ Definition RTag0_map (r: RTag 0) : Type -> Type :=
 Definition FTag0C_map (r: RTag 0) (K: Type -> Type) (x: FTag0 r) : Type :=
   K (FTag0_map r x).                      
 
+(* lifted 0-field type map *)
 Definition FTag0E_map (r: RTag 0) (x: FTag0 r) : Type :=
   FTag0C_map r (RTag0_map r) x.
 
+(* alternative definition *)
 Definition FTag0E'_map (r: RTag 0) (x: FTag0 r) : Type :=
   let f := RTag0_map r
   in let w := FTag0_map r x
   in f w.                      
 
-(*
-Definition FTag0_map (r: RTag 0) (x: FTag0 r) : Type :=
-  match x with 
-  | L0_cluster    => LEnv Cluster
-  | L0_active     => LEnv (list task_id)                  
-  | L0_budget     => LEnv (option duration)
-  | C0_cluster    => CEnv clus_id
-  | C0_task       => CEnv (option task_id)
-  | C0_job        => CEnv (option job_id)
-  | C0_service    => CEnv duration
-  | C0_speed      => CEnv nat
-  | R0_resource   => REnv Resource
-  | R0_locked     => REnv (list (job_id * time))
-  | R0_hist       => REnv (list (NotMs * duration))
-  | T0_task       => TEnv Task
-  | T0_affinities => TEnv (list aff_id) 
-  | T0_priority   => TEnv (clus_id -> option nat)
-  | T0_budget     => TEnv (clus_id -> option duration)
-  | LJ0_reqs      => JEnv (option ReqInfo)
-  | LJ0_held      => JEnv (list res_id * time)
-  | LJ0_concur    => JEnv (list job_id)
-  | LJ0_req_hist  => JEnv (list ReqInfo)
-  | SJ0_core      => JEnv (option core_id)
-  | SJ0_affinity  => JEnv aff_id
-  | SJ0_cluster   => JEnv clus_id
-  | SJ0_priority  => JEnv (option nat)
-  | SJ0_budget    => JEnv (option duration)
-  | TJ0_last      => JEnv (option instant)  
-  | TJ0_budget    => JEnv (option duration)
-  | TJ0_service   => JEnv duration end.
-*)
 
 (********************************************************************)
 
-(* extended, explicit type definition: expose the field tag, requires 
-   equality with mapped type *)
+(* explicit type definition: expose the field tag and the concrete
+   type, requires equality with mapped type *)
 Inductive TField (TT: Type) (F: TT -> Type) (c: TT) (CT: Type) : Type :=
   TFLD (e: CT = F c) (x: CT).
 
 (* generic update function for an explictly tagged field 
-   (in proof mode) *)
+   (in proof mode). f is the concrete transformation. *)
 Definition update_TField' (TT: Type) (X: BDT TT) (F: TT -> Type)
            (c0: TT) (CT0: Type) (e: CT0 = F c0) (f: CT0 -> CT0) 
            (c1: TT) (CT1: Type) (v: TField TT F c1 CT1) :
@@ -452,6 +350,8 @@ Definition update_TField (TT: Type) (X: BDT TT) (F: TT -> Type)
          end
   end.
 
+(* generic monadic update function for an explictly tagged field (in
+   proof mode). f is the concrete transformation. *)
 Definition update_MTField' {M: Type -> Type} (K: Monad M)
            (TT: Type) (X: BDT TT) (F: TT -> Type)
            (c0: TT) (CT0: Type) (e: CT0 = F c0) (f: CT0 -> M CT0) 
@@ -496,18 +396,9 @@ Definition update_MTField {M: Type -> Type} (K: Monad M)
 
 (* 0-field explicitly tagged records *) 
 
+(* unlifted 0-fields *)
 Definition TField0 (r: RTag 0) : FTag0 r -> Type -> Type
   := TField (FTag0 r) (FTag0_map r).
-
-Definition TField0E (r: RTag 0) : FTag0 r -> Type -> Type
-  := TField (FTag0 r) (FTag0E_map r).
-
-(*
-Definition TField0E (r: RTag 0) (x: FTag0 r) (T: Type) :=
-  TField0E' r x (RTag0_map r T).
-
-Print TField0E'.
-*)
 
 Record Clus_info := L_info {
   L_cluster    : TField0 clusT L0_cluster Cluster ;
@@ -558,14 +449,20 @@ Record Time_info := TM_info {
 }.   
 
 
+(*******************************************************************)
+(* 0-field explicitly tagged records *) 
 
-Record Clus_Rcd := L_Rcd {
+(* lifted 0-fields; NOTICE: the concrete type is not lifted *)
+Definition TField0E (r: RTag 0) : FTag0 r -> Type -> Type
+  := TField (FTag0 r) (FTag0E_map r).
+
+Record Clus_envs := L_envs {
   LE_cluster    : TField0E clusT L0_cluster Cluster ;
   LE_active     : TField0E clusT L0_active (list task_id) ;
   LE_budget     : TField0E clusT L0_budget (option duration) ;
 }.
 
-Record Core_Rcd := C_Rcd {
+Record Core_envs := C_envs {
   CE_cluster    : TField0E coreT C0_cluster clus_id ;
   CE_task       : TField0E coreT C0_task (option task_id) ;
   CE_job        : TField0E coreT C0_job (option job_id) ;
@@ -573,27 +470,27 @@ Record Core_Rcd := C_Rcd {
   CE_speed      : TField0E coreT C0_speed nat ;
 }.
 
-Record Res_Rcd := R_Rcd {
+Record Res_envs := R_envs {
   RE_resource   : TField0E resT R0_resource Resource ;
   RE_locked     : TField0E resT R0_locked (list (job_id * time)) ;
   RE_hist       : TField0E resT R0_hist (list (NotMs * duration)) ;
 }.                      
 
-Record Task_Rcd := T_Rcd {
+Record Task_envs := T_envs {
   TE_task       : TField0E taskT T0_task Task ; 
   TE_affinities : TField0E taskT T0_affinities (list aff_id) ;  
   TE_priority   : TField0E taskT T0_priority (clus_id -> option nat) ; 
   TE_budget     : TField0E taskT T0_budget (clus_id -> option duration) ; 
 }.                       
 
-Record Lock_Rcd := LJ_Rcd {
+Record Lock_envs := LJ_envs {
   LJE_reqs     : TField0E lockT LJ0_reqs (option ReqInfo) ;
   LJE_held     : TField0E lockT LJ0_held (list res_id * time) ;
   LJE_concur   : TField0E lockT LJ0_concur (list job_id) ;
   LJE_req_hist : TField0E lockT LJ0_req_hist (list ReqInfo) ;      
 }.                       
 
-Record Sched_Rcd := SJ_Rcd {
+Record Sched_envs := SJ_envs {
   SJE_core      : TField0E schedT SJ0_core (option core_id) ;
   SJE_affinity  : TField0E schedT SJ0_affinity aff_id ;
   SJE_cluster   : TField0E schedT SJ0_cluster clus_id ;
@@ -601,7 +498,7 @@ Record Sched_Rcd := SJ_Rcd {
   SJE_budget    : TField0E schedT SJ0_budget (option duration) ;
 }.         
 
-Record Time_Rcd := TJ_Rcd {
+Record Time_envs := TJ_envs {
   TJE_last      : TField0E timeT TJ0_last (option instant) ;   
   TJE_budget    : TField0E timeT TJ0_budget (option duration) ; 
   TJE_service   : TField0E timeT TJ0_service duration ;
@@ -635,32 +532,34 @@ Definition RTag1_map (r: RTag 1) : Type -> Type :=
 Definition FTag1E_map (r: RTag 1) (x: FTag1 r) : Type :=
   match x with 
   | J1_job   => JEnv Job   
-  | J1_sched => Sched_Rcd 
-  | J1_lock  => Lock_Rcd   
-  | J1_time  => Time_Rcd   
+  | J1_sched => Sched_envs 
+  | J1_lock  => Lock_envs   
+  | J1_time  => Time_envs   
   | J1_csec  => JEnv LPPS 
 end.
 
 (*******************************************************************)
 
-(* 1-field explicitly tagged records *) 
+(* unlifted 1-field explicitly tagged records *) 
 Definition TField1 (r: RTag 1) := TField (FTag1 r) (FTag1_map r).
-
-Definition TField1E (r: RTag 1) := TField (FTag1 r) (FTag1E_map r).
 
 Record Job_info := J_info {
   J_job       : TField1 jobT J1_job Job ; 
   J_sched     : TField1 jobT J1_sched Sched_info ; 
   J_lock      : TField1 jobT J1_lock Lock_info ; 
   J_time      : TField1 jobT J1_time Time_info ; 
-  J_csec      : TField1 jobT J1_csec Sched_info ; 
+  J_csec      : TField1 jobT J1_csec LPPS ; 
 }.
 
-Record Job_Rcd := J_Rcd {
+(* lifted 1-field explicitly tagged records; 
+   NOTICE: the concrete type is lifted *) 
+Definition TField1E (r: RTag 1) := TField (FTag1 r) (FTag1E_map r).
+
+Record Job_envs := J_envs {
   JE_job       : TField1E jobT J1_job (JEnv Job) ; 
-  JE_sched     : TField1E jobT J1_sched Sched_Rcd ; 
-  JE_lock      : TField1E jobT J1_lock Lock_Rcd ; 
-  JE_time      : TField1E jobT J1_time Time_Rcd ; 
+  JE_sched     : TField1E jobT J1_sched Sched_envs ; 
+  JE_lock      : TField1E jobT J1_lock Lock_envs ; 
+  JE_time      : TField1E jobT J1_time Time_envs ; 
   JE_csec      : TField1E jobT J1_csec (JEnv LPPS) ; 
 }.
 
@@ -670,11 +569,11 @@ Record Job_Rcd := J_Rcd {
    concrete field type) *)
 Definition FTag2_map (r: RTag 2) (x: FTag2 r) : Type :=
   match x with 
-  | ST2_tenv   => Task_Rcd 
-  | ST2_jenv   => Job_Rcd  
-  | ST2_cenv   => Core_Rcd 
-  | ST2_lenv   => Clus_Rcd  
-  | ST2_renv   => Res_Rcd   
+  | ST2_tenv   => Task_envs 
+  | ST2_jenv   => Job_envs  
+  | ST2_cenv   => Core_envs 
+  | ST2_lenv   => Clus_envs  
+  | ST2_renv   => Res_envs   
   | ST2_tm  => TimeMod
 end.
 
@@ -683,24 +582,83 @@ end.
 (* 2-field explicitly tagged records *) 
 Definition TField2 (r: RTag 2) := TField (FTag2 r) (FTag2_map r).
 
-Record State_HRec := ST_HR {
-  ST_tenv   : TField2 stateT ST2_tenv Task_Rcd ;  
-  ST_jenv   : TField2 stateT ST2_jenv Job_Rcd ; 
-  ST_cenv   : TField2 stateT ST2_cenv Core_Rcd ; 
-  ST_lenv   : TField2 stateT ST2_lenv Clus_Rcd ;  
-  ST_renv   : TField2 stateT ST2_renv Res_Rcd ;  
+Record State_rcd := ST_rcd {
+  ST_tenv   : TField2 stateT ST2_tenv Task_envs ;  
+  ST_jenv   : TField2 stateT ST2_jenv Job_envs ; 
+  ST_cenv   : TField2 stateT ST2_cenv Core_envs ; 
+  ST_lenv   : TField2 stateT ST2_lenv Clus_envs ;  
+  ST_renv   : TField2 stateT ST2_renv Res_envs ;  
   ST_tm     : TField2 stateT ST2_tm TimeMod ;
 }.
 
 (*******************************************************************)
 
-(* Generic 0-field transformation (explicit) *)
+(* unlifted 0-record map *)
+Definition TR0_info_map (r: RTag 0) : Type :=
+  match r with
+  | clusT  => Clus_info
+  | coreT  => Core_info
+  | resT   => Res_info
+  | taskT  => Task_info
+  | lockT  => Lock_info
+  | schedT => Sched_info
+  | timeT  => Time_info
+  end.
+
+Definition TR1_info_map (r: RTag 1) : Type :=
+  match r with
+  | jobT => Job_info
+  end.
+
+(* lifted 0-record map *)
+Definition TR0_envs_map (r: RTag 0) : Type :=
+  match r with
+  | clusT  => Clus_envs
+  | coreT  => Core_envs
+  | resT   => Res_envs
+  | taskT  => Task_envs
+  | lockT  => Lock_envs
+  | schedT => Sched_envs
+  | timeT  => Time_envs end.
+
+Definition TR1_envs_map (r: RTag 1) : Type :=
+  match r with
+  | jobT => Job_envs
+  end.
+
+Definition TR2_map (r: RTag 2) : Type :=
+  match r with
+  | stateT => State_rcd
+  end.
+
+(*******************************************************************)
+
+(* Generic unlifted 0-field transformation (explicit). f is the
+   concrete transformation.  *)
 Definition update_TField0 (r: RTag 0) (c0: FTag0 r) (CT0: Type)
   (e: CT0 = FTag0_map r c0) : 
   forall (f: CT0 -> CT0) 
          (c1: FTag0 r) (CT1: Type)
          (v: TField0 r c1 CT1), TField0 r c1 CT1 :=
   update_TField (FTag0 r) (FTag0_BDT r) (FTag0_map r) c0 CT0 e.
+
+(* Generic unlifted 1-field transformation (explicit). f is the
+   concrete transformation.  *)
+Definition update_TField1 (r: RTag 1) (c0: FTag1 r) (CT0: Type)
+  (e: CT0 = FTag1_map r c0) : 
+  forall (f: CT0 -> CT0) 
+         (c1: FTag1 r) (CT1: Type)
+         (v: TField1 r c1 CT1), TField1 r c1 CT1 :=
+  update_TField (FTag1 r) (FTag1_BDT r) (FTag1_map r) c0 CT0 e.
+
+(* Generic unlifted 2-field transformation (explicit). f is the
+   concrete transformation.  *)
+Definition update_TField2 (r: RTag 2) (c0: FTag2 r) (CT0: Type)
+  (e: CT0 = FTag2_map r c0) : 
+  forall (f: CT0 -> CT0) 
+         (c1: FTag2 r) (CT1: Type)
+         (v: TField2 r c1 CT1), TField2 r c1 CT1 :=
+  update_TField (FTag2 r) (FTag2_BDT r) (FTag2_map r) c0 CT0 e.
 
 Definition update_TField0E' (r: RTag 0) (c0: FTag0 r) (CT0: Type)
   (e: CT0 = FTag0E_map r c0) : 
@@ -709,6 +667,9 @@ Definition update_TField0E' (r: RTag 0) (c0: FTag0 r) (CT0: Type)
          (v: TField0E r c1 CT1), TField0E r c1 CT1 :=
   update_TField (FTag0 r) (FTag0_BDT r) (FTag0E_map r) c0 CT0 e.
 
+(* Generic lifted 0-field transformation (explicit). f is the concrete
+   transformation. NOTICE: the concrete type in TField0E needs to be
+   lifted by RTag0_map in update_TField *)
 Definition update_TField0E (r: RTag 0) (c0: FTag0 r) (CT0: Type)
   (e: RTag0_map r CT0 = FTag0E_map r c0) : 
   forall (f: RTag0_map r CT0 -> RTag0_map r CT0) 
@@ -716,123 +677,146 @@ Definition update_TField0E (r: RTag 0) (c0: FTag0 r) (CT0: Type)
          (v: TField0E r c1 CT1), TField0E r c1 CT1 :=
   update_TField (FTag0 r) (FTag0_BDT r) (FTag0E_map r) c0 (RTag0_map r CT0) e.
 
+(* Generic lifted 1-field transformation (explicit). f is the concrete
+   transformation. NOTICE: the concrete type in TField1E is already
+   lifted. *)
+Definition update_TField1E (r: RTag 1) (c0: FTag1 r) (CT0: Type)
+  (e: CT0 = FTag1E_map r c0) : 
+  forall (f: CT0 -> CT0) 
+         (c1: FTag1 r) (CT1: Type)
+         (v: TField1E r c1 CT1), TField1E r c1 CT1 :=
+  update_TField (FTag1 r) (FTag1_BDT r) (FTag1E_map r) c0 CT0 e.
+
+(* Heaved unlifted 0-transformation. *)
 Definition Trafo0 (r: RTag 0) := forall c: FTag0 r, 
+  TField0 r c (FTag0_map r c) -> TField0 r c (FTag0_map r c).
+
+(* Heaved lifted 0-transformation; NOTICE: the concrete type is not
+   lifted. *)
+Definition Trafo0E (r: RTag 0) := forall c: FTag0 r, 
   TField0E r c (FTag0_map r c) -> TField0E r c (FTag0_map r c).
 
-Definition TR_map (r: RTag 0) : Type :=
-  match r with
-  | clusT  => Clus_Rcd
-  | coreT  => Core_Rcd
-  | resT   => Res_Rcd
-  | taskT  => Task_Rcd
-  | lockT  => Lock_Rcd
-  | schedT => Sched_Rcd
-  | timeT  => Time_Rcd end.
+(* Heaved unlifted 1-transformation. *)
+Definition Trafo1 (r: RTag 1) := forall c: FTag1 r, 
+  TField1 r c (FTag1_map r c) -> TField1 r c (FTag1_map r c).
 
-Definition Clus_map (f: Trafo0 clusT)
-                    (lr: Clus_Rcd) : Clus_Rcd :=  
+(* Heaved lifted 0-transformation; NOTICE: the concrete type is
+   lifted. *)
+Definition Trafo1E (r: RTag 1) := forall c: FTag1 r, 
+  TField1E r c (FTag1E_map r c) -> TField1E r c (FTag1E_map r c).
+
+(* Heaved 2-transformation. *)
+Definition Trafo2 (r: RTag 2) := forall c: FTag2 r, 
+  TField2 r c (FTag2_map r c) -> TField2 r c (FTag2_map r c).
+
+(*******************************************************************)
+
+(* Specialized application of heaved lifted 0-transformations *)
+
+Definition ClusE_Map (f: Trafo0E clusT)
+                    (lr: Clus_envs) : Clus_envs :=  
      match lr with
-     | L_Rcd x1 x2 x3 =>
-       L_Rcd (f L0_cluster x1)
+     | L_envs x1 x2 x3 =>
+       L_envs (f L0_cluster x1)
              (f L0_active x2)
              (f L0_budget x3) end.
 
-Definition Core_map (f: Trafo0 coreT)
-                    (lr: Core_Rcd) : Core_Rcd :=  
+Definition CoreE_Map (f: Trafo0E coreT)
+                    (lr: Core_envs) : Core_envs :=  
      match lr with
-     | C_Rcd x1 x2 x3 x4 x5 =>
-       C_Rcd (f C0_cluster x1)
+     | C_envs x1 x2 x3 x4 x5 =>
+       C_envs (f C0_cluster x1)
              (f C0_task x2)
              (f C0_job x3)
              (f C0_service x4)
              (f C0_speed x5) end.
 
-Definition Task_map (f: Trafo0 taskT)
-                    (lr: Task_Rcd) : Task_Rcd :=  
+Definition TaskE_Map (f: Trafo0E taskT)
+                    (lr: Task_envs) : Task_envs :=  
      match lr with
-     | T_Rcd x1 x2 x3 x4 =>
-       T_Rcd (f T0_task x1)
+     | T_envs x1 x2 x3 x4 =>
+       T_envs (f T0_task x1)
              (f T0_affinities x2)
              (f T0_priority x3)
              (f T0_budget x4) end.
 
-Definition Res_map (f: Trafo0 resT)
-                    (lr: Res_Rcd) : Res_Rcd :=  
+Definition ResE_Map (f: Trafo0E resT)
+                    (lr: Res_envs) : Res_envs :=  
      match lr with
-     | R_Rcd x1 x2 x3 =>
-       R_Rcd (f R0_resource x1)
+     | R_envs x1 x2 x3 =>
+       R_envs (f R0_resource x1)
              (f R0_locked x2)
              (f R0_hist x3) end.
 
-Definition Lock_map (f: Trafo0 lockT)
-                    (lr: Lock_Rcd) : Lock_Rcd :=  
+Definition LockE_Map (f: Trafo0E lockT)
+                    (lr: Lock_envs) : Lock_envs :=  
      match lr with
-     | LJ_Rcd x1 x2 x3 x4 =>
-       LJ_Rcd (f LJ0_reqs x1)
+     | LJ_envs x1 x2 x3 x4 =>
+       LJ_envs (f LJ0_reqs x1)
              (f LJ0_held x2)
              (f LJ0_concur x3)
              (f LJ0_req_hist x4) end.
 
-Definition Sched_map (f: Trafo0 schedT)
-                    (lr: Sched_Rcd) : Sched_Rcd :=  
+Definition SchedE_Map (f: Trafo0E schedT)
+                    (lr: Sched_envs) : Sched_envs :=  
      match lr with
-     | SJ_Rcd x1 x2 x3 x4 x5 =>
-       SJ_Rcd (f SJ0_core x1)
+     | SJ_envs x1 x2 x3 x4 x5 =>
+       SJ_envs (f SJ0_core x1)
              (f SJ0_affinity x2)
              (f SJ0_cluster x3)
              (f SJ0_priority x4)
              (f SJ0_budget x5) end.
 
-Definition Time_map (f: Trafo0 timeT)
-                    (lr: Time_Rcd) : Time_Rcd :=  
+Definition TimeE_Map (f: Trafo0E timeT)
+                    (lr: Time_envs) : Time_envs :=  
      match lr with
-     | TJ_Rcd x1 x2 x3 =>
-       TJ_Rcd (f TJ0_last x1)
+     | TJ_envs x1 x2 x3 =>
+       TJ_envs (f TJ0_last x1)
              (f TJ0_budget x2)
              (f TJ0_service x3) end.
 
-Definition Generic_map (r: RTag 0) (f: Trafo0 r) (lr: TR_map r) :
-  TR_map r :=
-  match r in (RTag 0) return (Trafo0 r -> TR_map r -> TR_map r) with
-  | clusT  => Clus_map 
-  | coreT  => Core_map 
-  | resT   => Res_map
-  | taskT  => Task_map 
-  | lockT  => Lock_map 
-  | schedT => Sched_map 
-  | timeT  => Time_map end f lr.
-   
-Definition ApplyTrafo (r: RTag 0) (c0: FTag0 r)
+(* Case-generic application of heaved lifted 0-transformation *)
+Definition Gen0E_Map (r: RTag 0) (f: Trafo0E r) (lr: TR0_envs_map r) :
+  TR0_envs_map r :=
+  match r in (RTag 0) return
+        (Trafo0E r -> TR0_envs_map r -> TR0_envs_map r) with
+  | clusT  => ClusE_Map 
+  | coreT  => CoreE_Map 
+  | resT   => ResE_Map
+  | taskT  => TaskE_Map 
+  | lockT  => LockE_Map 
+  | schedT => SchedE_Map 
+  | timeT  => TimeE_Map end f lr.
+
+(* Applies a concrete lifted 0-transformation (f), by heaving it as f1
+   and generically applying it. 
+*)
+Definition ApplyTrafo0E (r: RTag 0) (c0: FTag0 r)
            (f: FTag0E_map r c0 -> FTag0E_map r c0)
-           (lr: TR_map r) : TR_map r :=
+           (lr: TR0_envs_map r) : TR0_envs_map r :=
   let F := FTag0_map r                    
   in let f1 := fun c1 => update_TField0E r c0 (F c0) eq_refl f c1 (F c1)  
-  in Generic_map r f1 lr.
+  in Gen0E_Map r f1 lr.
 
-(*
-Definition Clus_trafo (c0: FTag0 clusT)
-           (f: FTag0E_map clusT c0 -> FTag0E_map clusT c0)
-           (lr: Clus_Rcd) : Clus_Rcd :=
-  ApplyTrafo clusT c0 f lr.
- *)
+(* Specialize concrete lifted 0-transformation application *)
 
-Definition Clus_Trafo := ApplyTrafo clusT.
+Definition Clus_TrafoE := ApplyTrafo0E clusT.
 
-Definition Core_trafo := ApplyTrafo coreT.
+Definition Core_TrafoE := ApplyTrafo0E coreT.
 
-Definition Res_Trafo := ApplyTrafo resT.
+Definition Res_TrafoE := ApplyTrafo0E resT.
 
-Definition Task_trafo := ApplyTrafo taskT.
+Definition Task_TrafoE := ApplyTrafo0E taskT.
 
-Definition Lock_Trafo := ApplyTrafo lockT.
+Definition Lock_TrafoE := ApplyTrafo0E lockT.
 
-Definition Sched_trafo := ApplyTrafo schedT.
+Definition Sched_TrafoE := ApplyTrafo0E schedT.
 
-Definition Time_trafo := ApplyTrafo timeT.
+Definition Time_TrafoE := ApplyTrafo0E timeT.
 
 (*************************************************************************)
 
-(* Generic 0-field transformation (explicit) *)
+(* Generic unlifted 0-field monadic transformation *)
 Definition update_MTField0 {M: Type -> Type} (K: Monad M)
            (r: RTag 0) (c0: FTag0 r) (CT0: Type)
   (e: CT0 = FTag0_map r c0) : 
@@ -840,6 +824,24 @@ Definition update_MTField0 {M: Type -> Type} (K: Monad M)
          (c1: FTag0 r) (CT1: Type)
          (v: TField0 r c1 CT1), M (TField0 r c1 CT1) :=
   update_MTField K (FTag0 r) (FTag0_BDT r) (FTag0_map r) c0 CT0 e.
+
+(* Generic unlifted 1-field monadic transformation *)
+Definition update_MTField1 {M: Type -> Type} (K: Monad M)
+           (r: RTag 1) (c0: FTag1 r) (CT0: Type)
+  (e: CT0 = FTag1_map r c0) : 
+  forall (f: CT0 -> M CT0) 
+         (c1: FTag1 r) (CT1: Type)
+         (v: TField1 r c1 CT1), M (TField1 r c1 CT1) :=
+  update_MTField K (FTag1 r) (FTag1_BDT r) (FTag1_map r) c0 CT0 e.
+
+(* Generic unlifted 2-field monadic transformation *)
+Definition update_MTField2 {M: Type -> Type} (K: Monad M)
+           (r: RTag 2) (c0: FTag2 r) (CT0: Type)
+  (e: CT0 = FTag2_map r c0) : 
+  forall (f: CT0 -> M CT0) 
+         (c1: FTag2 r) (CT1: Type)
+         (v: TField2 r c1 CT1), M (TField2 r c1 CT1) :=
+  update_MTField K (FTag2 r) (FTag2_BDT r) (FTag2_map r) c0 CT0 e.
 
 Definition update_MTField0E' {M: Type -> Type} (K: Monad M)
            (r: RTag 0) (c0: FTag0 r) (CT0: Type)
@@ -849,6 +851,9 @@ Definition update_MTField0E' {M: Type -> Type} (K: Monad M)
          (v: TField0E r c1 CT1), M (TField0E r c1 CT1) :=
   update_MTField K (FTag0 r) (FTag0_BDT r) (FTag0E_map r) c0 CT0 e.
 
+(* Generic lifted 0-field monadic transformation. f is the concrete
+   transformation. NOTICE: the concrete type needs to be
+   lifted in update_MTField *)
 Definition update_MTField0E {M: Type -> Type} (K: Monad M)
            (r: RTag 0) (c0: FTag0 r) (CT0: Type)
   (e: RTag0_map r CT0 = FTag0E_map r c0) : 
@@ -858,130 +863,167 @@ Definition update_MTField0E {M: Type -> Type} (K: Monad M)
   update_MTField K (FTag0 r) (FTag0_BDT r) (FTag0E_map r) c0
                  (RTag0_map r CT0) e.
 
+(* Generic lifted 1-field monadic transformation. f is the concrete
+   transformation. NOTICE: the concrete type is already lifted *)
+Definition update_MTField1E {M: Type -> Type} (K: Monad M)
+           (r: RTag 1) (c0: FTag1 r) (CT0: Type)
+  (e: CT0 = FTag1E_map r c0) : 
+  forall (f: CT0 -> M CT0) 
+         (c1: FTag1 r) (CT1: Type)
+         (v: TField1E r c1 CT1), M (TField1E r c1 CT1) :=
+  update_MTField K (FTag1 r) (FTag1_BDT r) (FTag1E_map r) c0 CT0 e.
+
+(* Heaved unlifted monadic 0-transformation. *)
 Definition MTrafo0 {M: Type -> Type} (K: Monad M)
+                    (r: RTag 0) := forall c: FTag0 r, 
+  TField0 r c (FTag0_map r c) -> M (TField0 r c (FTag0_map r c)).
+
+(* Heaved lifted monadic 0-transformation; NOTICE: the concrete type
+   is not lifted. *)
+Definition MTrafo0E {M: Type -> Type} (K: Monad M)
                     (r: RTag 0) := forall c: FTag0 r, 
   TField0E r c (FTag0_map r c) -> M (TField0E r c (FTag0_map r c)).
 
-Definition Clus_MMap {M: Type -> Type} (K: Monad M)
-                      (f: MTrafo0 K clusT) (lr: Clus_Rcd) : M Clus_Rcd :=  
+(* Heaved unlifted monadic 1-transformation. *)
+Definition MTrafo1 {M: Type -> Type} (K: Monad M)
+                    (r: RTag 1) := forall c: FTag1 r, 
+  TField1 r c (FTag1_map r c) -> M (TField1 r c (FTag1_map r c)).
+
+(* Heaved lifted monadic 1-transformation; NOTICE: the concrete type
+   is lifted *)
+Definition MTrafo1E {M: Type -> Type} (K: Monad M)
+                    (r: RTag 1) := forall c: FTag1 r, 
+  TField1E r c (FTag1E_map r c) -> M (TField1E r c (FTag1E_map r c)).
+
+(* Heaved monadic 2-transformation. *)
+Definition MTrafo2 {M: Type -> Type} (K: Monad M)
+                    (r: RTag 2) := forall c: FTag2 r, 
+  TField2 r c (FTag2_map r c) -> M (TField2 r c (FTag2_map r c)).
+
+(*******************************************************************)
+
+(* Specialized application of heaved lifted monadic 0-transformations *)
+
+Definition ClusE_MMap {M: Type -> Type} (K: Monad M)
+                      (f: MTrafo0E K clusT) (lr: Clus_envs) : M Clus_envs :=  
      match lr with
-     | L_Rcd x1 x2 x3 =>
-       Bind3 K L_Rcd
+     | L_envs x1 x2 x3 =>
+       Bind3 K L_envs
              (f L0_cluster x1)
              (f L0_active x2)
              (f L0_budget x3) end.
 
-Definition Core_MMap {M: Type -> Type} (K: Monad M)
-                     (f: MTrafo0 K coreT) (lr: Core_Rcd) : M Core_Rcd :=  
+Definition CoreE_MMap {M: Type -> Type} (K: Monad M)
+                     (f: MTrafo0E K coreT) (lr: Core_envs) : M Core_envs :=  
      match lr with
-     | C_Rcd x1 x2 x3 x4 x5 =>
-       Bind5 K C_Rcd
+     | C_envs x1 x2 x3 x4 x5 =>
+       Bind5 K C_envs
              (f C0_cluster x1)
              (f C0_task x2)
              (f C0_job x3)
              (f C0_service x4)
              (f C0_speed x5) end.
 
-Definition Task_MMap {M: Type -> Type} (K: Monad M)
-                      (f: MTrafo0 K taskT) (lr: Task_Rcd) : M Task_Rcd :=  
+Definition TaskE_MMap {M: Type -> Type} (K: Monad M)
+                      (f: MTrafo0E K taskT) (lr: Task_envs) : M Task_envs :=  
      match lr with
-     | T_Rcd x1 x2 x3 x4 =>
-       Bind4 K T_Rcd
+     | T_envs x1 x2 x3 x4 =>
+       Bind4 K T_envs
              (f T0_task x1)
              (f T0_affinities x2)
              (f T0_priority x3)
              (f T0_budget x4) end.
 
-Definition Res_MMap {M: Type -> Type} (K: Monad M)
-                     (f: MTrafo0 K resT)
-                     (lr: Res_Rcd) : M Res_Rcd :=  
+Definition ResE_MMap {M: Type -> Type} (K: Monad M)
+                     (f: MTrafo0E K resT)
+                     (lr: Res_envs) : M Res_envs :=  
      match lr with
-     | R_Rcd x1 x2 x3 =>
-       Bind3 K R_Rcd
+     | R_envs x1 x2 x3 =>
+       Bind3 K R_envs
              (f R0_resource x1)
              (f R0_locked x2)
              (f R0_hist x3) end.
 
-Definition Lock_MMap {M: Type -> Type} (K: Monad M)
-                      (f: MTrafo0 K lockT)
-                      (lr: Lock_Rcd) : M Lock_Rcd :=  
+Definition LockE_MMap {M: Type -> Type} (K: Monad M)
+                      (f: MTrafo0E K lockT)
+                      (lr: Lock_envs) : M Lock_envs :=  
      match lr with
-     | LJ_Rcd x1 x2 x3 x4 =>
-       Bind4 K LJ_Rcd
+     | LJ_envs x1 x2 x3 x4 =>
+       Bind4 K LJ_envs
              (f LJ0_reqs x1)
              (f LJ0_held x2)
              (f LJ0_concur x3)
              (f LJ0_req_hist x4) end.
 
-Definition Sched_MMap {M: Type -> Type} (K: Monad M)
-                       (f: MTrafo0 K schedT)
-                       (lr: Sched_Rcd) : M Sched_Rcd :=  
+Definition SchedE_MMap {M: Type -> Type} (K: Monad M)
+                       (f: MTrafo0E K schedT)
+                       (lr: Sched_envs) : M Sched_envs :=  
      match lr with
-     | SJ_Rcd x1 x2 x3 x4 x5 =>
-       Bind5 K SJ_Rcd
+     | SJ_envs x1 x2 x3 x4 x5 =>
+       Bind5 K SJ_envs
              (f SJ0_core x1)
              (f SJ0_affinity x2)
              (f SJ0_cluster x3)
              (f SJ0_priority x4)
              (f SJ0_budget x5) end.
 
-Definition Time_MMap {M: Type -> Type} (K: Monad M)
-                     (f: MTrafo0 K timeT)
-                     (lr: Time_Rcd) : M Time_Rcd :=  
+Definition TimeE_MMap {M: Type -> Type} (K: Monad M)
+                     (f: MTrafo0E K timeT)
+                     (lr: Time_envs) : M Time_envs :=  
      match lr with
-     | TJ_Rcd x1 x2 x3 =>
-       Bind3 K TJ_Rcd
+     | TJ_envs x1 x2 x3 =>
+       Bind3 K TJ_envs
              (f TJ0_last x1)
              (f TJ0_budget x2)
              (f TJ0_service x3) end.
 
-Definition Generic_MMap {M: Type -> Type} (K: Monad M)
-           (r: RTag 0) (f: MTrafo0 K r) (lr: TR_map r) :
-  M (TR_map r) :=
-  match r in (RTag 0) return (MTrafo0 K r -> TR_map r -> M (TR_map r)) with
-  | clusT  => Clus_MMap K
-  | coreT  => Core_MMap K
-  | resT   => Res_MMap K
-  | taskT  => Task_MMap K
-  | lockT  => Lock_MMap K
-  | schedT => Sched_MMap K
-  | timeT  => Time_MMap K end f lr.
+(* Case-generic application of heaved lifted monadic 0-transformation
+*)
+Definition Gen0E_MMap {M: Type -> Type} (K: Monad M)
+           (r: RTag 0) (f: MTrafo0E K r) (lr: TR0_envs_map r) :
+  M (TR0_envs_map r) :=
+  match r in (RTag 0)
+        return (MTrafo0E K r -> TR0_envs_map r -> M (TR0_envs_map r)) with
+  | clusT  => ClusE_MMap K
+  | coreT  => CoreE_MMap K
+  | resT   => ResE_MMap K
+  | taskT  => TaskE_MMap K
+  | lockT  => LockE_MMap K
+  | schedT => SchedE_MMap K
+  | timeT  => TimeE_MMap K end f lr.
    
-Definition ApplyMTrafo {M: Type -> Type} (K: Monad M)
+(* Applies a concrete lifted mondic 0-transformation (f), by heaving
+   it as f1 and generically applying it.  *)
+Definition ApplyMTrafo0E {M: Type -> Type} (K: Monad M)
            (r: RTag 0) (c0: FTag0 r)
            (f: FTag0E_map r c0 -> M (FTag0E_map r c0))
-           (lr: TR_map r) : M (TR_map r) :=
+           (lr: TR0_envs_map r) : M (TR0_envs_map r) :=
   let F := FTag0_map r                    
   in let f1 := fun c1 => update_MTField0E K r c0 (F c0) eq_refl f c1 (F c1)  
-  in Generic_MMap K r f1 lr.
+  in Gen0E_MMap K r f1 lr.
 
-(*
-Definition Clus_trafo (c0: FTag0 clusT)
-           (f: FTag0E_map clusT c0 -> FTag0E_map clusT c0)
-           (lr: Clus_Rcd) : Clus_Rcd :=
-  ApplyTrafo clusT c0 f lr.
- *)
+(* Specialize concrete lifted monadic 0-transformation application *)
 
-Definition Clus_MTrafo {M: Type -> Type} (K: Monad M) :=
-  ApplyMTrafo K clusT.
+Definition Clus_MTrafoE {M: Type -> Type} (K: Monad M) :=
+  ApplyMTrafo0E K clusT.
 
-Definition Core_MTrafo {M: Type -> Type} (K: Monad M) :=
-  ApplyMTrafo K coreT.
+Definition Core_MTrafoE {M: Type -> Type} (K: Monad M) :=
+  ApplyMTrafo0E K coreT.
 
-Definition Res_MTrafo {M: Type -> Type} (K: Monad M) :=
-  ApplyMTrafo K resT.
+Definition Res_MTrafoE {M: Type -> Type} (K: Monad M) :=
+  ApplyMTrafo0E K resT.
 
-Definition Task_MTrafo {M: Type -> Type} (K: Monad M) :=
-  ApplyMTrafo K taskT.
+Definition Task_MTrafoE {M: Type -> Type} (K: Monad M) :=
+  ApplyMTrafo0E K taskT.
 
-Definition Lock_MTrafo {M: Type -> Type} (K: Monad M) :=
-  ApplyMTrafo K lockT.
+Definition Lock_MTrafoE {M: Type -> Type} (K: Monad M) :=
+  ApplyMTrafo0E K lockT.
 
-Definition Sched_MTrafo {M: Type -> Type} (K: Monad M) :=
-  ApplyMTrafo K schedT.
+Definition Sched_MTrafoE {M: Type -> Type} (K: Monad M) :=
+  ApplyMTrafo0E K schedT.
 
-Definition Time_MTrafo {M: Type -> Type} (K: Monad M) :=
-  ApplyMTrafo K timeT.
+Definition Time_MTrafoE {M: Type -> Type} (K: Monad M) :=
+  ApplyMTrafo0E K timeT.
 
 
 (*************************************************************************)
@@ -992,25 +1034,25 @@ Definition Time_MTrafo {M: Type -> Type} (K: Monad M) :=
 (* Generic cluster record transformation (explicit) *)
 Definition Clus_Trafo' (c0: FTag0 clusT)
            (f: FTag0E_map clusT c0 -> FTag0E_map clusT c0)
-           (lr: Clus_Rcd) : Clus_Rcd :=
+           (lr: Clus_envs) : Clus_envs :=
   let R := RTag0_map clusT  
   in let F := FTag0_map clusT                    
   in let f1 := update_TField0E' clusT c0 (R (F c0)) eq_refl f 
   in match lr with
-     | L_Rcd x1 x2 x3 =>
-       L_Rcd (f1 L0_cluster (F L0_cluster) x1)
+     | L_envs x1 x2 x3 =>
+       L_envs (f1 L0_cluster (F L0_cluster) x1)
              (f1 L0_active (F L0_active) x2)
              (f1 L0_budget (F L0_budget) x3) end.
 
 (* Generic cluster record transformation (explicit) *)
 Definition Clus_Trafo (c0: FTag0 clusT)
            (f: FTag0E_map clusT c0 -> FTag0E_map clusT c0)
-           (lr: Clus_Rcd) : Clus_Rcd :=  
+           (lr: Clus_envs) : Clus_envs :=  
   let F := FTag0_map clusT                    
   in let f1 := fun c1 => update_TField0E clusT c0 (F c0) eq_refl f c1 (F c1)
   in match lr with
-     | L_Rcd x1 x2 x3 =>
-       L_Rcd (f1 L0_cluster x1)
+     | L_envs x1 x2 x3 =>
+       L_envs (f1 L0_cluster x1)
              (f1 L0_active x2)
              (f1 L0_budget x3) end.
 
@@ -1021,7 +1063,7 @@ Definition Trafo0 (r: RTag 0) := forall c: FTag0 r,
 
 Definition rafo (c0: FTag0 clusT)
            (f: FTag0E_map clusT c0 -> FTag0E_map clusT c0)
-           (lr: Clus_Rcd) : Clus_Rcd :=
+           (lr: Clus_envs) : Clus_envs :=
   let F := FTag0_map clusT                    
   in let f1 := fun c1 => update_TField0E clusT c0 (F c0) eq_refl f c1 (F c1)  
   in Clus_Tr f1 lr.
@@ -1030,10 +1072,10 @@ Definition rafo (c0: FTag0 clusT)
 
 
 Definition Clus_Tr (f: Trafo0 clusT)
-                    (lr: Clus_Rcd) : Clus_Rcd :=  
+                    (lr: Clus_envs) : Clus_envs :=  
      match lr with
-     | L_Rcd x1 x2 x3 =>
-       L_Rcd (f L0_cluster x1)
+     | L_envs x1 x2 x3 =>
+       L_envs (f L0_cluster x1)
              (f L0_active x2)
              (f L0_budget x3) end.
 
@@ -1041,16 +1083,16 @@ Definition Clus_Tr (f: Trafo0 clusT)
 Definition Clus_Tr' (f: forall (c: FTag0 clusT) 
                               (v: TField0E clusT c (FTag0_map clusT c)),
                                      TField0E clusT c (FTag0_map clusT c))
-                    (lr: Clus_Rcd) : Clus_Rcd :=  
+                    (lr: Clus_envs) : Clus_envs :=  
      match lr with
-     | L_Rcd x1 x2 x3 =>
-       L_Rcd (f L0_cluster x1)
+     | L_envs x1 x2 x3 =>
+       L_envs (f L0_cluster x1)
              (f L0_active x2)
              (f L0_budget x3) end.
 
 Definition Clus_Trafo'' (c0: FTag0 clusT)
            (f: FTag0E_map clusT c0 -> FTag0E_map clusT c0)
-           (lr: Clus_Rcd) : Clus_Rcd :=
+           (lr: Clus_envs) : Clus_envs :=
   let F := FTag0_map clusT                    
   in let f1 := fun c1 => update_TField0E clusT c0 (F c0) eq_refl f c1 (F c1)  
   in Clus_Tr f1 lr.
@@ -1060,8 +1102,8 @@ Definition Clus_Trafo'' (c0: FTag0 clusT)
   let F := FTag0_map clusT                    
   in let f1 := fun c1 => update_TField0E clusT c0 (F c0) eq_refl f c1 (F c1)
   in match lr with
-     | L_Rcd x1 x2 x3 =>
-       L_Rcd (f1 L0_cluster x1)
+     | L_envs x1 x2 x3 =>
+       L_envs (f1 L0_cluster x1)
              (f1 L0_active x2)
              (f1 L0_budget x3) end.
 
