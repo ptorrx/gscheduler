@@ -814,6 +814,57 @@ Definition Sched_TrafoE := ApplyTrafo0E schedT.
 
 Definition Time_TrafoE := ApplyTrafo0E timeT.
 
+(*******************************************************************)
+
+(* Specialized application of heaved lifted 1-transformations *)
+
+Definition JobE_Map (f: Trafo1E jobT)
+                    (lr: Job_envs) : Job_envs :=  
+     match lr with
+     | J_envs x1 x2 x3 x4 x5 =>
+       J_envs (f J1_job x1)
+             (f J1_sched x2)
+             (f J1_lock x3)
+             (f J1_time x4)
+             (f J1_csec x5) end.
+
+(* Applies a concrete lifted 1-transformation (f), by heaving it as f1
+   and applying it. 
+*)
+Definition Job_TrafoE (c0: FTag1 jobT)
+           (f: FTag1E_map jobT c0 -> FTag1E_map jobT c0)
+           (lr: TR1_envs_map jobT) : TR1_envs_map jobT :=
+  let F := FTag1E_map jobT                    
+  in let f1 := fun c1 => update_TField1E jobT c0 (F c0) eq_refl f c1 (F c1)  
+  in JobE_Map f1 lr.
+
+
+(*******************************************************************)
+
+(* Specialized application of heaved 2-transformations *)
+
+Definition State_Map (f: Trafo2 stateT)
+                    (lr: State_rcd) : State_rcd :=  
+     match lr with
+     | ST_rcd x1 x2 x3 x4 x5 x6 =>
+       ST_rcd (f ST2_tenv x1)
+             (f ST2_jenv x2)
+             (f ST2_cenv x3)
+             (f ST2_lenv x4)
+             (f ST2_renv x5)
+             (f ST2_tm x6) end.
+
+(* Applies a concrete lifted 2-transformation (f), by heaving it as f1
+   and applying it. 
+*)
+Definition State_Trafo (c0: FTag2 stateT)
+           (f: FTag2_map stateT c0 -> FTag2_map stateT c0)
+           (lr: TR2_map stateT) : TR2_map stateT :=
+  let F := FTag2_map stateT                    
+  in let f1 := fun c1 => update_TField2 stateT c0 (F c0) eq_refl f c1 (F c1)  
+  in State_Map f1 lr.
+
+
 (*************************************************************************)
 
 (* Generic unlifted 0-field monadic transformation *)
@@ -1024,6 +1075,62 @@ Definition Sched_MTrafoE {M: Type -> Type} (K: Monad M) :=
 
 Definition Time_MTrafoE {M: Type -> Type} (K: Monad M) :=
   ApplyMTrafo0E K timeT.
+
+(*******************************************************************)
+
+(* Specialized application of heaved lifted monadic 1-transformations *)
+
+Definition JobE_MMap {M: Type -> Type} (K: Monad M)
+                    (f: MTrafo1E K jobT)
+                    (lr: Job_envs) : M Job_envs :=  
+     match lr with
+     | J_envs x1 x2 x3 x4 x5 =>
+       Bind5 K J_envs
+             (f J1_job x1)
+             (f J1_sched x2)
+             (f J1_lock x3)
+             (f J1_time x4)
+             (f J1_csec x5) end.
+
+(* Applies a concrete lifted 1-transformation (f), by heaving it as f1
+   and applying it. 
+*)
+Definition Job_MTrafoE {M: Type -> Type} (K: Monad M)
+           (c0: FTag1 jobT)
+           (f: FTag1E_map jobT c0 -> M (FTag1E_map jobT c0))
+           (lr: TR1_envs_map jobT) : M (TR1_envs_map jobT) :=
+  let F := FTag1E_map jobT                    
+  in let f1 := fun c1 => update_MTField1E K jobT c0 (F c0) eq_refl f c1 (F c1)  
+  in JobE_MMap K f1 lr.
+
+
+(*******************************************************************)
+
+(* Specialized application of heaved 2-transformations *)
+
+Definition State_MMap {M: Type -> Type} (K: Monad M)
+                    (f: MTrafo2 K stateT)
+                    (lr: State_rcd) : M State_rcd :=  
+     match lr with
+     | ST_rcd x1 x2 x3 x4 x5 x6 =>
+       Bind6 K ST_rcd
+             (f ST2_tenv x1)
+             (f ST2_jenv x2)
+             (f ST2_cenv x3)
+             (f ST2_lenv x4)
+             (f ST2_renv x5)
+             (f ST2_tm x6) end.
+
+(* Applies a concrete lifted monadic 2-transformation (f), by heaving
+   it as f1 and applying it.  *)
+Definition State_MTrafo {M: Type -> Type} (K: Monad M)
+           (c0: FTag2 stateT)
+           (f: FTag2_map stateT c0 -> M (FTag2_map stateT c0))
+           (lr: TR2_map stateT) : M (TR2_map stateT) :=
+  let F := FTag2_map stateT                    
+  in let f1 := fun c1 => update_MTField2 K stateT
+                                         c0 (F c0) eq_refl f c1 (F c1)  
+  in State_MMap K f1 lr.
 
 
 (*************************************************************************)
