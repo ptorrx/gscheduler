@@ -128,7 +128,7 @@ Record Task_info : Type := T_info {
 (* JOB-RELATED DATA *)
 
 (* lock manager info. *)
-Record Lock_envs : Type := LK_envs {
+Record Lock_envs : Type := LJ_envs {
   (* 1: notice, all access requests must come at the same time *)    
   LJE_reqs : JEnv (option ReqInfo) ; 
 
@@ -144,7 +144,7 @@ Record Lock_envs : Type := LK_envs {
   }.                               
 
 (* lock manager info. *)
-Record Lock_info : Type := LK_info {
+Record Lock_info : Type := LJ_info {
   (* 1: notice, all access requests must come at the same time *)    
   LJ_reqs : option ReqInfo ; 
 
@@ -535,6 +535,154 @@ Definition Task_info_map (rd: Task_envs) (i: task_id) : option Task_info :=
                          | (Some y1, Some y2, Some y3, Some y4) =>
                             Some (T_info y1 y2 y3 y4)
                          | _ => None end end.          
+
+(************************************************************************)
+
+(* Lock env transformations *)
+
+Definition LJE_reqs_UD (tr: JEnv (option ReqInfo) -> JEnv (option ReqInfo))
+           (rd: Lock_envs) : Lock_envs :=
+  match rd with
+  | LJ_envs x1 x2 x3 x4 => LJ_envs (tr x1) x2 x3 x4 end.  
+
+Definition LJE_hist_UD
+      (tr: JEnv (list ReqInfo) -> JEnv (list ReqInfo))
+      (rd: Lock_envs) : Lock_envs :=
+  match rd with
+  | LJ_envs x1 x2 x3 x4 => LJ_envs x1 (tr x2) x3 x4 end.  
+
+Definition LJE_held_UD
+      (tr: JEnv (list (res_id * time)) -> JEnv (list (res_id * time)))
+      (rd: Lock_envs) : Lock_envs :=
+  match rd with
+  | LJ_envs x1 x2 x3 x4 => LJ_envs x1 x2 (tr x3) x4 end.  
+
+Definition LJE_concur_UD
+  (tr: JEnv (list job_id) -> JEnv (list job_id))
+  (rd: Lock_envs) : Lock_envs :=
+  match rd with
+  | LJ_envs x1 x2 x3 x4 => LJ_envs x1 x2 x3 (tr x4) end.  
+
+
+Definition LJE_reqs_MUD {M: Type -> Type} (K: Monad M)
+           (tr: JEnv (option ReqInfo) -> M (JEnv (option ReqInfo)))
+           (rd: Lock_envs) : M Lock_envs :=
+  match rd with
+  | LJ_envs x1 x2 x3 x4 =>
+    Bind (tr x1) (fun y => Ret (LJ_envs y x2 x3 x4)) end.  
+
+Definition LJE_hist_MUD {M: Type -> Type} (K: Monad M)
+   (tr: JEnv (list ReqInfo) -> M (JEnv (list ReqInfo)))
+   (rd: Lock_envs) : M Lock_envs :=
+  match rd with
+  | LJ_envs x1 x2 x3 x4 =>
+    Bind (tr x2) (fun y => Ret (LJ_envs x1 y x3 x4)) end.  
+
+Definition LJE_held_MUD {M: Type -> Type} (K: Monad M)
+  (tr: JEnv (list (res_id * time)) -> M (JEnv (list (res_id * time))))
+  (rd: Lock_envs) : M Lock_envs :=
+  match rd with
+  | LJ_envs x1 x2 x3 x4 =>
+    Bind (tr x3) (fun y => Ret (LJ_envs x1 x2 y x4)) end.  
+
+Definition LJE_concur_MUD {M: Type -> Type} (K: Monad M)
+  (tr: JEnv (list job_id) -> M (JEnv (list job_id)))
+  (rd: Lock_envs) : M Lock_envs :=
+  match rd with
+  | LJ_envs x1 x2 x3 x4 =>
+    Bind (tr x4) (fun y => Ret (LJ_envs x1 x2 x3 y)) end.  
+
+
+Definition Lock_info_map (rd: Lock_envs) (i: job_id) : option Lock_info :=
+    match rd with
+    | LJ_envs x1 x2 x3 x4 =>
+      match (findE x1 i, findE x2 i, findE x3 i, findE x4 i) with
+                         | (Some y1, Some y2, Some y3, Some y4) =>
+                            Some (LJ_info y1 y2 y3 y4)
+                         | _ => None end end.          
+
+
+(************************************************************************)
+
+(* Sched env transformations *)
+
+Definition SJE_core_UD (tr: JEnv (option core_id) -> JEnv (option core_id))
+           (rd: Sched_envs) : Sched_envs :=
+  match rd with
+  | SJ_envs x1 x2 x3 x4 x5 => SJ_envs (tr x1) x2 x3 x4 x5 end.  
+
+Definition SJE_affinity_UD
+      (tr: JEnv aff_id -> JEnv aff_id)
+      (rd: Sched_envs) : Sched_envs :=
+  match rd with
+  | SJ_envs x1 x2 x3 x4 x5 => SJ_envs x1 (tr x2) x3 x4 x5 end.  
+
+Definition SJE_cluster_UD
+      (tr: JEnv clus_id -> JEnv clus_id)
+      (rd: Sched_envs) : Sched_envs :=
+  match rd with
+  | SJ_envs x1 x2 x3 x4 x5 => SJ_envs x1 x2 (tr x3) x4 x5 end.  
+
+Definition SJE_priority_UD
+  (tr: JEnv (option nat) -> JEnv (option nat))
+  (rd: Sched_envs) : Sched_envs :=
+  match rd with
+  | SJ_envs x1 x2 x3 x4 x5 => SJ_envs x1 x2 x3 (tr x4) x5 end.  
+
+Definition SJE_budget_UD
+  (tr: JEnv (option duration) -> JEnv (option duration))
+  (rd: Sched_envs) : Sched_envs :=
+  match rd with
+  | SJ_envs x1 x2 x3 x4 x5 => SJ_envs x1 x2 x3 x4 (tr x5) end.  
+
+
+Definition SJE_core_MUD {M: Type -> Type} (K: Monad M)
+           (tr: JEnv (option core_id) -> M (JEnv (option core_id)))
+           (rd: Sched_envs) : M Sched_envs :=
+  match rd with
+  | SJ_envs x1 x2 x3 x4 x5 =>
+    Bind (tr x1) (fun y => Ret (SJ_envs y x2 x3 x4 x5)) end.  
+
+Definition SJE_affinity_MUD {M: Type -> Type} (K: Monad M)
+      (tr: JEnv aff_id -> M (JEnv aff_id))
+      (rd: Sched_envs) : M Sched_envs :=
+  match rd with
+  | SJ_envs x1 x2 x3 x4 x5 =>
+    Bind (tr x2) (fun y =>  Ret (SJ_envs x1 y x3 x4 x5)) end.  
+
+Definition SJE_cluster_MUD {M: Type -> Type} (K: Monad M)
+      (tr: JEnv clus_id -> M (JEnv clus_id))
+      (rd: Sched_envs) : M Sched_envs :=
+  match rd with
+  | SJ_envs x1 x2 x3 x4 x5 =>
+    Bind (tr x3) (fun y => Ret (SJ_envs x1 x2 y x4 x5)) end.  
+
+Definition SJE_priority_MUD {M: Type -> Type} (K: Monad M)
+  (tr: JEnv (option nat) -> M (JEnv (option nat)))
+  (rd: Sched_envs) : M Sched_envs :=
+  match rd with
+  | SJ_envs x1 x2 x3 x4 x5 =>
+    Bind (tr x4) (fun y =>  Ret (SJ_envs x1 x2 x3 y x5)) end.  
+
+Definition SJE_budget_MUD {M: Type -> Type} (K: Monad M)
+  (tr: JEnv (option duration) -> M (JEnv (option duration)))
+  (rd: Sched_envs) : M Sched_envs :=
+  match rd with
+  | SJ_envs x1 x2 x3 x4 x5 =>
+    Bind (tr x5) (fun y => Ret (SJ_envs x1 x2 x3 x4 y)) end.  
+
+
+Definition Sched_info_map (rd: Sched_envs) (i: job_id) : option Sched_info :=
+    match rd with
+    | SJ_envs x1 x2 x3 x4 x5 =>
+      match (findE x1 i, findE x2 i, findE x3 i, findE x4 i, findE x5 i) with
+                         | (Some y1, Some y2, Some y3, Some y4, Some y5) =>
+                            Some (SJ_info y1 y2 y3 y4 y5)
+                         | _ => None end end.          
+
+
+(************************************************************************)
+
 
 
 (*
