@@ -680,10 +680,59 @@ Definition Sched_info_map (rd: Sched_envs) (i: job_id) : option Sched_info :=
                             Some (SJ_info y1 y2 y3 y4 y5)
                          | _ => None end end.          
 
-
 (************************************************************************)
 
+(* Time env transformations *)
 
+Definition TJE_last_UD (tr: JEnv (option instant) -> JEnv (option instant))
+           (rd: Time_envs) : Time_envs :=
+  match rd with
+  | TJ_envs x1 x2 x3 => TJ_envs (tr x1) x2 x3 end.  
+
+Definition TJE_budget_UD
+      (tr: JEnv (option duration) -> JEnv (option duration))
+      (rd: Time_envs) : Time_envs :=
+  match rd with
+  | TJ_envs x1 x2 x3 => TJ_envs x1 (tr x2) x3 end.  
+
+Definition TJE_service_UD
+      (tr: JEnv duration -> JEnv duration)
+      (rd: Time_envs) : Time_envs :=
+  match rd with
+  | TJ_envs x1 x2 x3 => TJ_envs x1 x2 (tr x3) end.  
+
+
+Definition TJE_last_MUD {M: Type -> Type} (K: Monad M)
+           (tr: JEnv (option instant) -> M (JEnv (option instant)))
+           (rd: Time_envs) : M Time_envs :=
+  match rd with
+  | TJ_envs x1 x2 x3 =>
+    Bind (tr x1) (fun y => Ret (TJ_envs y x2 x3)) end.  
+
+Definition TJE_budget_MUD {M: Type -> Type} (K: Monad M)
+      (tr: JEnv (option duration) -> M (JEnv (option duration)))
+      (rd: Time_envs) : M Time_envs :=
+  match rd with
+  | TJ_envs x1 x2 x3 =>
+    Bind (tr x2) (fun y => Ret (TJ_envs x1 y x3)) end.  
+
+Definition TJE_service_MUD {M: Type -> Type} (K: Monad M)
+      (tr: JEnv duration -> M (JEnv duration))
+      (rd: Time_envs) : M Time_envs :=
+  match rd with
+  | TJ_envs x1 x2 x3 =>
+    Bind (tr x3) (fun y => Ret (TJ_envs x1 x2 y)) end.  
+
+
+Definition Time_info_map (rd: Time_envs) (i: job_id) : option Time_info :=
+    match rd with
+    | TJ_envs x1 x2 x3 =>
+      match (findE x1 i, findE x2 i, findE x3 i) with
+                         | (Some y1, Some y2, Some y3) =>
+                            Some (TJ_info y1 y2 y3)
+                         | _ => None end end.          
+
+(************************************************************************)
 
 (*
 (* Execution data: used to identify what is executing, job id and task
