@@ -472,6 +472,70 @@ Definition Res_info_map (rd: Res_envs) (i: res_id) : option Res_info :=
 
 (************************************************************************)
 
+(* Task env transformations *)
+
+Definition TE_task_UD (tr: TEnv Task -> TEnv Task)
+           (rd: Task_envs) : Task_envs :=
+  match rd with
+  | T_envs x1 x2 x3 x4 => T_envs (tr x1) x2 x3 x4 end.  
+
+Definition TE_affinities_UD
+      (tr: TEnv (list aff_id) -> TEnv (list aff_id))
+      (rd: Task_envs) : Task_envs :=
+  match rd with
+  | T_envs x1 x2 x3 x4 => T_envs x1 (tr x2) x3 x4 end.  
+
+Definition TE_priority_UD
+      (tr: TEnv (clus_id -> option nat) -> TEnv (clus_id -> option nat))
+      (rd: Task_envs) : Task_envs :=
+  match rd with
+  | T_envs x1 x2 x3 x4 => T_envs x1 x2 (tr x3) x4 end.  
+
+Definition TE_budget_UD
+  (tr: TEnv (clus_id -> option duration) -> TEnv (clus_id -> option duration))
+  (rd: Task_envs) : Task_envs :=
+  match rd with
+  | T_envs x1 x2 x3 x4 => T_envs x1 x2 x3 (tr x4) end.  
+
+
+Definition TE_task_MUD {M: Type -> Type} (K: Monad M)
+           (tr: TEnv Task -> M (TEnv Task))
+           (rd: Task_envs) : M Task_envs :=
+  match rd with
+  | T_envs x1 x2 x3 x4 =>
+    Bind (tr x1) (fun y => Ret (T_envs y x2 x3 x4)) end.  
+
+Definition TE_affinities_MUD {M: Type -> Type} (K: Monad M)
+   (tr: TEnv (list aff_id) -> M (TEnv (list aff_id)))
+   (rd: Task_envs) : M Task_envs :=
+  match rd with
+  | T_envs x1 x2 x3 x4 =>
+    Bind (tr x2) (fun y => Ret (T_envs x1 y x3 x4)) end.  
+
+Definition TE_priority_MUD {M: Type -> Type} (K: Monad M)
+  (tr: TEnv (clus_id -> option nat) -> M (TEnv (clus_id -> option nat)))
+  (rd: Task_envs) : M Task_envs :=
+  match rd with
+  | T_envs x1 x2 x3 x4 =>
+    Bind (tr x3) (fun y => Ret (T_envs x1 x2 y x4)) end.  
+
+Definition TE_budget_MUD {M: Type -> Type} (K: Monad M)
+  (tr: TEnv (clus_id -> option duration) ->
+                M (TEnv (clus_id -> option duration)))
+  (rd: Task_envs) : M Task_envs :=
+  match rd with
+  | T_envs x1 x2 x3 x4 =>
+    Bind (tr x4) (fun y => Ret (T_envs x1 x2 x3 y)) end.  
+
+
+Definition Task_info_map (rd: Task_envs) (i: task_id) : option Task_info :=
+    match rd with
+    | T_envs x1 x2 x3 x4 =>
+      match (findE x1 i, findE x2 i, findE x3 i, findE x4 i) with
+                         | (Some y1, Some y2, Some y3, Some y4) =>
+                            Some (T_info y1 y2 y3 y4)
+                         | _ => None end end.          
+
 
 (*
 (* Execution data: used to identify what is executing, job id and task
