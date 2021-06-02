@@ -289,13 +289,13 @@ Record TimeMod : Type := TM {
 }.                             
 
 
-Record SState := SST {
-  SST_tenv   : Task_envs ;  
-  SST_jenv   : Job_envs ; 
-  SST_cenv   : Core_envs ; 
-  SST_lenv   : Clus_envs ;  
-  SST_renv   : Res_envs ;  
-  SST_tm     : TimeMod ;
+Record State := SST {
+  ST_tenv   : Task_envs ;  
+  ST_jenv   : Job_envs ; 
+  ST_cenv   : Core_envs ; 
+  ST_lenv   : Clus_envs ;  
+  ST_renv   : Res_envs ;  
+  ST_tm     : TimeMod ;
 }.
 
 (**************************************************************************)
@@ -800,6 +800,185 @@ Definition Time_info_map (rd: Time_envs) (i: job_id) : option Time_info :=
                          | _ => None end end.          
 
 (************************************************************************)
+
+(* Job env transformations *)
+
+Definition JE_job_UD (tr: JEnv Job -> JEnv Job)
+           (rd: Job_envs) : Job_envs :=
+  match rd with
+  | J_envs x1 x2 x3 x4 x5 => J_envs (tr x1) x2 x3 x4 x5 end.  
+
+Definition JE_sched_UD (tr: Sched_envs -> Sched_envs)
+      (rd: Job_envs) : Job_envs :=
+  match rd with
+  | J_envs x1 x2 x3 x4 x5 => J_envs x1 (tr x2) x3 x4 x5 end.  
+
+Definition JE_lock_UD (tr: Lock_envs -> Lock_envs)
+      (rd: Job_envs) : Job_envs :=
+  match rd with
+  | J_envs x1 x2 x3 x4 x5 => J_envs x1 x2 (tr x3) x4 x5 end.  
+
+Definition JE_time_UD (tr: Time_envs -> Time_envs)
+  (rd: Job_envs) : Job_envs :=
+  match rd with
+  | J_envs x1 x2 x3 x4 x5 => J_envs x1 x2 x3 (tr x4) x5 end.  
+
+Definition JE_csec_UD (tr: JEnv LPPS -> JEnv LPPS)
+  (rd: Job_envs) : Job_envs :=
+  match rd with
+  | J_envs x1 x2 x3 x4 x5 => J_envs x1 x2 x3 x4 (tr x5) end.  
+
+
+Definition JE_job_MUD {M: Type -> Type} (K: Monad M)
+           (tr: JEnv Job -> M (JEnv Job))
+           (rd: Job_envs) : M Job_envs :=
+  match rd with
+  | J_envs x1 x2 x3 x4 x5 =>
+    Bind (tr x1) (fun y => Ret (J_envs y x2 x3 x4 x5)) end.  
+
+Definition JE_sched_MUD {M: Type -> Type} (K: Monad M)
+      (tr: Sched_envs -> M Sched_envs)
+      (rd: Job_envs) : M Job_envs :=
+  match rd with
+  | J_envs x1 x2 x3 x4 x5 =>
+    Bind (tr x2) (fun y => Ret (J_envs x1 y x3 x4 x5)) end.  
+
+Definition JE_lock_MUD {M: Type -> Type} (K: Monad M)
+      (tr: Lock_envs -> M Lock_envs)
+      (rd: Job_envs) : M Job_envs :=
+  match rd with
+  | J_envs x1 x2 x3 x4 x5 =>
+    Bind (tr x3) (fun y => Ret (J_envs x1 x2 y x4 x5)) end.  
+
+Definition JE_time_MUD {M: Type -> Type} (K: Monad M)
+     (tr: Time_envs -> M Time_envs)
+     (rd: Job_envs) : M Job_envs :=
+  match rd with
+  | J_envs x1 x2 x3 x4 x5 =>
+    Bind (tr x4) (fun y => Ret (J_envs x1 x2 x3 y x5)) end.  
+
+Definition JE_csec_MUD {M: Type -> Type} (K: Monad M)
+           (tr: JEnv LPPS -> M (JEnv LPPS))
+           (rd: Job_envs) : M Job_envs :=
+  match rd with
+  | J_envs x1 x2 x3 x4 x5 =>
+    Bind (tr x5) (fun y => Ret (J_envs x1 x2 x3 x4 y)) end.  
+
+
+Definition Job_info_map (rd: Job_envs) (i: job_id) : option Job_info :=
+    match rd with
+    | J_envs x1 x2 x3 x4 x5 =>
+      let sj := Sched_info_map x2 i
+      in let lj := Lock_info_map x3 i
+      in let tj := Time_info_map x4 i                           
+      in match (findE x1 i, sj, lj, tj, findE x5 i) with
+                         | (Some y1, Some y2, Some y3, Some y4, Some y5) =>
+                            Some (J_info y1 y2 y3 y4 y5)
+                         | _ => None end end.          
+
+(************************************************************************)
+
+(* Scheduler state transformations *)
+
+Definition ST_tenv_UD (tr: Task_envs -> Task_envs)
+           (rd: State) : State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 => SST (tr x1) x2 x3 x4 x5 x6 end.  
+
+Definition ST_jenv_UD (tr: Job_envs -> Job_envs)
+      (rd: State) : State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 => SST x1 (tr x2) x3 x4 x5 x6 end.  
+
+Definition ST_cenv_UD (tr: Core_envs -> Core_envs)
+      (rd: State) : State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 => SST x1 x2 (tr x3) x4 x5 x6 end.  
+
+Definition ST_lenv_UD (tr: Clus_envs -> Clus_envs)
+  (rd: State) : State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 => SST x1 x2 x3 (tr x4) x5 x6 end.  
+
+Definition ST_renv_UD (tr: Res_envs -> Res_envs)
+  (rd: State) : State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 => SST x1 x2 x3 x4 (tr x5) x6 end.  
+
+Definition ST_tm_UD (tr: TimeMod -> TimeMod)
+  (rd: State) : State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 => SST x1 x2 x3 x4 x5 (tr x6) end.  
+
+
+Definition ST_tenv_MUD {M: Type -> Type} (K: Monad M)
+           (tr: Task_envs -> Task_envs)
+           (rd: State) : State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 => SST (tr x1) x2 x3 x4 x5 x6 end.  
+
+Definition ST_jenv_MUD {M: Type -> Type} (K: Monad M)
+      (tr: Job_envs -> Job_envs)
+      (rd: State) : State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 => SST x1 (tr x2) x3 x4 x5 x6 end.  
+
+Definition ST_cenv_MUD {M: Type -> Type} (K: Monad M)
+      (tr: Core_envs -> Core_envs)
+      (rd: State) : State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 => SST x1 x2 (tr x3) x4 x5 x6 end.  
+
+Definition ST_lenv_MUD {M: Type -> Type} (K: Monad M)
+      (tr: Clus_envs -> Clus_envs)
+      (rd: State) : State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 => SST x1 x2 x3 (tr x4) x5 x6 end.  
+
+Definition ST_renv_MUD {M: Type -> Type} (K: Monad M)
+      (tr: Res_envs -> Res_envs)
+      (rd: State) : State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 => SST x1 x2 x3 x4 (tr x5) x6 end.  
+
+Definition ST_tm_MUD {M: Type -> Type} (K: Monad M)
+      (tr: TimeMod -> TimeMod)
+      (rd: State) : State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 => SST x1 x2 x3 x4 x5 (tr x6) end.  
+
+
+(************************************************************************)
+(************************************************************************)
+(************************************************************************)
+
+Require Import Equality.
+
+Parameter A : Type.
+Parameter f : A -> option nat.
+Parameter g : forall (a:A)(n:nat), (f a = Some n) -> bool.
+
+Lemma hhh: forall a, match f a as o return (f a = o -> bool) with
+          | Some i => g a i
+          | None => fun _ => false
+          end eq_refl = true -> forall n, (f a = Some n) -> bool.
+  intros a m n e. 
+  generalize dependent (g a).
+  generalize dependent (f a). intros. subst.
+  eapply b.
+  reflexivity.
+Qed.
+
+Lemma hhh0: forall a, match f a as o return (f a = o -> bool) with
+          | Some i => g a i
+          | None => fun _ => false
+          end eq_refl = true -> forall n, (f a = Some n) -> bool.
+  intros a m n e. 
+  eapply g.
+  eapply e.
+Qed.
+
+(* Fail rewrite e in m. *)
 
 (*
 (* Execution data: used to identify what is executing, job id and task
