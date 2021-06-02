@@ -842,6 +842,8 @@ Record State_Rec := ST_R {
 
 (* Examples *)
 
+Section Exmp.
+
 (* with implicitly tagged types *)
 Variable chg2 : JEnv (list res_id * time) -> JEnv (list res_id * time).
 
@@ -849,6 +851,7 @@ Variable lck : Lock_Rec.
 
 Definition chg2_trafo := Lock_Trafo LK0_held chg2 lck.
 
+End Exmp.
 
 (**************************************************************)
 (**************************************************************)

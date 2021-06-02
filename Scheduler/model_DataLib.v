@@ -5,9 +5,9 @@ Require Import ListSet.
 Require Import utils_BaseAux.
 Require Import utils_EnvAux.
 Require Import input_ArrivalData.
-Require Import model_DerDataStruct.
+Require Import model_DataStruct.
 Require Import model_Policies.
-Require Import model_TRecs.
+(* Require Import model_TRecs. *)
 
 Import ListNotations.
 
@@ -15,19 +15,19 @@ Import ListNotations.
 (** TYPE ABBREVIATIONS for environments *)
 
 (* task environment *)
-Definition TEnv : Type := list (task_id * Task_info).
+Definition TIEnv : Type := TEnv Task_info.
 
 (* job environment *)
-Definition JEnv : Type := list (job_id * Job_info).
+Definition JIEnv : Type := JEnv Job_info.
 
 (* resource environment *)
-Definition REnv : Type := list (res_id * Res_info).
+Definition RIEnv : Type := REnv Res_info.
 
 (* core environment *)
-Definition CEnv : Type := list (core_id * Core_info).
+Definition CIEnv : Type := CEnv Core_info.
 
 (* cluster environment *)
-Definition LEnv : Type := list (cluster_id * Cluster_info).
+Definition LIEnv : Type := LEnv Clus_info.
 
 (* pairing of job and task info *)
 Record FInfo : Type := FI {
@@ -35,38 +35,88 @@ Record FInfo : Type := FI {
                             JInf : Job_info ;
                          }.
 
+Record XInfo : Type := XI {
+                           LInf : Clus_info ;
+                           CIng : Core_info ;
+                           }.
+
 (* full job environment, combining job and task info *)
-Definition FEnv : Type := list (job_id * FInfo).
+Definition FEnv : Type := JEnv FInfo.
 
 (* full core environment, combining core and cluster info *)
-Definition PEnv : Type := list (core_id * (Cluster_info * Core_info)).
+Definition XEnv : Type := CEnv XInfo.
 
 (******************************************************************)
 
 (*** Auxiliary basic functions for environments *)
 
 (* job id list, without duplicates *)
+Definition present_jobs (sst: State) : list job_id :=
+  nodupL _ (map fst (JE_job (ST_jenv sst))).
+
+Definition present_tasks (sst: State) : list task_id :=
+  nodupL _ (map fst (TE_task (ST_tenv sst))).
+
+Definition present_res (sst: State) : list res_id :=
+  nodupL _ (map fst (RE_res (ST_renv sst))).
+
+
+(*
 Definition job_id_list (env: JEnv) : list job_id :=
   nodupN (map fst env).
+*)
 
 (*** Auxiliary functions for clusters and cores *)
-
+(*
 (* return the cores in a given cluster *)
-Definition cluster2cores (lenv: LEnv) (l: cluster_id) : list core_id :=
+Definition cluster2cores (lenv: LEnv Cluster) (l: clus_id) :
+  list core_id :=
   match (findE lenv l) with
-  | Some x => cls_cores x | _ => nil end.
+  | Some x => cluster_cores x | _ => nil end.
 
-(* return the cores in a given cluster *)
-Definition affinity2cores (ff: affinity_id -> cluster_id)
-           (lenv: LEnv) (a: affinity_id) : list core_id :=
-  let l := ff a
-  in match (findE lenv l) with
-     | Some x => affinity_cores x a | _ => nil end.
+(* return the cores with an affinity in a given cluster *)
+Definition affinity2cores (lenv: LEnv Cluster) (l: clus_id)
+           (a: aff_id) : list core_id :=
+  match (findE lenv l) with
+  | Some x => cluster_affinity_cores x a | _ => nil end.
+*)
 
+Definition task2affinities (tenv: TEnv (list aff_id))
+           (i: task_id) : list aff_id :=
+  match findE tenv i with
+  | Some bs => bs
+  | _ => nil end.                   
+
+Definition task2cores (A: Arch) (tenv: TEnv (list aff_id))
+           (i: task_id) : list core_id :=
+  match findE tenv i with
+  | Some bs => concat (map (A_affinity2cores A) bs)
+  | _ => nil end.                   
+
+Definition task2clusters (A: Arch) (tenv: TEnv (list aff_id))
+           (i: task_id) : list clus_id :=
+  match findE tenv i with
+  | Some bs => map (A_affinity2cluster A) bs
+  | _ => nil end.                   
+
+Definition TaskAffinities (tenv: TEnv (list aff_id)) 
+  : TEnv (list aff_id) :=
+  MapToEnv (task2affinities tenv) (map fst tenv).
+  
+Definition TaskClusters (A: Arch) (tenv: TEnv (list aff_id)) 
+  : TEnv (list clus_id) :=
+  MapToEnv (task2clusters A tenv) (map fst tenv).
+
+Definition TaskCores (A: Arch) (tenv: TEnv (list aff_id)) 
+  : TEnv (list core_id) :=
+  MapToEnv (task2cores A tenv) (map fst tenv).
+
+(*
 Definition task_cores (ff: affinity_id -> cluster_id)
            (lenv: LEnv) (ti: Task_info) : list core_id :=
   concat (map (cluster2cores lenv) (map ff (task_affinities ti))).
-
+*)
+(*
 (* maps tasks to their clusters *)
 Definition TaskAffinities (tenv: TEnv) :
   list (task_id * list affinity_id) :=
@@ -80,10 +130,12 @@ Definition TaskClusters (ff: affinity_id -> cluster_id)
 Definition TaskCores (ff: affinity_id -> cluster_id)
            (lenv: LEnv) (tenv: TEnv)  :
   list (task_id * list core_id) := mapE (task_cores ff lenv) tenv. 
+*)
+
 
 
 (******************************************************************)
-
+(***************** REINTEGRATE 
 (* Migration-related auxiliary functions *)
 
 (* plain association of jobs to targets, based on designation in
@@ -149,9 +201,9 @@ Definition job_target_cores (lenv: LEnv) (fenv: FEnv)
                      | _ => nil end
   | _ => nil end.                     
 
-
+*)
 (**********************************************************************)
-
+(*************** REINTEGRATE 
 (* Auxiliary functions for environments *)
 
 (* for each job id, combines job and task info; defined only if both
@@ -293,8 +345,10 @@ Definition mk_first_request_time (j: job_id) (ji: Job_info) :
   let ts := map snd (mk_missing_locks j ji)
   in min_list ts.              
 
-
+*)
 (**********************************************************************)
+
+(************* REINTEGRATE 
 
 (*** Boolean predicates on jobs (preemption, blocking, current execution) 
    and related auxiliary functions *)
@@ -470,6 +524,10 @@ Definition schedulable_on_core
   fenv_schedulable_on_core lenv (mkFEnv tenv env) cenv ci x.
 
 
+*)
+
+(***************** REINTEGRATE
+
 (*********************************************************************)
 (**** REDUNDANT *****************************************************)
 
@@ -539,6 +597,10 @@ Definition strongly_blocked (renv: REnv) (ji: Job_info) : bool :=
   let ls := resource_reqs ji
   in let ks := filter (fun x => inList (Locked_resources renv) x) ls
   in match ks with nil => false | _ => true end.                 
+
+
+*)
+
 
 (*******************************************************************)
 (* SUPERSEDED 

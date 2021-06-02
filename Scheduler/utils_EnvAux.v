@@ -187,15 +187,15 @@ Definition opt_mapE {A B} (f: A -> option B) (env: Env A B) : Env A B :=
 Definition PMapToEnv {A B} (f: A -> option B) (ls: list A) : Env A B :=
   unoptE (map (fun x => (x, f x)) ls). 
 
-Definition LMapToLEnv {A B} (f: A -> list B) (ls: list A) :
-  Env A (list B) :=
+Definition MapToEnv {A B} (f: A -> B) (ls: list A) :
+  Env A B :=
   fold_right (fun x y => (x, f x) :: y) nil ls.
 
 Definition LEnvToEnv {A B} (env: Env A (list B)) : Env A B :=
   concat (map (fun x => map (fun y => ((fst x), y)) (snd x)) env).
 
 Definition LMapToEnv {A B} (f: A -> list B) (ls: list A) : Env A B :=
-  LEnvToEnv (LMapToLEnv f ls).
+  LEnvToEnv (MapToEnv f ls).
 
 Definition Map2ToEnv2 {A1 A2 B} (f: A1 -> A2 -> B)
            (ls1: list A1) (ls2: list A2) : Env A1 (Env A2 B) :=
@@ -267,6 +267,10 @@ Definition v_delete_entry {K A} {X: BDT K} (ls: list (A * K)) (j: K) :
   filter (fun x => negb (T_eqb j (snd x))) ls.
 
 (*******************************************************************)
+
+Definition Map_ct_image {A B} {X: BDT B}
+           (f: A -> B) (ls: list A) (v: B) : list A :=
+  fold_right (fun x ys => if T_eqb (f x) v then x :: ys else ys) nil ls.
 
 
 (* Require Import PeanoNat. *)

@@ -19,6 +19,9 @@ Definition Map_permute {A B} (ls: list (A * B)) : list (B * A) :=
 Definition Map_flip {A B C} (f: A -> B -> C) : B -> A -> C :=
   fun y x => f x y.
 
+Definition Map_image {A B} (f: A -> B) (ls: list A) : list B :=
+  fold_right (fun x ys => (f x) :: ys) nil ls.
+
 Definition LMap_flatten {A B} (f: A -> list B) (ls: list A) : list B :=
   fold_right (fun x y => (f x) ++ y) nil ls.
 
