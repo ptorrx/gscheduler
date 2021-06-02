@@ -648,7 +648,7 @@ Definition SJE_affinity_MUD {M: Type -> Type} (K: Monad M)
       (rd: Sched_envs) : M Sched_envs :=
   match rd with
   | SJ_envs x1 x2 x3 x4 x5 =>
-    Bind (tr x2) (fun y =>  Ret (SJ_envs x1 y x3 x4 x5)) end.  
+    Bind (tr x2) (fun y => Ret (SJ_envs x1 y x3 x4 x5)) end.  
 
 Definition SJE_cluster_MUD {M: Type -> Type} (K: Monad M)
       (tr: JEnv clus_id -> M (JEnv clus_id))
@@ -662,7 +662,7 @@ Definition SJE_priority_MUD {M: Type -> Type} (K: Monad M)
   (rd: Sched_envs) : M Sched_envs :=
   match rd with
   | SJ_envs x1 x2 x3 x4 x5 =>
-    Bind (tr x4) (fun y =>  Ret (SJ_envs x1 x2 x3 y x5)) end.  
+    Bind (tr x4) (fun y => Ret (SJ_envs x1 x2 x3 y x5)) end.  
 
 Definition SJE_budget_MUD {M: Type -> Type} (K: Monad M)
   (tr: JEnv (option duration) -> M (JEnv (option duration)))
@@ -679,6 +679,73 @@ Definition Sched_info_map (rd: Sched_envs) (i: job_id) : option Sched_info :=
                          | (Some y1, Some y2, Some y3, Some y4, Some y5) =>
                             Some (SJ_info y1 y2 y3 y4 y5)
                          | _ => None end end.          
+
+(************************************************************************)
+
+(* Sched info transformations *)
+
+Definition SJ_core_UD (tr: option core_id -> option core_id)
+           (rd: Sched_info) : Sched_info :=
+  match rd with
+  | SJ_info x1 x2 x3 x4 x5 => SJ_info (tr x1) x2 x3 x4 x5 end.  
+
+Definition SJ_affinity_UD (tr: aff_id -> aff_id)
+      (rd: Sched_info) : Sched_info :=
+  match rd with
+  | SJ_info x1 x2 x3 x4 x5 => SJ_info x1 (tr x2) x3 x4 x5 end.  
+
+Definition SJ_cluster_UD (tr: clus_id -> clus_id)
+      (rd: Sched_info) : Sched_info :=
+  match rd with
+  | SJ_info x1 x2 x3 x4 x5 => SJ_info x1 x2 (tr x3) x4 x5 end.  
+
+Definition SJ_priority_UD (tr: option nat -> option nat)
+  (rd: Sched_info) : Sched_info :=
+  match rd with
+  | SJ_info x1 x2 x3 x4 x5 => SJ_info x1 x2 x3 (tr x4) x5 end.  
+
+Definition SJ_budget_UD
+  (tr: option duration -> option duration)
+  (rd: Sched_info) : Sched_info :=
+  match rd with
+  | SJ_info x1 x2 x3 x4 x5 => SJ_info x1 x2 x3 x4 (tr x5) end.  
+
+
+Definition SJ_core_MUD {M: Type -> Type} (K: Monad M)
+           (tr: option core_id -> M (option core_id))
+           (rd: Sched_info) : M Sched_info :=
+  match rd with
+  | SJ_info x1 x2 x3 x4 x5 =>
+    Bind (tr x1) (fun y => Ret (SJ_info y x2 x3 x4 x5)) end.  
+
+Definition SJ_affinity_MUD {M: Type -> Type} (K: Monad M)
+      (tr: aff_id -> M aff_id)
+      (rd: Sched_info) : M Sched_info :=
+  match rd with
+  | SJ_info x1 x2 x3 x4 x5 =>
+    Bind (tr x2) (fun y => Ret (SJ_info x1 y x3 x4 x5)) end.  
+
+Definition SJ_cluster_MUD {M: Type -> Type} (K: Monad M)
+      (tr: clus_id -> M clus_id)
+      (rd: Sched_info) : M Sched_info :=
+  match rd with
+  | SJ_info x1 x2 x3 x4 x5 =>
+    Bind (tr x3) (fun y => Ret (SJ_info x1 x2 y x4 x5)) end.  
+
+Definition SJ_priority_MUD {M: Type -> Type} (K: Monad M)
+  (tr: option nat -> M (option nat))
+  (rd: Sched_info) : M Sched_info :=
+  match rd with
+  | SJ_info x1 x2 x3 x4 x5 =>
+    Bind (tr x4) (fun y => Ret (SJ_info x1 x2 x3 y x5)) end.  
+
+Definition SJ_budget_MUD {M: Type -> Type} (K: Monad M)
+  (tr: option duration -> M (option duration))
+  (rd: Sched_info) : M Sched_info :=
+  match rd with
+  | SJ_info x1 x2 x3 x4 x5 =>
+    Bind (tr x5) (fun y => Ret (SJ_info x1 x2 x3 x4 y)) end.  
+
 
 (************************************************************************)
 
