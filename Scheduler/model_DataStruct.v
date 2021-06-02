@@ -29,7 +29,7 @@ Definition REnv : Type -> Type := Env res_id.
    TDMA). The budget is meant to be the same for all the active
    tasks. In the usual TDMA, there is a single active task at each
    time. *)
-Record Clus_Rcd : Type := L_Rcd {
+Record Clus_envs : Type := L_envs {
   (* 1 *)                                
   LE_cluster : LEnv Cluster ;
   (* 2 *)
@@ -49,7 +49,7 @@ Record Clus_info : Type := L_info {
 
 (* mutable core data: cluster; speed; exec data; locally received 
    service *)
-Record Core_Rcd : Type := C_Rcd {
+Record Core_envs : Type := C_envs {
    CE_cluster : CEnv clus_id ;            (* 1 *)
    CE_task : CEnv (option task_id) ;       (* 2 *)
    CE_job : CEnv (option job_id) ;        (* 3 *)
@@ -71,7 +71,7 @@ Record Core_info : Type := C_info {
    (lock request granting time). history (for trace consistency
    checking): list of relase notifications annotated with received
    service of the releasing job at release time. *)
-Record Res_Rcd : Type := R_Rcd {
+Record Res_envs : Type := R_envs {
    RE_res : REnv Resource ;
                               
    RE_locked : REnv (option (job_id * time)) ;
@@ -89,7 +89,7 @@ Record Res_info : Type := R_info {
 
 
 (* task extended with mutable data *)
-Record Task_Rcd : Type := T_Rcd {
+Record Task_envs : Type := T_envs {
   (* 1: the task *)                             
   TE_task : TEnv Task ;
                                
@@ -128,7 +128,7 @@ Record Task_info : Type := T_info {
 (* JOB-RELATED DATA *)
 
 (* lock manager info. *)
-Record Lock_Rcd : Type := LK_Rcd {
+Record Lock_envs : Type := LK_envs {
   (* 1: notice, all access requests must come at the same time *)    
   LJE_reqs : JEnv (option ReqInfo) ; 
 
@@ -162,7 +162,7 @@ Record Lock_info : Type := LK_info {
 
 
 (* scheduling manager info *)
-Record Sched_Rcd : Type := SJ_Rcd {
+Record Sched_envs : Type := SJ_envs {
   (* 1: core on which the job is either arrived, or on which it needs
         to start execution; only used to forbid job-level migration *)
   SJE_core : JEnv (option core_id) ;  
@@ -206,7 +206,7 @@ Record Sched_info : Type := SJ_info {
 
 
 (* time manager info *)
-Record Time_Rcd : Type := TJ_Rcd {
+Record Time_envs : Type := TJ_envs {
   (* 1: last enqueing time (to define priority in RR) *)
   TJE_last : JEnv (option instant) ;
 
@@ -239,19 +239,19 @@ Variant LPPS := PSNil
 
 
 (* Job extended with scheduling info *)
-Record Job_Rcd : Type := J_Rcd {
+Record Job_envs : Type := J_envs {
   (* 1: immutable job data *)
   JE_job : JEnv Job ;
 
   (* MUTABLE *)
   (* 2: SCHEDULING MANAGER *)
-  JE_sched : Sched_Rcd ;                            
+  JE_sched : Sched_envs ;                            
 
   (* 3: LOCK MANAGED *)
-  JE_lock : Lock_Rcd ;
+  JE_lock : Lock_envs ;
  
   (* 4: TIME MANAGER *)
-  JE_time : Time_Rcd ; 
+  JE_time : Time_envs ; 
   
   (* 5: SCHEDULING AND LOCK MANAGER *)
   JE_csec : JEnv LPPS
@@ -289,17 +289,190 @@ Record TimeMod : Type := TM {
 }.                             
 
 
-Record State_Rcd := SST {
-  SST_tenv   : Task_Rcd ;  
-  SST_jenv   : Job_Rcd ; 
-  SST_cenv   : Core_Rcd ; 
-  SST_lenv   : Clus_Rcd ;  
-  SST_renv   : Res_Rcd ;  
+Record SState := SST {
+  SST_tenv   : Task_envs ;  
+  SST_jenv   : Job_envs ; 
+  SST_cenv   : Core_envs ; 
+  SST_lenv   : Clus_envs ;  
+  SST_renv   : Res_envs ;  
   SST_tm     : TimeMod ;
 }.
 
+(**************************************************************************)
+
+(* Cluster env transformations *)
+
+Definition LE_cluster_UD (tr: LEnv Cluster -> LEnv Cluster)
+           (rd: Clus_envs) : Clus_envs :=
+  match rd with
+  | L_envs x1 x2 x3 => L_envs (tr x1) x2 x3 end.  
+
+Definition LE_active_UD (tr: LEnv (list task_id) -> LEnv (list task_id))
+           (rd: Clus_envs) : Clus_envs :=
+  match rd with
+  | L_envs x1 x2 x3 => L_envs x1 (tr x2) x3 end.  
+
+Definition LE_budget_UD
+           (tr: LEnv (option duration) -> LEnv (option duration))
+           (rd: Clus_envs) : Clus_envs :=
+  match rd with
+  | L_envs x1 x2 x3 => L_envs x1 x2 (tr x3) end.  
+
+Definition LE_cluster_MUD {M: Type -> Type} (K: Monad M)
+           (tr: LEnv Cluster -> M (LEnv Cluster))
+           (rd: Clus_envs) : M Clus_envs :=
+  match rd with
+  | L_envs x1 x2 x3 =>
+    Bind (tr x1) (fun y => Ret (L_envs y x2 x3)) end.  
+
+Definition LE_active_MUD {M: Type -> Type} (K: Monad M)
+           (tr: LEnv (list task_id) -> M (LEnv (list task_id)))
+           (rd: Clus_envs) : M Clus_envs :=
+  match rd with
+  | L_envs x1 x2 x3 =>
+    Bind (tr x2) (fun y => Ret (L_envs x1 y x3)) end.  
+
+Definition LE_budget_MUD {M: Type -> Type} (K: Monad M)
+           (tr: LEnv (option duration) -> M (LEnv (option duration)))
+           (rd: Clus_envs) : M Clus_envs :=
+  match rd with
+  | L_envs x1 x2 x3 =>
+    Bind (tr x3) (fun y => Ret (L_envs x1 x2 y)) end.  
+
+Definition Clus_info_map (rd: Clus_envs) (i: clus_id) : option Clus_info :=
+    match rd with
+    | L_envs x1 x2 x3 => match (findE x1 i, findE x2 i, findE x3 i) with
+                         | (Some y1, Some y2, Some y3) =>
+                            Some (L_info y1 y2 y3)
+                         | _ => None end end.          
+
+(************************************************************************)
+
+(* Core env transformation *)
+
+Definition CE_cluster_UD (tr: CEnv clus_id -> CEnv clus_id)
+           (rd: Core_envs) : Core_envs :=
+  match rd with
+  | C_envs x1 x2 x3 x4 x5 => C_envs (tr x1) x2 x3 x4 x5 end.  
+
+Definition CE_task_UD (tr: CEnv (option task_id) -> CEnv (option task_id))
+           (rd: Core_envs) : Core_envs :=
+  match rd with
+  | C_envs x1 x2 x3 x4 x5 => C_envs x1 (tr x2) x3 x4 x5 end.  
+
+Definition CE_job_UD
+           (tr: CEnv (option job_id) -> CEnv (option job_id))
+           (rd: Core_envs) : Core_envs :=
+  match rd with
+  | C_envs x1 x2 x3 x4 x5 => C_envs x1 x2 (tr x3) x4 x5 end.  
+
+Definition CE_service_UD (tr: CEnv duration -> CEnv duration)
+           (rd: Core_envs) : Core_envs :=
+  match rd with
+  | C_envs x1 x2 x3 x4 x5 => C_envs x1 x2 x3 (tr x4) x5 end.  
+
+Definition CE_speed_UD
+           (tr: CEnv nat -> CEnv nat)
+           (rd: Core_envs) : Core_envs :=
+  match rd with
+  | C_envs x1 x2 x3 x4 x5 => C_envs x1 x2 x3 x4 (tr x5) end.  
+
+Definition CE_cluster_MUD {M: Type -> Type} (K: Monad M)
+           (tr: CEnv clus_id -> M (CEnv clus_id))
+           (rd: Core_envs) : M Core_envs :=
+  match rd with
+  | C_envs x1 x2 x3 x4 x5 =>
+    Bind (tr x1) (fun y => Ret (C_envs y x2 x3 x4 x5)) end.  
+
+Definition CE_task_MUD {M: Type -> Type} (K: Monad M)
+           (tr: CEnv (option task_id) -> M (CEnv (option task_id)))
+           (rd: Core_envs) : M Core_envs :=
+  match rd with
+  | C_envs x1 x2 x3 x4 x5 =>
+    Bind (tr x2) (fun y => Ret (C_envs x1 y x3 x4 x5)) end.  
+
+Definition CE_job_MUD {M: Type -> Type} (K: Monad M)
+           (tr: CEnv (option job_id) -> M (CEnv (option job_id)))
+           (rd: Core_envs) : M Core_envs :=
+  match rd with
+  | C_envs x1 x2 x3 x4 x5 =>
+    Bind (tr x3) (fun y => Ret (C_envs x1 x2 y x4 x5)) end.  
+
+Definition CE_service_MUD {M: Type -> Type} (K: Monad M)
+           (tr: CEnv duration -> M (CEnv duration))
+           (rd: Core_envs) : M Core_envs :=
+  match rd with
+  | C_envs x1 x2 x3 x4 x5 =>
+    Bind (tr x4) (fun y => Ret (C_envs x1 x2 x3 y x5)) end.  
+
+Definition CE_speed_MUD {M: Type -> Type} (K: Monad M)
+           (tr: CEnv nat -> M (CEnv nat))
+           (rd: Core_envs) : M Core_envs :=
+  match rd with
+  | C_envs x1 x2 x3 x4 x5 =>
+    Bind (tr x5) (fun y => Ret (C_envs x1 x2 x3 x4 y)) end.  
+
+Definition Core_info_map (rd: Core_envs) (i: core_id) : option Core_info :=
+    match rd with
+    | C_envs x1 x2 x3 x4 x5 =>
+      match (findE x1 i, findE x2 i, findE x3 i, findE x4 i, findE x5 i) with
+                         | (Some y1, Some y2, Some y3, Some y4, Some y5) =>
+                            Some (C_info y1 y2 y3 y4 y5)
+                         | _ => None end end.          
 
 (**************************************************************************)
+
+(* Resource env transformations *)
+
+Definition RE_res_UD (tr: REnv Resource -> REnv Resource)
+           (rd: Res_envs) : Res_envs :=
+  match rd with
+  | R_envs x1 x2 x3 => R_envs (tr x1) x2 x3 end.  
+
+Definition RE_locked_UD
+      (tr: REnv (option (job_id * time)) -> REnv (option (job_id * time)))
+      (rd: Res_envs) : Res_envs :=
+  match rd with
+  | R_envs x1 x2 x3 => R_envs x1 (tr x2) x3 end.  
+
+Definition RE_hist_UD
+      (tr: REnv (list (NotMs * duration)) -> REnv (list (NotMs * duration)))
+      (rd: Res_envs) : Res_envs :=
+  match rd with
+  | R_envs x1 x2 x3 => R_envs x1 x2 (tr x3) end.  
+
+Definition RE_res_MUD {M: Type -> Type} (K: Monad M)
+           (tr: REnv Resource -> M (REnv Resource))
+           (rd: Res_envs) : M Res_envs :=
+  match rd with
+  | R_envs x1 x2 x3 =>
+    Bind (tr x1) (fun y => Ret (R_envs y x2 x3)) end.  
+
+Definition RE_locked_MUD {M: Type -> Type} (K: Monad M)
+   (tr: REnv (option (job_id * time)) -> M (REnv (option (job_id * time))))
+   (rd: Res_envs) : M Res_envs :=
+  match rd with
+  | R_envs x1 x2 x3 =>
+    Bind (tr x2) (fun y => Ret (R_envs x1 y x3)) end.  
+
+Definition RE_hist_MUD {M: Type -> Type} (K: Monad M)
+  (tr: REnv (list (NotMs * duration)) -> M (REnv (list (NotMs * duration))))
+  (rd: Res_envs) : M Res_envs :=
+  match rd with
+  | R_envs x1 x2 x3 =>
+    Bind (tr x3) (fun y => Ret (R_envs x1 x2 y)) end.  
+
+Definition Res_info_map (rd: Res_envs) (i: res_id) : option Res_info :=
+    match rd with
+    | R_envs x1 x2 x3 => match (findE x1 i, findE x2 i, findE x3 i) with
+                         | (Some y1, Some y2, Some y3) =>
+                            Some (R_info y1 y2 y3)
+                         | _ => None end end.          
+
+
+(************************************************************************)
+
+
 (*
 (* Execution data: used to identify what is executing, job id and task
    id, both optional. With TDMA, the task id may be defined while the

@@ -1166,7 +1166,6 @@ Definition change_TField (c0: FTag1 jobT) (CT0: Type)
 Defined.
   
   
-
 Definition change_TField' (c0: FTag1 jobT) (CT0: Type)
            (e: CT0 = FTag1_map jobT c0) (j: job_id)
            (v: TField1E jobT c0 (RTag1_map jobT CT0)) :
