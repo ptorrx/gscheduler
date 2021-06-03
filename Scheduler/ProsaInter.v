@@ -22,6 +22,148 @@ Require Import prosa.model.task.concept.
 
 Import ListNotations.
 
+Variable cost : job_id -> nat.
+
+Variable deadline : job_id -> time.
+
+Parameter cost_ok : forall j: job_id, cost j > 0.
+
+Parameter deadline_ok : forall j: job_id, cost j <= deadline j.
+
+Record State := ST { scheduled : option job_id ;
+                      service : job_id -> nat ;
+                      present : list job_id
+                    }.                 
+  
+Definition pending (serv: job_id -> nat) (j: job_id) : bool :=
+  if ltb (serv j) (cost j) then true else false.
+
+Definition update_serv (serv: job_id -> nat)
+                        (exj: option job_id) : job_id -> nat :=
+  fun x => match exj with
+           | Some j => if (Nat.eqb x j) then serv x + 1 else serv x
+           | _ => serv x end.  
+
+(* quick sort *)
+Fixpoint qsort {A} (f: A -> A -> bool) (ls: list A) : list A :=
+  match ls with
+  | nil => nil
+  | x :: xs => let ys := qsort f xs in 
+               let xs1 := filter (fun y => Bool.eqb (f x y) true) ys in
+               let xs2 := filter (fun y => Bool.eqb (f x y) false) ys in
+               xs1 ++ (x :: xs2) end.
+
+Definition edf_order (ls: list job_id) : list job_id := qsort ltb ls.
+
+Definition edf_max (ls: list job_id) : option job_id := hd_error ls.
+
+Definition init_state : State := ST None (fun _ => 0) nil.
+
+Definition state_update (arvs: list job_id) (st: State) : State :=
+  let serv := service st
+  in let exj := scheduled st                          
+  in let nserv := update_serv serv exj
+  in let npres' := arvs ++ present st
+  in let npres := filter (pending nserv) npres'
+  in let nexj := edf_max npres
+  in ST nexj nserv npres.
+
+Fixpoint Sched (arr_seq: time -> list job_id) (t: time) : State :=
+  match t with
+  | 0 => init_state
+  | S n => let arvs := arr_seq n
+           in let st := Sched arr_seq n
+           in state_update arvs st end.                           
+
+Inductive SchedRel (arr_seq: time -> list job_id) :
+                                        time -> State -> Prop :=
+  | Sched_0 : SchedRel arr_seq 0 init_state 
+  | Sched_S : forall n st, SchedRel arr_seq n st ->
+    let arvs := arr_seq n
+    in let st := Sched arr_seq n                           
+    in SchedRel arr_seq (S n) (state_update arvs st).
+
+Require Import Specif.
+
+Definition SchedFun (arr_seq: time -> list job_id) (t: time) : Set
+   := sig (fun st => SchedRel arr_seq t st).
+
+Definition SchedFun_proj1 (arr_seq: time -> list job_id) (t: time)
+           (x: SchedFun arr_seq t) : State := proj1_sig x.
+
+Lemma option_eq_dec {A: Type}
+     : (forall x y : A, {x = y} + {x <> y}) ->
+       forall m m' : option A, {m = m'} + {m <> m'}.
+  intros.
+  destruct m.
+  destruct m'.
+  eapply lift_eq; eauto.
+  right; discriminate.
+  destruct m'.
+  right; discriminate.
+  left; auto.
+Defined.  
+
+Fixpoint arrived_before (arr_seq: time -> list job_id) (t: time) :
+  list job_id :=
+  match t with
+  | 0 => nil
+  | S n => (arr_seq n) ++ arrived_before arr_seq n end.         
+
+Fixpoint inList (ls: list nat) (n: nat) : bool :=
+  match ls with
+  | nil => false
+  | x :: xs => match (Nat.eq_dec x n) with
+               | left _ => true
+               | _ => inList xs n end end.
+
+Definition arr_seq_OK (arr_seq: time -> list job_id) : Prop :=
+  forall t, let ls0 := arrived_before arr_seq t
+            in let ls1 := arr_seq t
+            in let ls := ls0 ++ ls1                      
+            in length ls = length (nodup Nat.eq_dec ls).                      
+
+Lemma SchedSpec (arr_seq: time -> list job_id) (K: arr_seq_OK arr_seq) :
+  forall t: time, sig (fun st : State => forall j: job_id,
+                           let arvs := arrived_before arr_seq t in
+                           inList arvs j ->
+                           pending (service st) j ->
+                           let exj := scheduled st in 
+                           exists j': job_id, exj = Some j'
+                                              /\ inList arvs j            
+                                              /\ pending (service st) j'
+                                              /\ deadline j' <= deadline j).
+  induction t.
+  econstructor 1 with (x:=init_state).
+  simpl.
+  intros; congruence.
+
+  destruct IHt as [st0 IH].
+  econstructor 1 with (x:=state_update (arr_seq t) st0).
+  simpl.
+  intros.
+
+  assert (inList (arr_seq t) j \/ inList (arrived_before arr_seq t) j) as A0.
+  admit.
+
+  remember ([seq x <- arr_seq t ++ present st0
+            | pending (update_serv (service st0) (scheduled st0)) x]) as ls0.
+  destruct ls0.
+  admit.
+  
+  assert (exists j1, edf_max (j0 :: ls0) = Some j1) as A1.
+  admit.
+  destruct A1 as [j1 A1].
+  
+  econstructor 1 with (x:=j1).
+  constructor; eauto.
+  constructor; eauto.
+  constructor.
+  admit.
+  admit.
+Admitted.
+
+
 (********************************************************************)
 
 (** Relation with Prosa *)
