@@ -30,6 +30,54 @@ Fixpoint qsort {A} (f: A -> A -> bool) (ls: list A) : list A :=
                let xs2 := filter (fun y => Bool.eqb (f x y) false) ys in
                xs1 ++ (x :: xs2) end.
 
+
+Lemma filter_ok1 (P: nat -> bool) (ls0 ls1: list nat) (x: nat) :
+  ls1 = filter P ls0 -> 
+  inList ls1 x -> P x.
+  generalize ls1.
+  induction ls0.
+  simpl; intros.
+  subst; simpl in H0; intuition.
+
+  simpl; intros.
+  remember (P a) as k1.
+  destruct k1.
+  rewrite H in H0.
+  simpl in H0.
+  destruct (Nat.eq_dec a x).
+  subst; intuition.
+  eapply IHls0; eauto.
+  eapply IHls0; eauto.
+Qed.
+
+Lemma filter_ok2 (P: nat -> bool) (ls0 ls1: list nat) (x: nat) :
+  ls1 = filter P ls0 -> 
+  inList ls1 x -> inList ls0 x.
+  revert x ls1.
+  induction ls0.
+  simpl; intros.
+  subst; simpl in *.
+  auto.
+  simpl; intros.
+  destruct (Nat.eq_dec a x); auto.
+  specialize (IHls0 x (filter P ls0) eq_refl).
+
+  assert (inList (filter P ls0) x) as k0.
+  { destruct (P a).
+    destruct ls1.
+    congruence.
+    inversion H; subst; clear H.
+    simpl in H0.
+    destruct (Nat.eq_dec a x).
+    congruence.
+    auto.
+    subst; auto.
+  }
+
+  specialize (IHls0 k0); auto.
+Qed.  
+  
+  
 (** Prosa-style definitions *) 
 
 Definition job_id := nat.
@@ -238,7 +286,78 @@ Definition Prosa_EDF_at (arr_seq: arrival_seq) (t: time)
         arrival arr_seq j' <= t ->
         abs_deadline arr_seq j <= abs_deadline arr_seq j'.
 
-Lemma present_in_btwn (arr_seq: arrival_seq)
+Lemma arr_seq_aux1 (arr_seq: arrival_seq) (X: arr_seq_OK arr_seq)
+      (j: job_id) (t: time) : arrival arr_seq j <> t ->
+                              ~ inList (arr_seq t) j.
+  intuition.
+  unfold arr_seq_OK in X.
+  specialize (X t).
+  destruct X.
+  specialize (H2 j).
+  intuition.
+Qed.  
+
+Lemma inList_split (ls1 ls2: list nat) (x: nat) :
+  inList (ls1 ++ ls2) x -> inList ls1 x \/ inList ls2 x.
+  remember (ls1 ++ ls2) as ls.
+  revert ls1 ls2 Heqls.
+  induction ls.
+  simpl; intros; congruence.
+
+  simpl; simpl in *; intros.
+  destruct (Nat.eq_dec a x).
+  subst.
+  destruct ls1.
+  simpl in *.
+  subst.
+  right; simpl.
+  destruct (Nat.eq_dec x x); auto. 
+  inversion Heqls; subst.
+  left; simpl.
+  destruct (Nat.eq_dec n n); auto.
+  destruct ls1.
+  simpl in *.
+  subst.
+  right; simpl.
+  destruct (Nat.eq_dec a x); auto. 
+  inversion Heqls; subst.
+  specialize (IHls ls1 ls2 eq_refl H).
+  destruct IHls.
+  left; simpl.
+  destruct (Nat.eq_dec n0 x); auto. 
+  right; auto.
+Qed.  
+  
+
+Lemma present_step_presv (arr_seq: arrival_seq) (X: arr_seq_OK arr_seq)
+        (j: job_id) (t: time) (sched : time -> State) :
+        sched = Sched arr_seq ->
+        arrival arr_seq j < t -> 
+        inList (present (sched (S t))) j -> 
+        inList (present (sched t)) j.
+  intro.
+  rewrite H.
+  simpl.
+  intros.
+  assert (arrival arr_seq j <> t) as k0.
+  omega.
+  assert (~ inList (arr_seq t) j) as k1.
+  eapply arr_seq_aux1; eauto.
+
+  rewrite filter_app in H1.
+  eapply inList_split in H1.
+  destruct H1.
+  
+  assert (inList (arr_seq t) j) as k2.
+  eapply filter_ok2; eauto.
+  congruence.
+
+  assert (inList (present (Sched arr_seq t)) j) as k2.
+  eapply filter_ok2; eauto.
+  auto.
+Qed.
+ 
+Lemma present_in_btwn (arr_seq: arrival_seq) (X: arr_seq_OK arr_seq)
       (t0 t1: time) (j: job_id) (sched: time -> State) :
                sched = Sched arr_seq ->  
                t0 <= t1 ->
@@ -247,43 +366,31 @@ Lemma present_in_btwn (arr_seq: arrival_seq)
                inList (present (sched (S t0))) j.
   intros.
   revert H0 H1 H2. 
-  revert t0.
+  remember (t1 - t0) as d.
+  revert Heqd.
+  revert t0 t1.
+  induction d.
 
-(*  
-  induction t1.
   intros.
-  assert (t0 = 0) as e1.
+  assert (t0 = t1) as k1.
   omega.
   subst; auto.
-  intros.
-  destruct t0.
-  specialize (IHt1 0).
 
-  assert (0 <= t1) as k2.
+  simpl; intros.  
+  specialize (IHd (S t0) t1).
+  assert (d = t1 - S t0) as k2.
   omega.
-
-  specialize (IHt1 k2 H1).
-  
-  assert (inList (present (sched (S t1))) j) as k3.
-  admit.
-  specialize (IHt1 k3); auto.
-
-  assert (t0 <= t1) as k2.
+  assert (S t0 <= t1) as k3.
   omega.
-  
-  specialize (IHt1 t0 k2).
-
   remember (arrival arr_seq j) as t.
-  
-  assert (t <= t0) as k4.
-  lia.
+  assert (t <= S t0) as k4.
+  omega.
+  specialize (IHd k2 k3 k4 H2).
+  eapply present_step_presv; eauto.
+  subst.
+  omega.
+Qed.
 
-  
-  assert (inList (present (sched (S t1))) j) as k3.
-  admit.
-  specialize (IHt1 k3); auto.
-*)    
-Admitted.
   
 Lemma present_if_sched (arr_seq: arrival_seq)
       (t: time) (j: job_id) (st: State) :
@@ -302,7 +409,7 @@ Lemma present_if_sched (arr_seq: arrival_seq)
 Qed.  
   
 
-Lemma present_bf_sched (arr_seq: arrival_seq)
+Lemma present_bf_sched (arr_seq: arrival_seq) (X: arr_seq_OK arr_seq)
       (t0 t1: time) (j: job_id) (sched: time -> State) :
                sched = Sched arr_seq ->  
                t0 <= t1 ->
@@ -342,24 +449,6 @@ Qed.
 (******************************************************************)
 (**** Not used ****************************************************)
 
-Lemma filter_ok (P: nat -> bool) (ls0 ls1: list nat) (x: nat) :
-  ls1 = filter P ls0 -> 
-  inList ls1 x -> P x.
-  generalize ls1.
-  induction ls0.
-  simpl; intros.
-  subst; simpl in H0; intuition.
-
-  simpl; intros.
-  remember (P a) as k1.
-  destruct k1.
-  rewrite H in H0.
-  simpl in H0.
-  destruct (Nat.eq_dec a x).
-  subst; intuition.
-  eapply IHls0; eauto.
-  eapply IHls0; eauto.
-Qed.  
 
 Lemma present_is_pending0 (arr_seq: arrival_seq)
       (t: time) (j: job_id) (st: State) :
@@ -373,7 +462,7 @@ Lemma present_is_pending0 (arr_seq: arrival_seq)
   intuition.
   unfold state_update.
   intros.
-  eapply filter_ok; eauto.
+  eapply filter_ok1; eauto.
   instantiate (1:= (arr_seq t ++ present (Sched arr_seq t))).
   destruct st.
   inversion H; subst; clear H; simpl in *; simpl.
