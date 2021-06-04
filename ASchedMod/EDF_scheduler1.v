@@ -238,15 +238,109 @@ Definition Prosa_EDF_at (arr_seq: arrival_seq) (t: time)
         arrival arr_seq j' <= t ->
         abs_deadline arr_seq j <= abs_deadline arr_seq j'.
 
-
 Lemma present_in_btwn (arr_seq: arrival_seq)
       (t0 t1: time) (j: job_id) (sched: time -> State) :
                sched = Sched arr_seq ->  
                t0 <= t1 ->
                arrival arr_seq j <= t0 ->            
-               scheduled (sched (S t1)) = Some j ->
-               inList (present (sched (S t0))) j.  
+               inList (present (sched (S t1))) j ->
+               inList (present (sched (S t0))) j.
+  intros.
+  revert H0 H1 H2. 
+  revert t0.
+
+(*  
+  induction t1.
+  intros.
+  assert (t0 = 0) as e1.
+  omega.
+  subst; auto.
+  intros.
+  destruct t0.
+  specialize (IHt1 0).
+
+  assert (0 <= t1) as k2.
+  omega.
+
+  specialize (IHt1 k2 H1).
+  
+  assert (inList (present (sched (S t1))) j) as k3.
+  admit.
+  specialize (IHt1 k3); auto.
+
+  assert (t0 <= t1) as k2.
+  omega.
+  
+  specialize (IHt1 t0 k2).
+
+  remember (arrival arr_seq j) as t.
+  
+  assert (t <= t0) as k4.
+  lia.
+
+  
+  assert (inList (present (sched (S t1))) j) as k3.
+  admit.
+  specialize (IHt1 k3); auto.
+*)    
 Admitted.
+  
+Lemma present_if_sched (arr_seq: arrival_seq)
+      (t: time) (j: job_id) (st: State) :
+               st = Sched arr_seq t ->    
+               scheduled st = Some j ->
+               inList (present st) j.
+  destruct t; simpl.
+  unfold init_state; simpl; intros.
+  destruct st; inversion H; subst; simpl in *; simpl.
+  congruence.
+
+  unfold state_update.
+  intros.
+  destruct st; inversion H; subst; clear H; simpl in *; simpl.
+  eapply max_in_list; eauto.
+Qed.  
+  
+
+Lemma present_bf_sched (arr_seq: arrival_seq)
+      (t0 t1: time) (j: job_id) (sched: time -> State) :
+               sched = Sched arr_seq ->  
+               t0 <= t1 ->
+               arrival arr_seq j <= t0 ->            
+               scheduled (sched (S t1)) = Some j ->
+               inList (present (sched (S t0))) j.
+  intros.
+  eapply present_if_sched in H2.
+  eapply present_in_btwn; eauto.
+  rewrite H; auto.
+Qed.  
+
+(* Pointwise correctness implies Prosa-style complieance *)
+Lemma Correct2Compliant1 (arr_seq: arrival_seq) (K: arr_seq_OK arr_seq) :
+  forall (t: time) (st : State) (sched: time -> State)
+          (E: sched = Sched arr_seq),
+    (forall st: State, EDF_correct1 arr_seq st) ->
+    Prosa_EDF_at arr_seq t sched.
+  unfold EDF_correct1.
+  unfold Prosa_EDF_at.
+  intros.
+  specialize (H (sched (S t)) j').
+
+  assert (inList (present (sched (S t))) j') as A0.
+  eapply present_bf_sched; eauto.
+
+  specialize (H A0).
+  destruct H as [j1 H].
+  destruct H as [A2 H].
+  rewrite A2 in H0.
+  destruct H as [A3 H].
+  inversion H0; subst; auto.
+Qed.
+
+
+
+(******************************************************************)
+(**** Not used ****************************************************)
 
 Lemma filter_ok (P: nat -> bool) (ls0 ls1: list nat) (x: nat) :
   ls1 = filter P ls0 -> 
@@ -295,34 +389,6 @@ Lemma present_is_pending (arr_seq: arrival_seq)
   eapply present_is_pending0; eauto.
   rewrite H; auto.
 Qed.  
- 
-(* Pointwise correctness implies Prosa-style complieance *)
-Lemma Correct2Compliant1 (arr_seq: arrival_seq) (K: arr_seq_OK arr_seq) :
-  forall (t: time) (st : State) (sched: time -> State)
-          (E: sched = Sched arr_seq),
-    (forall st: State, EDF_correct1 arr_seq st) ->
-    Prosa_EDF_at arr_seq t sched.
-  unfold EDF_correct1.
-  unfold Prosa_EDF_at.
-  intros.
-  specialize (H (sched (S t)) j').
-
-  assert (inList (present (sched (S t))) j') as A0.
-  eapply present_in_btwn; eauto.
-
-  specialize (H A0).
-  destruct H as [j1 H].
-  destruct H as [A2 H].
-  rewrite A2 in H0.
-  destruct H as [A3 H].
-  inversion H0; subst; auto.
-Qed.
-
-
-(******************************************************************)
-(**** Not needed ****************************************************)
-
-
 
 (* Pointwise correctness property (in this version, incompatible with NP) *)
 Definition EDF_correct (arr_seq: arrival_seq) (t: time)
@@ -348,7 +414,7 @@ Lemma Correct2Compliant (arr_seq: arrival_seq) (K: arr_seq_OK arr_seq) :
   specialize (H (sched (S t)) j').
 
   assert (inList (present (sched (S t))) j') as A0.
-  eapply present_in_btwn; eauto.
+  eapply present_bf_sched; eauto.
                  
   assert (pending (service (sched (S t))) j') as A1.
   eapply present_is_pending; eauto.
@@ -362,6 +428,9 @@ Lemma Correct2Compliant (arr_seq: arrival_seq) (K: arr_seq_OK arr_seq) :
   inversion H0; subst; auto.
 Qed.
 
+ 
+(******************************************************************)
+(**** Not needed ****************************************************)
 
 
 (* Correctness of the EDF scheduling relation  *)
@@ -415,9 +484,9 @@ Definition SchedSpec_proj1 (arr_seq: arrival_seq)
 
 
 (* Pointwise correctness implies Prosa-style complieance *)
-Lemma Correct2Compliant1 (arr_seq: arrival_seq) (K: arr_seq_OK arr_seq) :
+Lemma Correct2Compliant2 (arr_seq: arrival_seq) (K: arr_seq_OK arr_seq) :
   forall (t: time) (st : State) (sched: time -> State),
-    (forall st: State, EDF_correct1 arr_seq t st) ->
+    (forall st: State, EDF_correct1 arr_seq st) ->
     Prosa_EDF_at arr_seq t sched.
   unfold EDF_correct1.
   unfold Prosa_EDF_at.
