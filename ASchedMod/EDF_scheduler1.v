@@ -110,7 +110,19 @@ Lemma filter_ok2 (P: nat -> bool) (ls0 ls1: list nat) (x: nat) :
   specialize (IHls0 k0); auto.
 Qed.  
   
+Lemma qsort_mset_presv (f: nat -> nat -> bool) (ls: list nat) (x: nat) :
+  inList (qsort f ls) x = inList ls x.        
+Admitted.  
   
+Lemma qsort_nnil_presv {A} (f: A -> A -> bool) (ls: list A) (x: A) :
+  ~ nil = qsort f (x :: ls).        
+Admitted.
+
+Lemma qsort_ok (f: nat -> nat -> bool) (ls: list nat) (x0 x1: nat) :
+  hd_error (qsort f ls) = Some x0 -> inList ls x1 -> f x0 x1 \/ x0 = x1.    
+Admitted.
+
+
 (******************* Prosa-style definitions **********************) 
 
 Definition job_id := nat.
@@ -244,46 +256,61 @@ Lemma max_exists (arr_seq: arrival_seq)
       (j0: job_id) (ls: list job_id) :
   exists j1, edf_max arr_seq (j0 :: ls) = Some j1.
   unfold edf_max.
-  induction ls.
-  eexists j0.
-  simpl; auto.
+  unfold edf_ordered.
 
-  destruct IHls as [j1 IH].
-  remember (edf_order arr_seq j0 a) as k1.
-  unfold edf_order in Heqk1.
+  remember (qsort (edf_order arr_seq) (j0 :: ls)) as ws.
+  destruct ws.
+  assert (~ [] = qsort (edf_order arr_seq) (j0 :: ls)) as k0. 
+  eapply qsort_nnil_presv; eauto.
+  congruence.
+  simpl.
+  eexists j; auto.
+Qed.
   
-  destruct k1.
-  eexists j0.
-  admit.
-  
-  eexists a.
-  admit.
-Admitted.
-
 Lemma max_in_list (arr_seq: arrival_seq)
       (ls: list job_id) (j: job_id) :
   edf_max arr_seq ls = Some j -> inList ls j.
-  induction ls; unfold edf_max in *; simpl; intros.
+  unfold edf_max.
+  unfold edf_ordered.
+
+  intros.
+  remember (qsort (edf_order arr_seq) ls) as ws.
+  
+  assert (inList ws j) as k1.
+  destruct ws.
+  simpl in H.
   congruence.
-  destruct (Nat.eq_dec a j); eauto. 
-  assert (hd_error (edf_ordered arr_seq ls) = Some j) as A0.
-  admit.
-  eapply IHls; eauto.
-Admitted.  
+
+  simpl in H.
+  inversion H; subst.
+  simpl.
+  destruct (Nat.eq_dec j j); auto. 
+  
+  rewrite <- (qsort_mset_presv (edf_order arr_seq)).
+  subst; auto.
+Qed.
 
 Lemma max_is_max (arr_seq: arrival_seq) (ls: list job_id) (j0 j1: job_id) :
   edf_max arr_seq ls = Some j0 -> inList ls j1 ->
   abs_deadline arr_seq j0 <= abs_deadline arr_seq j1.
   unfold edf_max.
   unfold edf_ordered.
-  induction ls.
+  unfold edf_order.
   intros.
-  simpl in H0; congruence.
 
-  intros.
-  admit.
-Admitted.  
-
+  assert (abs_deadline arr_seq j0 <? abs_deadline arr_seq j1 \/ j0 = j1) as k0. 
+  eapply qsort_ok in H.
+  instantiate (1:=j1) in H.
+  auto.
+  auto.
+  intuition.
+  unfold ltb in H1.
+  eapply leb_complete in H1.
+  omega.
+  subst; auto.
+Qed.  
+  
+ 
 (* for Correct2Compliant *)
 
 Lemma arr_seq_ok_lemma (arr_seq: arrival_seq) (X: arr_seq_OK arr_seq)
