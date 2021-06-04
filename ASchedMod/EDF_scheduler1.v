@@ -135,13 +135,12 @@ Variable deadline : job_id -> time.
 
 Variable arrival : forall (arr_seq: arrival_seq), job_id -> time.
 
-Parameter cost_ok : forall j: job_id, cost j > 0.
-
-Parameter deadline_ok : forall j: job_id, cost j <= deadline j.
-
 Definition abs_deadline (arr_seq: arrival_seq) (j: job_id) := 
   arrival arr_seq j + deadline j.
-  
+
+
+(*************** Scheduler state and EDF ordering *******************)
+
 (* like ProcessorState in Prosa, extended with list of present jobs *)
 Record State := ST { scheduled : option job_id ;
                       service : job_id -> nat ;
@@ -182,7 +181,29 @@ Definition state_update (arr_seq: arrival_seq) (t: time) (st: State) :
   in ST nexj nserv npres.
 
 
-(*************** Some alternatives *****************************)
+(*************** Consistency requirements ***************************)
+
+Parameter cost_ok : forall j: job_id, cost j > 0.
+
+Parameter deadline_ok : forall j: job_id, cost j <= deadline j.
+
+Fixpoint arrived_before (arr_seq: arrival_seq) (t: time) :
+  list job_id :=
+  match t with
+  | 0 => nil
+  | S n => (arr_seq n) ++ arrived_before arr_seq n end.         
+
+(* job ids in the prefixes are unique, and the associated arrival time
+   is consistent with the arrival sequence *)
+Definition arr_seq_OK (arr_seq: arrival_seq) : Prop :=
+  forall t, let ls0 := arrived_before arr_seq t
+            in let ls1 := arr_seq t
+            in let ls := ls0 ++ ls1                      
+            in length ls = length (nodup Nat.eq_dec ls)
+               /\ (forall j: job_id, arrival arr_seq j = t <-> inList ls1 j).
+
+
+(*************** Scheduler definition *****************************)
 
 (** Various alternatives to define the scheduler and prove its
     correctness wrt to a notion of correctness for EDF *)
@@ -193,6 +214,9 @@ Fixpoint Sched (arr_seq: arrival_seq) (t: time) : State :=
   | 0 => init_state
   | S n => let st := Sched arr_seq n
            in state_update arr_seq n st end.                           
+
+
+(*************** Some alternatives *****************************)
 
 (* EDF scheduling relation *)
 Inductive SchedRel (arr_seq: arrival_seq) : time -> State -> Prop :=
@@ -208,20 +232,6 @@ Definition SchedFun (arr_seq: time -> list job_id) (t: time) : Set
 Definition SchedFun_proj1 (arr_seq: arrival_seq) (t: time)
            (x: SchedFun arr_seq t) : State := proj1_sig x.
 
-Fixpoint arrived_before (arr_seq: arrival_seq) (t: time) :
-  list job_id :=
-  match t with
-  | 0 => nil
-  | S n => (arr_seq n) ++ arrived_before arr_seq n end.         
-
-(* job ids in the prefixes are unique, and the associated arrival time
-   is consistent with the arrival sequence *)
-Definition arr_seq_OK (arr_seq: arrival_seq) : Prop :=
-  forall t, let ls0 := arrived_before arr_seq t
-            in let ls1 := arr_seq t
-            in let ls := ls0 ++ ls1                      
-            in length ls = length (nodup Nat.eq_dec ls)
-               /\ (forall j: job_id, arrival arr_seq j = t <-> inList ls1 j).                          
 
 (*************** Main properties **************************************)
 
