@@ -309,13 +309,54 @@ Lemma present_in_btwn (arr_seq: arrival_seq)
                inList (present (sched (S t0))) j.  
 Admitted.
 
+Lemma filter_ok (P: nat -> bool) (ls0 ls1: list nat) (x: nat) :
+  ls1 = filter P ls0 -> 
+  inList ls1 x -> P x.
+  generalize ls1.
+  induction ls0.
+  simpl; intros.
+  subst; simpl in H0; intuition.
+
+  simpl; intros.
+  remember (P a) as k1.
+  destruct k1.
+  rewrite H in H0.
+  simpl in H0.
+  destruct (Nat.eq_dec a x).
+  subst; intuition.
+  eapply IHls0; eauto.
+  eapply IHls0; eauto.
+Qed.  
+
+Lemma present_is_pending0 (arr_seq: arrival_seq)
+      (t: time) (j: job_id) (st: State) :
+      st = Sched arr_seq t ->  
+      inList (present st) j ->
+      pending (service st) j.
+  destruct t; simpl.
+  unfold init_state; simpl.
+  intros.
+  destruct st; inversion H; subst; clear H; simpl in *; simpl.
+  intuition.
+  unfold state_update.
+  intros.
+  eapply filter_ok; eauto.
+  instantiate (1:= (arr_seq t ++ present (Sched arr_seq t))).
+  destruct st.
+  inversion H; subst; clear H; simpl in *; simpl.
+  auto.
+Qed.  
+  
 Lemma present_is_pending (arr_seq: arrival_seq)
       (t: time) (j: job_id) (sched: time -> State) :
       sched = Sched arr_seq ->  
       inList (present (sched t)) j ->
       pending (service (sched t)) j.
-Admitted.
-
+  intros.
+  eapply present_is_pending0; eauto.
+  rewrite H; auto.
+Qed.  
+ 
 
 (* Pointwise correctness implies Prosa-style complieance *)
 Lemma Correct2Compliant (arr_seq: arrival_seq) (K: arr_seq_OK arr_seq) :
