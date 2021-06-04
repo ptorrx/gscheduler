@@ -463,14 +463,14 @@ Qed.
 
 (* Pointwise correctness implies Prosa-style complieance *)
 Lemma Correct2Compliant (arr_seq: arrival_seq) (K: arr_seq_OK arr_seq) :
-  forall (t: time) (st : State) (sched: time -> State)
+  forall (t: time) (sched: time -> State)
           (E: sched = Sched arr_seq),
-    (forall st: State, EDF_correct arr_seq st) ->
+    (forall st: State, st = sched (S t) -> EDF_correct arr_seq st) ->
     Prosa_EDF_at arr_seq t sched.
   unfold EDF_correct.
   unfold Prosa_EDF_at.
   intros.
-  specialize (H (sched (S t)) j').
+  specialize (H (sched (S t)) eq_refl j').
 
   assert (inList (present (sched (S t))) j') as A0.
   eapply present_bf_sched; eauto.
@@ -484,10 +484,18 @@ Lemma Correct2Compliant (arr_seq: arrival_seq) (K: arr_seq_OK arr_seq) :
 Qed.
 
 
+(* Prosa-style EDF-compliance of the scheduler *)
+Lemma SchedCompliance (arr_seq: arrival_seq) (K: arr_seq_OK arr_seq) :
+  forall (t: time), Prosa_EDF_at arr_seq t (Sched arr_seq).
+  intros.
+  eapply Correct2Compliant; eauto.
+  intros.
+  eapply SchedCorrect; eauto.
+Qed.
+
 
 (******************************************************************)
 (**** Not used ****************************************************)
-
 
 Lemma present_is_pending0 (arr_seq: arrival_seq)
       (t: time) (j: job_id) (st: State) :
@@ -517,6 +525,29 @@ Lemma present_is_pending (arr_seq: arrival_seq)
   eapply present_is_pending0; eauto.
   rewrite H; auto.
 Qed.  
+
+(* Pointwise correctness implies Prosa-style complieance *)
+Lemma Correct2CompliantW (arr_seq: arrival_seq) (K: arr_seq_OK arr_seq) :
+  forall (t: time) (sched: time -> State)
+          (E: sched = Sched arr_seq),
+    (forall st: State, EDF_correct arr_seq st) ->
+    Prosa_EDF_at arr_seq t sched.
+  unfold EDF_correct.
+  unfold Prosa_EDF_at.
+  intros.
+  specialize (H (sched (S t)) j').
+
+  assert (inList (present (sched (S t))) j') as A0.
+  eapply present_bf_sched; eauto.
+
+  specialize (H A0).
+  destruct H as [j1 H].
+  destruct H as [A2 H].
+  rewrite A2 in H0.
+  destruct H as [A3 H].
+  inversion H0; subst; auto.
+Qed.
+
 
 (* Pointwise correctness property (in this version, incompatible with NP) *)
 Definition EDF_correct1 (arr_seq: arrival_seq) (t: time)
@@ -556,7 +587,7 @@ Lemma Correct2Compliant1 (arr_seq: arrival_seq) (K: arr_seq_OK arr_seq) :
   inversion H0; subst; auto.
 Qed.
 
- 
+
 (******************************************************************)
 (**** Not needed ****************************************************)
 
