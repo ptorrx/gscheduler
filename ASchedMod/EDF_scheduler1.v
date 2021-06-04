@@ -425,6 +425,37 @@ Lemma present_bf_sched (arr_seq: arrival_seq) (X: arr_seq_OK arr_seq)
   rewrite H; auto.
 Qed.  
 
+(* not used *)
+
+Lemma present_is_pending0 (arr_seq: arrival_seq)
+      (t: time) (j: job_id) (st: State) :
+      st = Sched arr_seq t ->  
+      inList (present st) j ->
+      pending (service st) j.
+  destruct t; simpl.
+  unfold init_state; simpl.
+  intros.
+  destruct st; inversion H; subst; clear H; simpl in *; simpl.
+  intuition.
+  unfold state_update.
+  intros.
+  eapply filter_ok1; eauto.
+  instantiate (1:= (arr_seq t ++ present (Sched arr_seq t))).
+  destruct st.
+  inversion H; subst; clear H; simpl in *; simpl.
+  auto.
+Qed.  
+  
+Lemma present_is_pending (arr_seq: arrival_seq)
+      (t: time) (j: job_id) (sched: time -> State) :
+      sched = Sched arr_seq ->  
+      inList (present (sched t)) j ->
+      pending (service (sched t)) j.
+  intros.
+  eapply present_is_pending0; eauto.
+  rewrite H; auto.
+Qed.  
+
 
 (************** Main lemmas ******************************************)
 
@@ -506,35 +537,6 @@ Qed.
 
 (******************************************************************)
 (**** Not used ****************************************************)
-
-Lemma present_is_pending0 (arr_seq: arrival_seq)
-      (t: time) (j: job_id) (st: State) :
-      st = Sched arr_seq t ->  
-      inList (present st) j ->
-      pending (service st) j.
-  destruct t; simpl.
-  unfold init_state; simpl.
-  intros.
-  destruct st; inversion H; subst; clear H; simpl in *; simpl.
-  intuition.
-  unfold state_update.
-  intros.
-  eapply filter_ok1; eauto.
-  instantiate (1:= (arr_seq t ++ present (Sched arr_seq t))).
-  destruct st.
-  inversion H; subst; clear H; simpl in *; simpl.
-  auto.
-Qed.  
-  
-Lemma present_is_pending (arr_seq: arrival_seq)
-      (t: time) (j: job_id) (sched: time -> State) :
-      sched = Sched arr_seq ->  
-      inList (present (sched t)) j ->
-      pending (service (sched t)) j.
-  intros.
-  eapply present_is_pending0; eauto.
-  rewrite H; auto.
-Qed.  
 
 (* Pointwise correctness implies Prosa-style complieance *)
 Lemma Correct2CompliantW (arr_seq: arrival_seq) (K: arr_seq_OK arr_seq) :
