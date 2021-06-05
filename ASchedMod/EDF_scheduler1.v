@@ -221,10 +221,19 @@ Lemma qsort_mset_presv (f: nat -> nat -> bool) (ls: list nat) (x: nat) :
   rewrite <- inList_splitb.
   rewrite <- filter_partition; auto.
 Qed.  
+
+Lemma nnil_simpl1 {A} (ls1 ls2: list A) (x: A) : nil <> (ls1 ++ x :: ls2). 
+  destruct ls1.
+  simpl; congruence.
+  simpl.
+  congruence.
+Qed.
   
 Lemma qsort_nnil_presv {A} (f: A -> A -> bool) (ls: list A) (x: A) :
-  ~ nil = qsort f (x :: ls).        
-Admitted.
+  ~ nil = qsort f (x :: ls).
+  simpl.
+  eapply nnil_simpl1.
+Qed.  
 
 Lemma qsort_ok (f: nat -> nat -> bool) (ls: list nat) (x0 x1: nat) :
   hd_error (qsort f ls) = Some x0 -> inList ls x1 -> f x0 x1 \/ x0 = x1.    
