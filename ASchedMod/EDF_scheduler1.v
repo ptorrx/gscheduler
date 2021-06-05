@@ -237,8 +237,22 @@ Qed.
 
 Lemma qsort_ok (f: nat -> nat -> bool) (ls: list nat) (x0 x1: nat) :
   hd_error (qsort f ls) = Some x0 -> inList ls x1 -> f x0 x1 \/ x0 = x1.    
-Admitted.
+(*  revert x0 x1.
+  induction ls. *)
+  destruct ls.
+  simpl; intros.
+  auto.
 
+  simpl; intros.
+  revert H.
+(*  revert IHls. *)
+  generalize (qsort f ls) as qs.
+  intro qs.
+  intros.
+  destruct (Nat.eq_dec n x1); simpl.
+  subst; simpl in *.
+Admitted.
+  
 
 (******************* Prosa-style definitions **********************) 
 
