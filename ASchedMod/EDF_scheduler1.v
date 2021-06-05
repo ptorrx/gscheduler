@@ -64,6 +64,60 @@ Lemma inList_split (ls1 ls2: list nat) (x: nat) :
   right; auto.
 Qed.  
 
+Lemma nil_split {A} (ls1 ls2: list A) :
+  nil = ls1 ++ ls2 -> ls1 = nil /\ ls2 = nil.
+  destruct ls1.
+  simpl; auto.
+  simpl.
+  intros.
+  congruence.
+Qed.
+
+Require Import Bool.
+
+Lemma inList_refl (ls: list nat) (x: nat) :
+  (inList ls x = true) <-> In x ls.
+  induction ls.
+  simpl; auto.
+  econstructor; auto.
+  destruct IHls.
+  econstructor; simpl.
+  destruct (Nat.eq_dec a x).
+  subst; auto.
+  intros.
+  intuition.
+  intros.
+  destruct H1.
+  subst.
+  destruct (Nat.eq_dec x x); auto.
+  destruct (Nat.eq_dec a x); auto.
+Qed.  
+  
+
+Lemma inList_splitb (ls1 ls2: list nat) (x: nat) :
+  inList (ls1 ++ ls2) x = orb (inList ls1 x) (inList ls2 x).
+  remember (ls1 ++ ls2) as ls.
+  revert ls1 ls2 Heqls.
+  induction ls.
+  simpl.
+  intros.
+  eapply nil_split in Heqls.
+  destruct Heqls.
+  subst.
+  simpl; auto.
+
+  simpl.
+  intros.
+  destruct ls1.
+  simpl in Heqls.
+  inversion Heqls; subst.
+  simpl; auto.
+  simpl in Heqls.
+  inversion Heqls; subst.
+  simpl.
+  destruct (Nat.eq_dec n x); auto.
+Qed.  
+
 Lemma filter_ok1 (P: nat -> bool) (ls0 ls1: list nat) (x: nat) :
   ls1 = filter P ls0 -> 
   inList ls1 x -> P x.
@@ -109,10 +163,64 @@ Lemma filter_ok2 (P: nat -> bool) (ls0 ls1: list nat) (x: nat) :
 
   specialize (IHls0 k0); auto.
 Qed.  
+
+Lemma inList_simpl1 (ls1 ls2: list nat) (x: nat) :
+  inList (ls1 ++ x :: ls2) x = true.
+  induction ls1.
+  simpl; auto.
+  destruct (Nat.eq_dec x x); auto.
+  simpl.
+  destruct (Nat.eq_dec a x); simpl; auto.
+Qed.  
+
+Lemma inList_simpl2 (ls1 ls2: list nat) (x y: nat) :
+  x <> y ->   
+  inList (ls1 ++ x :: ls2) y = inList (ls1 ++ ls2) y.
+  induction ls1.
+  simpl; intros.
+  destruct (Nat.eq_dec x y); auto.
+  congruence.
+  simpl.
+  destruct (Nat.eq_dec a y); simpl; auto.
+Qed.  
   
+Lemma filter_partition (P: nat -> bool) (xs: list nat) (x: nat) :
+      inList xs x = inList (filter (fun y : nat => eqb (P y) true) xs ++
+                          filter (fun y : nat => eqb (P y) false) xs) x.
+  induction xs.
+  simpl; auto.
+  simpl.
+  destruct (P a); simpl.
+  rewrite <- IHxs; auto.
+
+  destruct (Nat.eq_dec a x).
+  subst; simpl.
+  rewrite inList_simpl1; auto.
+  rewrite inList_simpl2; auto.
+Qed.  
+
 Lemma qsort_mset_presv (f: nat -> nat -> bool) (ls: list nat) (x: nat) :
   inList (qsort f ls) x = inList ls x.        
-Admitted.  
+  induction ls.
+  simpl; auto.
+  simpl.
+  rewrite <- IHls.
+  generalize (qsort f ls) as xs; intro; clear IHls.
+
+  rewrite inList_splitb.
+  
+  destruct (Nat.eq_dec a x).
+  subst; simpl.
+  destruct (Nat.eq_dec x x); auto. 
+  intuition.
+  simpl.
+  destruct (Nat.eq_dec a x).
+  subst; simpl; auto.
+  congruence.
+
+  rewrite <- inList_splitb.
+  rewrite <- filter_partition; auto.
+Qed.  
   
 Lemma qsort_nnil_presv {A} (f: A -> A -> bool) (ls: list A) (x: A) :
   ~ nil = qsort f (x :: ls).        
