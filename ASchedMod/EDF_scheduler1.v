@@ -228,32 +228,75 @@ Lemma nnil_simpl1 {A} (ls1 ls2: list A) (x: A) : nil <> (ls1 ++ x :: ls2).
   simpl.
   congruence.
 Qed.
-  
+
+Lemma hd_error_prefix_simpl (ls1 ls2: list nat) (x y: nat) :
+  hd_error (ls1 ++ x :: ls2) = Some y ->
+  Some y = hd_error ls1 \/ y = x.
+  induction ls1; simpl; auto.
+  intros; intuition.
+  inversion H; subst; auto.
+Qed.  
+
 Lemma qsort_nnil_presv {A} (f: A -> A -> bool) (ls: list A) (x: A) :
   ~ nil = qsort f (x :: ls).
   simpl.
   eapply nnil_simpl1.
 Qed.  
 
-Lemma qsort_ok (f: nat -> nat -> bool) (ls: list nat) (x0 x1: nat) :
-  hd_error (qsort f ls) = Some x0 -> inList ls x1 -> f x0 x1 \/ x0 = x1.    
-(*  revert x0 x1.
-  induction ls. *)
-  destruct ls.
-  simpl; intros.
-  auto.
-
-  simpl; intros.
-  revert H.
-(*  revert IHls. *)
-  generalize (qsort f ls) as qs.
-  intro qs.
-  intros.
-  destruct (Nat.eq_dec n x1); simpl.
-  subst; simpl in *.
-Admitted.
+Lemma zero_length (ls: list nat): 0 = length ls -> ls = nil.
+  destruct ls; auto.
+  simpl; intros; congruence.
+Qed.  
   
+Lemma qsort_ok (f: nat -> nat -> bool) (ls: list nat) (x0 x1: nat) :
+  hd_error (qsort f ls) = Some x0 -> inList ls x1 -> f x1 x0 \/ x0 = x1.
+  remember (length ls) as n.
+  revert x0 x1.
+  revert Heqn.
+  revert ls.
+  induction n. 
+  simpl; intros.
+  eapply zero_length in Heqn.
+  subst; auto.
 
+  simpl; destruct ls.
+  simpl; intro; congruence.
+
+  intros.
+  simpl in Heqn.
+  assert (n = length ls) as k0.
+  omega.
+  clear Heqn.
+  
+  specialize (IHn ls k0 x0 x1).
+
+  simpl in H.
+  simpl in H0.
+  
+  revert H IHn.
+  remember (qsort f ls) as qs.
+  simpl; intros.
+
+  destruct (Nat.eq_dec n0 x1); simpl.
+  revert Heqqs.
+  subst; intro.
+
+  eapply hd_error_prefix_simpl in H.
+  destruct H; auto.
+
+  assert (inList (filter (fun y : nat => eqb (f x1 y) true) qs) x0 ) as k1.
+  admit.
+
+  eapply filter_ok1 with (P:= (fun y : nat => eqb (f x1 y) true)) in k1; eauto.
+  left.
+  admit.
+
+  assert (hd_error qs = Some x0) as k2.
+  admit.
+  specialize (IHn k2 H0); auto.
+Admitted.  
+  
+  
 (******************* Prosa-style definitions **********************) 
 
 Definition job_id := nat.
@@ -311,6 +354,7 @@ Definition state_update (arr_seq: arrival_seq) (t: time) (st: State) :
   in let nexj := edf_max arr_seq npres
   in ST nexj nserv npres.
 
+(* Eval compute in (qsort ltb [7; 10; 8; 2; 1; 4; 2; 0; 7; 5]). *)
 
 (*************** Consistency requirements ***************************)
 
