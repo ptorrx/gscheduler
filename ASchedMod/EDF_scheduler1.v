@@ -21,7 +21,8 @@ Fixpoint inList (ls: list nat) (n: nat) : bool :=
                | left _ => true
                | _ => inList xs n end end.
 
-(* quick sort *)
+(* quick sort: with f x y = x > y gives an increasing order,
+               with f x y = x < y a decreasing one *)
 Fixpoint qsort {A} (f: A -> A -> bool) (ls: list A) : list A :=
   match ls with
   | nil => nil
@@ -29,6 +30,7 @@ Fixpoint qsort {A} (f: A -> A -> bool) (ls: list A) : list A :=
                let xs1 := filter (fun y => Bool.eqb (f x y) true) ys in
                let xs2 := filter (fun y => Bool.eqb (f x y) false) ys in
                xs1 ++ (x :: xs2) end.
+
 
 
 (*************** Generic auxiliary lemmas *********************)
@@ -247,7 +249,8 @@ Lemma zero_length (ls: list nat): 0 = length ls -> ls = nil.
   destruct ls; auto.
   simpl; intros; congruence.
 Qed.  
-  
+
+(* wrong? no, ok *)
 Lemma qsort_ok (f: nat -> nat -> bool) (ls: list nat) (x0 x1: nat) :
   hd_error (qsort f ls) = Some x0 -> inList ls x1 -> f x1 x0 \/ x0 = x1.
   remember (length ls) as n.
@@ -295,8 +298,448 @@ Lemma qsort_ok (f: nat -> nat -> bool) (ls: list nat) (x0 x1: nat) :
   admit.
   specialize (IHn k2 H0); auto.
 Admitted.  
+
+ 
+(* notice the order reversal *)
+Fixpoint sorted (f: nat -> nat -> bool) (ls: list nat) : bool :=
+  match ls with
+  | nil => true
+  | x :: xs => 
+        match xs with
+        | nil => true
+        | (y :: _) => let b := sorted f xs 
+            in andb (f y x) b end end.          
+
+Definition Trans (f: nat -> nat -> bool) : Prop :=
+  forall (x0 x1 x2: nat), f x0 x1 -> f x1 x2 -> f x0 x2.
+
+Definition ASym (f: nat -> nat -> bool) : Prop :=
+  forall (x0 x1: nat), f x0 x1 -> f x1 x0 -> x0 = x1 \/ False.
+
+
+Lemma qsort_ok_0 (f: nat -> nat -> bool) (X: Trans f)
+      (ls: list nat) (x0 x1: nat) :
+  sorted f ls -> (hd_error ls = Some x0) -> inList (tl ls) x1 -> f x1 x0.
+Proof.
+  revert x0 x1.
+  induction ls; simpl.
+  intros; congruence.
+  destruct ls.
+  simpl; intros.
+  intuition.
+  simpl; intros.
+  inversion H0; subst.
+  clear H0.
+  eapply andb_true_iff in H.
+  intuition.
+  destruct (Nat.eq_dec n x1).
+  subst; auto.
+  specialize (IHls n x1).
+  simpl in IHls.
+  
+  specialize (IHls H2 eq_refl H1).
+  unfold Trans in X.
+  assert (f n x0) as k0.
+  auto.
+  exact (X x1 n x0 IHls k0).
+Qed.  
+  
+
+Lemma qsort_ok_1 (f: nat -> nat -> bool) (X: Trans f) (Y: ASym f)
+      (ls: list nat) (x0 x1: nat) :
+  sorted f ls -> (hd_error ls = Some x0) -> inList ls x1 -> f x0 x1 -> x0 = x1.
+Proof.
+  intros.
+  assert (inList (tl ls) x1 -> f x1 x0) as k0.
+  eapply qsort_ok_0 with (ls:= ls); eauto.
+
+  revert H0.
+  destruct ls; simpl.
+  intros; congruence.
+  intros.
+  inversion H0; subst.
+  clear H0.
+  simpl in *.
+  destruct (Nat.eq_dec x0 x1).
+  subst; auto.
+  specialize (k0 H1).
+  unfold ASym in Y.
+
+  specialize (Y x0 x1 H2 k0).
+  destruct Y; auto.
+  intuition.
+Qed.  
+
+Lemma qsort_aux_lemma (f: nat -> nat -> bool)
+      (qs: list nat) (x: nat) :
+  (*  qsort f (x :: ls) = (ls1 ++ x :: ls2) -> *)
+  sorted f qs ->
+  (forall y, inList qs y = true -> f y x) -> 
+(*  inList qs x -> *)
+  qs = filter (fun y : nat => eqb (f x y) false) qs.
+  revert x.
+  induction qs.
+  simpl; auto.
+
+  intros.
+  simpl.
+  
+  remember (f x a) as k0.
+  
+  assert (sorted f qs) as k1.
+  admit.
+
+  destruct k0.
+  admit.
+
+  simpl.
+ 
+  specialize (IHqs x k1).
+
+  setoid_rewrite IHqs at 1; auto.
+  admit.
+Admitted.
+  
+
+
+
+Lemma qsort_aux_lemma'' (f: nat -> nat -> bool)
+      (qs: list nat) (x: nat) :
+  (*  qsort f (x :: ls) = (ls1 ++ x :: ls2) -> *)
+  sorted f qs ->
+(*  inList qs x -> *)
+  qs = filter (fun y : nat => eqb (f x y) true) qs ++
+       filter (fun y : nat => eqb (f x y) false) qs.
+
+  revert x.
+  induction qs.
+  simpl; auto.
+
+  intros.
+
+  assert (forall x, (inList (a :: qs) x = true) -> f a x -> x = a) as k2.
+  admit.
+
+  simpl.
+  remember (f x a) as k0.
+  
+  assert (sorted f qs) as k1.
+  admit.
+
+  destruct k0.
+  simpl.
+  specialize (IHqs x k1).
+
+  setoid_rewrite IHqs at 1; auto.
+
+  simpl.
+  
+  specialize (IHqs x k1).
+
+  assert (forall y, inList qs y = true -> f y x) as k3.
+  admit.
+
+  eapply qsort_aux_lemma in k3; eauto.
+  assert (filter (fun y : nat => eqb (f x y) true) qs = nil).
+  admit.
+  rewrite H0.
+  simpl.
+  setoid_rewrite k3 at 1.
+  auto.
+Admitted.  
+  
+(*****************************************************************)
+
+
+(*
+  
+  admit.
+  
+
+  
+
+  simpl.
+
+  assert (f a x) as k3.
+  admit.
+
+  simpl in k2.
+  specialize (k2 x).
+  destruct (Nat.eq_dec a x).
+  subst.
+  admit.
+
+  
+
+  
+  destruct qs; auto.
+  simpl.
+  
+  specialize (k2 n).
+
+  assert (f n x) as k4.
+  admit.
+
+  remember (f x n) as k5.
+  destruct k5.
+  admit. (* by contradiction *)
+  
+  simpl.
+
+  destruct 
+
+  
+  simpl.
+
+
+(* wrong? no, ok *)
+Lemma qsort_ok' (f: nat -> nat -> bool) (ls: list nat) (x0 x1: nat) :
+  hd_error (qsort f ls) = Some x0 -> inList ls x1 -> f x1 x0 \/ x0 = x1.
+  remember (length ls) as n.
+  revert x0 x1.
+  revert Heqn.
+  revert ls.
+  induction n. 
+  simpl; intros.
+  eapply zero_length in Heqn.
+  subst; auto.
+
+  simpl; destruct ls.
+  simpl; intro; congruence.
+
+  intros.
+  simpl in Heqn.
+  assert (n = length ls) as k0.
+  omega.
+  clear Heqn.
+  
+  specialize (IHn ls k0 x0 x1).
+
+  simpl in H.
+  simpl in H0.
+  
+  revert H IHn.
+  remember (qsort f ls) as qs.
+  simpl; intros.
+
+  destruct (Nat.eq_dec n0 x1); simpl.
+  revert Heqqs.
+  subst; intro.
+
+  eapply hd_error_prefix_simpl in H.
+  destruct H; auto.
+
+  assert (inList (filter (fun y : nat => eqb (f x1 y) true) qs) x0 ) as k1.
+  admit.
+
+  eapply filter_ok1 with (P:= (fun y : nat => eqb (f x1 y) true)) in k1; eauto.
+  left.
+  admit.
+
+  assert (hd_error qs = Some x0) as k2.
   
   
+  admit.
+  specialize (IHn k2 H0); auto.
+Admitted.  
+
+ 
+
+
+
+
+Lemma qsort_aux_lemma (f: nat -> nat -> bool)
+      (qs: list nat) (x: nat) :
+  (*  qsort f (x :: ls) = (ls1 ++ x :: ls2) -> *)
+  sorted f qs -> 
+  qs = filter (fun y : nat => eqb (f x y) true) qs ++
+       filter (fun y : nat => eqb (f x y) false) qs.
+  induction x.
+  intros.
+  assert (filter (fun y : nat => eqb (f 0 y) true) qs = nil) as k1.
+  admit.
+  
+  
+  induction qs.
+  simpl; auto.
+  simpl.
+  remember (f 0 a) as k0.
+  destruct k0.
+  admit.
+
+  simpl.
+  
+
+
+
+
+Lemma qsort_aux_lemma (f: nat -> nat -> bool)
+      (qs: list nat) (x: nat) :
+  (*  qsort f (x :: ls) = (ls1 ++ x :: ls2) -> *)
+  sorted f qs -> 
+  qs = filter (fun y : nat => eqb (f x y) true) qs ++
+       filter (fun y : nat => eqb (f x y) false) qs.
+
+  revert x.
+  induction qs.
+  simpl; auto.
+
+  intros.
+  simpl.
+  remember (f x a) as k0.
+
+  assert (sorted f qs) as k1.
+  admit.
+
+  assert (forall x, inList qs x -> f x a) as k2.
+  admit.
+
+  destruct k0.
+  simpl.
+  specialize (IHqs x k1).
+  setoid_rewrite IHqs at 1; auto.
+
+  assert (f a x) as k3.
+  admit.
+
+  destruct qs; auto.
+  simpl.
+  
+  specialize (k2 n).
+
+  assert (f n x) as k4.
+  admit.
+
+  remember (f x n) as k5.
+  destruct k5.
+  admit. (* by contradiction *)
+  
+  simpl.
+
+  destruct 
+
+  
+  simpl.
+
+  
+
+  
+  specialize (IHqs x k1).
+  
+  simpl in H.
+  simpl.
+  destruct qs; auto.
+  simpl in *; simpl.
+
+
+  assert (f n a) as k4.
+  admit.
+
+  assert (f n x) as k5.
+  admit.
+
+  assert (eqb (f x n) false) as k6.
+  admit.
+
+  remember (f x n) as k7.
+  destruct k7.
+  
+  simpl in *.
+  
+  
+  
+  remember (length qs) as n.
+  revert Heqn.
+  revert qs.
+  induction n.
+  intros.
+  eapply zero_length in Heqn.
+  subst.  
+  simpl; auto.
+
+  simpl; intros.
+  destruct qs.
+  simpl in Heqn; congruence.
+  simpl; simpl in *.
+
+  remember (f x n0) as k3.
+  destruct k3.
+  simpl.
+  assert (n = length qs) as k0.
+  omega.
+  specialize (IHn qs k0).
+  
+  setoid_rewrite IHn at 1.
+  auto.
+  destruct qs; intuition.
+  eapply andb_true_iff in H.
+  intuition.
+
+  destruct qs; intuition.
+  assert (f n0 n1 = true) as k4.
+  eapply andb_true_iff in H.
+  intuition.
+  rewrite 
+  
+
+  simpl.
+  
+  
+
+  
+  rewrite concat_sym in IHqs.
+  
+  setoid_rewrite IHqs at 1.
+  auto.  
+  
+  
+  
+  intros; subst; simpl; auto.
+
+  simpl; simpl in *.
+  destruct (f x a).
+  simpl.
+  intros.
+  subst.
+  
+  
+  simpl.
+  remember (qsort f ls) as qs.
+  intros.
+  assert (ls1 = filter (fun y : nat => eqb (f x y) true) qs) as k1.
+  admit.
+  assert (ls1 = filter (fun y : nat => eqb (f x y) false) qs) as k2.
+  admit.
+  
+  
+  
+  remember (qsort f ls) as qs.
+  
+  
+  induction ls.
+  simpl; intros.
+  admit.
+  simpl in *; simpl.
+  revert IHls.
+  remember (qsort f ls) as qs.
+  remember (filter (fun y : nat => eqb (f x y) true) qs) as tqs1.
+  remember (filter (fun y : nat => eqb (f x y) false) qs) as fqs1.
+  remember (filter (fun y : nat => eqb (f a y) true) qs) as tqs2.
+  remember (filter (fun y : nat => eqb (f a y) false) qs) as bqs2.
+  intros.
+
+filter (fun y : nat => eqb (f x y) true) (tqs2 ++ a :: bqs2) ++
+      x :: filter (fun y : nat => eqb (f x y) false) (tqs2 ++ a :: bqs2) =
+      ls1 ++ x :: ls2
+  
+  inversion H; subst.
+  
+  
+  
+  inversion IHls; subst.  
+
+*)
+
 (******************* Prosa-style definitions **********************) 
 
 Definition job_id := nat.
