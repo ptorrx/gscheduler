@@ -32,7 +32,6 @@ Fixpoint qsort {A} (f: A -> A -> bool) (ls: list A) : list A :=
                xs1 ++ (x :: xs2) end.
 
 
-
 (*************** Generic auxiliary lemmas *********************)
 
 Lemma inList_split (ls1 ls2: list nat) (x: nat) :
@@ -441,9 +440,7 @@ Qed.
 
 Lemma sorted_ok_part (f: nat -> nat -> bool) (X: Trans f) (Y: ASym f)
       (qs: list nat) (x: nat) :
-  (*  qsort f (x :: ls) = (ls1 ++ x :: ls2) -> *)
   sorted f qs ->
-(*  inList qs x -> *)
   qs = filter (fun y : nat => eqb (f x y) false) qs ++
        filter (fun y : nat => eqb (f x y) true) qs.
 
@@ -488,9 +485,30 @@ Qed.
 
 
 (* wrong? no, ok *)
-Lemma qsort_ok (f: nat -> nat -> bool) (X: SymFun f)
+Lemma qsort_ok (f: nat -> nat -> bool) (X: SymFun f) (Y: Trans f)
         (ls: list nat) (x0 x1: nat) :
   hd_error (qsort f ls) = Some x0 -> inList ls x1 -> f x0 x1 \/ x0 = x1.
+Proof.
+  intros.
+  assert (sorted f (qsort f ls)).
+  admit.
+  assert (inList (qsort f ls) x1).
+  admit.
+  revert H H1 H2.
+  generalize (qsort f ls); intro qs; intros.
+
+  destruct qs.
+  simpl in H; congruence.
+  simpl in H.
+  inversion H; subst.
+
+  simpl in H2.
+  destruct (Nat.eq_dec x0 x1).
+  subst; auto.
+  eapply sorted_ok_inf_S in H1; eauto.
+Admitted.  
+
+(*  
   remember (length ls) as n.
   revert x0 x1.
   revert Heqn.
@@ -539,11 +557,8 @@ Lemma qsort_ok (f: nat -> nat -> bool) (X: SymFun f)
   admit.
   specialize (IHn k2 H0); auto.
 Admitted.  
+*)
 
-
-
-
-  
 (*****************************************************************)
 
 
