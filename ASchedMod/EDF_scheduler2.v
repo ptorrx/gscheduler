@@ -484,6 +484,82 @@ Lemma sorted_ok_part (f: nat -> nat -> bool) (X: Trans f) (Y: ASym f)
 Qed.
 
 
+Lemma strong_induction (P: nat -> Type) :
+  (forall n1: nat, (forall n0: nat, n0 < n1 -> P n0) -> P n1) ->
+  forall n: nat, P n.
+  intros IHstr n.
+  assert (forall n0, n0 <= n -> P n0) as k0.
+  induction n.
+  intros.
+  eapply IHstr; eauto.
+  intros.
+  omega.
+
+  intros.
+  eapply IHstr; eauto.
+  intros.
+  eapply IHn; eauto.
+  omega.
+
+  eapply IHstr.
+  intros.
+  eapply k0; eauto.
+  omega.
+Qed.  
+  
+
+Lemma qsort_sorted_ok (f: nat -> nat -> bool) (ls: list nat) :
+  sorted f (qsort f ls).
+  remember (length ls) as n.
+  revert Heqn.
+  revert ls.
+
+  eapply (strong_induction
+            (fun n => (forall ls : list nat,
+                          n = length ls -> sorted f (qsort f ls)))).
+  intros.
+  destruct ls.
+  simpl; auto.
+
+  simpl; simpl in *.
+  revert H.
+  destruct n1.
+  congruence.
+
+  assert (n1 = length ls) as k1.
+  omega.
+  clear H0.
+  intros.
+  assert (n1 < S n1) as k2.
+  omega.
+  specialize (H n1 k2 ls k1).
+
+  revert H.
+  generalize (qsort f ls) as qs.
+  intros.
+
+  destruct qs.
+  simpl; auto.
+
+  simpl in *.
+  destruct (f n0 n2).
+  simpl.
+Admitted.
+
+(*
+  induction n.
+  intros.
+  eapply zero_length in Heqn.
+  subst; simpl; auto.
+  intros.
+  destruct ls.
+  simpl in Heqn.
+  congruence.
+  simpl in *; simpl.
+Admitted.  
+*)  
+
+
 (* wrong? no, ok *)
 Lemma qsort_ok (f: nat -> nat -> bool) (X: SymFun f) (Y: Trans f)
         (ls: list nat) (x0 x1: nat) :
@@ -491,9 +567,9 @@ Lemma qsort_ok (f: nat -> nat -> bool) (X: SymFun f) (Y: Trans f)
 Proof.
   intros.
   assert (sorted f (qsort f ls)).
-  admit.
+  eapply qsort_sorted_ok; eauto.
   assert (inList (qsort f ls) x1).
-  admit.
+  rewrite qsort_mset_presv; auto.
   revert H H1 H2.
   generalize (qsort f ls); intro qs; intros.
 
@@ -506,7 +582,8 @@ Proof.
   destruct (Nat.eq_dec x0 x1).
   subst; auto.
   eapply sorted_ok_inf_S in H1; eauto.
-Admitted.  
+Qed. 
+
 
 (*  
   remember (length ls) as n.
