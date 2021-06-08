@@ -262,6 +262,231 @@ Qed.
 Definition SymFun (f: nat -> nat -> bool) : Prop :=
   forall x y, f x y = true <-> f y x = false.
 
+
+(* notice the order follows f *)
+Fixpoint sorted (f: nat -> nat -> bool) (ls: list nat) : bool :=
+  match ls with
+  | nil => true
+  | x :: xs => 
+        match xs with
+        | nil => true
+        | (y :: _) => let b := sorted f xs 
+            in andb (f x y) b end end.          
+
+Definition Trans (f: nat -> nat -> bool) : Prop :=
+  forall (x0 x1 x2: nat), f x0 x1 -> f x1 x2 -> f x0 x2.
+
+Definition ASym (f: nat -> nat -> bool) : Prop :=
+  forall (x0 x1: nat), f x0 x1 -> f x1 x0 -> x0 = x1 \/ False.
+
+
+Lemma sorted_ok_inf (f: nat -> nat -> bool) (X: Trans f) 
+      (qs: list nat) (a x: nat) :
+  sorted f (a :: qs) -> f x a = true ->
+  forall y : nat, inList qs y = true -> f x y.  
+  revert a x.
+  induction qs.
+  simpl; intros; congruence.
+  simpl; intros.
+  eapply andb_true_iff in H.
+  destruct H.
+  unfold Trans in X.
+  
+  destruct (Nat.eq_dec a y).
+  subst.
+  assert (f a0 y) as k0.
+  auto.
+  eapply X; eauto.
+  
+  specialize (IHqs a x).
+  simpl in IHqs.
+  specialize (IHqs H2).
+  assert (f x a) as k0.
+  eapply X; eauto. 
+  eapply IHqs; eauto.
+Qed.
+
+
+Lemma sorted_ok_inf_S (f: nat -> nat -> bool) (X: Trans f)
+      (ls: list nat) (x0 x1: nat) :
+  sorted f ls -> (hd_error ls = Some x0) -> inList (tl ls) x1 -> f x0 x1.
+Proof.
+  revert x0 x1.
+  induction ls; simpl.
+  intros; congruence.
+  destruct ls.
+  simpl; intros.
+  intuition.
+  simpl; intros.
+  inversion H0; subst.
+  clear H0.
+  eapply andb_true_iff in H.
+  intuition.
+  destruct (Nat.eq_dec n x1).
+  subst; auto.
+  specialize (IHls n x1).
+  simpl in IHls.
+  
+  specialize (IHls H2 eq_refl H1).
+  unfold Trans in X.
+  assert (f x0 n) as k0.
+  auto.
+  exact (X x0 n x1 k0 IHls).
+Qed.  
+  
+
+Lemma sorted_ok_hd1 (f: nat -> nat -> bool) (X: Trans f) (Y: ASym f)
+      (ls: list nat) (x0 x1: nat) :
+  sorted f ls -> (hd_error ls = Some x0) -> inList ls x1 -> f x1 x0 -> x0 = x1.
+Proof.
+  intros.
+  assert (inList (tl ls) x1 -> f x0 x1) as k0.
+  eapply sorted_ok_inf_S with (ls:= ls); eauto.
+
+  revert H0.
+  destruct ls; simpl.
+  intros; congruence.
+  intros.
+  inversion H0; subst.
+  clear H0.
+  simpl in *.
+  destruct (Nat.eq_dec x0 x1).
+  subst; auto.
+  specialize (k0 H1).
+  unfold ASym in Y.
+
+  specialize (Y x0 x1 k0 H2).
+  destruct Y; auto.
+  intuition.
+Qed.  
+
+
+Lemma sorted_ok_hd2 (f: nat -> nat -> bool) (X: Trans f) (Y: ASym f)
+      (ls: list nat) (a x: nat) :
+  sorted f (a :: ls) -> inList (a :: ls) x = true -> f x a -> a = x.
+  intros.
+  eapply sorted_ok_hd1; eauto.
+Qed.  
+
+
+Lemma sorted_cons (f: nat -> nat -> bool)
+      (ls: list nat) (x: nat) : sorted f (x :: ls) -> sorted f ls.
+  revert x.
+  induction ls.
+  simpl; intros; auto.
+  simpl; intros.
+  eapply andb_true_iff in H.
+  intuition.
+Qed.
+
+
+Lemma sorted_part_lemma (f: nat -> nat -> bool) (X: Trans f)
+      (qs: list nat) (x: nat) :
+  sorted f qs ->
+  (forall y, inList qs y = true -> f x y) -> 
+  qs = filter (fun y : nat => eqb (f x y) true) qs
+  /\ filter (fun y : nat => eqb (f x y) false) qs = nil.
+  revert x.
+  induction qs.
+  simpl; auto.
+
+  intros.
+  simpl.
+  
+  remember (f x a) as k0.
+  
+  assert (sorted f qs) as k1.
+  eapply sorted_cons; eauto.
+
+  destruct k0.
+  simpl.
+
+  assert (forall y : nat, inList qs y = true -> f x y) as k2.
+  eapply sorted_ok_inf; eauto.
+   
+  specialize (IHqs x k1 k2).
+  destruct IHqs as [H1 H2].
+  
+  split.
+  setoid_rewrite H1 at 1; auto.
+  auto.
+  
+  specialize (H0 a).
+  simpl in H0.
+  destruct (Nat.eq_dec a a); try congruence.
+  specialize (H0 eq_refl).
+  congruence.
+Qed.
+
+
+Lemma sorted_part_lemma_1 (f: nat -> nat -> bool) (X: Trans f)
+      (qs: list nat) (x: nat) :
+  sorted f qs ->
+  (forall y, inList qs y = true -> f x y) -> 
+  qs = filter (fun y : nat => eqb (f x y) true) qs.
+  intros.
+  eapply sorted_part_lemma in H0; eauto; intuition.
+Qed.  
+
+
+Lemma sorted_part_lemma_2 (f: nat -> nat -> bool) (X: Trans f)
+      (qs: list nat) (x: nat) :
+  sorted f qs ->
+  (forall y, inList qs y = true -> f x y) -> 
+  filter (fun y : nat => eqb (f x y) false) qs = nil.
+  intros.
+  eapply sorted_part_lemma in H0; eauto; intuition.
+Qed.  
+
+
+Lemma sorted_ok_part (f: nat -> nat -> bool) (X: Trans f) (Y: ASym f)
+      (qs: list nat) (x: nat) :
+  (*  qsort f (x :: ls) = (ls1 ++ x :: ls2) -> *)
+  sorted f qs ->
+(*  inList qs x -> *)
+  qs = filter (fun y : nat => eqb (f x y) false) qs ++
+       filter (fun y : nat => eqb (f x y) true) qs.
+
+  revert x.
+  induction qs.
+  simpl; auto.
+
+  intros.
+
+  assert (forall x, (inList (a :: qs) x = true) ->
+                    f x a -> a = x) as k2.
+  intros; eapply sorted_ok_hd2; eauto.
+  
+  simpl.
+  remember (f x a) as k0.
+  
+  assert (sorted f qs) as k1.
+  eapply sorted_cons; eauto.
+
+  destruct k0.
+  simpl.
+
+  specialize (IHqs x k1).
+
+  assert (forall y, inList qs y = true -> f x y) as k3.
+  intros; eapply sorted_ok_inf; eauto.
+  
+  eapply sorted_part_lemma_1 in k3; eauto.
+  assert (filter (fun y : nat => eqb (f x y) false) qs = nil) as k4.
+  eapply sorted_part_lemma_2; eauto.
+  eapply sorted_ok_inf; eauto.
+  
+  rewrite k4.
+  simpl.
+  setoid_rewrite k3 at 1.
+  auto.
+  
+  specialize (IHqs x k1).
+
+  setoid_rewrite IHqs at 1; auto.  
+Qed.
+
+
 (* wrong? no, ok *)
 Lemma qsort_ok (f: nat -> nat -> bool) (X: SymFun f)
         (ls: list nat) (x0 x1: nat) :
@@ -314,260 +539,6 @@ Lemma qsort_ok (f: nat -> nat -> bool) (X: SymFun f)
   admit.
   specialize (IHn k2 H0); auto.
 Admitted.  
-
-
-(* notice the order follows f *)
-Fixpoint sorted (f: nat -> nat -> bool) (ls: list nat) : bool :=
-  match ls with
-  | nil => true
-  | x :: xs => 
-        match xs with
-        | nil => true
-        | (y :: _) => let b := sorted f xs 
-            in andb (f x y) b end end.          
-
-Definition Trans (f: nat -> nat -> bool) : Prop :=
-  forall (x0 x1 x2: nat), f x0 x1 -> f x1 x2 -> f x0 x2.
-
-Definition ASym (f: nat -> nat -> bool) : Prop :=
-  forall (x0 x1: nat), f x0 x1 -> f x1 x0 -> x0 = x1 \/ False.
-
-
-Lemma qsort_ok_0 (f: nat -> nat -> bool) (X: Trans f)
-      (ls: list nat) (x0 x1: nat) :
-  sorted f ls -> (hd_error ls = Some x0) -> inList (tl ls) x1 -> f x0 x1.
-Proof.
-  revert x0 x1.
-  induction ls; simpl.
-  intros; congruence.
-  destruct ls.
-  simpl; intros.
-  intuition.
-  simpl; intros.
-  inversion H0; subst.
-  clear H0.
-  eapply andb_true_iff in H.
-  intuition.
-  destruct (Nat.eq_dec n x1).
-  subst; auto.
-  specialize (IHls n x1).
-  simpl in IHls.
-  
-  specialize (IHls H2 eq_refl H1).
-  unfold Trans in X.
-  assert (f x0 n) as k0.
-  auto.
-  exact (X x0 n x1 k0 IHls).
-Qed.  
-  
-
-Lemma qsort_ok_1 (f: nat -> nat -> bool) (X: Trans f) (Y: ASym f)
-      (ls: list nat) (x0 x1: nat) :
-  sorted f ls -> (hd_error ls = Some x0) -> inList ls x1 -> f x1 x0 -> x0 = x1.
-Proof.
-  intros.
-  assert (inList (tl ls) x1 -> f x0 x1) as k0.
-  eapply qsort_ok_0 with (ls:= ls); eauto.
-
-  revert H0.
-  destruct ls; simpl.
-  intros; congruence.
-  intros.
-  inversion H0; subst.
-  clear H0.
-  simpl in *.
-  destruct (Nat.eq_dec x0 x1).
-  subst; auto.
-  specialize (k0 H1).
-  unfold ASym in Y.
-
-  specialize (Y x0 x1 k0 H2).
-  destruct Y; auto.
-  intuition.
-Qed.  
-
-Lemma sorted_cons (f: nat -> nat -> bool)
-      (ls: list nat) (x: nat) : sorted f (x :: ls) -> sorted f ls.
-  revert x.
-  induction ls.
-  simpl; intros; auto.
-  simpl; intros.
-  eapply andb_true_iff in H.
-  intuition.
-Qed.
-
-Lemma sorted_inf (f: nat -> nat -> bool) (X: Trans f) 
-      (qs: list nat) (a x: nat) :
-  sorted f (a :: qs) -> f x a = true ->
-  forall y : nat, inList qs y = true -> f x y.
-  revert a x.
-  induction qs.
-  simpl; intros; congruence.
-  simpl; intros.
-  eapply andb_true_iff in H.
-  destruct H.
-  unfold Trans in X.
-  
-  destruct (Nat.eq_dec a y).
-  subst.
-  assert (f a0 y) as k0.
-  auto.
-  eapply X; eauto.
-  
-  specialize (IHqs a x).
-  simpl in IHqs.
-  specialize (IHqs H2).
-  assert (f x a) as k0.
-  eapply X; eauto. 
-  eapply IHqs; eauto.
-Qed.
-
-(*
-Lemma qsort_aux_lemma (f: nat -> nat -> bool) (X: Trans f)
-      (qs: list nat) (x: nat) :
-  (*  qsort f (x :: ls) = (ls1 ++ x :: ls2) -> *)
-  sorted f qs ->
-  (forall y, inList qs y = true -> f x y) -> 
-(*  inList qs x -> *)
-  qs = filter (fun y : nat => eqb (f x y) true) qs.
-  revert x.
-  induction qs.
-  simpl; auto.
-
-  intros.
-  simpl.
-  
-  remember (f x a) as k0.
-  
-  assert (sorted f qs) as k1.
-  eapply sorted_cons; eauto.
-
-  destruct k0.
-  simpl.
-
-  specialize (IHqs x k1).
-  setoid_rewrite IHqs at 1; auto.
-  eapply sorted_inf; eauto.
-
-  specialize (H0 a).
-  simpl in H0.
-  destruct (Nat.eq_dec a a); try congruence.
-  specialize (H0 eq_refl).
-  congruence.
-Qed.
-*)  
-
-Lemma sorted_part_lemma (f: nat -> nat -> bool) (X: Trans f)
-      (qs: list nat) (x: nat) :
-  sorted f qs ->
-  (forall y, inList qs y = true -> f x y) -> 
-  qs = filter (fun y : nat => eqb (f x y) true) qs
-  /\ filter (fun y : nat => eqb (f x y) false) qs = nil.
-  revert x.
-  induction qs.
-  simpl; auto.
-
-  intros.
-  simpl.
-  
-  remember (f x a) as k0.
-  
-  assert (sorted f qs) as k1.
-  eapply sorted_cons; eauto.
-
-  destruct k0.
-  simpl.
-
-  assert (forall y : nat, inList qs y = true -> f x y) as k2.
-  eapply sorted_inf; eauto.
-   
-  specialize (IHqs x k1 k2).
-  destruct IHqs as [H1 H2].
-  
-  split.
-  setoid_rewrite H1 at 1; auto.
-  auto.
-  
-  specialize (H0 a).
-  simpl in H0.
-  destruct (Nat.eq_dec a a); try congruence.
-  specialize (H0 eq_refl).
-  congruence.
-Qed.
-  
-Lemma sorted_part_lemma_1 (f: nat -> nat -> bool) (X: Trans f)
-      (qs: list nat) (x: nat) :
-  sorted f qs ->
-  (forall y, inList qs y = true -> f x y) -> 
-  qs = filter (fun y : nat => eqb (f x y) true) qs.
-  intros.
-  eapply sorted_part_lemma in H0; eauto; intuition.
-Qed.  
-
-Lemma sorted_part_lemma_2 (f: nat -> nat -> bool) (X: Trans f)
-      (qs: list nat) (x: nat) :
-  sorted f qs ->
-  (forall y, inList qs y = true -> f x y) -> 
-  filter (fun y : nat => eqb (f x y) false) qs = nil.
-  intros.
-  eapply sorted_part_lemma in H0; eauto; intuition.
-Qed.  
-
-
-Lemma sorted_ok_2 (f: nat -> nat -> bool) (X: Trans f) (Y: ASym f)
-      (ls: list nat) (a x: nat) :
-  sorted f (a :: ls) -> inList (a :: ls) x = true -> f x a -> a = x.
-  intros.
-  eapply qsort_ok_1; eauto.
-Qed.  
-
-Lemma sorted_part_ok (f: nat -> nat -> bool) (X: Trans f) (Y: ASym f)
-      (qs: list nat) (x: nat) :
-  (*  qsort f (x :: ls) = (ls1 ++ x :: ls2) -> *)
-  sorted f qs ->
-(*  inList qs x -> *)
-  qs = filter (fun y : nat => eqb (f x y) false) qs ++
-       filter (fun y : nat => eqb (f x y) true) qs.
-
-  revert x.
-  induction qs.
-  simpl; auto.
-
-  intros.
-
-  assert (forall x, (inList (a :: qs) x = true) ->
-                    f x a -> a = x) as k2.
-  intros; eapply sorted_ok_2; eauto.
-  
-  simpl.
-  remember (f x a) as k0.
-  
-  assert (sorted f qs) as k1.
-  eapply sorted_cons; eauto.
-
-  destruct k0.
-  simpl.
-
-  specialize (IHqs x k1).
-
-  assert (forall y, inList qs y = true -> f x y) as k3.
-  intros; eapply sorted_inf; eauto.
-  
-  eapply sorted_part_lemma_1 in k3; eauto.
-  assert (filter (fun y : nat => eqb (f x y) false) qs = nil) as k4.
-  eapply sorted_part_lemma_2; eauto.
-  eapply sorted_inf; eauto.
-  
-  rewrite k4.
-  simpl.
-  setoid_rewrite k3 at 1.
-  auto.
-  
-  specialize (IHqs x k1).
-
-  setoid_rewrite IHqs at 1; auto.  
-Qed.
-
 
 
 
