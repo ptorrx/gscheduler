@@ -256,7 +256,7 @@ Lemma hd_error_inList (ls: list nat) (x: nat) :
 Qed.  
 
 Definition SymFun (f: nat -> nat -> bool) : Prop :=
-  forall x y, f x y = true <-> f y x = false.
+  forall x y, f x y = false -> f y x = true \/ Nat.eqb y x.
 
 
 (* notice the order follows f *)
@@ -360,13 +360,13 @@ Proof.
   subst; auto.
 Qed.  
   
-(*
+
 Lemma sorted_ok_hd1 (f: nat -> nat -> bool) (X: Trans f) (Y: ASym f)
       (ls: list nat) (x0 x1: nat) :
   sorted f ls -> (hd_error ls = Some x0) -> inList ls x1 -> f x1 x0 -> x0 = x1.
 Proof.
   intros.
-  assert (inList (tl ls) x1 -> f x0 x1) as k0.
+  assert (inList ls x1 -> f x0 x1 \/ x0 = x1) as k0.
   eapply sorted_ok_inf_S with (ls:= ls); eauto.
 
   revert H0.
@@ -381,7 +381,9 @@ Proof.
   specialize (k0 H1).
   unfold ASym in Y.
 
-  specialize (Y x0 x1 k0 H2).
+  destruct k0; auto.
+
+  specialize (Y x0 x1 H0 H2).
   destruct Y; auto.
   intuition.
 Qed.  
@@ -393,7 +395,7 @@ Lemma sorted_ok_hd2 (f: nat -> nat -> bool) (X: Trans f) (Y: ASym f)
   intros.
   eapply sorted_ok_hd1; eauto.
 Qed.  
-*)
+
 
 Lemma sorted_cons (f: nat -> nat -> bool)
       (ls: list nat) (x: nat) : sorted f (x :: ls) -> sorted f ls.
@@ -479,8 +481,7 @@ Lemma sorted_ok_part (f: nat -> nat -> bool) (X: Trans f) (Y: ASym f)
 
   assert (forall x, (inList (a :: qs) x = true) ->
                     f x a -> a = x) as k2.
-  admit.
-(*  intros; eapply sorted_ok_hd2; eauto. *)
+  intros; eapply sorted_ok_hd2; eauto. 
   
   simpl.
   remember (f x a) as k0.
@@ -509,7 +510,7 @@ Lemma sorted_ok_part (f: nat -> nat -> bool) (X: Trans f) (Y: ASym f)
   specialize (IHqs x k1).
 
   setoid_rewrite IHqs at 1; auto.  
-Admitted.
+Qed.
 
 
 Lemma strong_induction (P: nat -> Type) :
@@ -710,10 +711,11 @@ Qed.
   destruct ls.
   simpl; auto.
 *)  
-
+(*
 Require Import EquivDec.
+*)
 
-Lemma sorted_prefix_ext (f: nat -> nat -> bool)
+Lemma sorted_prefix_ext_1 (f: nat -> nat -> bool) (Z: SymFun f)
       (ls1 ls2: list nat) (a a0: nat) :
   eqb (f a a0) false ->
   sorted f (a :: ls2) ->
@@ -721,26 +723,107 @@ Lemma sorted_prefix_ext (f: nat -> nat -> bool)
 Proof.
   intros.
   simpl.
+  unfold SymFun in Z.
+  eapply andb_true_iff.
+  split.
+  eapply orb_true_iff.
+  eapply eqb_prop in H.
   
+  eapply Z; eauto.
+
+  simpl in H0.
+  auto.
+Qed.  
 
 
-Lemma sorted_prefix_ext (f: nat -> nat -> bool)
+Lemma sorted_prefix_ext (f: nat -> nat -> bool) (Z: SymFun f)
       (ls1 ls2 ls3: list nat) (a: nat) :
   ls1 = filter (fun y : nat => eqb (f a y) false) ls3 ->
   sorted f (a :: ls2) ->
   sorted f ls1 -> sorted f (ls1 ++ a :: ls2).
 Proof.
- 
-
-
   revert a ls2 ls1.
   induction ls3.
   simpl; intros; subst; simpl; auto.
+
+  intros.
+  generalize H; intro H2.
+  eapply filter_ok1 with (x:=a) in H2.
+  
+  simpl in H.
+  remember (f a0 a) as z0.
+  destruct z0.
+  simpl in H.
+  eapply IHls3; eauto.
+
+  simpl in H.
+  destruct ls1.
+  congruence.
+  inversion H; subst.
+  clear H.
+
+  revert IHls3.
+  revert H1.
+  remember (filter (fun y : nat => eqb (f a0 y) false) ls3) as qs.
+  intros.
+
+  assert ((a :: qs) ++ a0 :: ls2 = a :: qs ++ a0 :: ls2) as k1.
+  simpl; auto.
+  rewrite k1.
+
+  destruct qs.
+  assert (a :: [] ++ a0 :: ls2 = a :: a0 :: ls2) as k2.
+  simpl; auto.
+  rewrite k2.
+  
+  eapply sorted_prefix_ext_1; eauto.
+  destruct (f a0 a); auto.
+
+  assert (a :: (n :: qs) ++ a0 :: ls2 =
+          a :: n :: (qs ++ a0 :: ls2)) as k2.
+  simpl; auto.
+  rewrite k2.
+  specialize (IHls3 a0 ls2 (n :: qs) Heqqs H0).
+  assert (sorted f (n :: qs)) as k3.
+  eapply sorted_cons; eauto.
+  specialize (IHls3 k3).
+
+  assert ((n :: qs) ++ a0 :: ls2 = n :: (qs ++ a0 :: ls2)) as k5.
+  simpl; auto.
+  rewrite k5 in IHls3.
+  
+  eapply sorted_prefix_ext_1; eauto.
+  simpl in H1.
+
+  eapply andb_true_iff in H1.
+  destruct H1.
+  eapply orb_true_iff in H.
+
+  admit.
+
+  rewrite H2.
+  simpl.
+  eapply filter_ok1 with (x:=a) in H.
+  
+  destruct (f a0 a); simpl.
+  admit.
+
+  destruct (Nat.eq_dec a a); auto.
+
+  
+ 
+
+
+
+
+
+
   
   intros.
   generalize H; intro H2.
   eapply filter_ok1 with (x:=a) in H2.
   
+  eapply sorted_prefix_ext_1; eauto.
   
  
   
