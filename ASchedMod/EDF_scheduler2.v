@@ -506,6 +506,96 @@ Lemma strong_induction (P: nat -> Type) :
   eapply k0; eauto.
   omega.
 Qed.  
+
+
+Lemma filter_sorting (f: nat -> nat -> bool) (X: Trans f) (Y: ASym f)
+      (qs: list nat) (a: nat) :
+  sorted f qs -> sorted f (filter (fun y : nat => eqb (f a y) false) qs ++
+     a :: filter (fun y : nat => eqb (f a y) true) qs).
+Proof.
+  intros.
+  assert (qs = (filter (fun y : nat => eqb (f a y) false) qs ++
+                       filter (fun y : nat => eqb (f a y) true) qs)) as k0.
+  eapply sorted_ok_part; eauto.
+Admitted.
+ 
+Lemma filter_sorted (f: nat -> nat -> bool) (qs ls: list nat) (x: nat) :
+  qs = filter (f x) ls ->
+  sorted f ls -> sorted f qs.
+  induction qs.
+  intros; auto.
+
+  simpl.
+  intros.
+  destruct qs; auto.
+  simpl. 
+Admitted.  
+
+
+(*  
+  induction ls.
+  simpl; intros; auto.
+
+  intro.
+  simpl in H.
+  destruct ls.
+  simpl; destruct (f x a); simpl; auto.
+  
+  eapply andb_true_iff in H.
+  destruct H as [H1 H2].
+  specialize (IHls H2).
+  revert IHls.
+  simpl.
+
+  generalize (filter (f x) ls).
+  intro qs.
+  induction qs.
+  destruct (f x n).
+  simpl.
+  destruct (f x a).
+  simpl; intuition.
+  simpl; intuition.
+  destruct (f x a).
+  simpl; intuition.
+  auto.
+
+  revert IHqs.
+  destruct (f x n).
+  simpl.
+  destruct qs.
+  destruct (f x a).
+  simpl; intuition.
+  simpl; intuition.
+  destruct (f x a).
+  simpl; intuition.
+  simpl; intuition.
+
+  destruct (f x a).
+  simpl.
+  destruct qs.
+  simpl; intuition.
+  
+  destruct (f x a).
+  destruct (f x n).
+  simpl.
+  destruct (filter (f x) ls).
+  intuition.
+
+  simpl.
+  destruct l.
+  intuition.
+  simpl.
+  destruct l.
+  intuition.
+    
+  simpl; intros.
+
+  destruct (f x a).
+  simpl.
+  destruct ls.
+  simpl; auto.
+*)  
+    
   
 
 Lemma qsort_sorted_ok (f: nat -> nat -> bool) (ls: list nat) :
