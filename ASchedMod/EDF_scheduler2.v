@@ -386,7 +386,44 @@ Proof.
   intuition.
 Qed.  
 
-Lemma qsort_aux_lemma (f: nat -> nat -> bool)
+Lemma sorted_cons (f: nat -> nat -> bool)
+      (ls: list nat) (x: nat) : sorted f (x :: ls) -> sorted f ls.
+  revert x.
+  induction ls.
+  simpl; intros; auto.
+  simpl; intros.
+  eapply andb_true_iff in H.
+  intuition.
+Qed.
+
+Lemma sorted_inf (f: nat -> nat -> bool) (X: Trans f) 
+      (qs: list nat) (a x: nat) :
+  sorted f (a :: qs) -> f x a = true ->
+  forall y : nat, inList qs y = true -> f x y.
+  revert a x.
+  induction qs.
+  simpl; intros; congruence.
+  simpl; intros.
+  eapply andb_true_iff in H.
+  destruct H.
+  unfold Trans in X.
+  
+  destruct (Nat.eq_dec a y).
+  subst.
+  assert (f a0 y) as k0.
+  auto.
+  eapply X; eauto.
+  
+  specialize (IHqs a x).
+  simpl in IHqs.
+  specialize (IHqs H2).
+  assert (f x a) as k0.
+  eapply X; eauto. 
+  eapply IHqs; eauto.
+Qed.
+
+
+Lemma qsort_aux_lemma (f: nat -> nat -> bool) (X: Trans f)
       (qs: list nat) (x: nat) :
   (*  qsort f (x :: ls) = (ls1 ++ x :: ls2) -> *)
   sorted f qs ->
@@ -403,21 +440,21 @@ Lemma qsort_aux_lemma (f: nat -> nat -> bool)
   remember (f x a) as k0.
   
   assert (sorted f qs) as k1.
-  admit.
+  eapply sorted_cons; eauto.
 
   destruct k0.
   simpl.
 
   specialize (IHqs x k1).
   setoid_rewrite IHqs at 1; auto.
-  admit.  
+  eapply sorted_inf; eauto.
 
   specialize (H0 a).
   simpl in H0.
   destruct (Nat.eq_dec a a); try congruence.
   specialize (H0 eq_refl).
   congruence.
-Admitted.
+Qed.
   
 
 Lemma qsort_aux_lemma'' (f: nat -> nat -> bool)
@@ -442,7 +479,7 @@ Lemma qsort_aux_lemma'' (f: nat -> nat -> bool)
   remember (f x a) as k0.
   
   assert (sorted f qs) as k1.
-  admit.
+  eapply sorted_cons; eauto.
 
   destruct k0.
   simpl.
