@@ -736,12 +736,55 @@ Proof.
 Qed.  
 
 
+
+Definition last_error (ls: list nat) : option nat :=
+  match ls with
+  | nil => None
+  | _ => Some (last ls 0) end.           
+
+
 Lemma sorted_prefix_ext (f: nat -> nat -> bool) (Z: SymFun f)
       (ls1 ls2 ls3: list nat) (a: nat) :
   ls1 = filter (fun y : nat => eqb (f a y) false) ls3 ->
   sorted f (a :: ls2) ->
   sorted f ls1 -> sorted f (ls1 ++ a :: ls2).
 Proof.
+  revert a ls2 ls3.
+  induction ls1.
+  simpl; intros; subst; simpl; auto.
+
+  intros.
+  generalize H; intro H2.
+ 
+  remember (last_error (a :: ls1)) as pn.
+  destruct pn.
+  
+  eapply filter_ok1 with (x:=n) in H2.
+  simpl in Heqpn.
+  destruct ls1.
+  inversion Heqpn; subst.
+  simpl.
+  clear Heqpn.
+  eapply andb_true_iff; eauto.
+  split.
+  eapply orb_true_iff; auto.
+  unfold SymFun in Z.
+  eapply Z.
+  destruct (f a0 a); try congruence. 
+  intuition.
+    
+  simpl in H0; auto.
+  admit.
+
+  admit.
+
+  simpl in Heqpn.
+  destruct ls1; congruence.
+Admitted.   
+
+
+(*
+
   revert a ls2 ls1.
   induction ls3.
   simpl; intros; subst; simpl; auto.
@@ -811,12 +854,6 @@ Proof.
   destruct (Nat.eq_dec a a); auto.
 
   
- 
-
-
-
-
-
 
   
   intros.
@@ -829,7 +866,6 @@ Proof.
   
   eapply eqb_false_iff in H2.
   intuition.
-  
   
   
 
@@ -883,9 +919,10 @@ Proof.
   intros.
   
   
-
+*)
 
 Lemma qsort_sorted_ok (f: nat -> nat -> bool) (X: Trans f) (Y: ASym f)
+       (Z: SymFun f)
       (ls: list nat) :
   sorted f (qsort f ls).
 Proof.
@@ -905,6 +942,20 @@ Proof.
   eapply sorted_split_1 in H1; eauto.
   eapply sorted_split_2 in H2; eauto.
 
+  eapply sorted_prefix_ext; eauto.
+  simpl.
+
+  remember (filter (fun y : nat => eqb (f a y) true) qs) as vs.
+  destruct vs; auto.
+
+  eapply filter_ok1 with (x:= n) in Heqvs.
+  admit.
+
+  simpl.
+  destruct (Nat.eq_dec n n); auto.
+Admitted.  
+  
+(*
   assert (sorted f (a :: filter (fun y : nat => eqb (f a y) true) qs)) as k1.
   simpl.
   
@@ -977,7 +1028,7 @@ Proof.
   destruct (f n0 n2).
   simpl.
 Admitted.
-
+*)
 (*
   induction n.
   intros.
@@ -993,7 +1044,8 @@ Admitted.
 
 
 (* wrong? no, ok *)
-Lemma qsort_ok (f: nat -> nat -> bool) (* X: SymFun f *) (Y: Trans f)
+Lemma qsort_ok (f: nat -> nat -> bool) (X: ASym f)
+      (Z: SymFun f) (Y: Trans f)
         (ls: list nat) (x0 x1: nat) :
   hd_error (qsort f ls) = Some x0 -> inList ls x1 -> f x0 x1 \/ x0 = x1.
 Proof.
@@ -1014,6 +1066,8 @@ Proof.
   destruct (Nat.eq_dec x0 x1).
   subst; auto.
   eapply sorted_ok_inf_S in H1; eauto.
+  simpl.
+  destruct (Nat.eq_dec x0 x1); auto.
 Qed. 
 
 
