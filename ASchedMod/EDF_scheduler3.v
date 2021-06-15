@@ -597,9 +597,9 @@ Proof.
   eapply orb_true_iff.
   right.
   subst.
-  admit.
+  eapply beq_nat_true_iff; auto.
   auto.
-Admitted.
+Qed.
 
 
 Fixpoint delete (ls: list nat) (a: nat) : list nat :=
@@ -795,7 +795,8 @@ Proof.
   destruct ls1.
 
   assert ([a0] ++ a :: ls2 = a0 :: a :: ls2) as k1.
-  admit.
+    simpl; auto.
+  
   rewrite k1.
   eapply sorted_cons_rev_P; eauto.
   inversion H0; subst; auto.
@@ -813,11 +814,11 @@ Proof.
   simpl in H1.
 
   assert (a0 = n0) as k1.
-  admit.
+  eapply beq_nat_true_iff in H1; auto.
   
   inversion k1; subst.
   eapply sorted_cons_rev_F; eauto.
-Admitted.  
+Qed.  
 
 
 Lemma sorted_prefix_ext (f: nat -> nat -> bool) (Z: SymFun f)
