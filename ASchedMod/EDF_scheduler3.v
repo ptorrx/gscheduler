@@ -581,6 +581,26 @@ Proof.
   auto.
 Qed.  
 
+Lemma sorted_cons_rev_F (f: nat -> nat -> bool) (Z: SymFun f)
+      (ls: list nat) (a x: nat) :
+  sorted f (x :: ls) -> eqb (f a x) true \/ a = x ->
+  sorted f (a :: x :: ls).
+Proof.
+  intros.
+  destruct H0.
+  eapply sorted_cons_rev; eauto.
+  eapply eqb_prop in H0; auto.
+  simpl.
+  simpl in H.
+  eapply andb_true_iff.
+  split.
+  eapply orb_true_iff.
+  right.
+  subst.
+  admit.
+  auto.
+Admitted.
+
 
 Fixpoint delete (ls: list nat) (a: nat) : list nat :=
   match ls with
@@ -796,14 +816,9 @@ Proof.
   admit.
   
   inversion k1; subst.
-  eapply sorted_cons_rev; eauto.
-
+  eapply sorted_cons_rev_F; eauto.
 Admitted.  
 
-(*
-  eapply eq_dec_prop in H1.
-  Admitted.
-*)
 
 Lemma sorted_prefix_ext (f: nat -> nat -> bool) (Z: SymFun f)
       (ls1 ls2 ls3: list nat) (a: nat) :
