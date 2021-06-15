@@ -743,16 +743,6 @@ Definition last_error (ls: list nat) : option nat :=
   | _ => Some (last ls 0) end.           
 
 
-Lemma sorted_prefix_ext_1 (f: nat -> nat -> bool) (Z: SymFun f)
-      (ls1 ls2: list nat) (a n: nat) :
-  eqb (f a n) false ->
-  Some n = Some (last ls1 0) -> 
-  sorted f ls1 ->
-  sorted f (a :: ls2) ->
-  sorted f (ls1 ++ a :: ls2).
-Proof.
-  Admitted.
-
 Lemma last_in_list (ls: list nat) (n: nat) :
   Some n = last_error ls -> inList ls n.
   unfold last_error.
@@ -767,6 +757,53 @@ Lemma last_in_list (ls: list nat) (n: nat) :
   intuition.
 Qed.  
   
+
+Lemma sorted_prefix_ext_1 (f: nat -> nat -> bool) (Z: SymFun f)
+      (ls1 ls2: list nat) (a n: nat) :
+  eqb (f a n) false ->
+  Some n = last_error ls1 -> 
+  sorted f ls1 ->
+  sorted f (a :: ls2) ->
+  sorted f (ls1 ++ a :: ls2).
+Proof.
+  revert n.
+  induction ls1.
+  intros.
+  simpl in H0; congruence.
+  intros.
+  simpl in H0.
+  destruct ls1.
+
+  assert ([a0] ++ a :: ls2 = a0 :: a :: ls2) as k1.
+  admit.
+  rewrite k1.
+  eapply sorted_cons_rev_P; eauto.
+  inversion H0; subst; auto.
+
+  simpl in H1.
+  eapply andb_true_iff in H1.
+  destruct H1 as [K1 K2].
+  
+  specialize (IHls1 n H H0 K2 H2).
+  
+  eapply orb_true_iff in K1.
+  destruct K1.
+  eapply sorted_cons_rev; eauto.
+
+  simpl in H1.
+
+  assert (a0 = n0) as k1.
+  admit.
+  
+  inversion k1; subst.
+  eapply sorted_cons_rev; eauto.
+
+Admitted.  
+
+(*
+  eapply eq_dec_prop in H1.
+  Admitted.
+*)
 
 Lemma sorted_prefix_ext (f: nat -> nat -> bool) (Z: SymFun f)
       (ls1 ls2 ls3: list nat) (a: nat) :
