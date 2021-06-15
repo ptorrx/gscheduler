@@ -755,8 +755,18 @@ Proof.
 
 Lemma last_in_list (ls: list nat) (n: nat) :
   Some n = last_error ls -> inList ls n.
-Admitted.
-
+  unfold last_error.
+  revert n.
+  induction ls.
+  intros; congruence.
+  simpl.
+  intros.
+  destruct (Nat.eq_dec a n); auto.
+  destruct ls.
+  inversion H; subst; congruence.
+  intuition.
+Qed.  
+  
 
 Lemma sorted_prefix_ext (f: nat -> nat -> bool) (Z: SymFun f)
       (ls1 ls2 ls3: list nat) (a: nat) :
