@@ -561,7 +561,27 @@ Lemma sorted_cons_rev (f : nat -> nat -> bool)
   intuition.
   intuition.
 Qed.
+
+Lemma sorted_cons_rev_P (f: nat -> nat -> bool) (Z: SymFun f)
+      (ls: list nat) (a x: nat) :
+  sorted f (x :: ls) -> eqb (f x a) false ->
+  sorted f (a :: x :: ls).
+Proof.
+  intros.
+  simpl.
+  unfold SymFun in Z.
+  eapply andb_true_iff.
+  split.
+  eapply orb_true_iff.
+  eapply eqb_prop in H0.
   
+  eapply Z; eauto.
+
+  simpl in H.
+  auto.
+Qed.  
+
+
 Fixpoint delete (ls: list nat) (a: nat) : list nat :=
   match ls with
   | nil => nil
@@ -715,32 +735,27 @@ Qed.
 Require Import EquivDec.
 *)
 
-Lemma sorted_prefix_ext_1 (f: nat -> nat -> bool) (Z: SymFun f)
-      (ls1 ls2: list nat) (a a0: nat) :
-  eqb (f a a0) false ->
-  sorted f (a :: ls2) ->
-  sorted f ls1 -> sorted f (a0 :: a :: ls2).
-Proof.
-  intros.
-  simpl.
-  unfold SymFun in Z.
-  eapply andb_true_iff.
-  split.
-  eapply orb_true_iff.
-  eapply eqb_prop in H.
-  
-  eapply Z; eauto.
-
-  simpl in H0.
-  auto.
-Qed.  
-
 
 
 Definition last_error (ls: list nat) : option nat :=
   match ls with
   | nil => None
   | _ => Some (last ls 0) end.           
+
+
+Lemma sorted_prefix_ext_1 (f: nat -> nat -> bool) (Z: SymFun f)
+      (ls1 ls2: list nat) (a n: nat) :
+  eqb (f a n) false ->
+  Some n = Some (last ls1 0) -> 
+  sorted f ls1 ->
+  sorted f (a :: ls2) ->
+  sorted f (ls1 ++ a :: ls2).
+Proof.
+  Admitted.
+
+Lemma last_in_list (ls: list nat) (n: nat) :
+  Some n = last_error ls -> inList ls n.
+Admitted.
 
 
 Lemma sorted_prefix_ext (f: nat -> nat -> bool) (Z: SymFun f)
@@ -774,17 +789,16 @@ Proof.
   intuition.
     
   simpl in H0; auto.
-  admit.
+  eapply sorted_prefix_ext_1; eauto.
 
-  admit.
-
+  eapply last_in_list; eauto.
+  
   simpl in Heqpn.
   destruct ls1; congruence.
-Admitted.   
+Qed.
 
-
+  
 (*
-
   revert a ls2 ls1.
   induction ls3.
   simpl; intros; subst; simpl; auto.
@@ -851,11 +865,7 @@ Admitted.
   destruct (f a0 a); simpl.
   admit.
 
-  destruct (Nat.eq_dec a a); auto.
-
-  
-
-  
+  destruct (Nat.eq_dec a a); auto.  
   intros.
   generalize H; intro H2.
   eapply filter_ok1 with (x:=a) in H2.
@@ -866,9 +876,7 @@ Admitted.
   
   eapply eqb_false_iff in H2.
   intuition.
-  
-  
-
+ 
   destruct ls1.
   simpl.
   simpl in H0; auto.
@@ -907,18 +915,14 @@ Admitted.
   simpl.
   
   eapply IHls3.
-  
-  
-  
+    
   simpl in IHls3.
   revert IHls3.
   revert H.
   generalize (filter (fun y : nat => eqb (f a0 y) false) ls3) as vs.
 
   simpl.
-  intros.
-  
-  
+  intros.  
 *)
 
 Lemma qsort_sorted_ok (f: nat -> nat -> bool) (X: Trans f) (Y: ASym f)
@@ -949,11 +953,14 @@ Proof.
   destruct vs; auto.
 
   eapply filter_ok1 with (x:= n) in Heqvs.
-  admit.
-
+  eapply andb_true_iff; eauto.
+  split; eauto.
+  eapply orb_true_iff.
+  left. 
+  eapply eqb_prop in Heqvs; auto.
   simpl.
   destruct (Nat.eq_dec n n); auto.
-Admitted.  
+Qed.  
   
 (*
   assert (sorted f (a :: filter (fun y : nat => eqb (f a y) true) qs)) as k1.
@@ -967,13 +974,6 @@ Admitted.
   eapply eqb_prop in Heqvs; auto.
   simpl.
   destruct (Nat.eq_dec n n); auto.
-
-
-
-
-
-
-  
   
   remember (filter (fun y : nat => eqb (f a y) false) qs) as ws.
   revert H.
@@ -987,12 +987,7 @@ Admitted.
 
   intros.
   simpl.
-  
-  
-  
-
-
-  
+   
   remember (length ls) as n.
   revert Heqn.
   revert ls.
