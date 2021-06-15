@@ -765,7 +765,7 @@ Qed.
 (*** QSorting lemmas ************************************************)
 
 (* QSORT spec 1 *)
-Lemma qsort_mset_presv (f: nat -> nat -> bool) (ls: list nat) (x: nat) :
+Lemma qsort_set_presv (f: nat -> nat -> bool) (ls: list nat) (x: nat) :
   inList (qsort f ls) x = inList ls x.        
   induction ls.
   simpl; auto.
@@ -842,7 +842,7 @@ Proof.
   assert (sorted f (qsort f ls)).
   eapply qsort_sorted_ok; eauto.
   assert (inList (qsort f ls) x1).
-  rewrite qsort_mset_presv; auto.
+  rewrite qsort_set_presv; auto.
   revert H H1 H2.
   generalize (qsort f ls); intro qs; intros.
 
@@ -859,6 +859,17 @@ Proof.
   destruct (Nat.eq_dec x0 x1); auto.
 Qed. 
 
+
+(* QSORT spec 3 *)
+Lemma qsort_mset_presv (f: nat -> nat -> bool) (ls: list nat) (x: nat) :
+  count_occ Nat.eq_dec (qsort f ls) x = count_occ Nat.eq_dec ls x.        
+  induction ls; simpl; auto.
+  
+  rewrite <- IHls.
+  generalize (qsort f ls) as xs; intro; clear IHls.
+  
+Admitted. 
+  
 
 (*  
   remember (length ls) as n.
@@ -1377,7 +1388,7 @@ Lemma max_in_list (arr_seq: arrival_seq)
   simpl.
   destruct (Nat.eq_dec j j); auto. 
   
-  rewrite <- (qsort_mset_presv (edf_order arr_seq)).
+  rewrite <- (qsort_set_presv (edf_order arr_seq)).
   subst; auto.
 Qed.
 
