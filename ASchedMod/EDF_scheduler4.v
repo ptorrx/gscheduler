@@ -938,7 +938,7 @@ Qed.
 
 Lemma qsort_ok (f: nat -> nat -> bool) (X: ASymW f) (Y: Trans f)
         (ls: list nat) (x0 x1: nat) :
-  hd_error (qsort f ls) = Some x0 -> inList ls x1 -> f x0 x1 \/ x0 = x1.
+  hd_error (qsort f ls) = Some x0 -> inList ls x1 -> f x0 x1. 
 Proof.
   intros.
   assert (sorted f (qsort f ls)).
@@ -948,18 +948,8 @@ Proof.
   revert H H1 H2.
   generalize (qsort f ls); intro qs; intros.
 
-  destruct qs.
-  simpl in H; congruence.
-  simpl in H.
-  inversion H; subst.
-
-  simpl in H2.
-  destruct (Nat.eq_dec x0 x1).
-  subst; auto.
-  eapply sorted_ok_inf_S in H1; eauto.
-  simpl.
-  destruct (Nat.eq_dec x0 x1); auto.
-Qed. 
+  eapply sorted_ok_inf_S; eauto.
+Qed.  
 
 
 
@@ -998,7 +988,7 @@ Definition update_serv (serv: job_id -> nat)
            | _ => serv x end.  
 
 Definition edf_order (arr_seq: arrival_seq) (j1 j2: job_id) : bool :=
-  ltb (abs_deadline arr_seq j1) (abs_deadline arr_seq j2). 
+  leb (abs_deadline arr_seq j1) (abs_deadline arr_seq j2). 
 
 Definition edf_ordered (arr_seq: arrival_seq)
            (ls: list job_id) : list job_id :=
@@ -1102,72 +1092,69 @@ Definition Prosa_EDF_at (arr_seq: arrival_seq) (t: time)
 (************** Domain-specific lemmas ***************************)
 
 Require Import PeanoNat.
+Require Import Compare.
 
 Lemma Trans_edf (arr_seq: arrival_seq) : Trans (edf_order arr_seq). 
   unfold Trans.
   unfold edf_order.
   intros.
-  eapply Nat.ltb_lt in H. 
-  eapply Nat.ltb_lt in H0.
-  eapply Nat.ltb_lt.
+  eapply Nat.leb_le in H. 
+  eapply Nat.leb_le in H0.
+  eapply Nat.leb_le.
   omega.
 Qed.
-  
 
-Lemma ASym1_edf (arr_seq: arrival_seq) : ASym1 (edf_order arr_seq). 
-  unfold ASym1.
-  unfold edf_order.
-  intros x0 x1.
-  generalize (abs_deadline arr_seq x0).
-  intro.
-  generalize (abs_deadline arr_seq x1).
-  intros.
-  eapply Nat.ltb_lt in H. 
-  eapply Nat.ltb_lt in H0.
-  omega.
-Qed.  
- 
-Lemma ASym_edf (arr_seq: arrival_seq) : ASym (edf_order arr_seq). 
-  unfold ASym.
-  unfold edf_order.
-  intros x0 x1.
-  generalize (abs_deadline arr_seq x0).
-  intro.
-  generalize (abs_deadline arr_seq x1).
-  intros.
-  right.
-  eapply Nat.ltb_lt in H. 
-  eapply Nat.ltb_lt in H0.
-  omega.
-Qed.  
-  
-Lemma leq_false_iff (a b: nat) : (a <=? b) = false -> b < a.   
-  unfold leb.
-  revert b.
-  induction a.
-  simpl; intros; congruence.
-  simpl; intros.
-  destruct b.
-  omega.
-  eapply IHa in H.
-  omega.
-Qed.  
-
-  
 (*
-Lemma SymFun_edf (arr_seq: arrival_seq) : SymFun (edf_order arr_seq). 
-  unfold SymFun.
+Lemma leb_lt n m : ((n <=? m) = false) <-> m < n.
+  revert m.
+  induction n.
+
+  intro.
+  split.
+  remember (m <? 0) as q.
+  destruct q.
+  symmetry in Heqq.
+  eapply Nat.ltb_lt in Heqq.
+  intros; auto.
+
+  assert (0 <= m) as q.
+  omega.
+  eapply Nat.leb_le in q.
+  intro.
+  rewrite q in H.
+  congruence.
+
+  intro.
+  omega.
+  
+  intros.
+  split.
+  destruct m.
+  intro; omega.
+  specialize (IHn m).
+  destruct IHn.
+  intro.
+
+  remember (n <=? m) as q.
+  destruct q.
+  clear H H0.
+  assert False.
+  destruct n.  
+*)  
+  
+Lemma ASymW_edf (arr_seq: arrival_seq) : ASymW (edf_order arr_seq). 
+  unfold ASymW.
   unfold edf_order.
   intros x0 x1.
   generalize (abs_deadline arr_seq x0).
   intro.
   generalize (abs_deadline arr_seq x1).
-  unfold ltb.
   intros.
-  eapply leq_false_iff in H.
-Admitted.  
-*)  
- 
+  eapply leb_complete_conv in H. 
+  eapply leb_complete_conv in H0.
+  omega.
+Qed.  
+
 
 (* for SchedCorrect *)
 
@@ -1216,17 +1203,15 @@ Lemma max_is_max (arr_seq: arrival_seq) (ls: list job_id) (j0 j1: job_id) :
   unfold edf_ordered.
   unfold edf_order.
   intros.
-
-  assert (abs_deadline arr_seq j0 <? abs_deadline arr_seq j1 \/ j0 = j1) as k0. 
+  
+  assert (abs_deadline arr_seq j0 <=? abs_deadline arr_seq j1) as k0. 
   eapply qsort_ok in H.
   instantiate (1:=j1) in H.
   auto.
+  eapply ASymW_edf.
+  eapply Trans_edf.
   auto.
-  intuition.
-  unfold ltb in H1.
-  eapply leb_complete in H1.
-  omega.
-  subst; auto.
+  eapply leb_complete; auto.
 Qed.  
   
  
