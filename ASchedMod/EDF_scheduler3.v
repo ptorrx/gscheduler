@@ -91,6 +91,24 @@ Qed.
 
 (*************** Generic auxiliary lemmas *********************)
 
+
+Definition countOcc := count_occ Nat.eq_dec.
+
+Lemma countOcc_split (ls1 ls2: list nat) (x: nat) :
+  countOcc (ls1 ++ ls2) x = countOcc ls1 x + countOcc ls2 x.
+
+  induction ls1; simpl; auto.
+  destruct (Nat.eq_dec a x).
+  inversion e; subst.
+  assert (S (countOcc ls1 x) + countOcc ls2 x =
+          S (countOcc ls1 x + countOcc ls2 x)) as k0.
+  omega.
+  rewrite k0.
+  rewrite IHls1; auto.
+  auto.
+Qed.  
+
+
 Lemma inList_split (ls1 ls2: list nat) (x: nat) :
   inList (ls1 ++ ls2) x -> inList ls1 x \/ inList ls2 x.
   remember (ls1 ++ ls2) as ls.
@@ -243,6 +261,7 @@ Qed.
 
 (**** filtering lemmas ************************)
 
+(* filter deep spec 1 *)
 Lemma filter_ok1 (P: nat -> bool) (ls0 ls1: list nat) (x: nat) :
   ls1 = filter P ls0 -> inList ls1 x -> P x.
   generalize ls1.
@@ -317,6 +336,48 @@ Lemma filter_eta_equiv (f: nat -> nat -> bool) (ls: list nat) (x: nat) :
 Qed.
 
 
+(* filter deep spec 2 *)
+Lemma filter_countOcc (P: nat -> bool) (ls: list nat) (x: nat) :
+      countOcc ls x = countOcc (filter (fun y : nat => eqb (P y) false) ls) x +
+                     countOcc (filter (fun y : nat => eqb (P y) true) ls) x.
+  induction ls; simpl; auto.
+
+  destruct (Nat.eq_dec a x).
+  inversion e; subst; simpl.
+  destruct (P x); simpl.
+  destruct (Nat.eq_dec x x); simpl.
+  
+  assert (forall a b, a + S b = S (a + b)) as k1.
+  intros; omega.
+  rewrite k1.
+  rewrite IHls; auto.
+  congruence.
+  
+  destruct (Nat.eq_dec x x); simpl.
+  rewrite IHls; auto.
+  congruence.
+
+  destruct (P x); simpl.
+  destruct (P a); simpl.
+  destruct (Nat.eq_dec a x); simpl.
+  congruence.
+  auto.
+
+  destruct (Nat.eq_dec a x); simpl.
+  congruence.
+  auto.
+
+  destruct (P a); simpl.
+  destruct (Nat.eq_dec a x); simpl.
+  congruence.
+  auto.
+
+  destruct (Nat.eq_dec a x); simpl.
+  congruence.
+  auto.
+Qed.  
+
+
 (*** sorting lemmas *******************************)
 
 (* if a value is less than the sorted head list, it is less than 
@@ -358,6 +419,7 @@ Lemma sorted_ok_inf (f: nat -> nat -> bool) (X: Trans f)
   subst.
   eapply IHqs; eauto.
 Qed.
+
 
 (* the head of the sorted list is less than any other list element *)
 Lemma sorted_ok_inf_S (f: nat -> nat -> bool) (X: Trans f)
@@ -661,24 +723,6 @@ Lemma sorted_split_1 (f: nat -> nat -> bool) (ls ls1 ls2: list nat) :
 Qed.  
 
 
-Lemma filter_sorted (f: nat -> nat -> bool) (X: Trans f) (Y: ASym f)
-      (qs ls: list nat) (x: nat) :
-  qs = filter (f x) ls ->
-  sorted f ls -> sorted f qs.
-Proof.
-  intros.
-  generalize H0; intro.
-  eapply sorted_ok_part with (x:=x) in H0; eauto.
-  rewrite H0 in H1.
-  eapply sorted_split_2 in H1.
-  assert (qs = (filter (fun y : nat => eqb (f x y) true) ls)) as k0.
-  subst.
-  eapply filter_eta_equiv; eauto.
-  rewrite k0; auto.
-  reflexivity.
-Qed.  
-
-
 Lemma sorted_prefix_ext_1 (f: nat -> nat -> bool) (Z: SymFun f)
       (ls1 ls2: list nat) (a n: nat) :
   eqb (f a n) false ->
@@ -762,9 +806,27 @@ Proof.
 Qed.
 
 
+Lemma filter_sorted (f: nat -> nat -> bool) (X: Trans f) (Y: ASym f)
+      (qs ls: list nat) (x: nat) :
+  qs = filter (f x) ls ->
+  sorted f ls -> sorted f qs.
+Proof.
+  intros.
+  generalize H0; intro.
+  eapply sorted_ok_part with (x:=x) in H0; eauto.
+  rewrite H0 in H1.
+  eapply sorted_split_2 in H1.
+  assert (qs = (filter (fun y : nat => eqb (f x y) true) ls)) as k0.
+  subst.
+  eapply filter_eta_equiv; eauto.
+  rewrite k0; auto.
+  reflexivity.
+Qed.  
+
+
 (*** QSorting lemmas ************************************************)
 
-(* QSORT spec 1 *)
+(* QSORT spec (weak) *)
 Lemma qsort_set_presv (f: nat -> nat -> bool) (ls: list nat) (x: nat) :
   inList (qsort f ls) x = inList ls x.        
   induction ls.
@@ -794,7 +856,7 @@ Lemma qsort_nnil_presv {A} (f: A -> A -> bool) (ls: list A) (x: A) :
 Qed.  
 
 
-(* QSORT spec 2 *)
+(* QSORT deep spec 1 *)
 Lemma qsort_sorted_ok (f: nat -> nat -> bool) (X: Trans f) (Y: ASym f)
        (Z: SymFun f)
       (ls: list nat) :
@@ -860,66 +922,7 @@ Proof.
 Qed. 
 
 
-
-Definition countOcc := count_occ Nat.eq_dec.
-
-Lemma countOcc_split (ls1 ls2: list nat) (x: nat) :
-  countOcc (ls1 ++ ls2) x = countOcc ls1 x + countOcc ls2 x.
-
-  induction ls1; simpl; auto.
-  destruct (Nat.eq_dec a x).
-  inversion e; subst.
-  assert (S (countOcc ls1 x) + countOcc ls2 x =
-          S (countOcc ls1 x + countOcc ls2 x)) as k0.
-  omega.
-  rewrite k0.
-  rewrite IHls1; auto.
-  auto.
-Qed.  
- 
-
-Lemma filter_countOcc (P: nat -> bool) (ls: list nat) (x: nat) :
-      countOcc ls x = countOcc (filter (fun y : nat => eqb (P y) false) ls) x +
-                     countOcc (filter (fun y : nat => eqb (P y) true) ls) x.
-  induction ls; simpl; auto.
-
-  destruct (Nat.eq_dec a x).
-  inversion e; subst; simpl.
-  destruct (P x); simpl.
-  destruct (Nat.eq_dec x x); simpl.
-  
-  assert (forall a b, a + S b = S (a + b)) as k1.
-  intros; omega.
-  rewrite k1.
-  rewrite IHls; auto.
-  congruence.
-  
-  destruct (Nat.eq_dec x x); simpl.
-  rewrite IHls; auto.
-  congruence.
-
-  destruct (P x); simpl.
-  destruct (P a); simpl.
-  destruct (Nat.eq_dec a x); simpl.
-  congruence.
-  auto.
-
-  destruct (Nat.eq_dec a x); simpl.
-  congruence.
-  auto.
-
-  destruct (P a); simpl.
-  destruct (Nat.eq_dec a x); simpl.
-  congruence.
-  auto.
-
-  destruct (Nat.eq_dec a x); simpl.
-  congruence.
-  auto.
-Qed.  
-
-
-(* QSORT spec 3 *)
+(* QSORT deep spec 2 *)
 Lemma qsort_mset_presv (f: nat -> nat -> bool) (ls: list nat) (x: nat) :
   countOcc (qsort f ls) x = countOcc ls x.        
   induction ls; simpl; auto.
