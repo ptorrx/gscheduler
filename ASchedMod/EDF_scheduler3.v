@@ -860,16 +860,86 @@ Proof.
 Qed. 
 
 
+
+Definition countOcc := count_occ Nat.eq_dec.
+
+Lemma countOcc_split (ls1 ls2: list nat) (x: nat) :
+  countOcc (ls1 ++ ls2) x = countOcc ls1 x + countOcc ls2 x.
+
+  induction ls1; simpl; auto.
+  destruct (Nat.eq_dec a x).
+  inversion e; subst.
+  assert (S (countOcc ls1 x) + countOcc ls2 x =
+          S (countOcc ls1 x + countOcc ls2 x)) as k0.
+  omega.
+  rewrite k0.
+  rewrite IHls1; auto.
+  auto.
+Qed.  
+ 
+
+Lemma filter_countOcc (P: nat -> bool) (ls: list nat) (x: nat) :
+      countOcc ls x = countOcc (filter (fun y : nat => eqb (P y) false) ls) x +
+                     countOcc (filter (fun y : nat => eqb (P y) true) ls) x.
+  induction ls; simpl; auto.
+
+  destruct (Nat.eq_dec a x).
+  inversion e; subst; simpl.
+  destruct (P x); simpl.
+  destruct (Nat.eq_dec x x); simpl.
+  
+  assert (forall a b, a + S b = S (a + b)) as k1.
+  intros; omega.
+  rewrite k1.
+  rewrite IHls; auto.
+  congruence.
+  
+  destruct (Nat.eq_dec x x); simpl.
+  rewrite IHls; auto.
+  congruence.
+
+  destruct (P x); simpl.
+  destruct (P a); simpl.
+  destruct (Nat.eq_dec a x); simpl.
+  congruence.
+  auto.
+
+  destruct (Nat.eq_dec a x); simpl.
+  congruence.
+  auto.
+
+  destruct (P a); simpl.
+  destruct (Nat.eq_dec a x); simpl.
+  congruence.
+  auto.
+
+  destruct (Nat.eq_dec a x); simpl.
+  congruence.
+  auto.
+Qed.  
+
+
 (* QSORT spec 3 *)
 Lemma qsort_mset_presv (f: nat -> nat -> bool) (ls: list nat) (x: nat) :
-  count_occ Nat.eq_dec (qsort f ls) x = count_occ Nat.eq_dec ls x.        
+  countOcc (qsort f ls) x = countOcc ls x.        
   induction ls; simpl; auto.
   
   rewrite <- IHls.
   generalize (qsort f ls) as xs; intro; clear IHls.
+
+  rewrite countOcc_split; simpl.
   
-Admitted. 
-  
+  destruct (Nat.eq_dec a x).
+  subst; simpl.
+  assert (forall a b, a + S b = S (a + b)) as k1.
+  intros; omega.
+  rewrite k1.
+
+  setoid_rewrite filter_countOcc at 3; auto.
+
+  setoid_rewrite filter_countOcc at 3; auto.
+Qed.  
+
 
 (*  
   remember (length ls) as n.
