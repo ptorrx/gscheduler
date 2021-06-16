@@ -990,6 +990,17 @@ Definition update_serv (serv: job_id -> nat)
 Definition edf_order (arr_seq: arrival_seq) (j1 j2: job_id) : bool :=
   leb (abs_deadline arr_seq j1) (abs_deadline arr_seq j2). 
 
+(*
+(* j1 has deadline earlier than j2, or, in case they have the same deadline, 
+   j2 is smaller than j1 (as a unique identifier) *)
+Definition edf_order (arr_seq: arrival_seq) (j1 j2: job_id) : bool :=
+  let d1 := abs_deadline arr_seq j1
+  in let d2 := abs_deadline arr_seq j2                       
+     in if (Nat.leb d1 d2)
+        then (if (Nat.eqb d1 d2) then (leb j1 j2) else true)
+        else false.
+*)
+
 Definition edf_ordered (arr_seq: arrival_seq)
            (ls: list job_id) : list job_id :=
   qsort (edf_order arr_seq) ls.
@@ -1103,44 +1114,6 @@ Lemma Trans_edf (arr_seq: arrival_seq) : Trans (edf_order arr_seq).
   eapply Nat.leb_le.
   omega.
 Qed.
-
-(*
-Lemma leb_lt n m : ((n <=? m) = false) <-> m < n.
-  revert m.
-  induction n.
-
-  intro.
-  split.
-  remember (m <? 0) as q.
-  destruct q.
-  symmetry in Heqq.
-  eapply Nat.ltb_lt in Heqq.
-  intros; auto.
-
-  assert (0 <= m) as q.
-  omega.
-  eapply Nat.leb_le in q.
-  intro.
-  rewrite q in H.
-  congruence.
-
-  intro.
-  omega.
-  
-  intros.
-  split.
-  destruct m.
-  intro; omega.
-  specialize (IHn m).
-  destruct IHn.
-  intro.
-
-  remember (n <=? m) as q.
-  destruct q.
-  clear H H0.
-  assert False.
-  destruct n.  
-*)  
   
 Lemma ASymW_edf (arr_seq: arrival_seq) : ASymW (edf_order arr_seq). 
   unfold ASymW.
@@ -2937,3 +2910,42 @@ Admitted.
   admit.
 Admitted.
 *)
+
+
+(*
+Lemma leb_lt n m : ((n <=? m) = false) <-> m < n.
+  revert m.
+  induction n.
+
+  intro.
+  split.
+  remember (m <? 0) as q.
+  destruct q.
+  symmetry in Heqq.
+  eapply Nat.ltb_lt in Heqq.
+  intros; auto.
+
+  assert (0 <= m) as q.
+  omega.
+  eapply Nat.leb_le in q.
+  intro.
+  rewrite q in H.
+  congruence.
+
+  intro.
+  omega.
+  
+  intros.
+  split.
+  destruct m.
+  intro; omega.
+  specialize (IHn m).
+  destruct IHn.
+  intro.
+
+  remember (n <=? m) as q.
+  destruct q.
+  clear H H0.
+  assert False.
+  destruct n.  
+*)  
