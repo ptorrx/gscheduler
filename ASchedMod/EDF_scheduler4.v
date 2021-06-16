@@ -970,6 +970,23 @@ Definition abs_deadline (arr_seq: arrival_seq) (j: job_id) :=
   arrival arr_seq j + deadline j.
 
 
+(******** policies **************************************************)
+
+(* plain EDF policy *)
+Definition edf_order (arr_seq: arrival_seq) (j1 j2: job_id) : bool :=
+  leb (abs_deadline arr_seq j1) (abs_deadline arr_seq j2). 
+
+(* deterministic EDF policy.
+   j1 has deadline earlier than j2, or, in case they have the same deadline, 
+   j2 is not larger than j1 (as a unique identifier) *)
+Definition dedf_order (arr_seq: arrival_seq) (j1 j2: job_id) : bool :=
+  let d1 := abs_deadline arr_seq j1
+  in let d2 := abs_deadline arr_seq j2                       
+     in if (Nat.leb d1 d2)
+        then (if (Nat.eqb d1 d2) then (leb j1 j2) else true)
+        else false.
+
+
 (*************** Scheduler state and EDF ordering *******************)
 
 (* like ProcessorState in Prosa, extended with list of present jobs *)
@@ -986,20 +1003,6 @@ Definition update_serv (serv: job_id -> nat)
   fun x => match exj with
            | Some j => if (Nat.eqb x j) then serv x + 1 else serv x
            | _ => serv x end.  
-
-Definition edf_order (arr_seq: arrival_seq) (j1 j2: job_id) : bool :=
-  leb (abs_deadline arr_seq j1) (abs_deadline arr_seq j2). 
-
-(*
-(* j1 has deadline earlier than j2, or, in case they have the same deadline, 
-   j2 is smaller than j1 (as a unique identifier) *)
-Definition edf_order (arr_seq: arrival_seq) (j1 j2: job_id) : bool :=
-  let d1 := abs_deadline arr_seq j1
-  in let d2 := abs_deadline arr_seq j2                       
-     in if (Nat.leb d1 d2)
-        then (if (Nat.eqb d1 d2) then (leb j1 j2) else true)
-        else false.
-*)
 
 Definition edf_ordered (arr_seq: arrival_seq)
            (ls: list job_id) : list job_id :=
@@ -1128,6 +1131,143 @@ Lemma ASymW_edf (arr_seq: arrival_seq) : ASymW (edf_order arr_seq).
   omega.
 Qed.  
 
+Lemma Trans_dedf (arr_seq: arrival_seq) : Trans (dedf_order arr_seq). 
+  unfold Trans.
+  unfold dedf_order.
+  intros.
+
+  remember (abs_deadline arr_seq x0 <=? abs_deadline arr_seq x1) as q1.
+  remember (abs_deadline arr_seq x0 =? abs_deadline arr_seq x1) as q2.
+  remember (abs_deadline arr_seq x1 <=? abs_deadline arr_seq x2) as q3.
+  remember (abs_deadline arr_seq x1 =? abs_deadline arr_seq x2) as q4.
+  remember (abs_deadline arr_seq x0 <=? abs_deadline arr_seq x2) as q5.
+  remember (abs_deadline arr_seq x0 =? abs_deadline arr_seq x2) as q6.
+  remember (x0 <=? x2) as q7.
+  
+  destruct q1.
+  destruct q2.
+  destruct q3.
+  destruct q4.
+  destruct q5.
+  destruct q6.
+  destruct q7.
+
+  auto.
+
+  eapply Nat.leb_le in H. 
+  eapply Nat.leb_le in H0.
+  symmetry in Heqq7. eapply leb_complete_conv in Heqq7.
+  assert False.
+  omega.
+  intuition.
+
+  auto.
+
+  symmetry in Heqq1. eapply Nat.leb_le in Heqq1.
+  symmetry in Heqq3. eapply Nat.leb_le in Heqq3.
+  symmetry in Heqq5. eapply leb_complete_conv in Heqq5.
+  assert False.
+  omega.
+  intuition.
+  
+  destruct q6.
+  symmetry in Heqq2. eapply beq_nat_true in Heqq2.
+  symmetry in Heqq4. eapply beq_nat_false in Heqq4.
+  symmetry in Heqq6. eapply beq_nat_true in Heqq6.
+  assert False.
+  omega.
+  intuition.
+
+  destruct q5; auto.
+
+  symmetry in Heqq1. eapply Nat.leb_le in Heqq1.
+  symmetry in Heqq3. eapply Nat.leb_le in Heqq3.
+  symmetry in Heqq5. eapply leb_complete_conv in Heqq5.
+  assert False.
+  omega.
+  intuition.
+
+  destruct q5.
+  destruct q6; auto.
+
+  auto.
+  destruct q5.
+  destruct q6; auto.
+  destruct q7; auto.
+
+  destruct q3; auto.
+  destruct q4; auto.
+  symmetry in Heqq2. eapply beq_nat_false in Heqq2.
+  symmetry in Heqq4. eapply beq_nat_true in Heqq4.
+  symmetry in Heqq6. eapply beq_nat_true in Heqq6.
+  assert False.
+  omega.
+  intuition.
+
+  symmetry in Heqq2. eapply beq_nat_false in Heqq2.
+  symmetry in Heqq4. eapply beq_nat_false in Heqq4.
+  symmetry in Heqq6. eapply beq_nat_true in Heqq6.
+  symmetry in Heqq1. eapply Nat.leb_le in Heqq1.
+  symmetry in Heqq3. eapply Nat.leb_le in Heqq3.
+  symmetry in Heqq5. eapply Nat.leb_le in Heqq5.  
+  assert False.
+  omega.
+  intuition.
+
+  destruct q3.
+  symmetry in Heqq1. eapply Nat.leb_le in Heqq1.
+  symmetry in Heqq3. eapply Nat.leb_le in Heqq3.
+  symmetry in Heqq5. eapply leb_complete_conv in Heqq5.
+  assert False.
+  omega.
+  intuition.
+
+  auto.
+
+  destruct q5; auto.
+Qed.
+
+
+Lemma ASymW_dedf (arr_seq: arrival_seq) : ASymW (dedf_order arr_seq). 
+  unfold ASymW.
+  unfold dedf_order.
+  intros x0 x1.
+  remember (abs_deadline arr_seq x0) as q1.
+  remember (abs_deadline arr_seq x1) as q2.
+  remember (x0 <=? x1) as q3.
+  remember (x1 <=? x0) as q4.
+  remember (q1 <=? q2) as h1.
+  remember (q2 <=? q1) as h2.
+  remember (q1 =? q2) as h3.
+  remember (q2 =? q1) as h4.
+  intros.
+  destruct h1; auto.
+  destruct h3; auto.
+  destruct h2; auto.
+  destruct h4; auto.
+  destruct q4; auto.
+  destruct q3; auto.
+  symmetry in Heqq3. eapply leb_complete_conv in Heqq3.
+  symmetry in Heqq4. eapply leb_complete_conv in Heqq4.
+  omega.
+  destruct q3; auto.
+  symmetry in Heqh2. eapply leb_complete_conv in Heqh2.
+  symmetry in Heqh3. eapply beq_nat_true in Heqh3.
+  omega.
+
+  destruct h2; auto.
+  destruct h4; auto.
+  
+  symmetry in Heqh1. eapply leb_complete_conv in Heqh1.
+  symmetry in Heqh4. eapply beq_nat_true in Heqh4.
+  omega.
+  
+  symmetry in Heqh1. eapply leb_complete_conv in Heqh1.
+  symmetry in Heqh2. eapply leb_complete_conv in Heqh2.
+  omega.
+Qed.  
+  
+ 
 
 (* for SchedCorrect *)
 
