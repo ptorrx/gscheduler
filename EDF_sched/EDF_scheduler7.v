@@ -1036,7 +1036,8 @@ Definition deadline (j: job) : instant := cjob_deadline j.
 
 Definition arrival (j: job) : instant := cjob_arrival j.
 
-Definition abs_deadline (j: job) := arrival j + deadline j.
+Definition abs_deadline (j: job) := cjob_deadline j.
+  (* arrival j + deadline j. *)
 
 
 (******** policies **************************************************)
@@ -1731,7 +1732,7 @@ Definition Job := job_eqType.
 
 Definition Prosa_arrival_seq := arrival_sequence Job.
 
-Definition Prosa_schedule := schedule (processor_state Job).
+Definition Prosa_schedule := schedule (ideal.processor_state Job).
 
 Require Import mathcomp.ssreflect.eqtype.
 
@@ -1747,7 +1748,7 @@ Lemma Job_seq2job_list (j: seq Job) : list job.
   auto.
 Defined.
 
-Lemma State2Job (st: State) : option Job.
+Lemma State2Job (st: State) : ideal.processor_state Job.
   destruct st.
   exact scheduled0.
 Defined.  
@@ -1759,15 +1760,15 @@ Definition to_Prosa_sched (sched: time -> State) : Prosa_schedule :=
   fun t => State2Job (sched t).  
 
 Instance JobCost_def : JobCost Job.
- econstructor.
+ exact (fun j => cjob_cost j).
 Defined.
 
 Instance JobArrival_def : JobArrival Job.
- econstructor.
+ exact (fun j => cjob_arrival j).
 Defined.
 
 Instance JobDeadline_def : JobDeadline Job.
- econstructor.
+ exact (fun j => cjob_deadline j).
 Defined.
 
 Lemma ProsaInter (arr_seq: Prosa_arrival_seq) : 
@@ -1775,9 +1776,76 @@ Lemma ProsaInter (arr_seq: Prosa_arrival_seq) :
      in sig (fun sched: Prosa_schedule => forall t: instant, 
                sched = to_Prosa_sched (Sched dedf_order arr_seq_S) 
                /\ EDF_at sched t).            
+  intros.
+  econstructor.
+  intros.
+  split.
+  reflexivity.
+
+  remember (Sched dedf_order arr_seq_S) as J.
+  remember (to_Prosa_sched J) as K.
+  unfold Prosa_schedule in K.
+  unfold schedule in K.
+  
+  assert (Prosa_EDF_at t J) as Q.
+  inversion HeqJ; subst.
+  eapply (SchedCompliance DEDF); eauto.
+  admit.
+  unfold Prosa_EDF_at in Q.
+  unfold EDF_at.
+  intros.
+
+  specialize (Q j).
+
+  assert (scheduled (J (succn t)) = Some j) as E.
+  admit.
+  specialize (Q E t' j').
+
+  assert ((t <= t')%coq_nat) as G.
+  admit.
+  
+  specialize (Q G).
+
+  assert (scheduled (J (succn t')) = Some j') as I.
+  admit.
+  
+  specialize (Q I).
+
+  assert ((arrival j' <= t)%coq_nat) as F.
+  admit.
+
+  specialize (Q F).
+  unfold is_true.
+
+(*
+  
+  
+  unfold scheduled in Q.
+  unfold scheduled_at in H1.
   
 
+  (Job2job j)).
+  
+  
+  unfold job_deadline.
+  unfold JobDeadline_def.
+  unfold abs_deadline in Q.
+  intros.
+  specialize (Q j).
 
+  assert (forall (s: processor_state Job) (j: Job),
+             scheduled_at j s = (s == Some j)).
+  
+  remember (to_Prosa_sched (Sched dedf_order arr_seq_S) t') as K.
+  destruct K.
+  
+  unfold ideal_scheduled_at in H1.
+  unfold scheduled_in in H1.
+  
+  
+  eapply Q; eauto.
+
+*)
   
 (*
 
