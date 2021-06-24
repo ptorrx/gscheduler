@@ -11,19 +11,40 @@ Require Import Lia.
 Require Import PeanoNat.
 Require Import Compare.
 
+Require Import Equalities.
+Require Import Equality.
+
 (* only for some notation and simplifications *)
 From mathcomp Require Import ssreflect (* seq *) ssrbool.
 
 Import ListNotations.
 
+(*****************************************************************************)
+
+Instance Logic_eq_equiv (T: Type) : Equivalence (@Logic.eq T).
+  econstructor; eauto.
+  unfold Transitive; intros.
+  rewrite H; auto.
+Qed.  
+
+(* Boolena equality as decidable equality class *)
+Class BDT (T: Type) : Type := {
+  T_eq_dec : forall (x y: T), {x = y} + {x <> y} ;
+  T_eqb : T -> T -> bool ;
+  T_eqb_eq : forall x y, T_eqb x y = true <-> @Logic.eq T x y ;
+  T_eq_equiv : Equivalence (@Logic.eq T) :=
+    Logic_eq_equiv T 
+}.  
+
+
 (*************** Generic auxiliary functions ******************)
 
-Fixpoint inList (ls: list nat) (n: nat) : bool :=
+Fixpoint inList {T: Type} (X: BDT T) (ls: list T) (n: T) : bool :=
   match ls with
   | nil => false
-  | x :: xs => match (Nat.eq_dec x n) with
+  | x :: xs => match (T_eq_dec x n) with
                | left _ => true
-               | _ => inList xs n end end.
+               | _ => inList X xs n end end.
 
 (* quick sort: with f x y = x > y gives a decreasing order,
                with f x y = x < y an increasing one *)
@@ -35,16 +56,17 @@ Fixpoint qsort {A} (f: A -> A -> bool) (ls: list A) : list A :=
                let xs2 := filter (fun y => Bool.eqb (f x y) true) ys in
                xs1 ++ (x :: xs2) end.
 
-Definition Trans (f: nat -> nat -> bool) : Prop :=
-  forall (x0 x1 x2: nat), f x0 x1 -> f x1 x2 -> f x0 x2.
+Definition Trans {T: Type} (X: BDT T) (f: T -> T -> bool) : Prop :=
+  forall (x0 x1 x2: T), f x0 x1 -> f x1 x2 -> f x0 x2.
 
-Definition ASymS (f: nat -> nat -> bool) : Prop :=
-  forall (x0 x1: nat), f x0 x1 -> f x1 x0 -> False.
+Definition ASymS {T: Type} (X: BDT T) (f: T -> T -> bool) : Prop :=
+  forall (x0 x1: T), f x0 x1 -> f x1 x0 -> False.
 
-Definition ASymW (f: nat -> nat -> bool) : Prop :=
-  forall (x0 x1: nat), (f x0 x1) = false -> (f x1 x0) = false -> False.
+Definition ASymW {T: Type} (X: BDT T) (f: T -> T -> bool) : Prop :=
+  forall (x0 x1: T), (f x0 x1) = false -> (f x1 x0) = false -> False.
 
-Lemma AReflS (f: nat -> nat -> bool) (X: ASymS f) : forall x, f x x = false.
+Lemma AReflS {T: Type} (W: BDT T) (f: T -> T -> bool) (X: ASymS W f) :
+  forall x, f x x = false.
   intros.
   remember (f x x) as q.
   destruct q; auto.
@@ -55,7 +77,8 @@ Lemma AReflS (f: nat -> nat -> bool) (X: ASymS f) : forall x, f x x = false.
   intuition.
 Qed.  
 
-Lemma ReflW (f: nat -> nat -> bool) (X: ASymW f) : forall x, f x x.
+Lemma ReflW {T: Type} (W: BDT T) (f: T -> T -> bool) (X: ASymW W f) :
+  forall x, f x x.
   intros.
   remember (f x x) as q.
   destruct q; auto.
@@ -67,34 +90,43 @@ Lemma ReflW (f: nat -> nat -> bool) (X: ASymW f) : forall x, f x x.
 Qed.  
 
 (* notice the order follows F; requires: ASymW F *)
-Fixpoint sorted (F: nat -> nat -> bool) (ls: list nat) : bool :=
+Fixpoint sorted {T: Type} (W: BDT T) (F: T -> T -> bool)
+         (ls: list T) : bool :=
   match ls with
   | nil => true
   | x :: xs => 
         match xs with
         | nil => true
-        | (y :: _) => let b := sorted F xs 
+        | (y :: _) => let b := sorted W F xs 
             in andb (F x y) b end end.          
 
 (* sorting with <= *)
-Definition sortedW (f: nat -> nat -> bool) : list nat -> bool :=
-  sorted f.
+Definition sortedW {T: Type} (W: BDT T) (f: T -> T -> bool) :
+  list T -> bool := sorted W f.
 
 (* sorting with < *)
-Definition sortedS (f: nat -> nat -> bool) : list nat -> bool :=
-  sorted (fun x y => negb (f y x)).
+Definition sortedS {T: Type} (W: BDT T) (f: T -> T -> bool) :
+  list T -> bool :=
+  sorted W (fun x y => negb (f y x)).
 
-Fixpoint delete (ls: list nat) (a: nat) : list nat :=
+Fixpoint delete {T: Type} (W: BDT T) (ls: list T) (a: T) : list T :=
   match ls with
   | nil => nil
-  | x :: xs => if Nat.eqb a x then xs else (x :: delete xs a) end.           
+  | x :: xs => if T_eqb a x then xs else (x :: delete W xs a) end.           
 
+Fixpoint last_error {T: Type} (ls: list T) : option T :=
+  match ls with
+  | [] => None
+  | [a] => Some a
+  | a :: (_ :: _) as l0 => last_error l0
+  end.                                    
 
-Definition last_error (ls: list nat) : option nat :=
+(*
+Definition last_error {T: Type} (W: BDT T) (dm: T) (ls: list T) : option T :=
   match ls with
   | nil => None
-  | _ => Some (last ls 0) end.           
-
+  | _ => Some (last ls dm) end.           
+*)
 
 Lemma strong_induction (P: nat -> Type) :
   (forall n1: nat, (forall n0: nat, n0 < n1 -> P n0) -> P n1) ->
@@ -122,54 +154,22 @@ Qed.
 
 (*************** Generic auxiliary lemmas *********************)
 
+Definition countOcc {T: Type} (W: BDT T) := count_occ T_eq_dec.
 
-Definition countOcc := count_occ Nat.eq_dec.
-
-Lemma countOcc_split (ls1 ls2: list nat) (x: nat) :
-  countOcc (ls1 ++ ls2) x = countOcc ls1 x + countOcc ls2 x.
+Lemma countOcc_split {T: Type} (W: BDT T) (ls1 ls2: list T) (x: T) :
+  countOcc W (ls1 ++ ls2) x = countOcc W ls1 x + countOcc W ls2 x.
 
   induction ls1; simpl; auto.
-  destruct (Nat.eq_dec a x).
+  destruct (T_eq_dec a x).
   inversion e; subst.
-  assert (S (countOcc ls1 x) + countOcc ls2 x =
-          S (countOcc ls1 x + countOcc ls2 x)) as k0.
+  assert (S (countOcc W ls1 x) + countOcc W ls2 x =
+          S (countOcc W ls1 x + countOcc W ls2 x)) as k0.
   omega.
   rewrite k0.
   rewrite IHls1; auto.
   auto.
 Qed.  
 
-
-Lemma inList_split (ls1 ls2: list nat) (x: nat) :
-  inList (ls1 ++ ls2) x -> inList ls1 x \/ inList ls2 x.
-  remember (ls1 ++ ls2) as ls.
-  revert ls1 ls2 Heqls.
-  induction ls.
-  simpl; intros; congruence.
-
-  simpl; simpl in *; intros.
-  destruct (Nat.eq_dec a x).
-  subst.
-  destruct ls1.
-  simpl in *.
-  subst.
-  right; simpl.
-  destruct (Nat.eq_dec x x); auto. 
-  inversion Heqls; subst.
-  left; simpl.
-  destruct (Nat.eq_dec n n); auto.
-  destruct ls1.
-  simpl in *.
-  subst.
-  right; simpl.
-  destruct (Nat.eq_dec a x); auto. 
-  inversion Heqls; subst.
-  specialize (IHls ls1 ls2 eq_refl H).
-  destruct IHls.
-  left; simpl.
-  destruct (Nat.eq_dec n0 x); auto. 
-  right; auto.
-Qed.  
 
 Lemma nil_split {A} (ls1 ls2: list A) :
   nil = ls1 ++ ls2 -> ls1 = nil /\ ls2 = nil.
@@ -180,24 +180,6 @@ Lemma nil_split {A} (ls1 ls2: list A) :
   congruence.
 Qed.
 
-Lemma inList_refl (ls: list nat) (x: nat) :
-  (inList ls x = true) <-> In x ls.
-  induction ls.
-  simpl; auto.
-  econstructor; auto.
-  destruct IHls.
-  econstructor; simpl.
-  destruct (Nat.eq_dec a x).
-  subst; auto.
-  intros.
-  intuition.
-  intros.
-  destruct H1.
-  subst.
-  destruct (Nat.eq_dec x x); auto.
-  destruct (Nat.eq_dec a x); auto.
-Qed.  
-  
 Lemma nnil_simpl1 {A} (ls1 ls2: list A) (x: A) : nil <> (ls1 ++ x :: ls2). 
   destruct ls1.
   simpl; congruence.
@@ -205,6 +187,55 @@ Lemma nnil_simpl1 {A} (ls1 ls2: list A) (x: A) : nil <> (ls1 ++ x :: ls2).
   congruence.
 Qed.
 
+Lemma inList_split {T: Type} (W: BDT T) (ls1 ls2: list T) (x: T) :
+  inList W (ls1 ++ ls2) x -> inList W ls1 x \/ inList W ls2 x.
+  remember (ls1 ++ ls2) as ls.
+  revert ls1 ls2 Heqls.
+  induction ls.
+  simpl; intros; congruence.
+
+  simpl; simpl in *; intros.
+  destruct (T_eq_dec a x).
+  subst.
+  destruct ls1.
+  simpl in *.
+  subst.
+  right; simpl.
+  destruct (T_eq_dec x x); auto. 
+  inversion Heqls; subst.
+  left; simpl.
+  destruct (T_eq_dec t t); auto.
+  destruct ls1.
+  simpl in *.
+  subst.
+  right; simpl.
+  destruct (T_eq_dec a x); auto. 
+  inversion Heqls; subst.
+  specialize (IHls ls1 ls2 eq_refl H).
+  destruct IHls.
+  left; simpl.
+  destruct (T_eq_dec t x); auto. 
+  right; auto.
+Qed.  
+
+Lemma inList_refl {T: Type} (W: BDT T) (ls: list T) (x: T) :
+  (inList W ls x = true) <-> In x ls.
+  induction ls.
+  simpl; auto.
+  econstructor; auto.
+  destruct IHls.
+  econstructor; simpl.
+  destruct (T_eq_dec a x).
+  subst; auto.
+  intros.
+  intuition.
+  intros.
+  destruct H1.
+  subst.
+  destruct (T_eq_dec x x); auto.
+  destruct (T_eq_dec a x); auto.
+Qed.  
+  
 Lemma hd_error_prefix_simpl (ls1 ls2: list nat) (x y: nat) :
   hd_error (ls1 ++ x :: ls2) = Some y -> Some y = hd_error ls1 \/ y = x.
   induction ls1; simpl; auto.
@@ -212,25 +243,25 @@ Lemma hd_error_prefix_simpl (ls1 ls2: list nat) (x y: nat) :
   inversion H; subst; auto.
 Qed.  
 
-Lemma zero_length (ls: list nat): 0 = length ls -> ls = nil.
+Lemma zero_length {T: Type} (ls: list T): 0 = length ls -> ls = nil.
   destruct ls; auto.
   simpl; intros; congruence.
 Qed.  
 
-Lemma hd_error_inList (ls: list nat) (x: nat) :
-  Some x = hd_error ls -> inList ls x.
+Lemma hd_error_inList {T: Type} (W: BDT T) (ls: list T) (x: T) :
+  Some x = hd_error ls -> inList W ls x.
   revert x.
   induction ls.
   simpl; intros; congruence.
 
   simpl; intros.
   inversion H; subst.
-  destruct (Nat.eq_dec a a); auto.
+  destruct (T_eq_dec a a); auto.
 Qed.  
 
 
-Lemma inList_splitb (ls1 ls2: list nat) (x: nat) :
-  inList (ls1 ++ ls2) x = orb (inList ls1 x) (inList ls2 x).
+Lemma inList_splitb {T: Type} (W: BDT T) (ls1 ls2: list T) (x: T) :
+  inList W (ls1 ++ ls2) x = orb (inList W ls1 x) (inList W ls2 x).
   remember (ls1 ++ ls2) as ls.
   revert ls1 ls2 Heqls.
   induction ls.
@@ -250,40 +281,39 @@ Lemma inList_splitb (ls1 ls2: list nat) (x: nat) :
   simpl in Heqls.
   inversion Heqls; subst.
   simpl.
-  destruct (Nat.eq_dec n x); auto.
+  destruct (T_eq_dec t x); auto.
 Qed.  
 
 
-Lemma inList_simpl1 (ls1 ls2: list nat) (x: nat) :
-  inList (ls1 ++ x :: ls2) x = true.
+Lemma inList_simpl1 {T: Type} (W: BDT T) (ls1 ls2: list T) (x: T) :
+  inList W (ls1 ++ x :: ls2) x = true.
   induction ls1.
   simpl; auto.
-  destruct (Nat.eq_dec x x); auto.
+  destruct (T_eq_dec x x); auto.
   simpl.
-  destruct (Nat.eq_dec a x); simpl; auto.
+  destruct (T_eq_dec a x); simpl; auto.
 Qed.  
 
-Lemma inList_simpl2 (ls1 ls2: list nat) (x y: nat) :
+Lemma inList_simpl2 {T: Type} (W: BDT T) (ls1 ls2: list T) (x y: T) :
   x <> y ->   
-  inList (ls1 ++ x :: ls2) y = inList (ls1 ++ ls2) y.
+  inList W (ls1 ++ x :: ls2) y = inList W (ls1 ++ ls2) y.
   induction ls1.
   simpl; intros.
-  destruct (Nat.eq_dec x y); auto.
+  destruct (T_eq_dec x y); auto.
   congruence.
   simpl.
-  destruct (Nat.eq_dec a y); simpl; auto.
+  destruct (T_eq_dec a y); simpl; auto.
 Qed.  
 
 
-Lemma last_in_list (ls: list nat) (n: nat) :
-  Some n = last_error ls -> inList ls n.
-  unfold last_error.
+Lemma last_in_list {T: Type} (W: BDT T) (ls: list T) (n: T) :
+  Some n = last_error ls -> inList W ls n.
   revert n.
   induction ls.
-  intros; congruence.
+  simpl; intros; congruence.
   simpl.
   intros.
-  destruct (Nat.eq_dec a n); auto.
+  destruct (T_eq_dec a n); auto.
   destruct ls.
   inversion H; subst; congruence.
   intuition.
@@ -293,8 +323,9 @@ Qed.
 (**** filtering lemmas ************************)
 
 (* filter deep spec 1 *)
-Lemma filter_ok1 (P: nat -> bool) (ls0 ls1: list nat) (x: nat) :
-  ls1 = filter P ls0 -> inList ls1 x -> P x.
+Lemma filter_ok1 {T: Type} (W: BDT T) (P: T -> bool)
+      (ls0 ls1: list T) (x: T) :
+  ls1 = filter P ls0 -> inList W ls1 x -> P x.
   generalize ls1.
   induction ls0.
   simpl; intros.
@@ -305,30 +336,31 @@ Lemma filter_ok1 (P: nat -> bool) (ls0 ls1: list nat) (x: nat) :
   destruct k1.
   rewrite H in H0.
   simpl in H0.
-  destruct (Nat.eq_dec a x).
+  destruct (T_eq_dec a x).
   subst; intuition.
   eapply IHls0; eauto.
   eapply IHls0; eauto.
 Qed.
 
-Lemma filter_ok2 (P: nat -> bool) (ls0 ls1: list nat) (x: nat) :
-  ls1 = filter P ls0 -> inList ls1 x -> inList ls0 x.
+Lemma filter_ok2 {T: Type} (W: BDT T) (P: T -> bool)
+      (ls0 ls1: list T) (x: T) :
+  ls1 = filter P ls0 -> inList W ls1 x -> inList W ls0 x.
   revert x ls1.
   induction ls0.
   simpl; intros.
   subst; simpl in *.
   auto.
   simpl; intros.
-  destruct (Nat.eq_dec a x); auto.
+  destruct (T_eq_dec a x); auto.
   specialize (IHls0 x (filter P ls0) eq_refl).
 
-  assert (inList (filter P ls0) x) as k0.
+  assert (inList W (filter P ls0) x) as k0.
   { destruct (P a).
     destruct ls1.
     congruence.
     inversion H; subst; clear H.
     simpl in H0.
-    destruct (Nat.eq_dec a x).
+    destruct (T_eq_dec a x).
     congruence.
     auto.
     subst; auto.
@@ -338,14 +370,15 @@ Lemma filter_ok2 (P: nat -> bool) (ls0 ls1: list nat) (x: nat) :
 Qed.  
 
 
-Lemma filter_partition (P: nat -> bool) (xs: list nat) (x: nat) :
-      inList xs x = inList (filter (fun y : nat => eqb (P y) false) xs ++
-                          filter (fun y : nat => eqb (P y) true) xs) x.
+Lemma filter_partition {T: Type} (W: BDT T)
+      (P: T -> bool) (xs: list T) (x: T) :
+      inList W xs x = inList W (filter (fun y : T => eqb (P y) false) xs ++
+                          filter (fun y : T => eqb (P y) true) xs) x.
   induction xs.
   simpl; auto.
   simpl.
   destruct (P a); simpl.
-  destruct (Nat.eq_dec a x).
+  destruct (T_eq_dec a x).
   subst; simpl.
   rewrite inList_simpl1; auto.
   rewrite inList_simpl2; auto.
@@ -354,8 +387,9 @@ Lemma filter_partition (P: nat -> bool) (xs: list nat) (x: nat) :
 Qed.  
 
 
-Lemma filter_eta_equiv (f: nat -> nat -> bool) (ls: list nat) (x: nat) :
-    filter (f x) ls = filter (fun y : nat => eqb (f x y) true) ls.
+Lemma filter_eta_equiv {T: Type} (W: BDT T)
+      (f: T -> T -> bool) (ls: list T) (x: T) :
+    filter (f x) ls = filter (fun y : T => eqb (f x y) true) ls.
   induction ls.
   simpl; auto.
   simpl.
@@ -368,15 +402,17 @@ Qed.
 
 
 (* filter deep spec 2 *)
-Lemma filter_countOcc (P: nat -> bool) (ls: list nat) (x: nat) :
-      countOcc ls x = countOcc (filter (fun y : nat => eqb (P y) false) ls) x +
-                     countOcc (filter (fun y : nat => eqb (P y) true) ls) x.
+Lemma filter_countOcc {T: Type} (W: BDT T)
+      (P: T -> bool) (ls: list T) (x: T) :
+  countOcc W ls x =
+  countOcc W (filter (fun y : T => eqb (P y) false) ls) x +
+  countOcc W (filter (fun y : T => eqb (P y) true) ls) x.
   induction ls; simpl; auto.
 
-  destruct (Nat.eq_dec a x).
+  destruct (T_eq_dec a x).
   inversion e; subst; simpl.
   destruct (P x); simpl.
-  destruct (Nat.eq_dec x x); simpl.
+  destruct (T_eq_dec x x); simpl.
   
   assert (forall a b, a + S b = S (a + b)) as k1.
   intros; omega.
@@ -384,26 +420,26 @@ Lemma filter_countOcc (P: nat -> bool) (ls: list nat) (x: nat) :
   rewrite IHls; auto.
   congruence.
   
-  destruct (Nat.eq_dec x x); simpl.
+  destruct (T_eq_dec x x); simpl.
   rewrite IHls; auto.
   congruence.
 
   destruct (P x); simpl.
   destruct (P a); simpl.
-  destruct (Nat.eq_dec a x); simpl.
+  destruct (T_eq_dec a x); simpl.
   congruence.
   auto.
 
-  destruct (Nat.eq_dec a x); simpl.
+  destruct (T_eq_dec a x); simpl.
   congruence.
   auto.
 
   destruct (P a); simpl.
-  destruct (Nat.eq_dec a x); simpl.
+  destruct (T_eq_dec a x); simpl.
   congruence.
   auto.
 
-  destruct (Nat.eq_dec a x); simpl.
+  destruct (T_eq_dec a x); simpl.
   congruence.
   auto.
 Qed.  
@@ -413,9 +449,10 @@ Qed.
 
 (* if a value is less than the sorted head list, it is less than 
    anything else in the list *) 
-Lemma sorted_ok_inf (f: nat -> nat -> bool) (X: Trans f) 
-      (qs: list nat) (a x: nat) :
-  sorted f (a :: qs) -> f x a -> forall y : nat, inList qs y -> f x y.  
+Lemma sorted_ok_inf {T: Type} (W: BDT T)
+      (f: T -> T -> bool) (X: Trans W f) 
+      (qs: list T) (a x: T) :
+  sorted W f (a :: qs) -> f x a -> forall y : T, inList W qs y -> f x y.  
   revert a x.
   induction qs.
   simpl; intros; congruence.
@@ -424,7 +461,7 @@ Lemma sorted_ok_inf (f: nat -> nat -> bool) (X: Trans f)
   destruct H.
   unfold Trans in X.
   
-  destruct (Nat.eq_dec a y).
+  destruct (T_eq_dec a y).
   subst.
   eapply X; eauto.
 
@@ -437,9 +474,10 @@ Qed.
   
 
 (* the head of the sorted list is less than any other list element *)
-Lemma sorted_ok_inf_S (f: nat -> nat -> bool) (X: Trans f) (Y: ASymW f)
-      (ls: list nat) (x0 x1: nat) :
-  sorted f ls -> (hd_error ls = Some x0) -> inList ls x1 -> f x0 x1.
+Lemma sorted_ok_inf_S {T: Type} (W: BDT T)
+      (f: T -> T -> bool) (X: Trans W f) (Y: ASymW W f)
+      (ls: list T) (x0 x1: T) :
+  sorted W f ls -> (hd_error ls = Some x0) -> inList W ls x1 -> f x0 x1.
 Proof.
   revert x0 x1.
   induction ls; simpl.
@@ -449,7 +487,7 @@ Proof.
   inversion H0; subst.
   clear H0.
 
-  destruct (Nat.eq_dec x0 x1).
+  destruct (T_eq_dec x0 x1).
   subst; auto.
   eapply ReflW; eauto.
 
@@ -459,15 +497,15 @@ Proof.
   eapply andb_true_iff in H.
   destruct H as [H H2].
 
-  assert (f n0 x1) as k0.
+  assert (f t x1) as k0.
   eapply IHls; eauto.
   unfold Trans in X.
   eapply X; eauto.
 Qed.  
  
 
-Lemma sorted_cons (f: nat -> nat -> bool)
-      (ls: list nat) (x: nat) : sorted f (x :: ls) -> sorted f ls.
+Lemma sorted_cons {T: Type} (W: BDT T) (f: T -> T -> bool)
+      (ls: list T) (x: T) : sorted W f (x :: ls) -> sorted W f ls.
   revert x.
   induction ls.
   simpl; intros; auto.
@@ -477,12 +515,13 @@ Lemma sorted_cons (f: nat -> nat -> bool)
 Qed.
 
 
-Lemma sorted_part_lemma (f: nat -> nat -> bool) (X: Trans f)
-      (qs: list nat) (x: nat) :
-  sorted f qs ->
-  (forall y, inList qs y = true -> f x y) -> 
-  qs = filter (fun y : nat => eqb (f x y) true) qs
-  /\ filter (fun y : nat => eqb (f x y) false) qs = nil.
+Lemma sorted_part_lemma {T: Type} (W: BDT T)
+      (f: T -> T -> bool) (X: Trans W f)
+      (qs: list T) (x: T) :
+  sorted W f qs ->
+  (forall y, inList W qs y = true -> f x y) -> 
+  qs = filter (fun y : T => eqb (f x y) true) qs
+  /\ filter (fun y : T => eqb (f x y) false) qs = nil.
   revert x.
   induction qs.
   simpl; auto.
@@ -492,13 +531,13 @@ Lemma sorted_part_lemma (f: nat -> nat -> bool) (X: Trans f)
   
   remember (f x a) as k0.
   
-  assert (sorted f qs) as k1.
+  assert (sorted W f qs) as k1.
   eapply sorted_cons; eauto.
 
   destruct k0.
   simpl.
 
-  assert (forall y : nat, inList qs y = true -> f x y) as k2.
+  assert (forall y : T, inList W qs y = true -> f x y) as k2.
   eapply sorted_ok_inf; eauto.
    
   specialize (IHqs x k1 k2).
@@ -510,37 +549,40 @@ Lemma sorted_part_lemma (f: nat -> nat -> bool) (X: Trans f)
   
   specialize (H0 a).
   simpl in H0.
-  destruct (Nat.eq_dec a a); try congruence.
+  destruct (T_eq_dec a a); try congruence.
   specialize (H0 eq_refl).
   congruence.
 Qed.
 
 
-Lemma sorted_part_lemma_1 (f: nat -> nat -> bool) (X: Trans f)
-      (qs: list nat) (x: nat) :
-  sorted f qs ->
-  (forall y, inList qs y = true -> f x y) -> 
-  qs = filter (fun y : nat => eqb (f x y) true) qs.
+Lemma sorted_part_lemma_1 {T: Type} (W: BDT T)
+      (f: T -> T -> bool) (X: Trans W f)
+      (qs: list T) (x: T) :
+  sorted W f qs ->
+  (forall y, inList W qs y = true -> f x y) -> 
+  qs = filter (fun y : T => eqb (f x y) true) qs.
   intros.
   eapply sorted_part_lemma in H0; eauto; intuition.
 Qed.  
 
 
-Lemma sorted_part_lemma_2 (f: nat -> nat -> bool) (X: Trans f)
-      (qs: list nat) (x: nat) :
-  sorted f qs ->
-  (forall y, inList qs y = true -> f x y) -> 
-  filter (fun y : nat => eqb (f x y) false) qs = nil.
+Lemma sorted_part_lemma_2 {T: Type} (W: BDT T)
+      (f: T -> T -> bool) (X: Trans W f)
+      (qs: list T) (x: T) :
+  sorted W f qs ->
+  (forall y, inList W qs y = true -> f x y) -> 
+  filter (fun y : T => eqb (f x y) false) qs = nil.
   intros.
   eapply sorted_part_lemma in H0; eauto; intuition.
 Qed.  
 
 
-Lemma sorted_ok_part (f: nat -> nat -> bool) (X: Trans f) 
-      (qs: list nat) (x: nat) :
-  sorted f qs ->
-  qs = filter (fun y : nat => eqb (f x y) false) qs ++
-       filter (fun y : nat => eqb (f x y) true) qs.
+Lemma sorted_ok_part {T: Type} (W: BDT T)
+      (f: T -> T -> bool) (X: Trans W f) 
+      (qs: list T) (x: T) :
+  sorted W f qs ->
+  qs = filter (fun y : T => eqb (f x y) false) qs ++
+       filter (fun y : T => eqb (f x y) true) qs.
 
   revert x.
   induction qs.
@@ -550,7 +592,7 @@ Lemma sorted_ok_part (f: nat -> nat -> bool) (X: Trans f)
   simpl.
   remember (f x a) as k0.
   
-  assert (sorted f qs) as k1.
+  assert (sorted W f qs) as k1.
   eapply sorted_cons; eauto.
 
   destruct k0.
@@ -558,11 +600,11 @@ Lemma sorted_ok_part (f: nat -> nat -> bool) (X: Trans f)
 
   specialize (IHqs x k1).
 
-  assert (forall y, inList qs y = true -> f x y) as k3.
+  assert (forall y, inList W qs y = true -> f x y) as k3.
   intros; eapply sorted_ok_inf; eauto.
   
   eapply sorted_part_lemma_1 in k3; eauto.
-  assert (filter (fun y : nat => eqb (f x y) false) qs = nil) as k4.
+  assert (filter (fun y : T => eqb (f x y) false) qs = nil) as k4.
   eapply sorted_part_lemma_2; eauto.
   eapply sorted_ok_inf; eauto.
   
@@ -577,9 +619,9 @@ Lemma sorted_ok_part (f: nat -> nat -> bool) (X: Trans f)
 Qed.
 
 
-Lemma sorted_cons_rev (f : nat -> nat -> bool)
-      (ls: list nat) (a x: nat) : sorted f (x :: ls) -> f a x ->
-                                  sorted f (a :: x :: ls).
+Lemma sorted_cons_rev {T: Type} (W: BDT T) (f : T -> T -> bool)
+      (ls: list T) (a x: T) : sorted W f (x :: ls) -> f a x ->
+                                  sorted W f (a :: x :: ls).
   simpl; intros.
   destruct ls.
   eapply andb_true_iff.
@@ -590,10 +632,11 @@ Lemma sorted_cons_rev (f : nat -> nat -> bool)
   intuition.
 Qed.
 
-Lemma sorted_cons_rev_P (f: nat -> nat -> bool) (X: ASymW f)
-      (ls: list nat) (a x: nat) :
-  sorted f (x :: ls) -> eqb (f x a) false ->
-  sorted f (a :: x :: ls).
+Lemma sorted_cons_rev_P {T: Type} (W: BDT T)
+      (f: T -> T -> bool) (X: ASymW W f)
+      (ls: list T) (a x: T) :
+  sorted W f (x :: ls) -> eqb (f x a) false ->
+  sorted W f (a :: x :: ls).
 Proof.
   intros.
   simpl.
@@ -612,10 +655,11 @@ Proof.
 Qed.  
 
 
-Lemma sorted_cons_rev_F (f: nat -> nat -> bool) 
-      (ls: list nat) (a x: nat) :
-  sorted f (x :: ls) -> eqb (f a x) true ->
-  sorted f (a :: x :: ls).
+Lemma sorted_cons_rev_F {T: Type} (W: BDT T)
+      (f: T -> T -> bool) 
+      (ls: list T) (a x: T) :
+  sorted W f (x :: ls) -> eqb (f a x) true ->
+  sorted W f (a :: x :: ls).
 Proof.
   intros.
   eapply sorted_cons_rev; eauto.
@@ -623,9 +667,10 @@ Proof.
 Qed.  
 
 
-Lemma sorted_split_2 (f: nat -> nat -> bool) (ls ls1 ls2: list nat) :
+Lemma sorted_split_2 {T: Type} (W: BDT T)
+      (f: T -> T -> bool) (ls ls1 ls2: list T) :
   ls = ls1 ++ ls2 -> 
-  sorted f (ls1 ++ ls2) -> sorted f ls2.
+  sorted W f (ls1 ++ ls2) -> sorted W f ls2.
   revert ls.
   induction ls1.
   simpl; auto.
@@ -646,9 +691,10 @@ Lemma sorted_split_2 (f: nat -> nat -> bool) (ls ls1 ls2: list nat) :
 Qed.  
 
 
-Lemma sorted_split_1 (f: nat -> nat -> bool) (ls ls1 ls2: list nat) :
+Lemma sorted_split_1 {T: Type} (W: BDT T)
+      (f: T -> T -> bool) (ls ls1 ls2: list T) :
   ls = ls1 ++ ls2 -> 
-  sorted f (ls1 ++ ls2) -> sorted f ls1.
+  sorted W f (ls1 ++ ls2) -> sorted W f ls1.
   revert ls.
   induction ls1.
   simpl; auto.
@@ -675,13 +721,14 @@ Lemma sorted_split_1 (f: nat -> nat -> bool) (ls ls1 ls2: list nat) :
 Qed.  
 
 
-Lemma sorted_prefix_ext_1 (f: nat -> nat -> bool) (Z: ASymW f)
-      (ls1 ls2: list nat) (a n: nat) :
+Lemma sorted_prefix_ext_1 {T: Type} (W: BDT T)
+      (f: T -> T -> bool) (Z: ASymW W f)
+      (ls1 ls2: list T) (a n: T) :
   eqb (f a n) false ->
   Some n = last_error ls1 -> 
-  sorted f ls1 ->
-  sorted f (a :: ls2) ->
-  sorted f (ls1 ++ a :: ls2).
+  sorted W f ls1 ->
+  sorted W f (a :: ls2) ->
+  sorted W f (ls1 ++ a :: ls2).
 Proof.
   revert n.
   induction ls1.
@@ -707,12 +754,24 @@ Proof.
   eapply sorted_cons_rev; eauto.
 Qed.
   
+Lemma last_error_def_lemma {T: Type} (ls: list T) (a: T) :
+      None = last_error (a :: ls) -> False.
+  revert a.
+  induction ls.
+  simpl; intros; congruence.
 
-Lemma sorted_prefix_ext (f: nat -> nat -> bool) (Z: ASymW f)
-      (ls1 ls2 ls3: list nat) (a: nat) :
-  ls1 = filter (fun y : nat => eqb (f a y) false) ls3 ->
-  sorted f (a :: ls2) ->
-  sorted f ls1 -> sorted f (ls1 ++ a :: ls2).
+  simpl; intros.
+  specialize (IHls a).
+  simpl in IHls; eauto.
+Qed.  
+
+
+Lemma sorted_prefix_ext {T: Type} (W: BDT T) 
+      (f: T -> T -> bool) (Z: ASymW W f)
+      (ls1 ls2 ls3: list T) (a: T) :
+  ls1 = filter (fun y : T => eqb (f a y) false) ls3 ->
+  sorted W f (a :: ls2) ->
+  sorted W f ls1 -> sorted W f (ls1 ++ a :: ls2).
 Proof.
   revert a ls2 ls3.
   induction ls1.
@@ -724,7 +783,7 @@ Proof.
   remember (last_error (a :: ls1)) as pn.
   destruct pn.
   
-  eapply filter_ok1 with (x:=n) in H2.
+  eapply (filter_ok1 W) with (x:=t) in H2.
   simpl in Heqpn.
   destruct ls1.
   inversion Heqpn; subst.
@@ -747,21 +806,22 @@ Proof.
   eapply last_in_list; eauto.
   
   simpl in Heqpn.
-  destruct ls1; congruence.
+  eapply last_error_def_lemma in Heqpn. eauto.
 Qed.
 
 
-Lemma filter_sorted (f: nat -> nat -> bool) (X: Trans f) 
-      (qs ls: list nat) (x: nat) :
+Lemma filter_sorted {T: Type} (W: BDT T)
+      (f: T -> T -> bool) (X: Trans W f) 
+      (qs ls: list T) (x: T) :
   qs = filter (f x) ls ->
-  sorted f ls -> sorted f qs.
+  sorted W f ls -> sorted W f qs.
 Proof.
   intros.
   generalize H0; intro.
-  eapply sorted_ok_part with (x:=x) in H0; eauto.
+  eapply (sorted_ok_part W) with (x:=x) in H0; eauto.
   rewrite H0 in H1.
   eapply sorted_split_2 in H1.
-  assert (qs = (filter (fun y : nat => eqb (f x y) true) ls)) as k0.
+  assert (qs = (filter (fun y : T => eqb (f x y) true) ls)) as k0.
   subst.
   eapply filter_eta_equiv; eauto.
   rewrite k0; auto.
@@ -772,8 +832,9 @@ Qed.
 (*** QSorting lemmas ************************************************)
 
 (* QSORT spec (weak) *)
-Lemma qsort_set_presv (f: nat -> nat -> bool) (ls: list nat) (x: nat) :
-  inList (qsort f ls) x = inList ls x.        
+Lemma qsort_set_presv {T: Type} (W: BDT T)
+      (f: T -> T -> bool) (ls: list T) (x: T) :
+  inList W (qsort f ls) x = inList W ls x.        
   induction ls.
   simpl; auto.
   simpl.
@@ -782,12 +843,12 @@ Lemma qsort_set_presv (f: nat -> nat -> bool) (ls: list nat) (x: nat) :
 
   rewrite inList_splitb.
   
-  destruct (Nat.eq_dec a x).
+  destruct (T_eq_dec a x).
   subst; simpl.
-  destruct (Nat.eq_dec x x); auto. 
+  destruct (T_eq_dec x x); auto. 
   intuition.
   simpl.
-  destruct (Nat.eq_dec a x).
+  destruct (T_eq_dec a x).
   congruence.
   rewrite <- inList_splitb.
   rewrite <- filter_partition; auto.
@@ -802,8 +863,9 @@ Qed.
 
 
 (* QSORT deep spec 1 *)
-Lemma qsort_mset_presv (f: nat -> nat -> bool) (ls: list nat) (x: nat) :
-  countOcc (qsort f ls) x = countOcc ls x.        
+Lemma qsort_mset_presv {T: Type} (W: BDT T)
+      (f: T -> T -> bool) (ls: list T) (x: T) :
+  countOcc W (qsort f ls) x = countOcc W ls x.        
   induction ls; simpl; auto.
   
   rewrite <- IHls.
@@ -811,7 +873,7 @@ Lemma qsort_mset_presv (f: nat -> nat -> bool) (ls: list nat) (x: nat) :
 
   rewrite countOcc_split; simpl.
   
-  destruct (Nat.eq_dec a x).
+  destruct (T_eq_dec a x).
   subst; simpl.
   assert (forall a b, a + S b = S (a + b)) as k1.
   intros; omega.
@@ -824,9 +886,10 @@ Qed.
 
 
 (* QSORT deep spec 2 *)
-Lemma qsort_sorted_ok (f: nat -> nat -> bool) (X: Trans f) (Y: ASymW f)
-      (ls: list nat) :
-  sorted f (qsort f ls).
+Lemma qsort_sorted_ok {T: Type} (W: BDT T)
+      (f: T -> T -> bool) (X: Trans W f) (Y: ASymW W f)
+      (ls: list T) :
+  sorted W f (qsort f ls).
 Proof.
   induction ls.
   simpl; auto.
@@ -847,26 +910,27 @@ Proof.
   eapply sorted_prefix_ext; eauto.
   simpl.
 
-  remember (filter (fun y : nat => eqb (f a y) true) qs) as vs.
+  remember (filter (fun y : T => eqb (f a y) true) qs) as vs.
   destruct vs; auto.
 
-  eapply filter_ok1 with (x:= n) in Heqvs.
+  eapply filter_ok1 with (x:= t) in Heqvs.
   eapply andb_true_iff; eauto.
   split; eauto.
   eapply eqb_prop in Heqvs; auto.
   simpl.
-  destruct (Nat.eq_dec n n); auto.
+  destruct (T_eq_dec t t); auto.
 Qed.  
 
 
-Lemma qsort_ok (f: nat -> nat -> bool) (X: ASymW f) (Y: Trans f)
-        (ls: list nat) (x0 x1: nat) :
-  hd_error (qsort f ls) = Some x0 -> inList ls x1 -> f x0 x1. 
+Lemma qsort_ok {T: Type} (W: BDT T)
+      (f: T -> T -> bool) (X: ASymW W f) (Y: Trans W f)
+        (ls: list T) (x0 x1: T) :
+  hd_error (qsort f ls) = Some x0 -> inList W ls x1 -> f x0 x1. 
 Proof.
   intros.
-  assert (sorted f (qsort f ls)).
+  assert (sorted W f (qsort f ls)).
   eapply qsort_sorted_ok; eauto.
-  assert (inList (qsort f ls) x1).
+  assert (inList W (qsort f ls) x1).
   rewrite qsort_set_presv; auto.
   revert H H1 H2.
   generalize (qsort f ls); intro qs; intros.
@@ -879,26 +943,6 @@ Qed.
 (*** EDF *****************************************************************)
 (******************* Prosa-style definitions **********************) 
 
-Require Import Equalities.
-Require Import Equality.
-
-Instance Logic_eq_equiv (T: Type) : Equivalence (@Logic.eq T).
-  econstructor; eauto.
-  unfold Transitive; intros.
-  rewrite H; auto.
-Qed.  
-
-(* Boolena equality as decidable equality class *)
-Class BDT (T: Type) : Type := {
-  T_eq_dec : forall (x y: T), {x = y} + {x <> y} ;
-  T_eqb : T -> T -> bool ;
-  T_eqb_eq : forall x y, T_eqb x y = true <-> @Logic.eq T x y ;
-  T_eq_equiv : Equivalence (@Logic.eq T) :=
-    Logic_eq_equiv T 
-}.  
-
-
-(*****************************************************************************)
 
 Section SchedDef.
 
@@ -909,7 +953,7 @@ Definition task := nat.
 Definition job_id := nat.
 
 Record job :=
-    { cjob_id :> job_id;
+    jj { cjob_id :> job_id;
       cjob_arrival : instant;
       cjob_deadline : instant;
       cjob_cost : duration;
@@ -1017,15 +1061,15 @@ Definition dedf_order : policy :=
 
 Class Pol : Type := {
   rel_pol : policy ;
-  rel_trans : Trans rel_pol ;
-  rel_asym : ASymW rel_pol ;
+  rel_trans : Trans job_T_BDT rel_pol ;
+  rel_asym : ASymW job_T_BDT rel_pol ;
   rel_spec : forall j0 j1, rel_pol j0 j1 ->
     abs_deadline j0 <=? abs_deadline j1                
 }.                   
 
 (*******************************************************************)
 
-Lemma Trans_edf (arr_seq: arrival_seq) : Trans (edf_order arr_seq). 
+Lemma Trans_edf : Trans _ edf_order. 
   unfold Trans.
   unfold edf_order.
   intros.
@@ -1035,31 +1079,31 @@ Lemma Trans_edf (arr_seq: arrival_seq) : Trans (edf_order arr_seq).
   omega.
 Qed.
   
-Lemma ASymW_edf (arr_seq: arrival_seq) : ASymW (edf_order arr_seq). 
+Lemma ASymW_edf : ASymW _ edf_order. 
   unfold ASymW.
   unfold edf_order.
   intros x0 x1.
-  generalize (abs_deadline arr_seq x0).
+  generalize (abs_deadline x0).
   intro.
-  generalize (abs_deadline arr_seq x1).
+  generalize (abs_deadline x1).
   intros.
   eapply leb_complete_conv in H. 
   eapply leb_complete_conv in H0.
   omega.
 Qed.  
 
-Lemma Trans_dedf (arr_seq: arrival_seq) : Trans (dedf_order arr_seq). 
+Lemma Trans_dedf : Trans _ dedf_order. 
   unfold Trans.
   unfold dedf_order.
   intros.
 
-  remember (abs_deadline arr_seq x0 <=? abs_deadline arr_seq x1) as q1.
-  remember (abs_deadline arr_seq x0 =? abs_deadline arr_seq x1) as q2.
-  remember (abs_deadline arr_seq x1 <=? abs_deadline arr_seq x2) as q3.
-  remember (abs_deadline arr_seq x1 =? abs_deadline arr_seq x2) as q4.
-  remember (abs_deadline arr_seq x0 <=? abs_deadline arr_seq x2) as q5.
-  remember (abs_deadline arr_seq x0 =? abs_deadline arr_seq x2) as q6.
-  remember (x0 <=? x2) as q7.
+  remember (abs_deadline x0 <=? abs_deadline x1) as q1.
+  remember (abs_deadline x0 =? abs_deadline x1) as q2.
+  remember (abs_deadline x1 <=? abs_deadline x2) as q3.
+  remember (abs_deadline x1 =? abs_deadline x2) as q4.
+  remember (abs_deadline x0 <=? abs_deadline x2) as q5.
+  remember (abs_deadline x0 =? abs_deadline x2) as q6.
+  remember ((cjob_id x0) <=? (cjob_id x2)) as q7.
   
   destruct q1.
   destruct q2.
@@ -1145,14 +1189,14 @@ Lemma Trans_dedf (arr_seq: arrival_seq) : Trans (dedf_order arr_seq).
 Qed.
 
 
-Lemma ASymW_dedf (arr_seq: arrival_seq) : ASymW (dedf_order arr_seq). 
+Lemma ASymW_dedf : ASymW _ dedf_order. 
   unfold ASymW.
   unfold dedf_order.
   intros x0 x1.
-  remember (abs_deadline arr_seq x0) as q1.
-  remember (abs_deadline arr_seq x1) as q2.
-  remember (x0 <=? x1) as q3.
-  remember (x1 <=? x0) as q4.
+  remember (abs_deadline x0) as q1.
+  remember (abs_deadline x1) as q2.
+  remember (cjob_id x0 <=? cjob_id x1) as q3.
+  remember (cjob_id x1 <=? cjob_id x0) as q4.
   remember (q1 <=? q2) as h1.
   remember (q2 <=? q1) as h2.
   remember (q1 =? q2) as h3.
@@ -1185,32 +1229,32 @@ Lemma ASymW_dedf (arr_seq: arrival_seq) : ASymW (dedf_order arr_seq).
 Qed.  
 
 
-Lemma Spec_edf (arr_seq: arrival_seq) :
-  forall j0 j1, edf_order arr_seq j0 j1 ->
-                abs_deadline arr_seq j0 <=? abs_deadline arr_seq j1.
+Lemma Spec_edf :
+  forall j0 j1, edf_order j0 j1 ->
+                abs_deadline j0 <=? abs_deadline j1.
   intros; auto.
 Qed.
 
-Lemma Spec_dedf (arr_seq: arrival_seq) :
-  forall j0 j1, dedf_order arr_seq j0 j1 ->
-                abs_deadline arr_seq j0 <=? abs_deadline arr_seq j1.
+Lemma Spec_dedf :
+  forall j0 j1, dedf_order j0 j1 ->
+                abs_deadline j0 <=? abs_deadline j1.
   unfold dedf_order; intros.
-  destruct (abs_deadline arr_seq j0 <=? abs_deadline arr_seq j1); auto. 
+  destruct (abs_deadline j0 <=? abs_deadline j1); auto. 
 Qed.
 
 
-Instance EDF (arr_seq: arrival_seq) : Pol arr_seq := {
-  rel_pol := edf_order arr_seq ;
-  rel_trans := Trans_edf arr_seq ;
-  rel_asym := ASymW_edf arr_seq ;
-  rel_spec := Spec_edf arr_seq
+Instance EDF : Pol := {
+  rel_pol := edf_order ;
+  rel_trans := Trans_edf ;
+  rel_asym := ASymW_edf ;
+  rel_spec := Spec_edf
 }.  
 
-Instance DEDF (arr_seq: arrival_seq) : Pol arr_seq := {
-  rel_pol := dedf_order arr_seq ;
-  rel_trans := Trans_dedf arr_seq ;
-  rel_asym := ASymW_dedf arr_seq ; 
-  rel_spec := Spec_dedf arr_seq
+Instance DEDF : Pol := {
+  rel_pol := dedf_order ;
+  rel_trans := Trans_dedf ;
+  rel_asym := ASymW_dedf ; 
+  rel_spec := Spec_dedf
 }.  
 
 
@@ -1218,32 +1262,29 @@ Instance DEDF (arr_seq: arrival_seq) : Pol arr_seq := {
 (*************** Scheduler state and EDF ordering *******************)
 
 (* like ProcessorState in Prosa, extended with list of present jobs *)
-Record State := ST { scheduled : option job_id ;
-                      service : job_id -> nat ;
-                      present : list job_id
+Record State := ST { scheduled : option job ;
+                      service : job -> nat ;
+                      present : list job
                     }.                 
   
-Definition pending (serv: job_id -> nat) (j: job_id) : bool :=
+Definition pending (serv: job -> nat) (j: job) : bool :=
   if ltb (serv j) (cost j) then true else false.
 
-Definition update_serv (serv: job_id -> nat)
-                        (exj: option job_id) : job_id -> nat :=
+Definition update_serv (serv: job -> nat)
+                        (exj: option job) : job -> nat :=
   fun x => match exj with
-           | Some j => if (Nat.eqb x j) then serv x + 1 else serv x
+           | Some j => if (T_eqb x j) then serv x + 1 else serv x
            | _ => serv x end.  
 
-Definition edf_ordered (arr_seq: arrival_seq) (P: policy arr_seq) 
-           (ls: list job_id) : list job_id :=
+Definition edf_ordered (P: policy) (ls: list job) : list job :=
   qsort P ls.
 
-Definition edf_max (arr_seq: arrival_seq) (P: policy arr_seq) 
-           (ls: list job_id) : option job_id :=
-  hd_error (edf_ordered arr_seq P ls).
+Definition edf_max (P: policy) (ls: list job) : option job :=
+  hd_error (edf_ordered P ls).
 
 Definition init_state : State := ST None (fun _ => 0) nil.
 
-Definition state_update 
-           (arr_seq: arrival_seq) (P: policy arr_seq)
+Definition state_update (P: policy) (arr_seq: arrival_seq) 
            (t: time) (st: State) :
   State :=
   let arvs := arr_seq t
@@ -1252,7 +1293,7 @@ Definition state_update
   in let nserv := update_serv serv exj
   in let npres' := arvs ++ present st
   in let npres := filter (pending nserv) npres'
-  in let nexj := edf_max arr_seq P npres
+  in let nexj := edf_max P npres
   in ST nexj nserv npres.
 
 
@@ -1262,43 +1303,43 @@ Definition state_update
     correctness wrt to a notion of correctness for EDF *)
 
 (* EDF scheduler (directly defined as a function) *)
-Fixpoint Sched (arr_seq: arrival_seq) (P: policy arr_seq)
+Fixpoint Sched (P: policy) (arr_seq: arrival_seq) 
          (t: time) : State :=
   match t with
   | 0 => init_state
-  | S n => let st := Sched arr_seq P n
-           in state_update arr_seq P n st end.                           
+  | S n => let st := Sched P arr_seq n
+           in state_update P arr_seq n st end.                           
 
 
 (*************** Some alternatives *****************************)
 
 (* EDF scheduling relation *)
-Inductive SchedRel (arr_seq: arrival_seq) (P: policy arr_seq) :
+Inductive SchedRel (P: policy) (arr_seq: arrival_seq) :
   time -> State -> Prop :=
-  | Sched_0 : SchedRel arr_seq P 0 init_state 
-  | Sched_S : forall n st, SchedRel arr_seq P n st ->
-    let st := Sched arr_seq P n                           
-    in SchedRel arr_seq P (S n) (state_update arr_seq P n st).
+  | Sched_0 : SchedRel P arr_seq 0 init_state 
+  | Sched_S : forall n st, SchedRel P arr_seq n st ->
+    let st := Sched P arr_seq n                           
+    in SchedRel P arr_seq (S n) (state_update P arr_seq n st).
 
-Definition SchedFun (arr_seq: time -> list job_id) (P: policy arr_seq) 
+Definition SchedFun (P: policy) (arr_seq: time -> list job) 
            (t: time) : Set
-   := sig (fun st => SchedRel arr_seq P t st).
+   := sig (fun st => SchedRel P arr_seq t st).
 
 (* EDF scheduling derived from the relation *)
-Definition SchedFun_proj1 (arr_seq: arrival_seq) (P: policy arr_seq)
+Definition SchedFun_proj1 (P: policy) (arr_seq: arrival_seq)
            (t: time)
-           (x: SchedFun arr_seq P t) : State := proj1_sig x.
+           (x: SchedFun P arr_seq t) : State := proj1_sig x.
 
 
 (*************** Consistency requirements ***************************)
 
-Parameter cost_ok : forall j: job_id, cost j > 0.
+Parameter cost_ok : forall j: job, cost j > 0.
 
-Parameter deadline_ok : forall j: job_id, cost j <= deadline j.
+Parameter deadline_ok : forall j: job, cost j <= deadline j.
 
 
 Fixpoint arrived_before (arr_seq: arrival_seq) (t: time) :
-  list job_id :=
+  list job :=
   match t with
   | 0 => nil
   | S n => (arr_seq n) ++ arrived_before arr_seq n end.         
@@ -1309,42 +1350,41 @@ Definition arr_seq_OK (arr_seq: arrival_seq) : Prop :=
   forall t, let ls0 := arrived_before arr_seq t
             in let ls1 := arr_seq t
             in let ls := ls0 ++ ls1                      
-            in length ls = length (nodup Nat.eq_dec ls)
-               /\ (forall j: job_id, arrival arr_seq j = t <-> inList ls1 j).
+            in length ls = length (nodup T_eq_dec ls)
+               /\ (forall j: job, arrival j = t <-> inList _ ls1 j).
 
 
 (*************** Main properties **************************************)
 
 (* Pointwise correctness property (in this version, incompatible with NP) *)
-Definition EDF_correct (arr_seq: arrival_seq) 
-           (st: State) : Prop := forall j: job_id,
-                  inList (present st) j ->   
+Definition EDF_correct (st: State) : Prop := forall j: job,
+                  inList _ (present st) j ->   
                   let exj := scheduled st in 
-                  exists j': job_id, exj = Some j'
-                     /\ inList (present st) j'                           
-                     /\ abs_deadline arr_seq j' <= abs_deadline arr_seq j.
+                  exists j': job, exj = Some j'
+                     /\ inList _ (present st) j'                           
+                     /\ abs_deadline j' <= abs_deadline j.
 
 (* Prosa EDF compliance property; also incompatible with NP. Local,
    but not pointwise (it applies to the schedule, not just to a state)
    *)
-Definition Prosa_EDF_at (arr_seq: arrival_seq) (t: time)
+Definition Prosa_EDF_at (t: time)
            (sched: time -> State) :=
-  forall (j: job_id),
+  forall (j: job),
       scheduled (sched (S t)) = Some j ->
-      forall (t': time) (j': job_id),
+      forall (t': time) (j': job),
         t <= t' ->
         scheduled (sched (S t')) = Some j' ->
-        arrival arr_seq j' <= t ->
-        abs_deadline arr_seq j <= abs_deadline arr_seq j'.
+        arrival j' <= t ->
+        abs_deadline j <= abs_deadline j'.
 
 
 (************** Domain-specific lemmas ***************************)
  
 (* for SchedCorrect *)
 
-Lemma max_exists (arr_seq: arrival_seq) (P: policy arr_seq) 
-      (j0: job_id) (ls: list job_id) :
-  exists j1, edf_max arr_seq P (j0 :: ls) = Some j1.
+Lemma max_exists (P: policy) 
+      (j0: job) (ls: list job) :
+  exists j1, edf_max P (j0 :: ls) = Some j1.
   unfold edf_max.
   unfold edf_ordered.
 
@@ -1357,16 +1397,16 @@ Lemma max_exists (arr_seq: arrival_seq) (P: policy arr_seq)
   eexists j; auto.
 Qed.
 
-Lemma max_in_list (arr_seq: arrival_seq) (P: policy arr_seq) 
-      (ls: list job_id) (j: job_id) :
-  edf_max arr_seq P ls = Some j -> inList ls j.
+Lemma max_in_list (P: policy) 
+      (ls: list job) (j: job) :
+  edf_max P ls = Some j -> inList _ ls j.
   unfold edf_max.
   unfold edf_ordered.
 
   intros.
   remember (qsort P ls) as ws.
   
-  assert (inList ws j) as k1.
+  assert (inList _ ws j) as k1.
   destruct ws.
   simpl in H.
   congruence.
@@ -1374,16 +1414,16 @@ Lemma max_in_list (arr_seq: arrival_seq) (P: policy arr_seq)
   simpl in H.
   inversion H; subst.
   simpl.
-  destruct (Nat.eq_dec j j); auto. 
+  destruct (job_T_eq_dec j j); auto. 
   
-  rewrite <- (qsort_set_presv P).
+  rewrite <- (qsort_set_presv _ P).
   subst; auto.
 Qed.
 
-Lemma max_is_max (arr_seq: arrival_seq) (SP: Pol arr_seq)
-      (ls: list job_id) (j0 j1: job_id) :
-  edf_max arr_seq rel_pol ls = Some j0 -> inList ls j1 ->
-  abs_deadline arr_seq j0 <= abs_deadline arr_seq j1 .
+Lemma max_is_max (SP: Pol)
+      (ls: list job) (j0 j1: job) :
+  edf_max rel_pol ls = Some j0 -> inList _ ls j1 ->
+  abs_deadline j0 <= abs_deadline j1 .
   unfold edf_max.
   unfold edf_ordered.
   intros.
@@ -1404,8 +1444,8 @@ Qed.
 (* for Correct2Compliant *)
 
 Lemma arr_seq_ok_lemma (arr_seq: arrival_seq) (X: arr_seq_OK arr_seq)
-      (j: job_id) (t: time) : arrival arr_seq j <> t ->
-                              ~ inList (arr_seq t) j.
+      (j: job) (t: time) : arrival j <> t ->
+                           ~ inList _ (arr_seq t) j.
   intuition.
   unfold arr_seq_OK in X.
   specialize (X t).
@@ -1414,44 +1454,44 @@ Lemma arr_seq_ok_lemma (arr_seq: arrival_seq) (X: arr_seq_OK arr_seq)
   intuition.
 Qed.  
 
-Lemma present_step_presv (arr_seq: arrival_seq) (P: policy arr_seq) 
-      (X: arr_seq_OK arr_seq)
-        (j: job_id) (t: time) (sched : time -> State) :
-        sched = Sched arr_seq P ->
-        arrival arr_seq j < t -> 
-        inList (present (sched (S t))) j -> 
-        inList (present (sched t)) j.
+Lemma present_step_presv (P: policy) (arr_seq: arrival_seq)
+        (X: arr_seq_OK arr_seq)
+        (j: job) (t: time) (sched : time -> State) :
+        sched = Sched P arr_seq ->
+        arrival j < t -> 
+        inList _ (present (sched (S t))) j -> 
+        inList _ (present (sched t)) j.
   intro.
   rewrite H.
   simpl.
   intros.
-  assert (arrival arr_seq j <> t) as k0.
+  assert (arrival j <> t) as k0.
   omega.
-  assert (~ inList (arr_seq t) j) as k1.
+  assert (~ inList _ (arr_seq t) j) as k1.
   eapply arr_seq_ok_lemma; eauto.
 
   rewrite filter_app in H1.
   eapply inList_split in H1.
   destruct H1.
   
-  assert (inList (arr_seq t) j) as k2.
+  assert (inList _ (arr_seq t) j) as k2.
   eapply filter_ok2; eauto.
   congruence.
 
-  assert (inList (present (Sched arr_seq P t)) j) as k2.
+  assert (inList _ (present (Sched P arr_seq t)) j) as k2.
   eapply filter_ok2; eauto.
   auto.
 Qed.
  
-Lemma present_in_btwn
-      (arr_seq: arrival_seq) (P: policy arr_seq)
+Lemma present_in_btwn (P: policy)
+      (arr_seq: arrival_seq) 
       (X: arr_seq_OK arr_seq)
-      (t0 t1: time) (j: job_id) (sched: time -> State) :
-               sched = Sched arr_seq P ->  
+      (t0 t1: time) (j: job) (sched: time -> State) :
+               sched = Sched P arr_seq ->  
                t0 <= t1 ->
-               arrival arr_seq j <= t0 ->            
-               inList (present (sched (S t1))) j ->
-               inList (present (sched (S t0))) j.
+               arrival j <= t0 ->            
+               inList _ (present (sched (S t1))) j ->
+               inList _ (present (sched (S t0))) j.
   intros.
   revert H0 H1 H2. 
   remember (t1 - t0) as d.
@@ -1470,7 +1510,7 @@ Lemma present_in_btwn
   omega.
   assert (S t0 <= t1) as k3.
   omega.
-  remember (arrival arr_seq j) as t.
+  remember (arrival j) as t.
   assert (t <= S t0) as k4.
   omega.
   specialize (IHd k2 k3 k4 H2).
@@ -1479,11 +1519,11 @@ Lemma present_in_btwn
   omega.
 Qed.
   
-Lemma present_if_sched (arr_seq: arrival_seq) (P: policy arr_seq)
-      (t: time) (j: job_id) (st: State) :
-               st = Sched arr_seq P t ->    
+Lemma present_if_sched (P: policy) (arr_seq: arrival_seq) 
+      (t: time) (j: job) (st: State) :
+               st = Sched P arr_seq t ->    
                scheduled st = Some j ->
-               inList (present st) j.
+               inList _ (present st) j.
   destruct t; simpl.
   unfold init_state; simpl; intros.
   destruct st; inversion H; subst; simpl in *; simpl.
@@ -1495,15 +1535,15 @@ Lemma present_if_sched (arr_seq: arrival_seq) (P: policy arr_seq)
   eapply max_in_list; eauto.
 Qed.  
   
-Lemma present_bf_sched
-      (arr_seq: arrival_seq) (P: policy arr_seq)
+Lemma present_bf_sched (P: policy)
+      (arr_seq: arrival_seq) 
       (X: arr_seq_OK arr_seq)
-      (t0 t1: time) (j: job_id) (sched: time -> State) :
-               sched = Sched arr_seq P ->  
+      (t0 t1: time) (j: job) (sched: time -> State) :
+               sched = Sched P arr_seq ->  
                t0 <= t1 ->
-               arrival arr_seq j <= t0 ->            
+               arrival j <= t0 ->            
                scheduled (sched (S t1)) = Some j ->
-               inList (present (sched (S t0))) j.
+               inList _ (present (sched (S t0))) j.
   intros.
   eapply present_if_sched in H2.
   eapply present_in_btwn; eauto.
@@ -1513,11 +1553,10 @@ Qed.
 
 (* not used *)
 
-Lemma present_is_pending0 (arr_seq: arrival_seq)
-      (P: policy arr_seq)
-      (t: time) (j: job_id) (st: State) :
-      st = Sched arr_seq P t ->  
-      inList (present st) j ->
+Lemma present_is_pending0 (P: policy) (arr_seq: arrival_seq)
+      (t: time) (j: job) (st: State) :
+      st = Sched P arr_seq t ->  
+      inList _ (present st) j ->
       pending (service st) j.
   destruct t; simpl.
   unfold init_state; simpl.
@@ -1527,16 +1566,16 @@ Lemma present_is_pending0 (arr_seq: arrival_seq)
   unfold state_update.
   intros.
   eapply filter_ok1; eauto.
-  instantiate (1:= (arr_seq t ++ present (Sched arr_seq P t))).
+  instantiate (1:= (arr_seq t ++ present (Sched P arr_seq t))).
   destruct st.
   inversion H; subst; clear H; simpl in *; simpl.
   auto.
 Qed.  
   
-Lemma present_is_pending (arr_seq: arrival_seq) (P: policy arr_seq)
-      (t: time) (j: job_id) (sched: time -> State) :
-      sched = Sched arr_seq P ->  
-      inList (present (sched t)) j ->
+Lemma present_is_pending (P: policy) (arr_seq: arrival_seq) 
+      (t: time) (j: job) (sched: time -> State) :
+      sched = Sched P arr_seq ->  
+      inList _ (present (sched t)) j ->
       pending (service (sched t)) j.
   intros.
   eapply present_is_pending0; eauto.
@@ -1547,13 +1586,13 @@ Qed.
 (************** Main lemmas ******************************************)
 
 (* Correctness of the EDF scheduler (directly defined as a function) *)
-Lemma SchedCorrect 
-      (arr_seq: arrival_seq) (SP: Pol arr_seq)
+Lemma SchedCorrect (SP: Pol)
+      (arr_seq: arrival_seq) 
       (K: arr_seq_OK arr_seq) :
   let P := rel_pol in
   forall (t: time) (st : State),
-         st = Sched arr_seq P t ->
-         EDF_correct arr_seq st.
+         st = Sched P arr_seq t ->
+         EDF_correct st.
   destruct t; unfold EDF_correct.
   simpl; unfold init_state.
   simpl; intros.
@@ -1570,16 +1609,16 @@ Lemma SchedCorrect
   simpl; simpl in *.
   clear H.
 
-  remember (update_serv (service (Sched arr_seq P t))
-                  (scheduled (Sched arr_seq P t))) as f1.
+  remember (update_serv (service (Sched P arr_seq t))
+                  (scheduled (Sched P arr_seq t))) as f1.
 
   remember (filter (pending f1)
-                   (arr_seq t ++ present (Sched arr_seq P t))) as ls.
+                   (arr_seq t ++ present (Sched P arr_seq t))) as ls.
 
   destruct ls.
   simpl in H0; congruence.
 
-  assert (exists j1, edf_max arr_seq P (j0 :: ls) = Some j1) as A1.
+  assert (exists j1, edf_max P (j0 :: ls) = Some j1) as A1.
   eapply max_exists. 
 
   destruct A1 as [j1 A1].
@@ -1593,18 +1632,18 @@ Qed.
   
 
 (* Pointwise correctness implies Prosa-style complieance *)
-Lemma Correct2Compliant (arr_seq: arrival_seq) (P: policy arr_seq)
+Lemma Correct2Compliant (P: policy) (arr_seq: arrival_seq)
       (K: arr_seq_OK arr_seq) :
   forall (t: time) (sched: time -> State)
-          (E: sched = Sched arr_seq P),
-    (forall st: State, st = sched (S t) -> EDF_correct arr_seq st) ->
-    Prosa_EDF_at arr_seq t sched.
+          (E: sched = Sched P arr_seq),
+    (forall st: State, st = sched (S t) -> EDF_correct st) ->
+    Prosa_EDF_at t sched.
   unfold EDF_correct.
   unfold Prosa_EDF_at.
   intros.
   specialize (H (sched (S t)) eq_refl j').
 
-  assert (inList (present (sched (S t))) j') as A0.
+  assert (inList _ (present (sched (S t))) j') as A0.
   eapply present_bf_sched; eauto.
 
   specialize (H A0).
@@ -1617,10 +1656,10 @@ Qed.
 
 
 (* Prosa-style EDF-compliance of the scheduler *)
-Lemma SchedCompliance (arr_seq: arrival_seq) (SP: Pol arr_seq)
+Lemma SchedCompliance (SP: Pol) (arr_seq: arrival_seq) 
       (K: arr_seq_OK arr_seq) :
   let P := rel_pol in
-  forall (t: time), Prosa_EDF_at arr_seq t (Sched arr_seq P).
+  forall (t: time), Prosa_EDF_at t (Sched P arr_seq).
   intros.
   eapply Correct2Compliant; eauto.
   intros.
@@ -1634,14 +1673,15 @@ From mathcomp Require Import ssrnat ssrbool fintype.
 Require Export prosa.behavior.all.
 Require Import prosa.model.task.concept. 
 Require Import prosa.model.processor.ideal. 
-
+Require Import prosa.model.schedule.edf.
 
 Section ProsaInter.
 
+(*  
 Variable cost : job_id -> nat.
 
 Variable deadline : job_id -> time.
-
+*)
 (********************************************************************)
 
 
@@ -1655,7 +1695,7 @@ Lemma ProsaInter (arr_seq: arrival_sequence Job) :
 
 
 (** Relation with Prosa *)
-
+(*
 Definition task := nat.
 
 Record job :=
@@ -1665,6 +1705,8 @@ Record job :=
       cjob_cost: duration;
       cjob_task: task
     }.
+*)
+
 
   (** Equality of jobs.  *)
 Definition eqj (j1 j2 : job) :=
@@ -1684,22 +1726,57 @@ Lemma eqjP : Equality.axiom eqj.
 
 Canonical job_eqMixin := EqMixin eqjP.
 Canonical job_eqType := Eval hnf in EqType _ job_eqMixin.
-
+  
 Definition Job := job_eqType.
 
 Definition Prosa_arrival_seq := arrival_sequence Job.
 
 Definition Prosa_schedule := schedule (processor_state Job).
 
-Definition from_Prosa_arr_seq (arr_seq: Prosa_arrival_seq) :
-  arrival_seq := fun t => 
+Require Import mathcomp.ssreflect.eqtype.
 
+Lemma Job2job (j: Job) : job.
+  auto.
+Defined.
+
+Lemma job2Job (j: job) : Job.
+  auto.
+Defined.  
+
+Lemma Job_seq2job_list (j: seq Job) : list job.
+  auto.
+Defined.
+
+Lemma State2Job (st: State) : option Job.
+  destruct st.
+  exact scheduled0.
+Defined.  
+
+Definition from_Prosa_arr_seq (arr_seq: Prosa_arrival_seq) :
+  arrival_seq := fun t => Job_seq2job_list (arr_seq t).
+
+Definition to_Prosa_sched (sched: time -> State) : Prosa_schedule :=
+  fun t => State2Job (sched t).  
+
+Instance JobCost_def : JobCost Job.
+ econstructor.
+Defined.
+
+Instance JobArrival_def : JobArrival Job.
+ econstructor.
+Defined.
+
+Instance JobDeadline_def : JobDeadline Job.
+ econstructor.
+Defined.
 
 Lemma ProsaInter (arr_seq: Prosa_arrival_seq) : 
-     let arr_seq_S := arrival_seq_translation_to_XS arr_seq  
+     let arr_seq_S := from_Prosa_arr_seq arr_seq  
      in sig (fun sched: Prosa_schedule => forall t: instant, 
-               sched t = state_translation_to_Prosa (XSched arr_seq_S t) 
-               /\ EDF_at arr_seq sched t).            
+               sched = to_Prosa_sched (Sched dedf_order arr_seq_S) 
+               /\ EDF_at sched t).            
+  
+
 
   
 (*
