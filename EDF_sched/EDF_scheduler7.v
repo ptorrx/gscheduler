@@ -1771,6 +1771,29 @@ Instance JobDeadline_def : JobDeadline Job.
  exact (fun j => cjob_deadline j).
 Defined.
 
+(*
+Lemma leP' m n : reflect (m <= n)%coq_nat (m <= n).
+Proof.
+  apply: (iffP idP). Focus 2.
+
+  elim: n. case. auto.
+  intros.
+  
+  move: l. elim: m. auto.
+  intros.
+  // n _ /leq_trans->.
+  
+  eapply leq_trans; eauto.
+  
+  
+  by elim: n / => // n _ /leq_trans->. 
+
+  elim: n => [|n IHn]; first by case: m.
+by rewrite leq_eqVlt ltnS => /predU1P[<- // | /IHn]; right.
+Qed.
+Arguments leP {m n}.
+*)
+
 Lemma ProsaInter (arr_seq: Prosa_arrival_seq) : 
      let arr_seq_S := from_Prosa_arr_seq arr_seq  
      in sig (fun sched: Prosa_schedule => forall t: instant, 
@@ -1802,7 +1825,10 @@ Lemma ProsaInter (arr_seq: Prosa_arrival_seq) :
   specialize (Q E t' j').
 
   assert ((t <= t')%coq_nat) as G.
-  admit.
+  eapply elimT.
+  instantiate (1:= t <= t').
+  eapply leP.
+  auto.
   
   specialize (Q G).
 
@@ -1811,15 +1837,27 @@ Lemma ProsaInter (arr_seq: Prosa_arrival_seq) :
   
   specialize (Q I).
 
+  unfold job_arrival in H2. unfold JobArrival_def in H2.
   assert ((arrival j' <= t)%coq_nat) as F.
-  admit.
-
+  unfold arrival.
+  eapply elimT.
+  instantiate (1:= cjob_arrival j' <= t).
+  eapply leP.
+  auto.
+  
   specialize (Q F).
   unfold is_true.
+  
+  eapply introT.  (* from ssrbool.v *)
+  instantiate (1:= (abs_deadline j <= abs_deadline j')%coq_nat).
+  eapply leP. (* from ssrnat.v *)
 
+  auto.
+Admitted.
+
+  
+  
 (*
-  
-  
   unfold scheduled in Q.
   unfold scheduled_at in H1.
   
@@ -1844,7 +1882,6 @@ Lemma ProsaInter (arr_seq: Prosa_arrival_seq) :
   
   
   eapply Q; eauto.
-
 *)
   
 (*
