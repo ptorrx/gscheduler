@@ -1721,18 +1721,22 @@ Lemma eqjP : Equality.axiom eqj.
   Proof.
     move=> [i1 a1 d1 c1 t1] [i2 a2 d2 c2 t2].
     apply/(iffP idP)=>[|->].
-    - by rewrite /eqj/==>/andP[/andP[/andP[/andP[/eqP->/eqP->]/eqP->]/eqP->]/eqP->].
+    - by rewrite /eqj/==>
+                 /andP[/andP[/andP[/andP[/eqP->/eqP->]/eqP->]/eqP->]/eqP->].
     - by rewrite /eqj !eqxx.
-  Qed.
+Qed.
 
 Canonical job_eqMixin := EqMixin eqjP.
 Canonical job_eqType := Eval hnf in EqType _ job_eqMixin.
   
 Definition Job := job_eqType.
 
+Definition OpJob := option_eqType Job.
+
 Definition Prosa_arrival_seq := arrival_sequence Job.
 
-Definition Prosa_schedule := schedule (ideal.processor_state Job).
+(* Definition Prosa_schedule := schedule (ideal.processor_state Job). *)
+Definition Prosa_schedule := schedule OpJob.
 
 Require Import mathcomp.ssreflect.eqtype.
 
@@ -1748,7 +1752,14 @@ Lemma Job_seq2job_list (j: seq Job) : list job.
   auto.
 Defined.
 
+(*
 Lemma State2Job (st: State) : ideal.processor_state Job.
+  destruct st.
+  exact scheduled0.
+Defined.  
+*)
+
+Lemma State2Job (st: State) : OpJob.
   destruct st.
   exact scheduled0.
 Defined.  
@@ -1794,19 +1805,58 @@ Qed.
 Arguments leP {m n}.
 *)
 
+Section State.
+(*
+  (** Consider any type of jobs. *)
+  Variable Job: JobType.
+*)
+  (** We define the ideal "processor state" as an [option Job], which means
+      that it is either [Some j] (where [j] is a [Job]) or [None] (which we use
+      to indicate an idle instant). *)
+  Definition processor_state := OpJob.
+
+  (** Based on this definition, we say that a given job [j] is scheduled in a
+      given state [s] iff [s] is [Some j]. *)
+  Let ideal_scheduled_at (j : Job) (s : processor_state) := s == Some j.
+
+  (** Similarly, we say that a given job [j] receives service in a given state
+      [s] iff [s] is [Some j]. *)
+  Let ideal_service_in (j : Job) (s : processor_state) := s == Some j.
+
+  (** Next, we connect the just-defined notion of an ideal processor state with
+      the generic interface for the processor-state abstraction in Prosa by
+      declaring a so-called instance of the [ProcessorState] typeclass. *)
+  Global Program Instance ideal_instance :
+    ProcessorState Job processor_state :=
+    {
+      (** As this is a uniprocessor model, cores are implicitly defined
+          as the [unit] type containing a single element as a placeholder. *)
+      scheduled_on j s (_ : unit) := ideal_scheduled_at j s;
+      service_in j s := ideal_service_in j s;
+    }.
+  Next Obligation.
+    rewrite /ideal_service_in /nat_of_bool.
+    case: ifP H =>//= SOME /existsP[].
+    by exists tt.
+  Defined.
+End State.
+
+
 Lemma ProsaInter (arr_seq: Prosa_arrival_seq) : 
      let arr_seq_S := from_Prosa_arr_seq arr_seq  
      in sig (fun sched: Prosa_schedule => forall t: instant, 
                sched = to_Prosa_sched (Sched dedf_order arr_seq_S) 
-               /\ EDF_at sched t).            
+               /\ @EDF_at Job JobDeadline_def JobArrival_def OpJob
+                          ideal_instance sched (succn t)).            
   intros.
   econstructor.
   intros.
   split.
   reflexivity.
 
+  remember ideal_instance as A.
   remember (Sched dedf_order arr_seq_S) as J.
-  remember (to_Prosa_sched J) as K.
+  remember (to_Prosa_sched J) as K. 
   unfold Prosa_schedule in K.
   unfold schedule in K.
   
@@ -1818,9 +1868,18 @@ Lemma ProsaInter (arr_seq: Prosa_arrival_seq) :
   unfold EDF_at.
   intros.
 
+  unfold scheduled_at in H.
+  rewrite HeqK in H.
+  
+  unfold to_Prosa_sched in HeqK, H.
+    
   specialize (Q j).
-
   assert (scheduled (J (succn t)) = Some j) as E.
+
+  unfold ideal_instance in HeqA.
+  inversion HeqA; subst.
+  simpl in *.
+  
   admit.
   specialize (Q E t' j').
 
