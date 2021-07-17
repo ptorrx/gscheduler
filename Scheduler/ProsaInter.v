@@ -284,13 +284,14 @@ Definition Refinement (M: Model) (arr_seq: arrival_sequence Job) : Prop :=
             t < tm ->
             RelationOfInterest M arr_seq sched t.
 
-
+(*
 Definition ProsaInter (arr_seq: arrival_sequence Job) : Prop :=
      let arr_seq_T := arrival_seq_translation arr_seq  
      in exists sched: schedule_CI,
        forall t: time,
          match_schedule M arr_seq_T sched (Sched arr_seq) t /\
          EDF_at arr_seq_T sched t.     
+*)
 
 End ProsaTr.
 

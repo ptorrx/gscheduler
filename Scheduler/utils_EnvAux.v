@@ -145,6 +145,12 @@ Definition env_OK_prop {K V: Type} (m: Env K V) : Prop :=
 
 (************************************************************************)
 
+Definition env_add_new {K V: Type} {X: BDT K}
+           (j: K) (t: V) (env: Env K V) : RS (Env K V) :=
+  match (findE env j) with
+  | Some _ => Error _ None
+  | None => OK _ ((j, t) :: env) end.                  
+
 Definition updateE_opt {K V: Type} {X: BDT K} 
            (g: Env K V) (z: K) (t: option V) :
   Env K V := match t with

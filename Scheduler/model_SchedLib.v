@@ -48,23 +48,76 @@ Definition init_job_entry (P: JPSpec)
            (x: job_id * Job) : (job_id * Job_info) :=
    init_job_entry' P f g h t (fst x) (snd x).
 
+
+(* Updates the job environment, adding the new arrivals *)
+Definition update_jenv_with_new_job (P: JPSpec)
+           (f: core_id -> option core_id)          
+           (g: core_id -> aff_id)
+           (h: core_id -> clus_id)           
+           (t: time)
+           (x: job_id * Job) (jenv: Job_envs) : RS Job_envs :=
+
+  let w := init_job_entry P f g h t x
+  in JE_update (fst w) (snd w) jenv.                        
+
+  
+Definition fold_rightRS {A B}
+           (f: B -> A -> RS A) (a: A) (ls: list B) : RS A :=
+  let f1 := fun x y => match y with
+                       | OK _ z => f x z
+                       | Error _ _ => Error _ None end in
+  fold_right f1 (OK _ a) ls.
+
+
 (* Updates the job environment, adding the new arrivals *)
 Definition update_jenv_with_new_jobs (P: JPSpec)
            (f: core_id -> option core_id)          
            (g: core_id -> aff_id)
            (h: core_id -> clus_id)           
            (t: time) 
-           (arvs: arvs_type) (jev: Job_envs) : RS Job_envs :=
+           (arvs: arvs_type) (jenv: Job_envs) : RS Job_envs :=
+  
+  let arvs1 := concat (map snd arvs) 
+
+  in fold_rightRS (update_jenv_with_new_job P f g h t) jenv arvs1. 
+
+
+(*               
+  in let arvs4 := arvs3 ++ jenv
+     in if andb (Nat.eqb (length arvs2) (length arvs3)) (env_OK arvs4)
+        then OK _ arvs4 else Error _.
+
+
+
   
   let arvs1 := concat (map snd arvs) 
   in let arvs2 := map (init_job_entry P f g h t) arvs1 
-  in let arvs3 := unoptionL arvs2
+  in let arvs3 := unoptL arvs2
                                
-  in let arvs4 := arvs3 ++ env
+  in let arvs4 := arvs3 ++ jenv
      in if andb (Nat.eqb (length arvs2) (length arvs3)) (env_OK arvs4)
-        then OK _ arvs4 else ErrorN.
+        then OK _ arvs4 else Error _.
 
+*)
 
+(*
+(* Updates the job environment, adding the new arrivals *)
+Definition update_jenv_with_new_jobs (P: JPSpec)
+           (f: core_id -> option core_id)          
+           (g: core_id -> aff_id)
+           (h: core_id -> clus_id)           
+           (t: time) 
+           (arvs: arvs_type) (jenv: Job_envs) : RS Job_envs :=
+  
+  let arvs1 := concat (map snd arvs) 
+  in let arvs2 := map (init_job_entry P f g h t) arvs1 
+  in let arvs3 := unoptL arvs2
+                               
+  in let arvs4 := arvs3 ++ jenv
+     in if andb (Nat.eqb (length arvs2) (length arvs3)) (env_OK arvs4)
+        then OK _ arvs4 else Error _.
+
+*)
 
 (*********************************************************************)
 (*********************************************************************)

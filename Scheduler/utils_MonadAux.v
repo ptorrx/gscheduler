@@ -13,6 +13,7 @@ Import Nat.
 Class Monad (M: Type -> Type) : Type := {
   Ret : forall {A: Type}, A -> M A ;
   Bind : forall {A B: Type}, M A -> (A -> M B) -> M B ;
+(*  Fail : forall {A: Type}, M A ;  *)
 
   BindRet_simpl1 {A B: Type} : 
     forall (a: A) (f: A -> M B), Bind (Ret a) f = f a ;
@@ -22,7 +23,9 @@ Class Monad (M: Type -> Type) : Type := {
 
   Bind_assoc {A B C: Type} : forall (x: M A) (f1: A -> M B)
                                     (f2: B -> M C),
-    Bind (Bind x f1) f2 = Bind x (fun v => Bind (f1 v) f2) ;  
+      Bind (Bind x f1) f2 = Bind x (fun v => Bind (f1 v) f2) ;
+
+(*  Fail_axiom {A B: Type} : forall (f: A -> M B), Bind Fail f = Fail ; *)
   
   Seq : forall {A B: Type}, M A -> M B -> M B :=
     fun _ _ x y => Bind x (fun _ => y) ;
@@ -89,7 +92,9 @@ Definition RS_Bind {A B: Type } (x: RS A) (f: A -> RS B) : RS B :=
   match x with
   | OK _ a => f a
   | Error _ n => Error B n end.                  
-                                                  
+
+(* Definition RS_Fail {A: Type} : RS A := Error _ None. *)
+
 Lemma RS_BindRet_simpl1 {A B: Type} : 
     forall (a: A) (f: A -> RS B), RS_Bind (RS_Ret a) f = f a.
   intros; eauto.
@@ -105,6 +110,10 @@ Lemma RS_Bind_assoc {A B C: Type} :
     RS_Bind (RS_Bind x f1) f2 = RS_Bind x (fun v => RS_Bind (f1 v) f2).  
   intros; destruct x; eauto.
 Qed.  
+
+(* Lemma RS_Fail_axiom {A B: Type} :
+  forall (f: A -> RS B), 
+*)
 
 Instance RS_Monad : Monad RS := {|
   Ret := @RS_Ret ;
