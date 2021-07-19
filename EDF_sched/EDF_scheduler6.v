@@ -1593,6 +1593,7 @@ Definition Prosa_arrival_seq := arrival_sequence Job.
 
 Definition Prosa_schedule := schedule (processor_state Job).
 
+(*
 Definition from_Prosa_arr_seq (arr_seq: Prosa_arrival_seq) :
   arrival_seq := fun t => 
 
@@ -1602,7 +1603,7 @@ Lemma ProsaInter (arr_seq: Prosa_arrival_seq) :
      in sig (fun sched: Prosa_schedule => forall t: instant, 
                sched t = state_translation_to_Prosa (XSched arr_seq_S t) 
                /\ EDF_at arr_seq sched t).            
-
+*)
   
 (*
 
@@ -1659,7 +1660,7 @@ Definition service_in_CI_aux
                       | true => 1
                       | false => 0 end.              
 
-
+(*
 (* The concrete processor state is given by the core environment, 
    associating core ids with core info: 
       CEnv := list (core_id * Core_info)
@@ -1734,7 +1735,7 @@ Definition triv_act_arrival_seq_translation
     | nil => nil
     | _ => QI t :: tjs end.
 *)
-
+*)
 
 End ProsaInter.
   

@@ -1903,7 +1903,9 @@ Lemma ProsaInter (arr_seq: Prosa_arrival_seq) :
   instantiate (1:= cjob_arrival j' <= t).
   eapply leP.
   auto.
-  
+
+Admitted.
+(*  
   specialize (Q F).
   unfold is_true.
   
@@ -1913,7 +1915,7 @@ Lemma ProsaInter (arr_seq: Prosa_arrival_seq) :
 
   auto.
 Admitted.
-
+*)
   
   
 (*
@@ -1983,6 +1985,7 @@ Variable core_id2CoreI : forall M: Model, core_id -> option (CoreI M).
 
 *)
 
+(*
 (* Instantiation of ProcessorState *)
 
 Definition scheduled_on_CI (j: Job)
@@ -2074,6 +2077,5 @@ Definition triv_act_arrival_seq_translation
     | _ => QI t :: tjs end.
 *)
 
-
-End ProsaInter.
-  
+*)
+End ProsaInter.  
