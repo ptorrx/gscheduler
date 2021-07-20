@@ -9,6 +9,7 @@ Require Import input_ArrivalData.
 Require Import model_DataStruct.
 Require Import model_Policies.
 Require Import model_DataLib.
+Require Import model_SchedAuxLib.
 (*
 Require Import AuxLib.
 Require Import ArrivalData.
@@ -19,105 +20,6 @@ Require Import SchedAuxLib.
 *)
 
 Import ListNotations.
-
-(* from SchedAuxLib *)
-
-Definition init_job_entry' (P: JPSpec)
-           (f: core_id -> option core_id)          
-           (g: core_id -> aff_id)
-           (h: core_id -> clus_id)           
-           (t: time) 
-           (x: job_id) (j: Job) : (job_id * Job_info) :=
-  let tid := j_task_id j in
-  let c := arrival_core j in
-  let fbf := match P with
-             | RR bdg => bdg
-             | _ => fun _ _ => None end in              
-  let fb := fbf tid (h c)   
-  in (x, J_info (j, t)
-                (SJ_info (f c) (g c) (h c) None fb)
-                (LJ_info None nil nil nil)
-                (TJ_info (Some t) fb 0)
-                 PSNil).
-
-Definition init_job_entry (P: JPSpec)
-           (f: core_id -> option core_id)          
-           (g: core_id -> aff_id)
-           (h: core_id -> clus_id)           
-           (t: time) 
-           (x: job_id * Job) : (job_id * Job_info) :=
-   init_job_entry' P f g h t (fst x) (snd x).
-
-
-(* Updates the job environment, adding the new arrivals *)
-Definition update_jenv_with_new_job (P: JPSpec)
-           (f: core_id -> option core_id)          
-           (g: core_id -> aff_id)
-           (h: core_id -> clus_id)           
-           (t: time)
-           (x: job_id * Job) (jenv: Job_envs) : RS Job_envs :=
-
-  let w := init_job_entry P f g h t x
-  in JE_update (fst w) (snd w) jenv.                        
-
-  
-Definition fold_rightRS {A B}
-           (f: B -> A -> RS A) (a: A) (ls: list B) : RS A :=
-  let f1 := fun x y => match y with
-                       | OK _ z => f x z
-                       | Error _ _ => Error _ None end in
-  fold_right f1 (OK _ a) ls.
-
-
-(* Updates the job environment, adding the new arrivals *)
-Definition update_jenv_with_new_jobs (P: JPSpec)
-           (f: core_id -> option core_id)          
-           (g: core_id -> aff_id)
-           (h: core_id -> clus_id)           
-           (t: time) 
-           (arvs: arvs_type) (jenv: Job_envs) : RS Job_envs :=
-  
-  let arvs1 := concat (map snd arvs) 
-
-  in fold_rightRS (update_jenv_with_new_job P f g h t) jenv arvs1. 
-
-
-(*               
-  in let arvs4 := arvs3 ++ jenv
-     in if andb (Nat.eqb (length arvs2) (length arvs3)) (env_OK arvs4)
-        then OK _ arvs4 else Error _.
-
-
-
-  
-  let arvs1 := concat (map snd arvs) 
-  in let arvs2 := map (init_job_entry P f g h t) arvs1 
-  in let arvs3 := unoptL arvs2
-                               
-  in let arvs4 := arvs3 ++ jenv
-     in if andb (Nat.eqb (length arvs2) (length arvs3)) (env_OK arvs4)
-        then OK _ arvs4 else Error _.
-
-*)
-
-(*
-(* Updates the job environment, adding the new arrivals *)
-Definition update_jenv_with_new_jobs (P: JPSpec)
-           (f: core_id -> option core_id)          
-           (g: core_id -> aff_id)
-           (h: core_id -> clus_id)           
-           (t: time) 
-           (arvs: arvs_type) (jenv: Job_envs) : RS Job_envs :=
-  
-  let arvs1 := concat (map snd arvs) 
-  in let arvs2 := map (init_job_entry P f g h t) arvs1 
-  in let arvs3 := unoptL arvs2
-                               
-  in let arvs4 := arvs3 ++ jenv
-     in if andb (Nat.eqb (length arvs2) (length arvs3)) (env_OK arvs4)
-        then OK _ arvs4 else Error _.
-
-*)
 
 (*********************************************************************)
 (*********************************************************************)
@@ -145,7 +47,7 @@ Definition MODEL_init_task_policy (M: Model) :
 
 (******* Time manager *********************************************)
 
-(* updates the scheduler clock with the system-given one, and computes
+(* updates the scheduler clock with the system-given one, and 
    the duration of the last slice *)
 Definition TM_base_update (t: duration) (tm : TimeMod) : TimeMod :=
   match tm with
@@ -156,17 +58,10 @@ Variable act_bound_pol : Model -> State -> RS duration.
 (* updates the next activation time *)
 Definition TM_update_next (M: Model) 
   (sst: State) : RS State :=
-  let tr0 := TM_next_MUD _ (fun _ => act_bound_pol M sst) 
+  let tr0 := fun sst => TM_next_MUD _ (fun _ => act_bound_pol M sst) (ST_tm sst)
   in ST_tm_MUD _ tr0 sst.                     
 
-(*
-           (M: Model) : SM0 M :=
-  fun sst => match sst with
-             | SST _ x1 x2 x3 x4 x5 (TMM v1 v2 _) =>
-               let nv := act_bound_pol (act_pspec M sst) x3
-                                       (preemptive_sections M sst) v1
-               in Ret0 M (SST M x1 x2 x3 x4 x5 (TMM v1 v2 nv)) end. 
-*)
+
 
 (******** Job arrival manager ***************************************)
 
@@ -175,33 +70,41 @@ Definition TM_update_next (M: Model)
 (* Initial update of the job environment, by adding the freshly
    initialised new arrivals *)
 Definition add_new_jobs (M: Model) (arvs: arvs_type) :
-  SchedState M -> RS JEnv :=
+  State -> RS Job_envs :=
   fun sst => let P := model_job_pol M 
      in match sst with
-             | SST _ x1 x2 x3 x4 x5 x6 =>
-               update_jenv_with_new_jobs P (mcore2affinity M sst)
-                                         (maffinity2cluster M sst)
-                                         (tmm_SchedTime x6)
-                                         x1 x2 arvs end.
+             | SST x1 x2 x3 x4 x5 x6 =>
+               update_jenv_with_new_jobs P
+                                         (model_core2affinity M)
+                                         (model_core2cluster M)
+                                         (core_migr_pol
+                                            (model_load_balancing_pol M) sst)
+                                         (TM_time x6)
+                                         arvs x2 end.
+
 
 (* Initial update of the job environment, by adding the freshly
    initialised new arrivals *)
-Definition IAM_add_new_jobs (M: Model) (arvs: arvs_type) : SM0 M :=
+Definition IAM_add_new_jobs (M: Model) (arvs: arvs_type)
+  (sst: State) : RS State :=
   let ff := add_new_jobs M arvs 
-  in SST_jenv_update M ff. 
+  in ST_jenv_MUD _ ff sst. 
 
-Definition AM_add_new_jobs (MM: Model) (MD: ModelData) : SM0 MM :=
-  let arvs := job_arrivals MD 
+Definition AM_add_new_jobs (MM: Model) (MD: ModelData)
+  : State -> RS State :=
+  let arvs := job_arrivals MD  
   in IAM_add_new_jobs MM arvs. 
 
 
 (***** Adding preemptive sections *************************************)
 
+(* TO REINTEGRATE: 
+
 (* add preemptive sections for cooperative preemption (coming from
    activation events) *)
 
 Definition map_add_preempt_secs (M: Model)
-           (acts: acts_type) (sst: SchedState M) :
+           (acts: acts_type) (sst: State) :
   RS JEnv :=
   Ret (map (fun x => (fst x,
                  add_preempt_secs acts (SchedTime M sst) (fst x) (snd x)))
@@ -213,12 +116,12 @@ Definition IAM_add_preempt_secs (M: Model) (acts: acts_type) : SM0 M :=
 Definition AM_add_preempt_secs (M: Model) (MD: ModelData) : SM0 M :=
   let acts := act_arrivals MD
   in IAM_add_preempt_secs M acts.                         
-
+*)
 
 (***** Preempt out-of-budget jobs (for RR) ****************************)
 
 Definition budget_based_update (M: Model) (cs: list core_id) :
-  SchedState M -> RS (JEnv * CEnv) :=
+  State M -> RS (JEnv * CEnv) :=
   fun sst => let JP := model_job_pol M 
     in match sst with
               SST _ x1 env0 cenv0 x4 x5 x6  =>

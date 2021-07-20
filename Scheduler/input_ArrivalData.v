@@ -117,8 +117,8 @@ Record Cluster : Type := {
 
 (* Purely dynamic events (advance notification, job termination,
 scheduler activation): true -> to preemptible, false -> to
-non-preemptible. job (non-)preemptible between d1 and d2, or after d1
-(relative to global time t, i.e. after t+d1) *)
+non-preemptible. (IAR:) job (non-)preemptible between d1 and d2, or
+(IAR1:) after d1 (relative to global time t, i.e. after t+d1) *)
 Variant AEvent := IAR (j: job_id) (d1 d2: duration) (b: bool) 
                   | IAR1 (j: job_id) (d1: duration) (b: bool) 
                   | JEND (j: job_id) 
@@ -142,8 +142,8 @@ Variant NotMs := RNot (j: job_id) (s: sec_id) (zs: list sec_id).
          corresponding locks). RN- unlocking notification: a resource
          is unlocked by a job, with a given use history (the critical
          sections the lock has been used to sequentially access), only
-         needed for consistency checking. SEnter - enter a
-         section. SExit - exit a section *)
+         needed for consistency checking. 
+         SEnter - enter a section. SExit - exit a section *)
 Variant LEvent : Type := 
        | LR : forall (j: job_id) (rq: ReqMs), LEvent
        | RN : forall (r: res_id) (rn: NotMs), LEvent
@@ -151,8 +151,11 @@ Variant LEvent : Type :=
        | SExit : forall (j: job_id) (z: sec_id), LEvent.
 
 (* events: AE- can request the scheduler to activate in the future;
-   AE- event-based activation request; JA- job arrival (with data and
-   id) on a core at given time; LE- timed lock event *)
+   AE- event-based activation request; 
+   JA- job arrival (with data and id) on a core at given time; 
+   LE- timed lock event 
+   (NOTE: JA could be included in AEvent)
+*)
 Variant Event : Type := AE : forall (t: instant) (a: AEvent), Event 
                       | LE : forall (t: instant) (le: LEvent), Event
                       | JA : forall (t: instant) (c: core_id) (i: job_id)

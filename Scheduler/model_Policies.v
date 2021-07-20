@@ -4,8 +4,11 @@ Require Import List.
 Require Import utils_EnvAux.
 Require Import utils_BaseAux.
 Require Import input_ArrivalData.
+Require Import model_DataStruct.
+(*
 Require Import model_TRecs.
 Require Import model_DerDataStruct. 
+*)
 
 Import ListNotations.
 Import Nat.
@@ -16,7 +19,8 @@ Import Nat.
 
 (** Multicore and scheduling architecture: cores, partitioned by
    affinities, partitioned by clusters. Clusters induce partitioned
-   scheduling, affinities do not. *)
+   scheduling, affinities do not. NOTE: an affinity should be mapped
+   to a list of clusters *)
 Record Arch : Type := AA {
   (* 1: core list *)
   A_base_core_list : list core_id ;  
@@ -157,8 +161,8 @@ Definition NPTrivLP : LockProtocol :=
                    | None => None   
                    | Some ji => 
                      match ji with
-                     | JFI v1 v2 v3 v4 v5 v6 =>
-                         Some (JFI v1 v2 v3 v4 v5 (NP v3 false)) end end).  
+                     | J_info v1 v2 v3 v4 v5 =>
+                         Some (J_info v1 v2 v3 v4 (NP v2 false)) end end).  
 
 
 (*** MIGRATION POLICIES ********************************************)
@@ -167,11 +171,19 @@ Definition NPTrivLP : LockProtocol :=
    affinities or cores), relying on TC (an env for tasks), CC
    (associates each target with the number of scheduled jobs for each
    task), and the current target assignment. *)
-Definition MigrPol (T: Type) : Type :=
+Definition MigrPol_old (T: Type) : Type :=
   forall (TC: list (task_id * list T))
            (CC: list (T * list (task_id * nat)))
            (ls: list (job_id * (task_id * T))),
     job_id -> option T.
+
+(* trivial balancing policy *)
+Definition noMigration_old T : MigrPol_old T := fun _ _ ls j => 
+      findE (map (fun x => (fst x, snd (snd x))) ls) j.           
+
+
+Definition MigrPol (T: Type) : Type :=
+  State -> job_id -> option T.
 
 Definition ClusterMigrPol := MigrPol clus_id.
 Definition AffinityMigrPol := MigrPol aff_id.
@@ -182,10 +194,6 @@ Record LoadBalPol : Type := LBPol {
                                 affinity_migr_pol : AffinityMigrPol ;
                                 core_migr_pol : CoreMigrPol ;
                                 }.
-
-(* trivial balancing policy *)
-Definition noMigration T : MigrPol T := fun _ _ ls j => 
-      findE (map (fun x => (fst x, snd (snd x))) ls) j.           
 
 (*
 (* specialization of the target balancing policy *)

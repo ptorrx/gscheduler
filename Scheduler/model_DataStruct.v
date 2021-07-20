@@ -957,6 +957,8 @@ Definition JE_update (j: job_id) (ji: Job_info)
     end
   end.  
 
+(* Definition JE_filter (f: Job_info -> ) (rd: Job_envs) : Job_envs :=
+*)
 
 (************************************************************************)
 
@@ -1002,6 +1004,82 @@ Definition TM_next_MUD {M: Type -> Type} (K: Monad M)
 
 (************************************************************************)
 
+(* Scheduler state transformations *)
+
+Definition ST_tenv_UD (tr: State -> Task_envs)
+           (rd: State) : State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 => SST (tr rd) x2 x3 x4 x5 x6 end.  
+
+Definition ST_jenv_UD (tr: State -> Job_envs)
+      (rd: State) : State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 => SST x1 (tr rd) x3 x4 x5 x6 end.  
+
+Definition ST_cenv_UD (tr: State -> Core_envs)
+      (rd: State) : State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 => SST x1 x2 (tr rd) x4 x5 x6 end.  
+
+Definition ST_lenv_UD (tr: State -> Clus_envs)
+  (rd: State) : State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 => SST x1 x2 x3 (tr rd) x5 x6 end.  
+
+Definition ST_renv_UD (tr: State -> Res_envs)
+  (rd: State) : State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 => SST x1 x2 x3 x4 (tr rd) x6 end.  
+
+Definition ST_tm_UD (tr: State -> TimeMod)
+  (rd: State) : State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 => SST x1 x2 x3 x4 x5 (tr rd) end.  
+
+
+Definition ST_tenv_MUD {M: Type -> Type} (K: Monad M)
+           (tr: State -> M Task_envs)
+           (rd: State) : M State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 =>
+    Bind (tr rd) (fun y => Ret (SST y x2 x3 x4 x5 x6)) end.  
+
+Definition ST_jenv_MUD {M: Type -> Type} (K: Monad M)
+      (tr: State -> M Job_envs)
+      (rd: State) : M State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 =>
+    Bind (tr rd) (fun y => Ret (SST x1 y x3 x4 x5 x6)) end.  
+
+Definition ST_cenv_MUD {M: Type -> Type} (K: Monad M)
+      (tr: State -> M Core_envs)
+      (rd: State) : M State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 =>
+    Bind (tr rd) (fun y => Ret (SST x1 x2 y x4 x5 x6)) end.  
+
+Definition ST_lenv_MUD {M: Type -> Type} (K: Monad M)
+      (tr: State -> M Clus_envs)
+      (rd: State) : M State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 =>
+    Bind (tr rd) (fun y => Ret (SST x1 x2 x3 y x5 x6)) end.  
+
+Definition ST_renv_MUD {M: Type -> Type} (K: Monad M)
+      (tr: State -> M Res_envs)
+      (rd: State) : M State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 =>
+    Bind (tr rd) (fun y => Ret (SST x1 x2 x3 x4 y x6)) end.  
+
+Definition ST_tm_MUD {M: Type -> Type} (K: Monad M)
+      (tr: State -> M TimeMod)
+      (rd: State) : M State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 =>
+    Bind (tr rd) (fun y => Ret (SST x1 x2 x3 x4 x5 y)) end.  
+
+(*
 (* Scheduler state transformations *)
 
 Definition ST_tenv_UD (tr: Task_envs -> Task_envs)
@@ -1077,6 +1155,200 @@ Definition ST_tm_MUD {M: Type -> Type} (K: Monad M)
   | SST x1 x2 x3 x4 x5 x6 =>
     Bind (tr x6) (fun y => Ret (SST x1 x2 x3 x4 x5 y)) end.  
 
+*)
+
+(********************************************************************)
+(* Auxiliary functions *)
+
+Definition current_sched_info_A (u: Sched_info) (v: LPPS) : Sched_info :=
+  match v with
+  | PSNil => u  
+  | NP x _ => x  
+  | PSBoost x _ => x
+  | PSInherit x _ => x   
+  | PSMigr x _ => x end.
+
+Definition switched_prior (v: LPPS) : bool :=
+  match v with
+  | PSNil => false  
+  | _ => true end.
+
+Definition LPPS_on (x: LPPS) : bool :=
+  match x with
+  | PSNil => false  
+  | NP _ b => b
+  | PSBoost _ b => b
+  | PSInherit _ b => b
+  | PSMigr _ b => b end.                     
+
+Definition base_sched_info (u: Sched_info) (v: LPPS) :
+  Sched_info := if (LPPS_on v) then (current_sched_info_A u v) else u.
+
+Definition switch_on (v: LPPS) : LPPS :=
+  match v with
+  | PSNil => PSNil   
+  | NP x b => NP x true
+  | PSBoost x b => PSBoost x true
+  | PSInherit x b => PSInherit x true
+  | PSMigr x b => PSMigr x true end.                     
+                                                     
+
+(* Functions about critical sections *)
+
+(* returns the locks required by a critical section (implicitly
+   related to a job) *)
+Definition csec_to_locks (css: list (sec_id * CSec)) (cc: sec_id) :
+  list res_id :=
+  match (findE css cc) with
+  | Some x => cs_locks x
+  | None => nil
+  end.            
+
+(* resources required by a list of critical sections in a job *)
+Definition map_csec_to_locks (css: list (sec_id * CSec))
+           (ls: list sec_id) : list res_id := 
+  concat (map (csec_to_locks css) ls).
+
+(************* Derived from Job_info ********************************)
+
+  (* scheduling manager *)
+
+Definition current_sched_info (x: Job_info) : Sched_info :=
+  current_sched_info_A (J_sched x) (J_csec x).
+
+Definition assigned_core (x: Job_info) : option core_id :=
+  SJ_core (current_sched_info x).  
+  
+Definition current_affinity (x: Job_info) : aff_id :=
+  SJ_affinity (current_sched_info x).
+
+Definition current_cluster (x: Job_info) : clus_id :=
+  SJ_cluster (current_sched_info x).
+  
+Definition job_priority (x: Job_info) : option nat :=
+  SJ_priority (current_sched_info x).
+
+  job_budget : option duration := si_job_budget current_sched_info ;
+
+  base_assigned_core : option core_id := si_assigned_core base_sched_info ;  
+  
+  base_affinity : affinity_id := si_affinity base_sched_info ;
+
+  base_designated_cluster : cluster_id :=
+    si_designated_cluster base_sched_info ;
+  
+  base_job_priority : option nat := si_job_priority base_sched_info ;
+
+  base_job_budget : option duration := si_job_budget base_sched_info ;
+
+  (* time manager *)
+  last_ready : option instant := tm_last_ready time_info ;
+
+  rem_budget : option duration := tm_rem_budget time_info ; 
+
+  service : duration := tm_service time_info ;      
+
+ (* task and event dependent *)
+  deadline : duration := td_deadline td_info ;
+
+  cost : duration := td_cost td_info ;
+
+  np_slices : list (time * time) := td_np_slices td_info ;
+
+  crt_secs : list (sec_id * CSec) := td_crt_secs td_info ; 
+
+  preemptive_secs : list (time * time) := td_preemptive_secs td_info ;
+  
+  (* lock manager *)
+  lock_reqs : option (list ReqMs * (time * duration)) :=
+    li_lock_reqs lock_info ;
+                               
+  request_history : list ReqInfo := li_request_history lock_info;
+
+  held_locks := li_held_locks lock_info ;
+
+  concur_jobs := li_concur_jobs lock_info ;
+  
+  resource_reqs : list res_id :=
+    map_csec_to_locks crt_secs (match lock_reqs with
+                                | None => nil
+                                | Some rs =>             
+                                   map_ReqMs2csecs (fst rs) end) ;
+
+  entry_locks : sec_id -> list res_id := csec_to_locks crt_secs ;
+
+(*  lock_request_list : list res_id := let mxs := lock_reqs  
+  in match mxs with
+     | None => nil
+     | Some xs => let ys := fst xs
+                  in map_ReqMs2ress crt_secs ys end ;
+*)
+
+  lock_request_time : option time := let mxs := lock_reqs  
+  in match mxs with
+     | None => None
+     | Some xs => Some (fst (snd xs)) end ;
+  
+  timed_lock_request_list : list (res_id * time) :=
+    map_TimedReqMs2ress crt_secs lock_reqs ;
+
+  missing_locks : list (res_id * time) :=
+    let rs0 := timed_lock_request_list 
+    in let rs1 := map fst held_locks
+    in filter (fun x => negb (inList rs1 (fst x))) rs0 ;                  
+
+  first_request_time (j: job_id) (ji: Job_info) : option time :=
+    let ts := map snd missing_locks
+    in min_list ts ;
+  
+  (* inherited job records *)
+  incoming_core : core_id := arrival_core job ;
+
+  ji_task_id : task_id := job_task (base_job job) ;
+ 
+  (* computed *)
+  blocked : bool := match (lock_reqs) with
+                    | None => false
+                    | Some (nil, _) => false            
+                    | _ => true end ;
+
+  abs_deadline : nat := sync_arrival + deadline ;
+  
+  jitter := sync_arrival - arrival_time job ; 
+
+  remaining_cost : duration := cost - service ;
+
+  latency : time -> duration := fun t => abs_deadline - t ;
+  
+  laxity : time -> duration := fun t => latency t - remaining_cost ;
+
+  pending : bool := Nat.ltb service cost ;
+
+  completed : bool := negb pending ;
+
+  just_arrived : bool := Nat.eqb service 0 ;
+
+  is_NP : bool := match crs_sched_info with
+                  | NP _ _ => true
+                  | _ => false end ;            
+
+
+
+
+(**********************************************************************)
+
+(** ABSTRACT SYSTEM STATE *)
+(* updated at each time unit *)
+Record ModelData : Type := MD {
+  (* 1: arriving jobs *)
+  job_arrivals : arvs_type ;
+
+  (* 2: arriving lock events *)
+  res_int_arrivals : larvs_type ;
+
+  (* 3: activation events *)
+  act_arrivals : acts_type ;
+  }.
 
 (************************************************************************)
 (************************************************************************)

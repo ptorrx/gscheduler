@@ -369,7 +369,7 @@ Definition update_MTField' {M: Type -> Type} (K: Monad M)
   rewrite e0 in x.
   exact (Bind _ _ (f x) (fun y => Ret _ (TFLD _ _ _ _ e y))).
   exact (Ret _ (TFLD _ _ _ _ e0 x)).
-  Show Proof.
+(*  Show Proof. *)
 Defined.  
 
 Definition update_MTField {M: Type -> Type} (K: Monad M)

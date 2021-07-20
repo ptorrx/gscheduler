@@ -279,6 +279,16 @@ Definition Map_ct_image {A B} {X: BDT B}
   fold_right (fun x ys => if T_eqb (f x) v then x :: ys else ys) nil ls.
 
 
+(********************************************************************)
+
+Definition fold_rightRS {A B}
+           (f: B -> A -> RS A) (a: A) (ls: list B) : RS A :=
+  let f1 := fun x y => match y with
+                       | OK _ z => f x z
+                       | Error _ _ => Error _ None end in
+  fold_right f1 (OK _ a) ls.
+
+
 (* Require Import PeanoNat. *)
 (* Require Import ListSet.  *)
 (* Require Import Equalities. *)
