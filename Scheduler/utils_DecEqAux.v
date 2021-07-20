@@ -536,4 +536,10 @@ Require Import ProofIrrelevance.
 
 (****** TO BE MOVED TO utils_LibAux.v *)
 
+Fixpoint InList {T: Type} {X: BDT T} (ls: list T) (n: T) : bool :=
+  match ls with
+  | nil => false
+  | x :: xs => match (T_eq_dec x n) with
+               | left _ => true
+               | _ => InList xs n end end.
 

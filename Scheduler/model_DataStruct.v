@@ -1,6 +1,7 @@
 Require Import Nat.
 Require Import List.
 
+Require Import utils_BaseAux.
 Require Import utils_DecEqAux.
 Require Import utils_EnvAux.
 Require Import input_ArrivalData.
@@ -1181,7 +1182,7 @@ Definition LPPS_on (x: LPPS) : bool :=
   | PSInherit _ b => b
   | PSMigr _ b => b end.                     
 
-Definition base_sched_info (u: Sched_info) (v: LPPS) :
+Definition base_sched_info_A (u: Sched_info) (v: LPPS) :
   Sched_info := if (LPPS_on v) then (current_sched_info_A u v) else u.
 
 Definition switch_on (v: LPPS) : LPPS :=
@@ -1216,7 +1217,7 @@ Definition map_csec_to_locks (css: list (sec_id * CSec))
 Definition current_sched_info (x: Job_info) : Sched_info :=
   current_sched_info_A (J_sched x) (J_csec x).
 
-Definition assigned_core (x: Job_info) : option core_id :=
+Definition current_assigned_core (x: Job_info) : option core_id :=
   SJ_core (current_sched_info x).  
   
 Definition current_affinity (x: Job_info) : aff_id :=
@@ -1225,41 +1226,58 @@ Definition current_affinity (x: Job_info) : aff_id :=
 Definition current_cluster (x: Job_info) : clus_id :=
   SJ_cluster (current_sched_info x).
   
-Definition job_priority (x: Job_info) : option nat :=
+Definition job_current_priority (x: Job_info) : option nat :=
   SJ_priority (current_sched_info x).
 
-  job_budget : option duration := si_job_budget current_sched_info ;
+Definition job_current_budget (x: Job_info) : option duration :=
+  SJ_budget (current_sched_info x).
 
-  base_assigned_core : option core_id := si_assigned_core base_sched_info ;  
+Definition base_sched_info (x: Job_info) : Sched_info :=
+  base_sched_info_A (J_sched x) (J_csec x).
+
+Definition base_assigned_core (x: Job_info) : option core_id :=
+  SJ_core (base_sched_info x).  
+
+Definition base_affinity (x: Job_info) : aff_id :=
+  SJ_affinity (base_sched_info x).
+
+Definition base_cluster (x: Job_info) : clus_id :=
+  SJ_cluster (base_sched_info x).
   
-  base_affinity : affinity_id := si_affinity base_sched_info ;
+Definition job_base_priority (x: Job_info) : option nat :=
+  SJ_priority (base_sched_info x).
 
-  base_designated_cluster : cluster_id :=
-    si_designated_cluster base_sched_info ;
-  
-  base_job_priority : option nat := si_job_priority base_sched_info ;
-
-  base_job_budget : option duration := si_job_budget base_sched_info ;
+Definition job_base_budget (x: Job_info) : option duration :=
+  SJ_budget (base_sched_info x).
 
   (* time manager *)
-  last_ready : option instant := tm_last_ready time_info ;
+Definition last_ready (x: Job_info) : option instant :=
+  TJ_last (J_time x).
 
-  rem_budget : option duration := tm_rem_budget time_info ; 
+Definition rem_budget (x: Job_info) : option duration :=
+  TJ_budget (J_time x).  
 
-  service : duration := tm_service time_info ;      
+Definition rec_service (x: Job_info) : duration :=
+  TJ_service (J_time x).      
+
 
  (* task and event dependent *)
-  deadline : duration := td_deadline td_info ;
+Definition deadline (ti: Task_info) : duration :=
+  task_deadline (T_task ti).
 
-  cost : duration := td_cost td_info ;
+Definition cost (ti: Task_info) : duration :=
+  task_cost (T_task ti).
 
-  np_slices : list (time * time) := td_np_slices td_info ;
+Definition np_slices (ti: Task_info) : list (time * time) :=
+  task_np_slices (T_task ti).
 
-  crt_secs : list (sec_id * CSec) := td_crt_secs td_info ; 
+Definition crt_secs (ti: Task_info) : list (sec_id * CSec) :=
+  task_crt_secs (T_task ti). 
 
-  preemptive_secs : list (time * time) := td_preemptive_secs td_info ;
+(*  preemptive_secs : list (time * time) := td_preemptive_secs td_info ; *)
   
   (* lock manager *)
+(*
   lock_reqs : option (list ReqMs * (time * duration)) :=
     li_lock_reqs lock_info ;
                                
@@ -1268,14 +1286,17 @@ Definition job_priority (x: Job_info) : option nat :=
   held_locks := li_held_locks lock_info ;
 
   concur_jobs := li_concur_jobs lock_info ;
-  
-  resource_reqs : list res_id :=
-    map_csec_to_locks crt_secs (match lock_reqs with
+*)  
+
+Definition resource_reqs (x: Lock_info) (tsk: Task) : list res_id :=
+  map_csec_to_locks (task_crt_secs tsk)
+                    (match (LJ_reqs x) with
                                 | None => nil
                                 | Some rs =>             
-                                   map_ReqMs2csecs (fst rs) end) ;
+                                   map_ReqMs2csecs (fst rs) end).
 
-  entry_locks : sec_id -> list res_id := csec_to_locks crt_secs ;
+Definition entry_locks (tsk: Task) :
+  sec_id -> list res_id := csec_to_locks (task_crt_secs tsk).
 
 (*  lock_request_list : list res_id := let mxs := lock_reqs  
   in match mxs with
@@ -1284,37 +1305,45 @@ Definition job_priority (x: Job_info) : option nat :=
                   in map_ReqMs2ress crt_secs ys end ;
 *)
 
-  lock_request_time : option time := let mxs := lock_reqs  
+Definition lock_request_time (x: Lock_info) : option time :=
+  let mxs := LJ_reqs x  
   in match mxs with
      | None => None
-     | Some xs => Some (fst (snd xs)) end ;
+     | Some xs => Some (fst (snd xs)) end.
   
-  timed_lock_request_list : list (res_id * time) :=
-    map_TimedReqMs2ress crt_secs lock_reqs ;
+Definition timed_lock_request_list (x: Lock_info) (tsk: Task) :
+  list (res_id * time) :=
+    map_TimedReqMs2ress (task_crt_secs tsk) (LJ_reqs x).
 
-  missing_locks : list (res_id * time) :=
-    let rs0 := timed_lock_request_list 
-    in let rs1 := map fst held_locks
-    in filter (fun x => negb (inList rs1 (fst x))) rs0 ;                  
+Definition missing_locks (x: Lock_info) (tsk: Task) :
+  list (res_id * time) :=
+    let rs0 := timed_lock_request_list x tsk  
+    in let rs1 := map fst (LJ_held x)
+    in filter (fun x => negb (InList rs1 (fst x))) rs0.                  
 
-  first_request_time (j: job_id) (ji: Job_info) : option time :=
-    let ts := map snd missing_locks
-    in min_list ts ;
+Definition first_request_time (x: Lock_info) (tsk: Task) : option time :=
+    let ts := map snd (missing_locks x tsk)
+    in min_list ts.
   
-  (* inherited job records *)
+(*  (* inherited job records *)
   incoming_core : core_id := arrival_core job ;
 
   ji_task_id : task_id := job_task (base_job job) ;
- 
+*) 
+
+
   (* computed *)
-  blocked : bool := match (lock_reqs) with
+Definition blocked (x: Lock_info) : bool := match (LJ_reqs x) with
                     | None => false
                     | Some (nil, _) => false            
-                    | _ => true end ;
+                    | _ => true end.
 
-  abs_deadline : nat := sync_arrival + deadline ;
+Definition job_arrival (j: TJob) : time := snd j.
+
+Definition abs_deadline (j: TJob) (tsk: Task) : time :=
+  job_arrival j + task_deadline tsk.
   
-  jitter := sync_arrival - arrival_time job ; 
+(* Definition jitter := sync_arrival - arrival_time job ; *) 
 
   remaining_cost : duration := cost - service ;
 
