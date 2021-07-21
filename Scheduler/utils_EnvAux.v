@@ -1,5 +1,6 @@
 Require Import Nat.
 Require Import List.
+Require Import PeanoNat.
 
 Require Export utils_DecEqAux.
 Require Export utils_MonadAux. 
@@ -183,10 +184,6 @@ Definition opt_bind_env {K V1 V2: Type} {X: BDT K} (env: Env K V1)
                    | None => None
                    end. 
 
-Definition opt_mapE {A B} (f: A -> option B) (env: Env A B) : Env A B :=
-  map (fun x => match (f (fst x)) with
-                       | Some y => (fst x, y)
-                       | _ => x end) env.
 
 (*******************************************************************)
 
@@ -272,6 +269,7 @@ Definition v_delete_entry {K A} {X: BDT K} (ls: list (A * K)) (j: K) :
   list (A * K) :=
   filter (fun x => negb (T_eqb j (snd x))) ls.
 
+
 (*******************************************************************)
 
 Definition Map_ct_image {A B} {X: BDT B}
@@ -316,6 +314,322 @@ Definition filterPE1 {K: Type} {X: BDT K} (f: K -> option bool) (V: Type)
            (env: Env K V) :=
   filter (fun x => option_bool_flatten (f (fst x))) env.
 
+
+(*******************************************************************)
+
+Definition updateF {K V: Type} {X: BDT K} (g: Env K V) (z: K) (f: V -> V) :
+  Env K V := map (fun x => if (T_eqb (fst x) z) then (fst x, f (snd x))
+                          else x) g.
+
+Fixpoint findL {K V: Type} {X: BDT K}
+         (m: Env K (list V)) (k: K) : list V :=
+  match m with
+     | nil => nil
+     | cons (k', xs) ls => match (T_eqb k k') with
+                            | true => xs
+                            | false => findL ls k
+                            end               
+    end.
+
+Fixpoint find1L {K V: Type} {X: BDT K}
+         (m: Env K V) (k: list K) : option V :=
+  match k with
+  | [x] => findE m x
+  | _ => None               
+  end.
+
+Fixpoint findH {K V: Type} {X: BDT K}
+         (m: Env K V) (k: list K) : option V :=
+  match k with
+  | x :: _ => findE m x
+  | _ => None               
+  end.
+
+Definition findP {K A} {X: BDT K}
+           (env: Env K A) (x: option K) : option A :=
+  match x with
+  | Some y => findE env y
+  | _ => None end.                  
+
+Definition inListP {K} {X: BDT K} (xs: list K) (x: option K) : bool :=
+  match x with
+  | Some y => InList xs y
+  | _ => false end.                   
+
+(*
+Definition fold_rightP {A B}
+           (f: B -> A -> option A) (a: A) (ls: list B) : option A :=
+  let f1 := fun x y => match y with
+                       | Some z => f x z
+                       | None => None end in
+  fold_right f1 (Some a) ls.
+
+Definition fold_rightRS1 {A B}
+           (f: B -> A -> RS1 A) (a: A) (ls: list B) : RS1 A :=
+  let f1 := fun x y => match y with
+                       | OK _ (_, z) => f x z
+                       | Error _ _ => Error1 end in
+  fold_right f1 (OK1 a) ls.
+
+Definition fold_rightRS {A B}
+           (f: B -> A -> RS A) (a: A) (ls: list B) : RS A :=
+  let f1 := fun x y => match y with
+                       | OK _ z => f x z
+                       | Error _ _ => ErrorN end in
+  fold_right f1 (OK _ a) ls.
+
+Definition fold_rightRSP1 {A B}
+           (f: B -> A -> RS1 (option A)) (a: A) (ls: list B) :
+        RS1 (option A) :=
+  let f1 := fun x y => match y with
+                       | OK _ (_, Some z) => f x z
+                       | OK _ (_, None) => Ret1 None                          
+                       | Error _ _ => Error1 end in
+  fold_right f1 (OK1 (Some a)) ls.
+*)
+
+Definition fold_rightRSP {A B}
+           (f: B -> A -> RS (option A)) (a: A) (ls: list B) :
+        RS (option A) :=
+  let f1 := fun x y => match y with
+                       | OK _ (Some z) => f x z
+                       | OK _ None => Ret None                          
+                       | Error _ _ => Error _ None end in
+  fold_right f1 (OK _ (Some a)) ls.
+
+(*
+Fixpoint fold_leftRS1 {A B}
+           (f: A -> B -> RS1 A) (ls: list B) (a: A) : RS1 A :=
+  match ls with
+  | nil => OK1 a
+  | x :: xs => match f a x with
+               | OK _ (_, z) => fold_leftRS1 f xs z
+               | _ => Error1                             
+               end end.  
+
+Fixpoint fold_leftRS {A B}
+           (f: A -> B -> RS A) (ls: list B) (a: A) : RS A :=
+  match ls with
+  | nil => OK _ a
+  | x :: xs => match f a x with
+               | OK _ z => fold_leftRS f xs z
+               | _ => ErrorN                             
+               end end.  
+*)
+
+Definition EnvToPMap {K A B} {X: BDT K} (f: A -> B) (env: Env K A) :
+   K -> option B := fun x => 
+   match (findE env x) with
+   | Some a => Some (f a)
+   | _ => None end.              
+
+Definition EnvToPMapM {K A B} {X: BDT K} (f: A -> option B) (env: Env K A) :
+   K -> option B := fun x => 
+   match (findE env x) with
+   | Some a => f a
+   | _ => None end.              
+
+Definition EnvToPMapL {K A B} {X: BDT K} (f: A -> list B) (env: Env K A) :
+   K -> list B := fun x => 
+   match (findE env x) with
+   | Some a => f a
+   | _ => nil end.              
+
+Fixpoint next_rec {K} {X: BDT K} (ms: list K) (k0 k1: K) : K :=
+  match ms with
+  | nil => k0 
+  | x :: xs => if (T_eqb x k1) then (hd k0 xs) else (next_rec xs k0 k1)
+  end.                                                        
+
+(* return the element of the list that follows x, or else the first if
+x is the last (using for TDMA) *)
+Definition next {K} {X: BDT K} (ls: list K) (x: K) : option K :=
+  match ls with
+  | y :: ys => Some (next_rec ls y x)
+  | nil => None
+  end.           
+
+Definition nextL {K} {X: BDT K} (ls: list K) (x: K) : list K :=
+  match ls with
+  | y :: ys => [next_rec ls y x]
+  | nil => nil
+  end.           
+
+Definition nextP {K} {X: BDT K} (ls: list K) (x: option K) : option K :=
+  match x with
+  | Some y => next ls y | _ => None end.  
+
+
+(**********************************************************************)
+
+(* computes the preemptible sections (time points ouside from the NP
+   intervals) *)
+Fixpoint outside_intvs (t: nat) (ls: list (nat * nat)) : bool :=
+  match ls with
+  | nil => true
+  | (x1, x2) :: xs => if (andb (Nat.leb x1 t) (Nat.leb t x2)) then false
+                      else outside_intvs t xs end.                              
+
+Fixpoint within_intvs (t: nat) (ls: list (nat * nat)) : bool :=
+  match ls with
+  | nil => false
+  | (x1, x2) :: xs => if (andb (Nat.leb x1 t) (Nat.leb t x2)) then true
+                      else outside_intvs t xs end.                              
+
+Definition mapP {A B} (f: A -> option B) (ls: list A) : list B :=
+  let g := fun x => match (f x) with
+                    | Some y => [y] | _ => nil end
+  in concat (map g ls).
+
+Definition lift_eqb (x y: option nat) : bool :=
+  match (x,y) with
+  | (Some v, Some w) => eqb v w
+  | (None, None) => true                          
+  | _ => false end.                          
+
+Definition leq_list (ls: list (nat * nat)) (t: nat) :
+  list (nat * nat) :=
+  filter (fun x => let y := snd x in eqb y (min y t)) ls.
+
+
+Definition curry2 {A B C} (f: A * B -> C) : A -> B -> C :=
+  fun x y => f (x, y).
+
+Definition uncurry2 {A B C} (f: A -> B -> C) : A * B -> C :=
+  fun x => f (fst x) (snd x).
+
+
+(******************************************************************)
+
+Definition compare_option (m1 m2: option nat) :
+  option comparison := match (m1, m2) with
+                | (Some x1, Some x2) => Some (compare x1 x2)
+                | _ => None
+                end.         
+
+Definition Map_permute {A B} (ls: list (A * B)) : list (B * A) :=
+  map (fun x => (snd x, fst x)) ls.
+
+Definition Map_flip {A B C} (f: A -> B -> C) : B -> A -> C :=
+  fun y x => f x y.
+
+Definition LMap_flatten {A B} (f: A -> list B) (ls: list A) : list B :=
+  fold_right (fun x y => (f x) ++ y) nil ls.
+
+Definition LMap2_flatten {A1 A2 B} (f: A1 -> A2 -> list B)
+           (ls1: list A1) (ls2: list A2) : list B :=
+  concat (map (fun f => LMap_flatten f ls2)
+              (fold_right (fun x y => [f x] ++ y) nil ls1)).
+
+Definition opt_map {A} (f: A -> option A) (ls: list A) : list A :=
+  map (fun x => match (f x) with
+                       | Some y => y
+                       | _ => x end) ls.
+
+Definition opt_mapE {A B} (f: A -> option B) (env: Env A B) : Env A B :=
+  map (fun x => match (f (fst x)) with
+                       | Some y => (fst x, y)
+                       | _ => x end) env.
+
+
+Fixpoint zip {A B} (ls1: list A) (ls2: list B) : list (A * B) :=
+  match (ls1, ls2) with
+  | (x :: xs, y :: ys) => (x, y) :: zip xs ys
+  | _ => nil
+  end.         
+
+Definition compareP {A} (f: A -> option nat) (x y: A)
+           (k: comparison) : comparison :=
+  match (f x, f y) with
+  | (Some v, Some w) => compare v w
+  | (Some v, None) => Lt
+  | (None, Some w) => Gt
+  | (None, None) => k
+  end.                    
+  
+Definition comparePP {A} (ff: option (A -> option nat)) (x y: A)
+           (k: comparison) : comparison :=
+  match ff with
+  | None => k
+  | Some f => compareP f x y k
+  end.                   
+
+Definition compareB {A} (f: A -> nat) (x y: A) : comparison :=
+  compare (f x) (f y).                    
+
+Definition compareF {A} (f: A -> nat) (x y: A)
+           (k: comparison) : comparison :=
+  let v := compareB f x y in
+  match v with
+  | Eq => k
+  | _ => v
+  end.         
+
+
+(******************************************************************)
+
+(* abtract priority relation *)
+Definition AbsP4Rel {A} (f1: option (A -> option nat))
+           (f2: A -> option nat) (f3 f4: A -> nat)
+           (x y: A) : comparison :=
+  comparePP f1 x y (compareP f2 x y (compareF f3 x y (compareB f4 x y))). 
+
+
+(*******************************************************************)
+
+Fixpoint min_list (ls: list nat) : option nat :=
+  match ls with
+  | nil => None
+  | [x] => Some x
+  | x :: xs => let m := min_list xs
+               in match m with
+                  | Some y => Some (min x y)
+                  | None => None end end.           
+
+
+(* and-or list, to help represent branching control-flow points in a
+   task or job *)
+Inductive bunch (T: Type) : Type := BNil
+                                    | AndCons (x: T) (y: bunch T)      
+                                    | OrCons (x: T) (y: bunch T).
+
+
+(*******************************************************************)
+
+Definition update_partial_function {A B: Type}
+           (f: B -> option A) (b: bool) (d: A) (c: B) : option A :=
+  match f c with
+  | Some y => match b with
+              | true => Some d
+              | _ => Some y end
+  | _ => None end.  
+
+Definition add_1queue_entry {A}
+           (qs: nat -> list A) (c1: nat) (j1: A) :
+              nat -> list A := fun c =>
+             match qs c with
+             | js => match (Nat.eq_dec c c1) with
+                         | left _ => j1 :: js
+                         | _ => js
+                         end 
+             end.               
+
+Definition add_2queue_entry {A}
+           (qs: nat -> nat -> list A) (c1 k1: nat) (j1: A) :
+              nat -> nat -> list A := fun c k =>
+             match qs c k with
+             | js => match (Nat.eq_dec c c1, Nat.eq_dec k k1) with
+                         | (left _, left _) => j1 :: js
+                         | _ => js
+                         end 
+             end.               
+
+Definition ifdefelse {A} (p: option A) (y: A) : A :=
+  match p with
+    | Some x => x
+    | None => y end.
+
+(*******************************************************************)
 
 (* Require Import PeanoNat. *)
 (* Require Import ListSet.  *)
