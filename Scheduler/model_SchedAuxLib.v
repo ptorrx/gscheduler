@@ -108,16 +108,15 @@ Definition preempt_job (cenv: Core_envs) (c: core_id) : RS Core_envs :=
     RS_Bind (basic_preempt x2 c) (fun x2' => RS_Bind (basic_preempt x3 c) 
                                (fun x3' => Ret (C_envs x1 x2' x3' x4 x5))) end.
 
-
-
-
+(*
   match c with
   | CFI x1 x2 mj _ =>
     match mj with
     | (TJI (Some i) _) => CFI x1 x2 (TJI None None) 0 
     | _ => c end end.
+*)
 
-
+(*****************)
 
 Definition preempt_job (c: Core_info) : Core_info :=
   match c with
