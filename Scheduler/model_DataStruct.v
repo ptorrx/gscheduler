@@ -1345,23 +1345,28 @@ Definition abs_deadline (j: TJob) (tsk: Task) : time :=
   
 (* Definition jitter := sync_arrival - arrival_time job ; *) 
 
-  remaining_cost : duration := cost - service ;
+Definition remaining_cost (x: Job_info) (tsk: Task) :
+  duration := task_cost tsk - rec_service x.
 
-  latency : time -> duration := fun t => abs_deadline - t ;
+Definition latency (j: TJob) (tsk: Task) (tm: TimeMod) : duration :=
+  abs_deadline j tsk - (TM_time tm).
   
-  laxity : time -> duration := fun t => latency t - remaining_cost ;
+Definition laxity (x: Job_info) (tsk: Task) (tm: TimeMod) : duration :=
+  latency (J_job x) tsk tm - remaining_cost x tsk.
 
-  pending : bool := Nat.ltb service cost ;
+Definition pending (x: Job_info) (tsk: Task) : bool :=
+  Nat.ltb (rec_service x) (task_cost tsk).
 
-  completed : bool := negb pending ;
+Definition completed (x: Job_info) (tsk: Task) : bool :=
+  negb (pending x tsk).
 
-  just_arrived : bool := Nat.eqb service 0 ;
+Definition just_arrived (x: Job_info) : bool :=
+  Nat.eqb (rec_service x) 0.
 
-  is_NP : bool := match crs_sched_info with
-                  | NP _ _ => true
-                  | _ => false end ;            
-
-
+Definition is_NP (x: LPPS) : bool :=
+  match x with
+  | NP _ _ => true
+  | _ => false end. 
 
 
 (**********************************************************************)
