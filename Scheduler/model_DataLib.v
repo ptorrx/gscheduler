@@ -132,6 +132,24 @@ Definition TaskCores (ff: affinity_id -> cluster_id)
   list (task_id * list core_id) := mapE (task_cores ff lenv) tenv. 
 *)
 
+(***********************************************************************)
+
+Definition Full_info_map (tr: Task_envs) (jr: Job_envs) (i: job_id) :
+  option FInfo :=
+  let jenv := Job_info_map jr
+  in let tenv := Task_info_map tr                         
+  in option_Bind (jenv i) (fun x =>
+     option_Bind (job_task_id jr i) (fun y =>
+     option_Bind (tenv y) (fun w =>
+     Ret (FI w x)))).      
+  
+Definition X_info_map (tr: Clus_envs) (jr: Core_envs) (i: core_id) :
+  option XInfo :=
+  let jenv := Core_info_map jr
+  in let tenv := Clus_info_map tr                         
+  in option_Bind (jenv i) (fun x =>
+     option_Bind (tenv (C_cluster x)) (fun w =>
+     Ret (XI w x))).      
 
 
 (******************************************************************)

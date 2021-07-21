@@ -74,13 +74,51 @@ Definition update_jenv_with_new_jobs (P: JPSpec)
 
 (*** GENERIC SCHEDULING OPERATIONS *)
 
-Definition filter_completed (env: Job_envs) : Job_envs :=
-  filter (fun x => negb (pending (snd x))) env.
+Definition SST_completed (sst: State) (j: job_id) : option bool :=
+  let fenv := Full_info_map (ST_tenv sst) (ST_jenv sst)
+  in option_Bind (fenv j) (fun x => match x with FI a b =>
+                          Ret (completed b (T_task a)) end).                          
+Definition SST_blocked (sst: State) (j: job_id) : option bool :=
+  let rr := ST_jenv sst
+  in let xr := JE_lock rr                  
+  in let renv := LJE_reqs xr  
+  in option_Bind (findE renv j) (fun x => match x with
+                                          | None => Ret false      
+                                          | Some (nil, _) => Ret false
+                                          | _ => Ret true end).
 
-Definition filter_blocked (env: JEnv) : JEnv :=
-  filter (fun x => orb (blocked (snd x)) (negb (pending (snd x)))) env.
+
+Definition filter_completed (sst: State) : Job_envs :=
+  JE_filterP SST_completed sst.
+
+Definition filter_blocked (sst: State) : Job_envs :=
+  JE_filterP SST_blocked sst.
+
 
 (* preempts job, not task *)
+Definition basic_preempt {T: Type} (cenv: CEnv (option T)) (c: core_id) :
+  RS (CEnv (option T)) :=
+  match (findE cenv c) with
+  | None => Error _ None
+  | Some x => Ret (updateE cenv c None) end.                
+
+Definition preempt_job (cenv: Core_envs) (c: core_id) : RS Core_envs :=
+  match cenv with
+  | C_envs x1 x2 x3 x4 x5 =>
+    RS_Bind (basic_preempt x2 c) (fun x2' => RS_Bind (basic_preempt x3 c) 
+                               (fun x3' => Ret (C_envs x1 x2' x3' x4 x5))) end.
+
+
+
+
+  match c with
+  | CFI x1 x2 mj _ =>
+    match mj with
+    | (TJI (Some i) _) => CFI x1 x2 (TJI None None) 0 
+    | _ => c end end.
+
+
+
 Definition preempt_job (c: Core_info) : Core_info :=
   match c with
   | CFI x1 x2 mj _ =>

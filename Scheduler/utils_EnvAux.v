@@ -281,12 +281,40 @@ Definition Map_ct_image {A B} {X: BDT B}
 
 (********************************************************************)
 
+Definition option_bool_flatten (x: option bool) : bool :=
+  match x with
+  | None => false
+  | Some b => b
+  end.              
+
+Definition fold_rightP {A B}
+           (f: B -> A -> option A) (a: A) (ls: list B) : option A :=
+  let f1 := fun x y => match y with
+                       | Some z => f x z
+                       | None => None end in
+  fold_right f1 (Some a) ls.
+
 Definition fold_rightRS {A B}
            (f: B -> A -> RS A) (a: A) (ls: list B) : RS A :=
   let f1 := fun x y => match y with
                        | OK _ z => f x z
                        | Error _ _ => Error _ None end in
   fold_right f1 (OK _ a) ls.
+
+Definition filterE {K V: Type} {X: BDT K} (f: K -> bool) (env: Env K V) :=
+  filter (fun x => f (fst x)) env.
+
+Definition filterE1 {K: Type} {X: BDT K} (f: K -> bool) (V: Type)
+           (env: Env K V) :=
+  filter (fun x => f (fst x)) env.
+
+Definition filterPE {K V: Type} {X: BDT K} (f: K -> option bool)
+           (env: Env K V) :=
+  filter (fun x => option_bool_flatten (f (fst x))) env.
+
+Definition filterPE1 {K: Type} {X: BDT K} (f: K -> option bool) (V: Type)
+           (env: Env K V) :=
+  filter (fun x => option_bool_flatten (f (fst x))) env.
 
 
 (* Require Import PeanoNat. *)

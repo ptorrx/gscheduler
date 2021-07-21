@@ -958,8 +958,55 @@ Definition JE_update (j: job_id) (ji: Job_info)
     end
   end.  
 
-(* Definition JE_filter (f: Job_info -> ) (rd: Job_envs) : Job_envs :=
-*)
+Definition JE_filter0 (f: Job_envs -> job_id -> bool) (jenv: Job_envs) :
+  Job_envs :=
+  match jenv with
+  | J_envs x1 (SJ_envs y1 y2 y3 y4 y5)
+           (LJ_envs w1 w2 w3 w4)
+           (TJ_envs v1 v2 v3)
+           x5 =>
+    let g := filterE1 (f jenv)
+    in J_envs (g _ x1) (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4) (g _ y5))
+              (LJ_envs (g _ w1) (g _ w2) (g _ w3) (g _ w4))
+              (TJ_envs (g _ v1) (g _ v2) (g _ v3))
+              (g _ x5) end.                
+
+Definition JE_filter (f: State -> job_id -> bool) (sst: State) :
+  Job_envs :=
+  match (ST_jenv sst) with
+  | J_envs x1 (SJ_envs y1 y2 y3 y4 y5)
+           (LJ_envs w1 w2 w3 w4)
+           (TJ_envs v1 v2 v3)
+           x5 =>
+    let g := filterE1 (f sst)
+    in J_envs (g _ x1) (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4) (g _ y5))
+              (LJ_envs (g _ w1) (g _ w2) (g _ w3) (g _ w4))
+              (TJ_envs (g _ v1) (g _ v2) (g _ v3))
+              (g _ x5) end.                
+
+Definition JE_filterP (f: State -> job_id -> option bool) (sst: State) :
+  Job_envs :=
+  match (ST_jenv sst) with
+  | J_envs x1 (SJ_envs y1 y2 y3 y4 y5)
+           (LJ_envs w1 w2 w3 w4)
+           (TJ_envs v1 v2 v3)
+           x5 =>
+    let g := filterPE1 (f sst)
+    in J_envs (g _ x1) (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4) (g _ y5))
+              (LJ_envs (g _ w1) (g _ w2) (g _ w3) (g _ w4))
+              (TJ_envs (g _ v1) (g _ v2) (g _ v3))
+              (g _ x5) end.                
+
+
+Definition SST_filter (f: State -> job_id -> bool) (sst: State) :
+  State :=
+  match sst with
+  | SST x1 x2 x3 x4 x5 x6 => SST x1 (JE_filter f sst) x3 x4 x5 x6 end.  
+
+Definition SST_filterP (f: State -> job_id -> option bool) (sst: State) :
+  State :=
+  match sst with
+  | SST x1 x2 x3 x4 x5 x6 => SST x1 (JE_filterP f sst) x3 x4 x5 x6 end.  
 
 (************************************************************************)
 
@@ -1157,7 +1204,6 @@ Definition ST_tm_MUD {M: Type -> Type} (K: Monad M)
     Bind (tr x6) (fun y => Ret (SST x1 x2 x3 x4 x5 y)) end.  
 
 *)
-
 (********************************************************************)
 (* Auxiliary functions *)
 
@@ -1325,12 +1371,21 @@ Definition first_request_time (x: Lock_info) (tsk: Task) : option time :=
     let ts := map snd (missing_locks x tsk)
     in min_list ts.
   
-(*  (* inherited job records *)
+(* inherited job records *)
+(*
   incoming_core : core_id := arrival_core job ;
+*)
 
-  ji_task_id : task_id := job_task (base_job job) ;
-*) 
+Definition tjob_task_id (x: TJob) : task_id :=
+  job_task (base_job (fst x)).
 
+Definition job_task_id (jr: Job_envs) (j: job_id) : option task_id :=
+  option_Bind (findE (JE_job jr) j)
+              (fun x => Ret (tjob_task_id x)).
+
+Definition ji_task_id (x: Job_info) : task_id := 
+  tjob_task_id (J_job x).
+ 
 
   (* computed *)
 Definition blocked (x: Lock_info) : bool := match (LJ_reqs x) with
@@ -1338,12 +1393,17 @@ Definition blocked (x: Lock_info) : bool := match (LJ_reqs x) with
                     | Some (nil, _) => false            
                     | _ => true end.
 
-Definition job_arrival (j: TJob) : time := snd j.
+Definition exact_arrival (j: TJob) : time := arrival_time (fst j).
+
+Definition sync_arrival (j: TJob) : time := snd j. 
+
+Definition exact_deadline (j: TJob) (tsk: Task) : time :=
+  exact_arrival j + task_deadline tsk.
 
 Definition abs_deadline (j: TJob) (tsk: Task) : time :=
-  job_arrival j + task_deadline tsk.
+  sync_arrival j + task_deadline tsk.
   
-(* Definition jitter := sync_arrival - arrival_time job ; *) 
+Definition jitter (j: TJob) := sync_arrival j - exact_arrival j.
 
 Definition remaining_cost (x: Job_info) (tsk: Task) :
   duration := task_cost tsk - rec_service x.
@@ -1367,7 +1427,6 @@ Definition is_NP (x: LPPS) : bool :=
   match x with
   | NP _ _ => true
   | _ => false end. 
-
 
 (**********************************************************************)
 
