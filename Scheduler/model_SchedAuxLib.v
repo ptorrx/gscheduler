@@ -196,35 +196,51 @@ Definition preempt_all
   let h := (fun y x => preempt_one f y env x) in
   fold_rightRS h cenv cs.
 
-
 (* updates Cluster_info, based on 1) active task shift and 2) budget
    update *)
-Definition abs_cluster_switch_update (tenv: TEnv) 
-           (newacts: Cluster_info -> list task_id)
-           (flbdg: TEnv -> list task_id -> cluster_id -> option time)
-           (ci: cluster_id) (l: Cluster_info) : Cluster_info :=
+Definition abs_cluster_switch_update (tenv: Task_envs) 
+           (newacts: Clus_info -> list task_id)
+           (flbdg: Task_envs -> list task_id -> clus_id -> option time)
+           (l: clus_id) (lenv: Clus_envs) : Clus_envs :=
+  match (Clus_info_map lenv l) with
+  | None => lenv
+  | Some ci =>             
+    let acts1 := newacts ci 
+    in let tbg1 := flbdg tenv acts1 l
+    in match lenv with
+    | L_envs x1 x2 x3        
+      => L_envs x1 (updateE l acts1 x2) (updateE l tbg1 x3) end end.
+
+(*
+(* updates Cluster_info, based on 1) active task shift and 2) budget
+   update *)
+Definition abs_cluster_switch_update (tenv: Task_envs) 
+           (newacts: Clus_info -> list task_id)
+           (flbdg: Task_envs -> list task_id -> clus_id -> option time)
+           (ci: clus_id) (l: Clus_info) : Clus_info :=
     let acts1 := newacts l in
     let tbg1 := flbdg tenv acts1 ci in
     match l with
     | CLS x1 _ _ => CLS x1 acts1 tbg1 end.
+*)
 
 (* abstractly: switch task to the next in the cluster list, if the
    remaining budget is zero; then reset the remaining budget to the
    full one for the new task, and preempts the job *)
-Definition abs_shift_act_task (tenv: TEnv) 
-           (clup: TEnv -> cluster_id -> Cluster_info -> Cluster_info) 
-           (ci: cluster_id) 
-           (lenv: LEnv) (cenv: CEnv) : LEnv * CEnv :=
-  match (findE lenv ci) with
+
+Definition abs_shift_act_task (tenv: Task_envs) 
+           (clup: Task_envs -> clus_id -> Clus_envs -> Clus_envs) 
+           (l: clus_id) 
+           (lenv: Clus_envs) (cenv: Core_envs) : Clus_envs * Core_envs :=
+  match (Clus_info_map lenv l) with
   | None => (lenv, cenv)
-  | Some l =>             
-    match (task_rem_budget l) with
+  | Some ci =>             
+    match (L_budget ci) with
     | None => (lenv, cenv)
     | Some rb =>
       if eqb rb 0 
-      then let l1 := clup tenv ci l 
-           in let lenv1 := updateE lenv ci l1 
-           in let cs := cluster2cores lenv ci 
+      then let lenv1 := clup tenv l lenv  
+           in let cs := cluster_cores (L_cluster ci) 
            in let cenv1 := preempt_jobs cenv cs 
            in (lenv1, cenv1)          
       else (lenv, cenv) end end.                        
