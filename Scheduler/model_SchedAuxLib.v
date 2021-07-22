@@ -147,7 +147,7 @@ Definition preempt_jobs (cenv: Core_envs) (cs: list core_id) : Core_envs :=
   holds *)
 Definition preempt_and_update_enq_one (t: time) 
            (f: Job_info -> bool)
-           (g: Job_envs -> job_id -> Job_envs)
+           (g: job_id -> Job_envs -> Job_envs)
            (c: core_id) (env: Job_envs) (cenv: Core_envs) :
   RS (Job_envs * Core_envs) :=
   match (findE (CE_job cenv) c) with
@@ -157,7 +157,7 @@ Definition preempt_and_update_enq_one (t: time)
                | Some j => match (Job_info_map env j) with  
                            | None => Error _ None   
                            | Some ji => if (f ji)
-                                        then Ret (g env j,
+                                        then Ret (g j env,
                                                  preempt_job c cenv)
                                         else Ret (env, cenv)       
                            end end end.
@@ -165,11 +165,12 @@ Definition preempt_and_update_enq_one (t: time)
 (* map preempts *)
 Definition preempt_and_update_enq_all (t: time)
            (f: Job_info -> bool)
-           (g: Job_envs -> job_id -> Job_envs)           
-           (env: Job_envs) (cenv: Core_envs) (cs: list core_id) :
+           (g: job_id -> Job_envs -> Job_envs)           
+           (env: Job_envs) (cenv: Core_envs) :
   RS (Job_envs * Core_envs) :=
-  let h := (fun y x => preempt_and_update_enq_one t f g y (fst x) (snd x)) in
-  fold_rightRS h (env, cenv) cs.
+  let cs := map fst (CE_cluster cenv)
+  in let h := (fun y x => preempt_and_update_enq_one t f g y (fst x) (snd x)) 
+  in fold_rightRS h (env, cenv) cs.
 
 
 (* generic function, to preempt a job from the core environment when
@@ -253,27 +254,72 @@ Definition switch_enq_time (JP: JPSpec)
   match JP with
   | RR _ => et
   | _ => et0 end.                                                      
-                                                                 
+
+
+
 (* updates enqueing time and resets remaining budget (for RR). The
  idea is to update the enqueing time and reset the budget (whenever
  the remaining budget hits zero) before recomputing the
  priorities. For the freshly preempted job, the enqueing time will
  then be the highest one, and thus the priority will be the lowest
  anyway. *)                   
+(*
 Definition update_enq_time_info (JP: JPSpec) (t: time)
-           (ji: Job_info) : Job_info :=
+           (ji: Job_info) : Job_info := 
   match ji with
   | JFI x1 x2 (SFI w1 w2 w3 w4 fb) x4 (TMI et z1 z2) x6 x7 =>
     let n_et := switch_enq_time JP et (Some t) in
     JFI x1 x2 (SFI w1 w2 w3 w4 fb) x4 (TMI n_et fb z2) x6 x7 end.
+*)
 
-Definition map_update_enq_time (JP: JPSpec) (t: time)
-            (j: job_id) (env: JEnv) : JEnv :=
-  updateF env j (update_enq_time_info JP t). 
+Definition TJEnvs_update_enq_time
+           (j: job_id) (et bd: option time) (env: Time_envs) : Time_envs :=
+  match env with 
+  | TJ_envs x1 x2 x3 => TJ_envs (updateE j et x1) (updateE j bd x2) x3
+  end.                              
+
+Definition map_update_enq_time (t: time)
+           (j: job_id) (env: Job_envs) : Job_envs :=
+  match (Job_info_map env j) with
+  | None => env
+  | Some ji => let fbdg := SJ_budget (J_sched ji)
+               in JE_time_UD (TJEnvs_update_enq_time j (Some t) fbdg) env end.
 
 (* instantiation of the abstract function to match Round Robin:
    preemption is forced, and the enqueing time is updated
    correspondingly *)
+Definition RR_preempt_and_update_enq (t: time) 
+           (env: Job_envs) (cenv: Core_envs) 
+  : RS (Job_envs * Core_envs) :=
+  preempt_and_update_enq_all t
+                           (fun x => lift_eqb (rem_budget x) (Some 0))
+                           (map_update_enq_time t)
+                           env cenv.
+
+(*
+Definition JEnvs_update_enq_time
+           (j: job_id) (env: Job_envs) : Job_envs :=
+  match env with 
+  | J_ x1 x2 x3 x4 x5 => 
+     
+Definition map_update_enq_time (JP: JPSpec) (t: time)
+           (j: job_id) (env: Job_envs) : Job_envs :=
+  match env with
+  | J_envs x1 x2 x3 x4 x5 =>
+    J_envs x1 (updateE j )
+  
+  match (Job_info_map env j) with
+  | None => env
+  | Some ji => let full_bdg := SJ_budget (J_sched ji)
+               in J
+  
+  updateF env j (update_enq_time_info JP t). 
+*)
+
+(* instantiation of the abstract function to match Round Robin:
+   preemption is forced, and the enqueing time is updated
+   correspondingly *)
+(*
 Definition preempt_and_update_enq (JP: JPSpec) (t: time) 
            (env: JEnv) (cenv: CEnv) (* cs: list core_id *)
   : RS (JEnv * CEnv) :=
@@ -282,11 +328,14 @@ Definition preempt_and_update_enq (JP: JPSpec) (t: time)
                            (fun x => lift_eqb (rem_budget x) (Some 0))
                            (fun env j => map_update_enq_time JP t j env)
                            env cenv cs.
+*)
+
 
 (**** preempt strongly blocked *****************************************)
 
-Definition preempt_strongly_blocked (env: JEnv) (cenv: CEnv) (renv: REnv)
-  (* cs: list core_id *) : RS CEnv :=
+Definition preempt_strongly_blocked (env: Job_envs) (cenv: Core_envs)
+           (renv: Res_envs)
+  (* cs: list core_id *) : RS Core_envs :=
   let cs := map fst cenv
   in preempt_all (strongly_blocked renv) env cenv cs.
  
