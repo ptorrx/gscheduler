@@ -36,35 +36,10 @@ Fixpoint findE {K V: Type} {X: BDT K} (m: Env K V) (k: K) : option V :=
                             end               
     end.
 
-Definition unoptE {K V} (ls: Env K (option V)) : Env K V :=
-  fold_right 
-  (fun x k => match x with | (i, Some y) => (i, y) :: k | _ => k end) nil ls. 
-
-(* no-duplicates environment: picks the first entries *)
-Definition nodupE {K V} {X: BDT K} (env: Env K V) : Env K V :=
-  let ls := nodupL X (map fst env) in
-  unoptE (map (fun x => (x, findE env x)) ls).
-
-(* environment packaged with equality class and no-duplicates env *)
-Record Envr (K V: Type) : Type := ENV {
-  bdt : BDT K ;
-  envr : Env K V ;
-  nd_envr : Env K V := nodupE envr }.
-
 Definition emptyE {K V: Type}: Env K V := nil.
 
 Definition singleE {K V: Type} (z: K) (t: V) : 
    Env K V := (z, t) :: emptyE. 
-
-(* in-place update *)
-Definition updateE {K V: Type} {X: BDT K}
-           (g: Env K V) (z: K) (t: V) :
-    Env K V := map (fun x => if (T_eqb (fst x) z) then (fst x, t) else x) g.
-
-
-(* not-in-place update *)
-Definition nip_updateE {K V: Type} (g: Env K V) (z: K) (t: V) :
-    Env K V := (z,t) :: g.
 
 Definition unoptE2 {K V1 V2} (ls: Env K (V1 * option V2)) :
   Env K (V1 * V2) :=
@@ -92,11 +67,6 @@ Definition findEL {K V: Type} {X: BDT K} (m: Env K V) (k: K) :
 Definition mkLEnv {K V: Type} {X: BDT K} (m: Env K V) :
   Env K (list V) :=
   mkEnv (findEL m) (nodupL X (map fst m)). 
-
-(* map updateE *)
-Definition map_updateE {K V: Type} {X: BDT K}
-           (g: Env K V) (zs: list K) (f: K -> V) :
-  Env K V := fold_right (fun z env => updateE env z (f z)) g zs.    
 
 (* map over env *)
 Definition mapE {K V1 V2: Type} (f: V1 -> V2) (m: Env K V1) : Env K V2 :=
@@ -145,9 +115,19 @@ Definition env_OK_prop {K V: Type} (m: Env K V) : Prop :=
 
 
 (************************************************************************)
+(* updating *)
+
+(* in-place update *)
+Definition updateE {K V: Type} {X: BDT K}
+           (g: Env K V) (z: K) (t: V) :
+    Env K V := map (fun x => if (T_eqb (fst x) z) then (fst x, t) else x) g.
+
+(* not-in-place update *)
+Definition nip_updateE {K V: Type} (g: Env K V) (z: K) (t: V) :
+    Env K V := (z,t) :: g.
 
 Definition env_add_new {K V: Type} {X: BDT K}
-           (j: K) (t: V) (env: Env K V) : RS (Env K V) :=
+           (env: Env K V) (j: K) (t: V) : RS (Env K V) :=
   match (findE env j) with
   | Some _ => Error _ None
   | None => OK _ ((j, t) :: env) end.                  
@@ -164,6 +144,11 @@ Definition updateE_RS {K V: Type} {X: BDT K}
              | OK _ v => updateE g z v
              | _ => g end.                    
 
+(* map updateE *)
+Definition map_updateE {K V: Type} {X: BDT K}
+           (g: Env K V) (zs: list K) (f: K -> V) :
+  Env K V := fold_right (fun z env => updateE env z (f z)) g zs.    
+
 (* map_updateE with options *) 
 Definition map_updateE_opt {K V: Type} {X: BDT K}
            (g: Env K V) (zs: list K) (f: K -> option V) :
@@ -172,6 +157,23 @@ Definition map_updateE_opt {K V: Type} {X: BDT K}
 Definition map_updateE_RS {K V: Type} {X: BDT K}
            (g: Env K V) (zs: list K) (f: K -> RS V) :
   Env K V := fold_right (fun z env => updateE_RS env z (f z)) g zs.    
+
+(*******************************************************************)
+
+Definition unoptE {K V} (ls: Env K (option V)) : Env K V :=
+  fold_right 
+  (fun x k => match x with | (i, Some y) => (i, y) :: k | _ => k end) nil ls. 
+
+(* no-duplicates environment: picks the first entries *)
+Definition nodupE {K V} {X: BDT K} (env: Env K V) : Env K V :=
+  let ls := nodupL X (map fst env) in
+  unoptE (map (fun x => (x, findE env x)) ls).
+
+(* environment packaged with equality class and no-duplicates env *)
+Record Envr (K V: Type) : Type := ENV {
+  bdt : BDT K ;
+  envr : Env K V ;
+  nd_envr : Env K V := nodupE envr }.
 
 Definition unoptKeyE {K V} (ls: Env (option K) V) : Env K V :=
   fold_right 
@@ -183,7 +185,6 @@ Definition opt_bind_env {K V1 V2: Type} {X: BDT K} (env: Env K V1)
                    | Some ji => f ji
                    | None => None
                    end. 
-
 
 (*******************************************************************)
 
@@ -215,7 +216,6 @@ Definition findE4PMap {K A B} {X: BDT K}
               | _ => None end.
 
 (******************************************************************)
-
 
 (* turns partial function into an association list, while threading it
    through an environment *)

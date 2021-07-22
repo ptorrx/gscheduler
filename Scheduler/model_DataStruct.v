@@ -603,8 +603,40 @@ Definition Lock_info_map (rd: Lock_envs) (i: job_id) : option Lock_info :=
                             Some (LJ_info y1 y2 y3 y4)
                          | _ => None end end.          
 
+Definition LJE_gen_update 
+           (F: forall K V, BDT K -> Env K V -> K -> V -> Env K V)
+           (j: job_id) (li: Lock_info)
+           (rd: Lock_envs) : Lock_envs :=
+  match li with
+  | LJ_info rs hs hl cn =>
+    match rd with
+    | LJ_envs x1 x2 x3 x4 => 
+      LJ_envs (F _ _ _ x1 j rs)
+              (F _ _ _ x2 j hs)
+              (F _ _ _ x3 j hl)
+              (F _ _ _ x4 j cn)                                       
+    end
+  end.  
 
+Definition LJE_gen_updateM M (X: Monad M)
+           (F: forall K V, BDT K -> Env K V -> K -> V -> M (Env K V))
+           (j: job_id) (li: Lock_info)
+           (rd: Lock_envs) : M Lock_envs :=
+  match li with
+  | LJ_info rs hs hl cn =>
+    match rd with
+    | LJ_envs x1 x2 x3 x4 => 
+      Bind4 X LJ_envs (F _ _ _ x1 j rs)
+                    (F _ _ _ x2 j hs)
+                    (F _ _ _ x3 j hl)
+                    (F _ _ _ x4 j cn)                                       
+    end
+  end.  
 
+Definition LJE_add_new :=
+   LJE_gen_updateM RS _ (@env_add_new).
+  
+(*
 Definition LJE_update (j: job_id) (li: Lock_info) 
            (rd: Lock_envs) : RS Lock_envs :=
   match li with
@@ -617,9 +649,9 @@ Definition LJE_update (j: job_id) (li: Lock_info)
                     (env_add_new j cn x4)                                       
     end
   end.  
+*)
 
-
- (*        
+(*        
   match ji with
   | J_info tj sch lk tm cs =>    
     match rd with
@@ -950,9 +982,9 @@ Definition JE_update (j: job_id) (ji: Job_info)
   | J_info tj sch lk tm cs =>
     match rd with
     | J_envs x1 x2 x3 x4 x5 => 
-      Bind5 RS_Monad J_envs (env_add_new j tj x1)
+      Bind5 RS_Monad J_envs (env_add_new x1 j tj)
                     (SJE_update j sch x2)
-                    (LJE_update j lk x3)
+                    (LJE_add_new j lk x3)
                     (TJE_update j tm x4)
                     (env_add_new j cs x5)
     end
