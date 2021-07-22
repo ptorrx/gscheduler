@@ -57,7 +57,7 @@ Definition update_jenv_with_new_job (P: JPSpec)
            (t: time)
            (x: job_id * Job) (jenv: Job_envs) : RS Job_envs :=
   let w := init_job_entry P g h f t x
-  in JE_update (fst w) (snd w) jenv.                        
+  in JE_add_new (fst w) (snd w) jenv.                        
 
 (* Updates the job environment, adding the new arrivals *)
 Definition update_jenv_with_new_jobs (P: JPSpec)
@@ -96,16 +96,19 @@ Definition filter_blocked (sst: State) : Job_envs :=
 
 
 (* preempts job, not task *)
-Definition basic_preempt {T: Type} (cenv: CEnv (option T)) (c: core_id) :
+Definition basic_preemptM {T: Type} (cenv: CEnv (option T)) (c: core_id) :
   RS (CEnv (option T)) :=
   match (findE cenv c) with
   | None => Error _ None
-  | Some x => Ret (updateE cenv c None) end.                
+  | Some x => Ret (updateE c None cenv) end.                
+
+Definition basic_preempt {T: Type} (cenv: CEnv (option T)) (c: core_id) :
+  CEnv (option T) := updateE c None cenv.                
 
 Definition preempt_job (cenv: Core_envs) (c: core_id) : RS Core_envs :=
   match cenv with
   | C_envs x1 x2 x3 x4 x5 =>
-    RS_Bind (basic_preempt x2 c) (fun x2' => RS_Bind (basic_preempt x3 c) 
+    RS_Bind (basic_preemptM x2 c) (fun x2' => RS_Bind (basic_preemptM x3 c) 
                                (fun x3' => Ret (C_envs x1 x2' x3' x4 x5))) end.
 
 (*

@@ -604,32 +604,32 @@ Definition Lock_info_map (rd: Lock_envs) (i: job_id) : option Lock_info :=
                          | _ => None end end.          
 
 Definition LJE_gen_update 
-           (F: forall K V, BDT K -> Env K V -> K -> V -> Env K V)
+           (F: forall K V, BDT K -> K -> V -> Env K V -> Env K V)
            (j: job_id) (li: Lock_info)
            (rd: Lock_envs) : Lock_envs :=
   match li with
   | LJ_info rs hs hl cn =>
     match rd with
     | LJ_envs x1 x2 x3 x4 => 
-      LJ_envs (F _ _ _ x1 j rs)
-              (F _ _ _ x2 j hs)
-              (F _ _ _ x3 j hl)
-              (F _ _ _ x4 j cn)                                       
+      LJ_envs (F _ _ _ j rs x1)
+              (F _ _ _ j hs x2)
+              (F _ _ _ j hl x3)
+              (F _ _ _ j cn x4)                                       
     end
   end.  
 
 Definition LJE_gen_updateM M (X: Monad M)
-           (F: forall K V, BDT K -> Env K V -> K -> V -> M (Env K V))
+           (F: forall K V, BDT K -> K -> V -> Env K V -> M (Env K V))
            (j: job_id) (li: Lock_info)
            (rd: Lock_envs) : M Lock_envs :=
   match li with
   | LJ_info rs hs hl cn =>
     match rd with
     | LJ_envs x1 x2 x3 x4 => 
-      Bind4 X LJ_envs (F _ _ _ x1 j rs)
-                    (F _ _ _ x2 j hs)
-                    (F _ _ _ x3 j hl)
-                    (F _ _ _ x4 j cn)                                       
+      Bind4 X LJ_envs (F _ _ _ j rs x1)
+                    (F _ _ _ j hs x2)
+                    (F _ _ _ j hl x3)
+                    (F _ _ _ j cn x4)                                       
     end
   end.  
 
@@ -738,19 +738,25 @@ Definition Sched_info_map (rd: Sched_envs) (i: job_id) : option Sched_info :=
                          | _ => None end end.          
 
 
-Definition SJE_update (j: job_id) (li: Sched_info) 
-           (rd: Sched_envs) : RS Sched_envs :=
+Definition SJE_gen_updateM M (X: Monad M)
+           (F: forall K V, BDT K -> K -> V -> Env K V -> M (Env K V))
+           (j: job_id) (li: Sched_info) 
+           (rd: Sched_envs) : M Sched_envs :=
   match li with
   | SJ_info c1 c2 c3 c4 c5 =>
     match rd with
     | SJ_envs x1 x2 x3 x4 x5 => 
-      Bind5 RS_Monad SJ_envs (env_add_new j c1 x1)
-                    (env_add_new j c2 x2)
-                    (env_add_new j c3 x3)
-                    (env_add_new j c4 x4)
-                    (env_add_new j c5 x5)
+      Bind5 X SJ_envs (F _ _ _ j c1 x1)
+                    (F _ _ _ j c2 x2)
+                    (F _ _ _ j c3 x3)
+                    (F _ _ _ j c4 x4)
+                    (F _ _ _ j c5 x5)
     end
   end.  
+
+Definition SJE_add_new :=
+   SJE_gen_updateM RS _ (@env_add_new).
+
 
 
 (************************************************************************)
@@ -872,18 +878,23 @@ Definition Time_info_map (rd: Time_envs) (i: job_id) : option Time_info :=
                             Some (TJ_info y1 y2 y3)
                          | _ => None end end.          
 
-Definition TJE_update (j: job_id) (li: Time_info) 
-           (rd: Time_envs) : RS Time_envs :=
+Definition TJE_gen_updateM M (X: Monad M)
+           (F: forall K V, BDT K -> K -> V -> Env K V -> M (Env K V))
+           (j: job_id) (li: Time_info) 
+           (rd: Time_envs) : M Time_envs :=
   match li with
   | TJ_info c1 c2 c3 =>
     match rd with
     | TJ_envs x1 x2 x3 => 
-      Bind3 RS_Monad TJ_envs (env_add_new j c1 x1)
-                    (env_add_new j c2 x2)
-                    (env_add_new j c3 x3)
+      Bind3 X TJ_envs (F _ _ _ j c1 x1)
+                    (F _ _ _ j c2 x2)
+                    (F _ _ _ j c3 x3)
     end
   end.  
 
+Definition TJE_add_new :=
+   TJE_gen_updateM RS _ (@env_add_new).
+  
 
 (************************************************************************)
 
@@ -976,16 +987,16 @@ Definition JE_job_update (j: job_id) (ji: Job_info)
     | J_envs x1 x2 x3 x4 x5 => J_envs (tr x1) x2 x3 x4 x5 end.  
 *)
 
-Definition JE_update (j: job_id) (ji: Job_info) 
+Definition JE_add_new (j: job_id) (ji: Job_info) 
            (rd: Job_envs) : RS Job_envs :=
   match ji with
   | J_info tj sch lk tm cs =>
     match rd with
     | J_envs x1 x2 x3 x4 x5 => 
-      Bind5 RS_Monad J_envs (env_add_new x1 j tj)
-                    (SJE_update j sch x2)
+      Bind5 RS_Monad J_envs (env_add_new j tj x1)
+                    (SJE_add_new j sch x2)
                     (LJE_add_new j lk x3)
-                    (TJE_update j tm x4)
+                    (TJE_add_new j tm x4)
                     (env_add_new j cs x5)
     end
   end.  

@@ -119,44 +119,44 @@ Definition env_OK_prop {K V: Type} (m: Env K V) : Prop :=
 
 (* in-place update *)
 Definition updateE {K V: Type} {X: BDT K}
-           (g: Env K V) (z: K) (t: V) :
+            (z: K) (t: V) (g: Env K V) :
     Env K V := map (fun x => if (T_eqb (fst x) z) then (fst x, t) else x) g.
 
 (* not-in-place update *)
-Definition nip_updateE {K V: Type} (g: Env K V) (z: K) (t: V) :
+Definition nip_updateE {K V: Type} (z: K) (t: V) (g: Env K V) :
     Env K V := (z,t) :: g.
 
 Definition env_add_new {K V: Type} {X: BDT K}
-           (env: Env K V) (j: K) (t: V) : RS (Env K V) :=
+            (j: K) (t: V) (env: Env K V) : RS (Env K V) :=
   match (findE env j) with
   | Some _ => Error _ None
   | None => OK _ ((j, t) :: env) end.                  
 
 Definition updateE_opt {K V: Type} {X: BDT K} 
-           (g: Env K V) (z: K) (t: option V) :
+            (z: K) (t: option V) (g: Env K V) :
   Env K V := match t with
-             | Some v => updateE g z v
+             | Some v => updateE z v g
              | _ => g end.                    
 
 Definition updateE_RS {K V: Type} {X: BDT K} 
-           (g: Env K V) (z: K) (t: RS V) :
+            (z: K) (t: RS V) (g: Env K V) :
   Env K V := match t with
-             | OK _ v => updateE g z v
+             | OK _ v => updateE z v g
              | _ => g end.                    
 
 (* map updateE *)
 Definition map_updateE {K V: Type} {X: BDT K}
-           (g: Env K V) (zs: list K) (f: K -> V) :
-  Env K V := fold_right (fun z env => updateE env z (f z)) g zs.    
+            (zs: list K) (f: K -> V) (g: Env K V) :
+  Env K V := fold_right (fun z => updateE z (f z)) g zs.    
 
 (* map_updateE with options *) 
 Definition map_updateE_opt {K V: Type} {X: BDT K}
-           (g: Env K V) (zs: list K) (f: K -> option V) :
-  Env K V := fold_right (fun z env => updateE_opt env z (f z)) g zs.    
+           (zs: list K) (f: K -> option V) (g: Env K V) :
+  Env K V := fold_right (fun z => updateE_opt z (f z)) g zs.    
 
 Definition map_updateE_RS {K V: Type} {X: BDT K}
-           (g: Env K V) (zs: list K) (f: K -> RS V) :
-  Env K V := fold_right (fun z env => updateE_RS env z (f z)) g zs.    
+            (zs: list K) (f: K -> RS V) (g: Env K V) :
+  Env K V := fold_right (fun z => updateE_RS z (f z)) g zs.    
 
 (*******************************************************************)
 
@@ -317,7 +317,7 @@ Definition filterPE1 {K: Type} {X: BDT K} (f: K -> option bool) (V: Type)
 
 (*******************************************************************)
 
-Definition updateF {K V: Type} {X: BDT K} (g: Env K V) (z: K) (f: V -> V) :
+Definition updateF {K V: Type} {X: BDT K} (z: K) (f: V -> V) (g: Env K V) :
   Env K V := map (fun x => if (T_eqb (fst x) z) then (fst x, f (snd x))
                           else x) g.
 
