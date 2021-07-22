@@ -299,20 +299,35 @@ Definition fold_rightRS {A B}
                        | Error _ _ => Error _ None end in
   fold_right f1 (OK _ a) ls.
 
-Definition filterE {K V: Type} {X: BDT K} (f: K -> bool) (env: Env K V) :=
+Definition filterE {K V: Type} {X: BDT K} (f: K -> bool)
+           (env: Env K V) : Env K V :=
   filter (fun x => f (fst x)) env.
 
-Definition filterE1 {K: Type} {X: BDT K} (f: K -> bool) (V: Type)
-           (env: Env K V) :=
-  filter (fun x => f (fst x)) env.
+Definition filterE1 {K: Type} {X: BDT K} (f: K -> bool) (V: Type) 
+           (env: Env K V) : Env K V := filterE f env.
 
-Definition filterPE {K V: Type} {X: BDT K} (f: K -> option bool)
-           (env: Env K V) :=
+Definition filterFPE {K V: Type} {X: BDT K} (f: K -> option bool)
+           (env: Env K V) : Env K V :=
   filter (fun x => option_bool_flatten (f (fst x))) env.
+
+Definition filterFPE1 {K: Type} {X: BDT K} (f: K -> option bool) (V: Type)
+           (env: Env K V) : Env K V :=
+  filterFPE f env.
+
+Fixpoint filterPE {K V: Type} {X: BDT K}
+         (f: K -> option bool) (env: Env K V) : RS (Env K V) :=
+  match env with
+  | nil => Ret nil
+  | x :: xs => match (f (fst x)) with
+               | None => Error _ None
+               | Some b => let ws := filterPE f xs
+                           in match b with
+                              | true => RS_Bind ws (fun ys => Ret (x :: ys))
+                              | false => ws end end end.
 
 Definition filterPE1 {K: Type} {X: BDT K} (f: K -> option bool) (V: Type)
-           (env: Env K V) :=
-  filter (fun x => option_bool_flatten (f (fst x))) env.
+           (env: Env K V) : RS (Env K V) :=
+  filterPE f env.
 
 
 (*******************************************************************)

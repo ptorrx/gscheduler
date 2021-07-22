@@ -89,10 +89,10 @@ Definition SST_blocked (sst: State) (j: job_id) : option bool :=
 
 
 Definition filter_completed (sst: State) : Job_envs :=
-  JE_filterP SST_completed sst.
+  JE_filterFP SST_completed sst.
 
 Definition filter_blocked (sst: State) : Job_envs :=
-  JE_filterP SST_blocked sst.
+  JE_filterFP SST_blocked sst.
 
 
 (* preempts job, not task *)
@@ -105,11 +105,18 @@ Definition basic_preemptM {T: Type} (cenv: CEnv (option T)) (c: core_id) :
 Definition basic_preempt {T: Type} (cenv: CEnv (option T)) (c: core_id) :
   CEnv (option T) := updateE c None cenv.                
 
-Definition preempt_job (cenv: Core_envs) (c: core_id) : RS Core_envs :=
+Definition preempt_jobM (c: core_id) (cenv: Core_envs) : RS Core_envs :=
   match cenv with
   | C_envs x1 x2 x3 x4 x5 =>
     RS_Bind (basic_preemptM x2 c) (fun x2' => RS_Bind (basic_preemptM x3 c) 
                                (fun x3' => Ret (C_envs x1 x2' x3' x4 x5))) end.
+
+Definition preempt_job (c: core_id) (cenv: Core_envs) : Core_envs :=
+  match cenv with
+  | C_envs x1 x2 x3 x4 x5 =>
+    let x2' := basic_preempt x2 c
+    in let x3' := basic_preempt x3 c
+    in C_envs x1 x2' x3' x4 x5 end.
 
 (*
   match c with
@@ -120,7 +127,7 @@ Definition preempt_job (cenv: Core_envs) (c: core_id) : RS Core_envs :=
 *)
 
 (*****************)
-
+(*
 Definition preempt_job (c: Core_info) : Core_info :=
   match c with
   | CFI x1 x2 mj _ =>
@@ -130,35 +137,37 @@ Definition preempt_job (c: Core_info) : Core_info :=
 
 Definition preempt_jobE (c: core_id) (cenv: CEnv) : CEnv :=
   updateF cenv c preempt_job.
+*)
 
-Definition preempt_jobs (cenv: CEnv) (cs: list core_id) : CEnv := 
-  fold_right preempt_jobE cenv cs.
+Definition preempt_jobs (cenv: Core_envs) (cs: list core_id) : Core_envs := 
+  fold_right preempt_job cenv cs.
 
 (* generic function, to preempt a job from the core environment 
   and update the job environment (according to g), when the condition f
   holds *)
 Definition preempt_and_update_enq_one (t: time) 
            (f: Job_info -> bool)
-           (g: JEnv -> job_id -> JEnv)
-           (c: core_id) (env: JEnv) (cenv: CEnv) : RS (JEnv * CEnv) :=
-  match (findE cenv c) with
+           (g: Job_envs -> job_id -> Job_envs)
+           (c: core_id) (env: Job_envs) (cenv: Core_envs) :
+  RS (Job_envs * Core_envs) :=
+  match (findE (CE_job cenv) c) with
   | None => Ret (env, cenv)  
-  | Some ci => let mi := ci_job ci in
-               match mi with
+  | Some mi => match mi with
                | None => Ret (env, cenv)
-               | Some j => match (findE env j) with  
-                           | None => ErrorN   
+               | Some j => match (Job_info_map env j) with  
+                           | None => Error _ None   
                            | Some ji => if (f ji)
                                         then Ret (g env j,
-                                                 preempt_jobE c cenv)
+                                                 preempt_job c cenv)
                                         else Ret (env, cenv)       
                            end end end.
 
 (* map preempts *)
 Definition preempt_and_update_enq_all (t: time)
            (f: Job_info -> bool)
-           (g: JEnv -> job_id -> JEnv)           
-           (env: JEnv) (cenv: CEnv) (cs: list core_id) : RS (JEnv * CEnv) :=
+           (g: Job_envs -> job_id -> Job_envs)           
+           (env: Job_envs) (cenv: Core_envs) (cs: list core_id) :
+  RS (Job_envs * Core_envs) :=
   let h := (fun y x => preempt_and_update_enq_one t f g y (fst x) (snd x)) in
   fold_rightRS h (env, cenv) cs.
 
@@ -167,23 +176,23 @@ Definition preempt_and_update_enq_all (t: time)
   the condition f holds *)
 Definition preempt_one 
            (f: Job_info -> bool)
-           (c: core_id) (env: JEnv) (cenv: CEnv) : RS CEnv :=
-  match (findE cenv c) with
+           (c: core_id) (env: Job_envs) (cenv: Core_envs) : RS Core_envs :=
+  match (findE (CE_job cenv) c) with
   | None => Ret cenv  
-  | Some ci => let mi := ci_job ci in
-               match mi with
+  | Some mi => match mi with
                | None => Ret cenv
-               | Some j => match (findE env j) with  
-                           | None => ErrorN   
+               | Some j => match (Job_info_map env j) with  
+                           | None => Error _ None   
                            | Some ji => if (f ji)
-                                        then Ret (preempt_jobE c cenv)
+                                        then Ret (preempt_job c cenv)
                                         else Ret cenv      
                            end end end.
 
 (* map preempts *)
 Definition preempt_all 
            (f: Job_info -> bool)
-           (env: JEnv) (cenv: CEnv) (cs: list core_id) : RS CEnv :=
+           (env: Job_envs) (cenv: Core_envs) (cs: list core_id) :
+  RS Core_envs :=
   let h := (fun y x => preempt_one f y env x) in
   fold_rightRS h cenv cs.
 

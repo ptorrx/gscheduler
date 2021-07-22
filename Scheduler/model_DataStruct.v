@@ -1027,29 +1027,42 @@ Definition JE_filter (f: State -> job_id -> bool) (sst: State) :
               (TJ_envs (g _ v1) (g _ v2) (g _ v3))
               (g _ x5) end.                
 
-Definition JE_filterP (f: State -> job_id -> option bool) (sst: State) :
+Definition JE_filterFP (f: State -> job_id -> option bool) (sst: State) :
   Job_envs :=
   match (ST_jenv sst) with
   | J_envs x1 (SJ_envs y1 y2 y3 y4 y5)
            (LJ_envs w1 w2 w3 w4)
            (TJ_envs v1 v2 v3)
            x5 =>
-    let g := filterPE1 (f sst)
+    let g := filterFPE1 (f sst)
     in J_envs (g _ x1) (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4) (g _ y5))
               (LJ_envs (g _ w1) (g _ w2) (g _ w3) (g _ w4))
               (TJ_envs (g _ v1) (g _ v2) (g _ v3))
               (g _ x5) end.                
 
+Definition JE_filterP (f: State -> job_id -> option bool) (sst: State) :
+  RS Job_envs :=
+  match (ST_jenv sst) with
+  | J_envs x1 (SJ_envs y1 y2 y3 y4 y5)
+           (LJ_envs w1 w2 w3 w4)
+           (TJ_envs v1 v2 v3)
+           x5 =>
+    let g := filterPE1 (f sst)
+    in Bind5 _ J_envs (g _ x1)
+              (Bind5 _ SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4) (g _ y5))
+              (Bind4 _ LJ_envs (g _ w1) (g _ w2) (g _ w3) (g _ w4))
+              (Bind3 _ TJ_envs (g _ v1) (g _ v2) (g _ v3))
+              (g _ x5) end.                
 
 Definition SST_filter (f: State -> job_id -> bool) (sst: State) :
   State :=
   match sst with
   | SST x1 x2 x3 x4 x5 x6 => SST x1 (JE_filter f sst) x3 x4 x5 x6 end.  
 
-Definition SST_filterP (f: State -> job_id -> option bool) (sst: State) :
+Definition SST_filterFP (f: State -> job_id -> option bool) (sst: State) :
   State :=
   match sst with
-  | SST x1 x2 x3 x4 x5 x6 => SST x1 (JE_filterP f sst) x3 x4 x5 x6 end.  
+  | SST x1 x2 x3 x4 x5 x6 => SST x1 (JE_filterFP f sst) x3 x4 x5 x6 end.  
 
 (************************************************************************)
 
