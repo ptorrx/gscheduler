@@ -79,6 +79,18 @@ Definition compareF {A} (f: A -> nat) (x y: A)
 
 (*********************************************************************)
 
+Definition is_not_empty {T} (ls: list T) : bool :=
+  match ls with
+  | nil => false
+  | _ => true
+  end.         
+
+Definition is_some {T} (ls: option T) : bool :=
+  match ls with
+  | None => false
+  | _ => true
+  end.         
+
 Fixpoint min_list (ls: list nat) : option nat :=
   match ls with
   | nil => None

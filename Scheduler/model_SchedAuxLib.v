@@ -197,6 +197,34 @@ Definition preempt_all
   let h := (fun y x => preempt_one f y env x) in
   fold_rightRS h cenv cs.
 
+
+(* generic function, to preempt a job from the core environment when
+  the condition f holds *)
+Definition preempt_oneF 
+           (f: FInfo -> bool)
+           (c: core_id) (tenv: Task_envs) (env: Job_envs) (cenv: Core_envs) :
+  RS Core_envs :=
+  match (findE (CE_job cenv) c) with
+  | None => Ret cenv  
+  | Some mi => match mi with
+               | None => Ret cenv
+               | Some j => match (Full_info_map tenv env j) with  
+                           | None => Error _ None   
+                           | Some ji => if (f ji)
+                                        then Ret (preempt_job c cenv)
+                                        else Ret cenv      
+                           end end end.
+
+(* map preempts *)
+Definition preempt_allF 
+           (f: FInfo -> bool)
+           (tenv: Task_envs) (env: Job_envs) (cenv: Core_envs)
+           (cs: list core_id) :
+  RS Core_envs :=
+  let h := (fun y x => preempt_oneF f y tenv env x) in
+  fold_rightRS h cenv cs.
+
+
 (* updates Cluster_info, based on 1) active task shift and 2) budget
    update *)
 Definition abs_cluster_switch_update (tenv: Task_envs) 
@@ -333,11 +361,12 @@ Definition preempt_and_update_enq (JP: JPSpec) (t: time)
 
 (**** preempt strongly blocked *****************************************)
 
-Definition preempt_strongly_blocked (env: Job_envs) (cenv: Core_envs)
+Definition preempt_strongly_blocked (tenv: Task_envs)
+           (env: Job_envs) (cenv: Core_envs)
            (renv: Res_envs)
   (* cs: list core_id *) : RS Core_envs :=
-  let cs := map fst cenv
-  in preempt_all (strongly_blocked renv) env cenv cs.
+  let cs := map fst (CE_cluster cenv)
+  in preempt_allF (strongly_blocked renv) tenv env cenv cs.
  
            
 (******** TDMA budget manager ***************************************)

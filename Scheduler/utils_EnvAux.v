@@ -2,6 +2,7 @@ Require Import Nat.
 Require Import List.
 Require Import PeanoNat.
 
+Require Export utils_BaseAux.
 Require Export utils_DecEqAux.
 Require Export utils_MonadAux. 
 
@@ -506,16 +507,22 @@ Definition leq_list (ls: list (nat * nat)) (t: nat) :
   list (nat * nat) :=
   filter (fun x => let y := snd x in eqb y (min y t)) ls.
 
-
+(*
 Definition curry2 {A B C} (f: A * B -> C) : A -> B -> C :=
   fun x y => f (x, y).
 
 Definition uncurry2 {A B C} (f: A -> B -> C) : A * B -> C :=
   fun x => f (fst x) (snd x).
-
+*)
 
 (******************************************************************)
 
+Definition opt_mapE {A B} (f: A -> option B) (env: Env A B) : Env A B :=
+  map (fun x => match (f (fst x)) with
+                       | Some y => (fst x, y)
+                       | _ => x end) env.
+
+(*
 Definition compare_option (m1 m2: option nat) :
   option comparison := match (m1, m2) with
                 | (Some x1, Some x2) => Some (compare x1 x2)
@@ -540,12 +547,6 @@ Definition opt_map {A} (f: A -> option A) (ls: list A) : list A :=
   map (fun x => match (f x) with
                        | Some y => y
                        | _ => x end) ls.
-
-Definition opt_mapE {A B} (f: A -> option B) (env: Env A B) : Env A B :=
-  map (fun x => match (f (fst x)) with
-                       | Some y => (fst x, y)
-                       | _ => x end) env.
-
 
 Fixpoint zip {A B} (ls1: list A) (ls2: list B) : list (A * B) :=
   match (ls1, ls2) with
@@ -579,7 +580,7 @@ Definition compareF {A} (f: A -> nat) (x y: A)
   | Eq => k
   | _ => v
   end.         
-
+*)
 
 (******************************************************************)
 
@@ -591,7 +592,7 @@ Definition AbsP4Rel {A} (f1: option (A -> option nat))
 
 
 (*******************************************************************)
-
+(*
 Fixpoint min_list (ls: list nat) : option nat :=
   match ls with
   | nil => None
@@ -607,10 +608,9 @@ Fixpoint min_list (ls: list nat) : option nat :=
 Inductive bunch (T: Type) : Type := BNil
                                     | AndCons (x: T) (y: bunch T)      
                                     | OrCons (x: T) (y: bunch T).
-
-
+*)
 (*******************************************************************)
-
+(*
 Definition update_partial_function {A B: Type}
            (f: B -> option A) (b: bool) (d: A) (c: B) : option A :=
   match f c with
@@ -643,7 +643,7 @@ Definition ifdefelse {A} (p: option A) (y: A) : A :=
   match p with
     | Some x => x
     | None => y end.
-
+*)
 (*******************************************************************)
 
 (* Require Import PeanoNat. *)

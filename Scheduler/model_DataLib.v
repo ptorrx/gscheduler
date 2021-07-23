@@ -605,19 +605,25 @@ Definition reorder_cores (cenv: CEnv) : CEnv :=
   let pcs := part_idle_cores cenv in
   fst pcs ++ snd pcs.     
 
+*)
 
 (** strongly blocked ********************************************)
 
-Definition Locked_resources (renv: REnv) : list res_id :=
-  map fst (filter (fun x => is_locked (snd x)) renv).
+Definition Locked_resources (renv: REnv (option (job_id * time))) :
+  list res_id :=
+  map fst (filter (fun x => is_some (snd x)) renv).
 
-Definition strongly_blocked (renv: REnv) (ji: Job_info) : bool :=
-  let ls := resource_reqs ji
-  in let ks := filter (fun x => inList (Locked_resources renv) x) ls
+Definition strongly_blocked_base (renv: REnv (option (job_id * time)))
+           (x: Lock_info) (tsk: Task) : bool := 
+(*           (renv: Res_envs) (ji: Job_info) : bool :=  *)
+  let ls := resource_reqs x tsk
+  in let ks := filter (fun x => InList (Locked_resources renv) x) ls
   in match ks with nil => false | _ => true end.                 
 
+Definition strongly_blocked (renv: Res_envs) 
+           (x: FInfo) : bool :=
+  strongly_blocked_base (RE_locked renv) (J_lock (JInf x)) (T_task (TInf x)).
 
-*)
 
 
 (*******************************************************************)

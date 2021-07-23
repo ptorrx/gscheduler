@@ -125,7 +125,6 @@ Record Task_info : Type := T_info {
   }.
 
 
-
 (* JOB-RELATED DATA *)
 
 (* lock manager info. *)
@@ -1483,6 +1482,7 @@ Definition is_NP (x: LPPS) : bool :=
   match x with
   | NP _ _ => true
   | _ => false end. 
+
 
 (**********************************************************************)
 
