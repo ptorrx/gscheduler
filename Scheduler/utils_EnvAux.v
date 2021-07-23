@@ -37,6 +37,14 @@ Fixpoint findE {K V: Type} {X: BDT K} (m: Env K V) (k: K) : option V :=
                             end               
     end.
 
+Fixpoint deleteE {K V: Type} {X: BDT K} (m: Env K V) (k: K) : Env K V :=
+  match m with
+  | nil => nil
+  | cons (k', x) ls => let ws := deleteE ls k 
+                       in match (T_eqb k k') with
+                          | true => ws
+                          | false => cons (k', x) ws end end.                   
+
 Definition emptyE {K V: Type}: Env K V := nil.
 
 Definition singleE {K V: Type} (z: K) (t: V) : 

@@ -634,7 +634,7 @@ Definition LJE_gen_updateM M (X: Monad M)
 
 Definition LJE_add_new :=
    LJE_gen_updateM RS _ (@env_add_new).
-  
+
 (*
 Definition LJE_update (j: job_id) (li: Lock_info) 
            (rd: Lock_envs) : RS Lock_envs :=
@@ -1000,6 +1000,20 @@ Definition JE_add_new (j: job_id) (ji: Job_info)
     end
   end.  
 
+Definition JE_delete (j: job_id) (rd: Job_envs) : Job_envs :=
+    match rd with
+    | J_envs x1 x2 x3 x4 x5 =>
+      match (x2, x3, x4) with
+      | (SJ_envs v1 v2 v3 v4 v5, LJ_envs y1 y2 y3 y4, TJ_envs w1 w2 w3) =>   
+      J_envs (deleteE x1 j)
+             (SJ_envs (deleteE v1 j) (deleteE v2 j)
+                      (deleteE v3 j) (deleteE v4 j) (deleteE v5 j))
+             (LJ_envs (deleteE y1 j) (deleteE y2 j)
+                      (deleteE y3 j) (deleteE y4 j))
+             (TJ_envs (deleteE w1 j) (deleteE w2 j)
+                      (deleteE w3 j))
+             (deleteE x5 j) end end.
+             
 Definition JE_filter0 (f: Job_envs -> job_id -> bool) (jenv: Job_envs) :
   Job_envs :=
   match jenv with

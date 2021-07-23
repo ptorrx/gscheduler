@@ -139,7 +139,7 @@ Definition preempt_jobE (c: core_id) (cenv: CEnv) : CEnv :=
   updateF cenv c preempt_job.
 *)
 
-Definition preempt_jobs (cenv: Core_envs) (cs: list core_id) : Core_envs := 
+Definition preempt_jobs (cs: list core_id) (cenv: Core_envs) : Core_envs := 
   fold_right preempt_job cenv cs.
 
 (* generic function, to preempt a job from the core environment 
@@ -162,22 +162,12 @@ Definition preempt_and_update_enq_one (t: time)
                                         else Ret (env, cenv)       
                            end end end.
 
-(* map preempts *)
-Definition preempt_and_update_enq_all (t: time)
-           (f: Job_info -> bool)
-           (g: job_id -> Job_envs -> Job_envs)           
-           (env: Job_envs) (cenv: Core_envs) :
-  RS (Job_envs * Core_envs) :=
-  let cs := map fst (CE_cluster cenv)
-  in let h := (fun y x => preempt_and_update_enq_one t f g y (fst x) (snd x)) 
-  in fold_rightRS h (env, cenv) cs.
-
-
 (* generic function, to preempt a job from the core environment when
   the condition f holds *)
-Definition preempt_one 
+Definition cond_preempt_oneJ 
            (f: Job_info -> bool)
-           (c: core_id) (env: Job_envs) (cenv: Core_envs) : RS Core_envs :=
+           (c: core_id) (env: Job_envs) (cenv: Core_envs) :
+  RS Core_envs :=
   match (findE (CE_job cenv) c) with
   | None => Ret cenv  
   | Some mi => match mi with
@@ -190,17 +180,17 @@ Definition preempt_one
                            end end end.
 
 (* map preempts *)
-Definition preempt_all 
+Definition cond_preempt_allJ 
            (f: Job_info -> bool)
-           (env: Job_envs) (cenv: Core_envs) (cs: list core_id) :
-  RS Core_envs :=
-  let h := (fun y x => preempt_one f y env x) in
-  fold_rightRS h cenv cs.
+           (env: Job_envs) (cenv: Core_envs) : RS Core_envs :=
+  let cs := map fst (CE_cluster cenv)
+  in let h := (fun y x => cond_preempt_oneJ f y env x) 
+  in fold_rightRS h cenv cs.
 
 
 (* generic function, to preempt a job from the core environment when
   the condition f holds *)
-Definition preempt_oneF 
+Definition cond_preempt_oneF 
            (f: FInfo -> bool)
            (c: core_id) (tenv: Task_envs) (env: Job_envs) (cenv: Core_envs) :
   RS Core_envs :=
@@ -216,14 +206,46 @@ Definition preempt_oneF
                            end end end.
 
 (* map preempts *)
-Definition preempt_allF 
+Definition cond_preempt_allF 
            (f: FInfo -> bool)
-           (tenv: Task_envs) (env: Job_envs) (cenv: Core_envs)
-           (cs: list core_id) :
+           (tenv: Task_envs) (env: Job_envs) (cenv: Core_envs) :
   RS Core_envs :=
-  let h := (fun y x => preempt_oneF f y tenv env x) in
-  fold_rightRS h cenv cs.
+  let cs := map fst (CE_cluster cenv)
+  in let h := (fun y x => cond_preempt_oneF f y tenv env x) 
+  in fold_rightRS h cenv cs.
 
+(* generic function, to preempt a job from the core environment when
+  the condition f holds *)
+Definition cond_preempt_oneI 
+           (f: job_id -> bool)
+           (c: core_id) (cenv: Core_envs) :
+  RS Core_envs :=
+  match (findE (CE_job cenv) c) with
+  | None => Ret cenv  
+  | Some mi => match mi with
+               | None => Ret cenv
+               | Some j => if (f j) then Ret (preempt_job c cenv)
+                           else Ret cenv      
+                           end end.
+
+(* map preempts *)
+Definition cond_preempt_allI 
+           (f: job_id -> bool)
+           (cenv: Core_envs) :
+  RS Core_envs :=
+  let cs := map fst (CE_cluster cenv)
+  in let h := (fun y x => cond_preempt_oneI f y x) 
+  in fold_rightRS h cenv cs.
+
+(* map preempts *)
+Definition preempt_and_update_enq_all (t: time)
+           (f: Job_info -> bool)
+           (g: job_id -> Job_envs -> Job_envs)           
+           (env: Job_envs) (cenv: Core_envs) :
+  RS (Job_envs * Core_envs) :=
+  let cs := map fst (CE_cluster cenv)
+  in let h := (fun y x => preempt_and_update_enq_one t f g y (fst x) (snd x)) 
+  in fold_rightRS h (env, cenv) cs.
 
 (* updates Cluster_info, based on 1) active task shift and 2) budget
    update *)
@@ -270,7 +292,7 @@ Definition abs_shift_act_task (tenv: Task_envs)
       if eqb rb 0 
       then let lenv1 := clup tenv l lenv  
            in let cs := cluster_cores (L_cluster ci) 
-           in let cenv1 := preempt_jobs cenv cs 
+           in let cenv1 := preempt_jobs cs cenv  
            in (lenv1, cenv1)          
       else (lenv, cenv) end end.                        
 
@@ -282,7 +304,6 @@ Definition switch_enq_time (JP: JPSpec)
   match JP with
   | RR _ => et
   | _ => et0 end.                                                      
-
 
 
 (* updates enqueing time and resets remaining budget (for RR). The
@@ -366,8 +387,75 @@ Definition preempt_strongly_blocked (tenv: Task_envs)
            (renv: Res_envs)
   (* cs: list core_id *) : RS Core_envs :=
   let cs := map fst (CE_cluster cenv)
-  in preempt_allF (strongly_blocked renv) tenv env cenv cs.
- 
+  in cond_preempt_allF (strongly_blocked renv) tenv env cenv.
+
+
+(***** Preempt completed ******************************************)
+
+Definition preempt_complete (sst: State) : RS Core_envs := 
+(*           (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv := *)
+  let f := InList (map fst (JE_job (filter_completed sst))) in
+  cond_preempt_allI f (ST_cenv sst).
+
+(*
+  let ls := map fst (filter_completed env) in
+  match (findE cenv c) with
+  | None => cenv
+  | Some x => match (ci_job x) with
+              | None => cenv
+              | Some j => if (inList ls j)
+                          then updateF cenv c preempt_job
+                          else cenv end end.                              
+
+Definition IQM_preempt_comp (env: JEnv) (cenv: CEnv)
+           (cs: list core_id) : CEnv :=
+  fold_right (preempt_comp env) cenv cs.
+*)
+
+(***** Preempt blocked *******************************************)
+
+Definition preempt_blocked (sst: State) : RS Core_envs := 
+(*           (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv := *)
+  let f := InList (map fst (JE_job (filter_blocked sst))) in
+  cond_preempt_allI f (ST_cenv sst).
+
+(*
+Definition preempt_blocked (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv :=
+  let ls := map fst (filter_blocked env) in
+  match (findE cenv c) with
+  | None => cenv
+  | Some x => match (ci_job x) with
+              | None => cenv
+              | Some j => if (inList ls j)
+                          then updateF cenv c preempt_job
+                          else cenv end end.                              
+
+Definition IQM_preempt_blocked (env: JEnv) (cenv: CEnv)
+           (cs: list core_id) : CEnv :=
+  fold_right (preempt_blocked env) cenv cs.
+*)
+
+(**** Delete completed jobs ****************************************)
+
+(* needs to be applied *after* received service update. 
+   1. preempt completed jobs from the executing jobs 
+   1. remove them from the environment
+*)
+   
+Definition preempt_completed_job (env: JEnv)
+           (c: Core_info) : Core_info :=
+    match (findP env (ci_job c)) with
+    | Some ji => if pending ji then c else preempt_job c 
+    | None => c end.              
+
+(* for 1 *)
+Definition map_preempt_complete (env: JEnv) (cenv: CEnv) : CEnv :=
+  mapE (preempt_completed_job env) cenv.
+
+(* for 2 *)
+Definition delete_completed_jobs (env: JEnv) : JEnv :=
+  filter (fun x => completed (snd x)) env.  
+
            
 (******** TDMA budget manager ***************************************)
 (*
@@ -424,28 +512,6 @@ Definition map_switch_act_tasks (tenv: TEnv) (lenv: LEnv) (cenv: CEnv)
   in fold_right f (lenv, cenv) ls.
 
 
-(**** Delete completed jobs ****************************************)
-
-(* needs to be applied *after* received service update. 
-   1. preempt completed jobs from the executing jobs 
-   1. remove them from the environment
-*)
-   
-Definition preempt_completed_job (env: JEnv)
-           (c: Core_info) : Core_info :=
-    match (findP env (ci_job c)) with
-    | Some ji => if pending ji then c else preempt_job c 
-    | None => c end.              
-
-(* for 1 *)
-Definition map_preempt_complete (env: JEnv) (cenv: CEnv) : CEnv :=
-  mapE (preempt_completed_job env) cenv.
-
-(* for 2 *)
-Definition delete_completed_jobs (env: JEnv) : JEnv :=
-  filter (fun x => completed (snd x)) env.  
-
-
 (*** Adding lock requests *********************************************)
 
 Definition instr_lock_reqs (x: option (time * list ReqMs))
@@ -494,41 +560,6 @@ Definition update_core_rec_service (larvs: larvs_type)
     | Some i => let pt := new_lock_reqs larvs i in 
                 let nb := compute_core_rec_service pt prev_t sl_dur in
                 CFI x1 x2 (TJI j t) nb end end.
-
-
-(***** Preempt completed ******************************************)
-
-Definition preempt_comp (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv :=
-  let ls := map fst (filter_completed env) in
-  match (findE cenv c) with
-  | None => cenv
-  | Some x => match (ci_job x) with
-              | None => cenv
-              | Some j => if (inList ls j)
-                          then updateF cenv c preempt_job
-                          else cenv end end.                              
-
-Definition IQM_preempt_comp (env: JEnv) (cenv: CEnv)
-           (cs: list core_id) : CEnv :=
-  fold_right (preempt_comp env) cenv cs.
-
-
-(***** Preempt blocked *******************************************)
-
-Definition preempt_blocked (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv :=
-  let ls := map fst (filter_blocked env) in
-  match (findE cenv c) with
-  | None => cenv
-  | Some x => match (ci_job x) with
-              | None => cenv
-              | Some j => if (inList ls j)
-                          then updateF cenv c preempt_job
-                          else cenv end end.                              
-
-Definition IQM_preempt_blocked (env: JEnv) (cenv: CEnv)
-           (cs: list core_id) : CEnv :=
-  fold_right (preempt_blocked env) cenv cs.
-
 
 
 (****** Update service ********************************************)
