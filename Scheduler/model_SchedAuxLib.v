@@ -74,7 +74,7 @@ Definition update_jenv_with_new_jobs (P: JPSpec)
 
 (*** GENERIC SCHEDULING OPERATIONS *)
 
-Definition SST_completed (sst: State) (j: job_id) : option bool :=
+Definition SST_complete (sst: State) (j: job_id) : option bool :=
   let fenv := Full_info_map (ST_tenv sst) (ST_jenv sst)
   in option_Bind (fenv j) (fun x => match x with FI a b =>
                           Ret (completed b (T_task a)) end).                          
@@ -87,12 +87,22 @@ Definition SST_blocked (sst: State) (j: job_id) : option bool :=
                                           | Some (nil, _) => Ret false
                                           | _ => Ret true end).
 
+Definition SST_strongly_blocked (sst: State) (j: job_id) : option bool :=
+  let je := ST_jenv sst
+  in let te := ST_tenv sst
+  in let re := ST_renv sst
+  in let fenv := Full_info_map te je
+     in option_Bind (fenv j) (fun x => Ret (strongly_blocked re x)).
 
-Definition filter_completed (sst: State) : Job_envs :=
-  JE_filterFP SST_completed sst.
+
+Definition filter_complete (sst: State) : Job_envs :=
+  JE_filterFP SST_complete sst.
 
 Definition filter_blocked (sst: State) : Job_envs :=
   JE_filterFP SST_blocked sst.
+
+Definition filter_strongly_blocked (sst: State) : Job_envs :=
+  JE_filterFP SST_strongly_blocked sst.
 
 
 (* preempts job, not task *)
@@ -386,16 +396,31 @@ Definition preempt_strongly_blocked (tenv: Task_envs)
            (env: Job_envs) (cenv: Core_envs)
            (renv: Res_envs)
   (* cs: list core_id *) : RS Core_envs :=
-  let cs := map fst (CE_cluster cenv)
-  in cond_preempt_allF (strongly_blocked renv) tenv env cenv.
+(*  let cs := map fst (CE_cluster cenv) *)
+  cond_preempt_allF (strongly_blocked renv) tenv env cenv.
 
 
-(***** Preempt completed ******************************************)
+(***** Preempt blocked *******************************************)
+
+Definition preempt_blocked (sst: State) : RS Core_envs := 
+(*           (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv := *)
+  let f := InList (map fst (JE_job (filter_blocked sst))) in
+  cond_preempt_allI f (ST_cenv sst).
+
+(***** Preempt and delete completed ******************************)
+
+(* needs to be applied *after* received service update. 
+   1. preempt completed jobs from the executing jobs 
+   2. remove them from the environment
+*)
 
 Definition preempt_complete (sst: State) : RS Core_envs := 
 (*           (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv := *)
-  let f := InList (map fst (JE_job (filter_completed sst))) in
+  let f := InList (map fst (JE_job (filter_complete sst))) in
   cond_preempt_allI f (ST_cenv sst).
+
+Definition delete_complete (sst: State) : Job_envs :=
+  filter_complete sst.
 
 (*
   let ls := map fst (filter_completed env) in
@@ -412,12 +437,6 @@ Definition IQM_preempt_comp (env: JEnv) (cenv: CEnv)
   fold_right (preempt_comp env) cenv cs.
 *)
 
-(***** Preempt blocked *******************************************)
-
-Definition preempt_blocked (sst: State) : RS Core_envs := 
-(*           (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv := *)
-  let f := InList (map fst (JE_job (filter_blocked sst))) in
-  cond_preempt_allI f (ST_cenv sst).
 
 (*
 Definition preempt_blocked (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv :=
@@ -441,7 +460,7 @@ Definition IQM_preempt_blocked (env: JEnv) (cenv: CEnv)
    1. preempt completed jobs from the executing jobs 
    1. remove them from the environment
 *)
-   
+(*   
 Definition preempt_completed_job (env: JEnv)
            (c: Core_info) : Core_info :=
     match (findP env (ci_job c)) with
@@ -455,8 +474,8 @@ Definition map_preempt_complete (env: JEnv) (cenv: CEnv) : CEnv :=
 (* for 2 *)
 Definition delete_completed_jobs (env: JEnv) : JEnv :=
   filter (fun x => completed (snd x)) env.  
+*)
 
-           
 (******** TDMA budget manager ***************************************)
 (*
   updares the TDMA task budgets. 

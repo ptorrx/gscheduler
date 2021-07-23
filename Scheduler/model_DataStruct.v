@@ -1000,7 +1000,7 @@ Definition JE_add_new (j: job_id) (ji: Job_info)
     end
   end.  
 
-Definition JE_delete (j: job_id) (rd: Job_envs) : Job_envs :=
+Definition JE_delete_one (j: job_id) (rd: Job_envs) : Job_envs :=
     match rd with
     | J_envs x1 x2 x3 x4 x5 =>
       match (x2, x3, x4) with
@@ -1013,7 +1013,10 @@ Definition JE_delete (j: job_id) (rd: Job_envs) : Job_envs :=
              (TJ_envs (deleteE w1 j) (deleteE w2 j)
                       (deleteE w3 j))
              (deleteE x5 j) end end.
-             
+
+Definition JE_delete (js: list job_id) (rd: Job_envs) : Job_envs := 
+  fold_right JE_delete_one rd js.
+  
 Definition JE_filter0 (f: Job_envs -> job_id -> bool) (jenv: Job_envs) :
   Job_envs :=
   match jenv with
