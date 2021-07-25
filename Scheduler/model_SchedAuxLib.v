@@ -488,6 +488,31 @@ Definition delete_completed_jobs (env: JEnv) : JEnv :=
 (* for 1: update the remaining budget for running tasks in
    Cluster_info (the full budget is determined by the head of the
    active task list *)
+Definition update_tr_budget 
+           (d: duration) (c: option duration) :
+                            option duration :=
+  match c with
+  | Some z => Some (z - d)
+  | _ => None end.
+
+(* for 1: map update *)
+Definition map_update_task_rem_budget
+           (d: duration) (cenv: LEnv (option duration)) :
+  LEnv (option duration) :=
+  mapE (update_tr_budget d) cenv.
+
+Definition update_task_rem_budget
+           (d: duration) (cenv: Clus_envs) : Clus_envs :=
+  LE_budget_UD (map_update_task_rem_budget d) cenv.
+
+(** for 2: shift active task (for TDMA) *)
+Definition TDMA_shift (cl: Clus_info) : list task_id :=
+  match cl with L_info cl acts _ =>
+    match acts with          
+    | k :: ks => (nextL (cluster_tasks cl) k) ++ ks 
+    | _ => nil end end.
+
+(*
 Definition update_task_rem_budget 
            (d: duration) (c: Cluster_info) : Cluster_info :=
   match c with
@@ -508,25 +533,41 @@ Definition TDMA_shift (cl: Cluster_info) : list task_id :=
     match acts with          
     | k :: ks => (nextL (cluster_tasks cl) k) ++ ks 
     | _ => nil end end.
+*)
 
 (* retrieve full task budget *)
-Definition default_full_active_task_budget (tenv: TEnv)
-           (acts: list task_id) : cluster_id -> option time := fun c => 
+Definition default_full_active_task_budget
+           (tenv: Task_envs)
+           (acts: list task_id) : clus_id -> option time := fun c =>
+   let ww := Task_info_map tenv  
+   in match acts with
+   | nil => None      
+   | x :: _ => match ww x with 
+               | Some v => T_budget v c
+               | _ => None end end.
+
+(*
+(* retrieve full task budget *)
+Definition default_full_active_task_budget (tenv: Task_envs)
+           (acts: list task_id) : clus_id -> option time := fun c => 
    match (findH tenv acts) with
    | Some v => task_budget v c
    | _ => None end.
+*)
 
-Definition cluster_switch_update (tenv: TEnv) 
-            (ci: cluster_id) (l: Cluster_info) : Cluster_info :=
+
+Definition cluster_switch_update (tenv: Task_envs) 
+            (ci: clus_id) (lenv: Clus_envs) : Clus_envs :=
   abs_cluster_switch_update tenv TDMA_shift
-                            default_full_active_task_budget ci l.
+                            default_full_active_task_budget ci lenv.
 
-Definition TDMA_shift_act_task (tenv: TEnv) (ci: cluster_id) 
-           (lenv: LEnv) (cenv: CEnv) : LEnv * CEnv :=
+Definition TDMA_shift_act_task (tenv: Task_envs) (ci: clus_id) 
+           (lenv: Clus_envs) (cenv: Core_envs) : Clus_envs * Core_envs :=
   abs_shift_act_task tenv cluster_switch_update ci lenv cenv.
 
-Definition map_switch_act_tasks (tenv: TEnv) (lenv: LEnv) (cenv: CEnv)
-  (ls: list cluster_id) : LEnv * CEnv :=
+Definition map_switch_act_tasks (tenv: Task_envs) (lenv: Clus_envs)
+           (cenv: Core_envs)
+  (ls: list clus_id) : Clus_envs * Core_envs :=
   let f := fun x y => TDMA_shift_act_task tenv x (fst y) (snd y) 
   in fold_right f (lenv, cenv) ls.
 
