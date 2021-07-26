@@ -670,19 +670,42 @@ Definition fold_update_job_rec_service (env: JEnv) (cenv: CEnv)
 (******* Delete resource lockings ***************************************)
 
 (* add service info to a release notification *)
-Definition rel_notif_info (env: JEnv) (t: time)
+Definition rel_notif_info (serv: JEnv time) (t: time)
            (x: res_id * option (time * NotMs)) :
   option (res_id * (NotMs * duration)) :=
   match (snd x) with
   | Some (t1, RNot j z zs) =>
-    match (findE env j) with
-    | Some ji => Some (fst x, (RNot j z zs, (service ji) + (t1 - t)))
+    match (findE serv j) with
+    | Some sr => Some (fst x, (RNot j z zs, sr + (t1 - t)))
     | _ => None end                                               
   | _ => None end.                               
 
+Definition update_reling_hist 
+           (w: res_id * (NotMs * duration))
+           (renv: REnv (list (NotMs * duration))) :
+             REnv (list (NotMs * duration)) :=
+  updateF (fst w) (fun xs => (snd w) :: xs) renv.  
+
+Definition delete_reling_base 
+           (w: res_id * (NotMs * duration))
+           (renv: REnv (option (job_id * time))) :
+             REnv (option (job_id * time)) :=
+  updateF (fst w) (fun _ => None) renv.  
+
 Definition delete_reling 
            (w: res_id * (NotMs * duration))
-           (renv: REnv) : REnv :=
+           (renv: Res_envs) : Res_envs :=
+  RE_locked_UD (delete_reling_base w)
+  (RE_hist_UD (update_reling_hist w) renv).             
+  
+Definition delete_reling_update (serv: JEnv time) (t: time)
+           (x: res_id * option (time * NotMs)) (renv: Res_envs) : Res_envs :=   
+  let w := rel_notif_info serv t x
+  in match w with
+     | Some z => delete_reling z renv
+     | _ => renv end.                          
+
+(*  
   let f := fun ri => match ri with
                      RFI rs ld hs => RFI rs None (snd w :: hs) end in 
    updateF renv (fst w) f.
@@ -694,11 +717,12 @@ Definition delete_reling_update (env: JEnv) (t: time)
   in match w with
      | Some z => delete_reling z renv
      | _ => renv end.                          
+*)
 
 Definition fold_delete_reling_update (rs: list res_id) 
-           (larvs: larvs_type) (env: JEnv) (renv: REnv) (t: time) :
-  REnv := let ws := all_new_rel_notifs larvs rs  
-          in fold_right (delete_reling_update env t) renv ws.
+           (larvs: larvs_type) (env: Time_envs) (renv: Res_envs) (t: time) :
+  Res_envs := let ws := all_new_rel_notifs larvs rs  
+          in fold_right (delete_reling_update (TJE_service env) t) renv ws.
 
 
 (***** LOCKING PROTOCOL RELATED UPDATES ******************************)
