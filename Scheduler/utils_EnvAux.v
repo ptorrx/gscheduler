@@ -116,7 +116,7 @@ Fixpoint seq1_map {K1 K2 V1 V2 V3: Type} {X: BDT K2} (f: V1 -> K2)
   | (x, v1) :: ws => match (findE m2 (f v1)) with
                      | None => nil
                      | Some v2 => (x, g v2) :: seq1_map f g ws m2 end end.            
-
+      
 (**********************************************************************)
 
 (* k is defined in env *)

@@ -643,26 +643,199 @@ Definition update_core_rec_service (larvs: larvs_type)
 *)
 
 (****** Update service ********************************************)
+(*
+Definition update_rec_service (t: time) (serv: JEnv time) : JEnv time :=
+  mapE (fun x => x + t) serv.
+*)
 
-Definition update_rec_service (t: time) (ji: Job_info) : Job_info :=
-  match ji with
-  | JFI x1 x2 x3 x4 (TMI w1 w2 rs0) x6 x7 =>   
-    let rs1 := rs0 + t in  
-    JFI x1 x2 x3 x4 (TMI w1 w2 rs1) x6 x7 end.
+Definition update_job_rec_service (* cenv: CEnv *)
+           (ci: Core_info) (env: JEnv time) : JEnv time := 
+  let t := C_service ci 
+  in let mi := C_job ci 
+  in match mi with 
+     | None => env 
+     | Some j => updateF j (fun x => x + t) env end.                                
+Definition fold_update_job_rec_service (cenv: CEnv Core_info)
+           (env: JEnv time) : JEnv time :=
+  fold_right update_job_rec_service env (map snd cenv).
 
-Definition update_job_rec_service (cenv: CEnv)
-           (c: core_id) (env: JEnv) : JEnv := 
-  match (findE cenv c) with
-  | Some ci => let t := running_service ci in
-               let mi := ci_job ci in
-               match mi with 
-               | None => env 
-               | Some j => updateF env j (update_rec_service t) end 
-  | None => env end.                                
-
+(*
 Definition fold_update_job_rec_service (env: JEnv) (cenv: CEnv) 
            (cs: list core_id) : JEnv :=
   fold_right (update_job_rec_service cenv) env cs.
-
+*)
 
 (*********************************************************************)
+
+(******* Delete resource lockings ***************************************)
+
+(* add service info to a release notification *)
+Definition rel_notif_info (env: JEnv) (t: time)
+           (x: res_id * option (time * NotMs)) :
+  option (res_id * (NotMs * duration)) :=
+  match (snd x) with
+  | Some (t1, RNot j z zs) =>
+    match (findE env j) with
+    | Some ji => Some (fst x, (RNot j z zs, (service ji) + (t1 - t)))
+    | _ => None end                                               
+  | _ => None end.                               
+
+Definition delete_reling 
+           (w: res_id * (NotMs * duration))
+           (renv: REnv) : REnv :=
+  let f := fun ri => match ri with
+                     RFI rs ld hs => RFI rs None (snd w :: hs) end in 
+   updateF renv (fst w) f.
+
+(* deletes a resource locking and updates history *) 
+Definition delete_reling_update (env: JEnv) (t: time)
+           (x: res_id * option (time * NotMs)) (renv: REnv) : REnv :=           
+  let w := rel_notif_info env t x
+  in match w with
+     | Some z => delete_reling z renv
+     | _ => renv end.                          
+
+Definition fold_delete_reling_update (rs: list res_id) 
+           (larvs: larvs_type) (env: JEnv) (renv: REnv) (t: time) :
+  REnv := let ws := all_new_rel_notifs larvs rs  
+          in fold_right (delete_reling_update env t) renv ws.
+
+
+(***** LOCKING PROTOCOL RELATED UPDATES ******************************)
+
+(* updates held locks in Lock_info *)
+Definition update_held_lock_info (renv: REnv) (j: job_id)
+           (li: Lock_info) : Lock_info :=
+  match li with
+ | LFI v1 v2 v3 v4 => LFI v1 v2 (mk_held_locks renv j) v4 end.   
+
+(* updates concurrently blocked jobs in Lock_info *)
+Definition update_concur_info (jenv: JEnv) (renv: REnv) (j: job_id)
+           (li: Lock_info) : Lock_info :=
+  match li with
+ | LFI v1 v2 v3 v4 => LFI v1 v2 v3 (mk_concur_jobs jenv renv j) end.   
+
+(* updates Lock_info *)
+Definition update_lock_info (jenv: JEnv) (renv: REnv)
+           (j: job_id) (ji: Job_info) : Job_info :=
+ match ji with
+ | JFI v1 v2 v3 li1 v5 v6 v7 =>
+   let li2 := update_held_lock_info renv j li1
+   in let li3 := update_concur_info jenv renv j li2    
+   in JFI v1 v2 v3 li3 v5 v6 v7 end.     
+ 
+Definition map_update_lock_info (jenv: JEnv) (renv: REnv) : JEnv :=
+  map (fun x => (fst x, update_lock_info jenv renv (fst x ) (snd x))) jenv.
+
+(* updates lock info *)
+Definition LMI_update_lock_info (M: Model)
+           (sst: SchedState M) : RS JEnv :=
+ match sst with
+ | SST _ x1 x2 x3 x4 x5 x6 => Ret (map_update_lock_info x2 x4) end.
+
+(* updates critical section priorities *)
+Definition LMI_update_csec_prior (LP: LockProtocol) (jenv: JEnv) : JEnv :=
+  unoptionE (map (fun x => (fst x, lp_protocol_post LP jenv (fst x))) jenv).
+
+
+(*********** Computation of budgets and priorities *****)
+
+(******* update job remaining budget ************************************)
+
+(* the remaining budget is decreased by the last slice duration *)
+Definition update_job_rem_budget 
+           (d: duration) (js: list job_id) 
+           (j: job_id) (ji: Job_info) :
+  Job_info := match ji with
+               | JFI x1 x2 x3 x4 (TMI w1 w2 w3) x6 x7 =>
+                 JFI x1 x2 x3 x4 (TMI w1  
+                     (match w2 with
+                                | Some y => match (inList js j) with
+                                            | true => Some (y - d)
+                                            | _ => Some y end
+                                | _ => None end) w3) x6 x7 end.
+
+(* the update is made only in the executing jobs *)
+Definition IQM_update_rem_budget (cs: list core_id)
+           (lastSl: duration) (env: JEnv)
+           (cex: core_id -> option job_id) : JEnv :=
+  let ls := map fst (mk_graph cs cex) in
+  mapE2 (update_job_rem_budget lastSl ls) env. 
+
+
+(***** Job priority update *********************************************)
+
+(* defines a generic job policy based on Job_info information *)
+Definition generic_job_policy (env: JEnv) (ff: Job_info -> option nat) :
+  job_id -> option nat :=
+     fun j: job_id => match findE env j with
+                      | Some ji => ff ji
+                      | None => None
+                      end.                            
+
+(* specializes the job policy to each sort *)
+Definition Job_policy (JP: JPSpec) (env: JEnv) (t: time) :
+     job_id -> option nat :=
+  match JP with
+  | FCFS => generic_job_policy env (fun x => Some (sync_arrival x))
+  | EDF => generic_job_policy env (fun x => Some (abs_deadline x))
+  | LLF => generic_job_policy env (fun x => Some (laxity x t))
+  | RR _ => generic_job_policy env last_ready
+  end.                             
+
+Definition update_job_priority (JP: JPSpec) (env: JEnv) (t: time)
+            (k: job_id) (ki: Job_info) : Job_info :=
+  match ki with
+  | JFI x1 x2 (SFI w1 w2 w3 w4 w5) x4 x5 x6 x7 =>
+     JFI x1 x2 (SFI w1 w2 w3 (Job_policy JP env t k) w5) x4 x5 x6 x7 
+  end.
+
+Definition map_update_job_priority (JP: JPSpec) (env: JEnv) (t: time) :
+  JEnv :=
+  mapE2 (update_job_priority JP env t) env. 
+
+
+(******* Designated core update ************************************)
+(* not integrated *)
+
+Definition update_des_core (c: core_id) (ji: Job_info) : Job_info :=
+  match ji with
+  | JFI x1 x2 (SFI _ y2 y3 y4 y5) x4 x5 x6 x7 =>
+    JFI x1 x2 (SFI (Some c) y2 y3 y4 y5) x4 x5 x6 x7 end.
+
+Definition env_update_des_core (env: JEnv) (i: job_id) (c: core_id) :
+  JEnv := updateF env i (update_des_core c). 
+
+
+(***** Task prioriry update ***********************************)
+(* not used *)
+
+(* update task priority according to the pr parameter *)
+Definition update_task_priority
+           (pr: task_id -> core_id -> option nat)
+           (tid: task_id) (tinf: Task_info) : Task_info := 
+  match tinf with 
+  TKI x1 x2 _ x4 => TKI x1 x2 (pr tid) x4 end.
+
+Definition map_update_task_priority
+           (pr: task_id -> core_id -> option nat)
+           (env: TEnv) : TEnv :=
+  mapE2 (update_task_priority pr) env.                   
+
+(* updates priorities in the task env *) 
+Definition QM_update_task_priorities (M: Model) : SM0 M := fun sst =>
+      let f := map_update_task_priority (state_task_priority M sst) in  
+      match sst with
+             | SST _ x1 x2 x3 x4 x5 x6 =>
+               Ret0 M (SST M (f x1) x2 x3 x4 x5 x6) end.    
+
+
+(*
+Definition update_job_rec_serviceA (cenv: CEnv)
+           (c: core_id) (ji: Job_info) : Job_info := 
+  match (findE cenv c) with
+  | Some ci => let t := running_service ci in
+               update_rec_service t ji
+  | None => ji end.                                
+*)
+
