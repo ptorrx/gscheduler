@@ -249,7 +249,7 @@ Record Job_envs : Type := J_envs {
   JE_sched : Sched_envs ;                            
 
   (* 3: LOCK MANAGED *)
-  JE_lock : Lock_envs ;
+  JE_lock : JEnv Lock_info ;
  
   (* 4: TIME MANAGER *)
   JE_time : Time_envs ; 
@@ -909,7 +909,7 @@ Definition JE_sched_UD (tr: Sched_envs -> Sched_envs)
   match rd with
   | J_envs x1 x2 x3 x4 x5 => J_envs x1 (tr x2) x3 x4 x5 end.  
 
-Definition JE_lock_UD (tr: Lock_envs -> Lock_envs)
+Definition JE_lock_UD (tr: JEnv Lock_info -> JEnv Lock_info)
       (rd: Job_envs) : Job_envs :=
   match rd with
   | J_envs x1 x2 x3 x4 x5 => J_envs x1 x2 (tr x3) x4 x5 end.  
@@ -940,7 +940,7 @@ Definition JE_sched_MUD {M: Type -> Type} (K: Monad M)
     Bind (tr x2) (fun y => Ret (J_envs x1 y x3 x4 x5)) end.  
 
 Definition JE_lock_MUD {M: Type -> Type} (K: Monad M)
-      (tr: Lock_envs -> M Lock_envs)
+      (tr: JEnv Lock_info -> M (JEnv Lock_info))
       (rd: Job_envs) : M Job_envs :=
   match rd with
   | J_envs x1 x2 x3 x4 x5 =>
@@ -965,9 +965,9 @@ Definition Job_info_map (rd: Job_envs) (i: job_id) : option Job_info :=
     match rd with
     | J_envs x1 x2 x3 x4 x5 =>
       let sj := Sched_info_map x2 i
-      in let lj := Lock_info_map x3 i
+(*      in let lj := Lock_info_map x3 i *)
       in let tj := Time_info_map x4 i                           
-      in match (findE x1 i, sj, lj, tj, findE x5 i) with
+      in match (findE x1 i, sj, findE x3 i, tj, findE x5 i) with
                          | (Some y1, Some y2, Some y3, Some y4, Some y5) =>
                             Some (J_info y1 y2 y3 y4 y5)
                          | _ => None end end.          
@@ -994,7 +994,7 @@ Definition JE_add_new (j: job_id) (ji: Job_info)
     | J_envs x1 x2 x3 x4 x5 => 
       Bind5 RS_Monad J_envs (env_add_new j tj x1)
                     (SJE_add_new j sch x2)
-                    (LJE_add_new j lk x3)
+                    (env_add_new j lk x3)
                     (TJE_add_new j tm x4)
                     (env_add_new j cs x5)
     end
@@ -1003,13 +1003,12 @@ Definition JE_add_new (j: job_id) (ji: Job_info)
 Definition JE_delete_one (j: job_id) (rd: Job_envs) : Job_envs :=
     match rd with
     | J_envs x1 x2 x3 x4 x5 =>
-      match (x2, x3, x4) with
-      | (SJ_envs v1 v2 v3 v4 v5, LJ_envs y1 y2 y3 y4, TJ_envs w1 w2 w3) =>   
+      match (x2, x4) with
+      | (SJ_envs v1 v2 v3 v4 v5, TJ_envs w1 w2 w3) =>   
       J_envs (deleteE x1 j)
              (SJ_envs (deleteE v1 j) (deleteE v2 j)
                       (deleteE v3 j) (deleteE v4 j) (deleteE v5 j))
-             (LJ_envs (deleteE y1 j) (deleteE y2 j)
-                      (deleteE y3 j) (deleteE y4 j))
+             (deleteE x3 j)
              (TJ_envs (deleteE w1 j) (deleteE w2 j)
                       (deleteE w3 j))
              (deleteE x5 j) end end.
@@ -1021,52 +1020,57 @@ Definition JE_filter0 (f: Job_envs -> job_id -> bool) (jenv: Job_envs) :
   Job_envs :=
   match jenv with
   | J_envs x1 (SJ_envs y1 y2 y3 y4 y5)
-           (LJ_envs w1 w2 w3 w4)
+           x3
            (TJ_envs v1 v2 v3)
            x5 =>
     let g := filterE1 (f jenv)
     in J_envs (g _ x1) (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4) (g _ y5))
-              (LJ_envs (g _ w1) (g _ w2) (g _ w3) (g _ w4))
+              (g _ x3)
               (TJ_envs (g _ v1) (g _ v2) (g _ v3))
               (g _ x5) end.                
 
 Definition JE_filter (f: State -> job_id -> bool) (sst: State) :
   Job_envs :=
   match (ST_jenv sst) with
-  | J_envs x1 (SJ_envs y1 y2 y3 y4 y5)
-           (LJ_envs w1 w2 w3 w4)
+  | J_envs x1
+           (SJ_envs y1 y2 y3 y4 y5)
+           x3
            (TJ_envs v1 v2 v3)
            x5 =>
     let g := filterE1 (f sst)
-    in J_envs (g _ x1) (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4) (g _ y5))
-              (LJ_envs (g _ w1) (g _ w2) (g _ w3) (g _ w4))
+    in J_envs (g _ x1)
+              (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4) (g _ y5))
+              (g _ x3)
               (TJ_envs (g _ v1) (g _ v2) (g _ v3))
               (g _ x5) end.                
 
 Definition JE_filterFP (f: State -> job_id -> option bool) (sst: State) :
   Job_envs :=
   match (ST_jenv sst) with
-  | J_envs x1 (SJ_envs y1 y2 y3 y4 y5)
-           (LJ_envs w1 w2 w3 w4)
+  | J_envs x1
+           (SJ_envs y1 y2 y3 y4 y5)
+           x3
            (TJ_envs v1 v2 v3)
            x5 =>
     let g := filterFPE1 (f sst)
-    in J_envs (g _ x1) (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4) (g _ y5))
-              (LJ_envs (g _ w1) (g _ w2) (g _ w3) (g _ w4))
+    in J_envs (g _ x1)
+              (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4) (g _ y5))
+              (g _ x3)
               (TJ_envs (g _ v1) (g _ v2) (g _ v3))
               (g _ x5) end.                
 
 Definition JE_filterP (f: State -> job_id -> option bool) (sst: State) :
   RS Job_envs :=
   match (ST_jenv sst) with
-  | J_envs x1 (SJ_envs y1 y2 y3 y4 y5)
-           (LJ_envs w1 w2 w3 w4)
+  | J_envs x1
+           (SJ_envs y1 y2 y3 y4 y5)
+           x3
            (TJ_envs v1 v2 v3)
            x5 =>
     let g := filterPE1 (f sst)
     in Bind5 _ J_envs (g _ x1)
               (Bind5 _ SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4) (g _ y5))
-              (Bind4 _ LJ_envs (g _ w1) (g _ w2) (g _ w3) (g _ w4))
+              (g _ x3)
               (Bind3 _ TJ_envs (g _ v1) (g _ v2) (g _ v3))
               (g _ x5) end.                
 

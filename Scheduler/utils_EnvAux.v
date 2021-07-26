@@ -88,6 +88,35 @@ Definition mapEf2 {K V1 V2: Type} (f: K -> V1 -> V2) (m: Env K V1) :
   let f1 := fun x : K * V1 => (fst x, f (fst x) (snd x)) in   
   map f1 m. 
 
+Fixpoint map2 {V1 V2 V3: Type} (f: V1 -> V2 -> V3)
+           (m1: list V1) (m2: list V2) : list V3 :=
+  match m1 with
+  | nil => nil  
+  | x :: xs => match m2 with
+               | nil => nil
+               | y :: ys => (f x y) :: map2 f xs ys end end.
+
+Definition map2E {K V1 V2 V3: Type} {X: BDT K} (f: V1 -> V2 -> V3)
+           (m1: Env K V1) (m2: Env K V2) : K -> option V3 :=
+  fun x => option_Bind (findE m1 x) (fun v1 => option_Bind (findE m2 x)
+             (fun v2 => Ret (f v1 v2))).                                              
+Fixpoint map2Ef {K V1 V2 V3: Type} {X: BDT K} (f: V1 -> V2 -> V3)
+         (m1: Env K V1) (m2: Env K V2) : Env K V3 :=
+  match m1 with
+  | nil => nil
+  | (x, v1) :: ws => match (findE m2 x) with
+                    | None => nil
+                    | Some v2 => (x, f v1 v2) :: map2Ef f ws m2 end end.        
+
+Fixpoint seq1_map {K1 K2 V1 V2 V3: Type} {X: BDT K2} (f: V1 -> K2)
+         (g: V2 -> V3)
+         (m1: Env K1 V1) (m2: Env K2 V2) : Env K1 V3 := 
+  match m1 with
+  | nil => nil
+  | (x, v1) :: ws => match (findE m2 (f v1)) with
+                     | None => nil
+                     | Some v2 => (x, g v2) :: seq1_map f g ws m2 end end.            
+
 (**********************************************************************)
 
 (* k is defined in env *)

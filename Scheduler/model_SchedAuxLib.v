@@ -80,9 +80,9 @@ Definition SST_complete (sst: State) (j: job_id) : option bool :=
                           Ret (completed b (T_task a)) end).                          
 Definition SST_blocked (sst: State) (j: job_id) : option bool :=
   let rr := ST_jenv sst
-  in let xr := JE_lock rr                  
-  in let renv := LJE_reqs xr  
-  in option_Bind (findE renv j) (fun x => match x with
+  in let renv := JE_lock rr                  
+(*  in let renv := LJE_reqs xr  *)
+  in option_Bind (findE renv j) (fun x => match (LJ_reqs x) with
                                           | None => Ret false      
                                           | Some (nil, _) => Ret false
                                           | _ => Ret true end).
@@ -590,16 +590,22 @@ Definition update_history (h: list ReqInfo)
   | (Some w, a1) => w :: a1     
   | _ => h end.  
 
-(* add lock reuqests, also updates access history *)
-Definition add_lock_reqs (larvs: larvs_type)
-           (prev_t: time) (j: job_id) (ji: Job_info) : Job_info :=
+(* add lock requests, also updates access history *)
+Definition add_lock_reqs_base (larvs: larvs_type)
+           (prev_t: time) (j: job_id) (ji: Lock_info) (serv: time) :
+   Lock_info :=
   let nlrs := new_lock_reqs larvs j
-  in let nlrs1 := instr_lock_reqs nlrs prev_t (service ji)       
+  in let nlrs1 := instr_lock_reqs nlrs prev_t serv       
   in match ji with 
-     | JFI x1 x2 x3 (LFI _ w2 w3 w4) x5 x6 x7 =>
-       JFI x1 x2 x3 (LFI nlrs1 (update_history w2 nlrs1) w3 w4)
-           x5 x6 x7 end. 
+     | LJ_info w1 w2 w3 w4 =>
+       LJ_info nlrs1 (update_history w2 nlrs1) w3 w4 end. 
 
+Definition add_lock_reqs (larvs: larvs_type)
+           (prev_t: time) (j: job_id) (se: JEnv duration) (ji: Lock_info) :
+   option Lock_info := 
+  option_Bind (findE se j) (fun x =>
+                              Ret (add_lock_reqs_base larvs prev_t j ji x)). 
+  
 (* computes the service received during the last slice; if the job has
    queued a request, we assume it has not been receiving service since
    then
@@ -611,6 +617,20 @@ Definition compute_core_rec_service {T} (pt: option (time * T))
   | Some x => (fst x) - prev_t 
   end.            
 
+Definition update_core_rec_service_base (larvs: larvs_type)
+           (prev_t sl_dur: time) (ji: option job_id)
+           (dd: duration) : duration :=
+  match ji with
+  | None => dd
+  | Some x => let pt := new_lock_reqs larvs x  
+              in compute_core_rec_service pt prev_t sl_dur end.           
+
+Definition update_core_rec_service (larvs: larvs_type)
+           (prev_t sl_dur: time) (cenv3: CEnv (option job_id))
+           (cenv4: CEnv duration) : CEnv duration :=
+  map2Ef (update_core_rec_service_base larvs prev_t sl_dur) cenv3 cenv4. 
+
+(*
 Definition update_core_rec_service (larvs: larvs_type)
            (prev_t sl_dur: time) (ci: Core_info): Core_info :=
   match ci with
@@ -620,7 +640,7 @@ Definition update_core_rec_service (larvs: larvs_type)
     | Some i => let pt := new_lock_reqs larvs i in 
                 let nb := compute_core_rec_service pt prev_t sl_dur in
                 CFI x1 x2 (TJI j t) nb end end.
-
+*)
 
 (****** Update service ********************************************)
 
