@@ -731,7 +731,7 @@ Definition fold_delete_reling_update (rs: list res_id)
 Definition update_held_lock_info (renv: REnv) (j: job_id)
            (li: Lock_info) : Lock_info :=
   match li with
- | LFI v1 v2 v3 v4 => LFI v1 v2 (mk_held_locks renv j) v4 end.   
+ | L_info v1 v2 v3 v4 => L_info v1 v2 (mk_held_locks renv j) v4 end.   
 
 (* updates concurrently blocked jobs in Lock_info *)
 Definition update_concur_info (jenv: JEnv) (renv: REnv) (j: job_id)
