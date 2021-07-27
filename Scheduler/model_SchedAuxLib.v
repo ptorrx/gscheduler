@@ -834,19 +834,22 @@ Definition compute_job_priority (env: Job_envs)
 
 (* specializes the job policy to each sort *)
 Definition Job_policy (JP: JPSpec) (env: Job_envs) (t: time) :
-     job_id -> option nat :=
+  job_id -> option nat.
+Admitted.
+(*  :=
   match JP with
   | FCFS => compute_job_priority env (fun x => Some (sync_arrival x))
   | EDF => compute_job_priority env (fun x => Some (abs_deadline x))
   | LLF => compute_job_priority env (fun x => Some (laxity x t))
   | RR _ => compute_job_priority env last_ready
   end.                             
+*)
 
-Definition update_job_priority (JP: JPSpec) (env: JEnv) (t: time)
+Definition update_job_priority (JP: JPSpec) (env: Job_envs) (t: time)
             (k: job_id) (ki: Job_info) : Job_info :=
   match ki with
-  | JFI x1 x2 (SFI w1 w2 w3 w4 w5) x4 x5 x6 x7 =>
-     JFI x1 x2 (SFI w1 w2 w3 (Job_policy JP env t k) w5) x4 x5 x6 x7 
+  | J_envs x1 (SJ_envs w1 w2 w3 w4 w5) x4 x5 =>
+     J_envs x1 (SJ_envs w1 w2 w3 (Job_policy JP env t k) w5) x4 x5  
   end.
 
 Definition map_update_job_priority (JP: JPSpec) (env: JEnv) (t: time) :
