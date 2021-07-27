@@ -824,21 +824,22 @@ Definition map_update_rem_budget (cs: list core_id)
 (***** Job priority update *********************************************)
 
 (* defines a generic job policy based on Job_info information *)
-Definition generic_job_policy (env: JEnv) (ff: Job_info -> option nat) :
+Definition compute_job_priority (env: Job_envs)
+           (ff: Job_info -> option nat) :
   job_id -> option nat :=
-     fun j: job_id => match findE env j with
+     fun j: job_id => match Job_info_map env j with
                       | Some ji => ff ji
                       | None => None
                       end.                            
 
 (* specializes the job policy to each sort *)
-Definition Job_policy (JP: JPSpec) (env: JEnv) (t: time) :
+Definition Job_policy (JP: JPSpec) (env: Job_envs) (t: time) :
      job_id -> option nat :=
   match JP with
-  | FCFS => generic_job_policy env (fun x => Some (sync_arrival x))
-  | EDF => generic_job_policy env (fun x => Some (abs_deadline x))
-  | LLF => generic_job_policy env (fun x => Some (laxity x t))
-  | RR _ => generic_job_policy env last_ready
+  | FCFS => compute_job_priority env (fun x => Some (sync_arrival x))
+  | EDF => compute_job_priority env (fun x => Some (abs_deadline x))
+  | LLF => compute_job_priority env (fun x => Some (laxity x t))
+  | RR _ => compute_job_priority env last_ready
   end.                             
 
 Definition update_job_priority (JP: JPSpec) (env: JEnv) (t: time)

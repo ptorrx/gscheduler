@@ -1516,6 +1516,9 @@ Definition is_NP (x: LPPS) : bool :=
   | _ => false end. 
 
 
+Definition 
+
+
 (**********************************************************************)
 
 (** ABSTRACT SYSTEM STATE *)
