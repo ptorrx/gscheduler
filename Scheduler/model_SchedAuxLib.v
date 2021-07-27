@@ -337,6 +337,7 @@ Definition TJEnvs_update_enq_time
   | TJ_envs x1 x2 x3 => TJ_envs (updateE j et x1) (updateE j bd x2) x3
   end.                              
 
+(* updates enqueing time and reset budget *)
 Definition map_update_enq_time (t: time)
            (j: job_id) (env: Job_envs) : Job_envs :=
   match (Job_info_map env j) with
@@ -345,7 +346,7 @@ Definition map_update_enq_time (t: time)
                in JE_time_UD (TJEnvs_update_enq_time j (Some t) fbdg) env end.
 
 (* instantiation of the abstract function to match Round Robin:
-   preemption is forced, and the enqueing time is updated
+   preemption is forced, and the enqueing time/budget is updated
    correspondingly *)
 Definition RR_preempt_and_update_enq (t: time) 
            (env: Job_envs) (cenv: Core_envs) 
@@ -605,7 +606,8 @@ Definition add_lock_reqs (larvs: larvs_type)
    option Lock_info := 
   option_Bind (findE se j) (fun x =>
                               Ret (add_lock_reqs_base larvs prev_t j ji x)). 
-  
+
+(*************************************************************************)
 (* computes the service received during the last slice; if the job has
    queued a request, we assume it has not been receiving service since
    then
@@ -654,7 +656,8 @@ Definition update_job_rec_service (* cenv: CEnv *)
   in let mi := C_job ci 
   in match mi with 
      | None => env 
-     | Some j => updateF j (fun x => x + t) env end.                                
+     | Some j => updateF j (fun x => x + t) env end.
+
 Definition fold_update_job_rec_service (cenv: CEnv Core_info)
            (env: JEnv time) : JEnv time :=
   fold_right update_job_rec_service env (map snd cenv).
@@ -759,12 +762,14 @@ Definition map_update_concur_info (jenv1: JEnv TJob)
            (jenv3: JEnv Lock_info) : JEnv Lock_info :=
   mapEf2 (update_concur_info jenv1 jenv3 tenv renv2) jenv3.
 
-Definition update_lock_info (jenv1: JEnv TJob) 
+Definition update_lock_info 
            (tenv: TEnv Task) (renv2: REnv (option (job_id * time)))
-           (jenv3: JEnv Lock_info) : JEnv Lock_info :=
+           (jenv1: JEnv TJob) (jenv3: JEnv Lock_info) : JEnv Lock_info :=
    let jenv3a := map_update_held_lock_info renv2 jenv3
    in map_update_concur_info jenv1 tenv renv2 jenv3a.     
 
+(*
+TO REINTEGRATE:
 
 (* updates lock info *)
 Definition LMI_update_lock_info (M: Model)
@@ -775,32 +780,46 @@ Definition LMI_update_lock_info (M: Model)
 (* updates critical section priorities *)
 Definition LMI_update_csec_prior (LP: LockProtocol) (jenv: JEnv) : JEnv :=
   unoptionE (map (fun x => (fst x, lp_protocol_post LP jenv (fst x))) jenv).
-
+*)
 
 (*********** Computation of budgets and priorities *****)
 
 (******* update job remaining budget ************************************)
 
 (* the remaining budget is decreased by the last slice duration *)
-Definition update_job_rem_budget 
-           (d: duration) (js: list job_id) 
-           (j: job_id) (ji: Job_info) :
-  Job_info := match ji with
-               | JFI x1 x2 x3 x4 (TMI w1 w2 w3) x6 x7 =>
-                 JFI x1 x2 x3 x4 (TMI w1  
-                     (match w2 with
-                                | Some y => match (inList js j) with
-                                            | true => Some (y - d)
-                                            | _ => Some y end
-                                | _ => None end) w3) x6 x7 end.
+Definition update_job_rem_budget (* cenv: CEnv *) (d: duration)
+           (ci: Core_info) (env: JEnv (option time)) : JEnv (option time) := 
+  let mi := C_job ci 
+  in match mi with 
+     | None => env 
+     | Some j => updateF j (fun x => Bind x (fun y => Some (y - d))) env end.
 
 (* the update is made only in the executing jobs *)
-Definition IQM_update_rem_budget (cs: list core_id)
-           (lastSl: duration) (env: JEnv)
-           (cex: core_id -> option job_id) : JEnv :=
-  let ls := map fst (mk_graph cs cex) in
-  mapE2 (update_job_rem_budget lastSl ls) env. 
+Definition map_update_job_rem_budget 
+           (lastSl: duration) (cenv: CEnv Core_info)
+           (bdgE: JEnv (option duration)) : JEnv (option duration) :=
+  fold_right (update_job_rem_budget lastSl) bdgE (map snd cenv).
 
+(*
+  let ls := map fst (mk_graph cs cex) 
+  in mapEf2 (update_job_rem_budget lastSl ls) bdgE. 
+
+Definition update_job_rem_budget 
+           (d: duration) (js: list job_id) 
+           (j: job_id) (bdg: option duration) : option duration :=  
+   match bdg with
+   | Some y => match (InList js j) with
+               | true => Some (y - d)
+               | _ => Some y end
+   | _ => None end.
+
+(* the update is made only in the executing jobs *)
+Definition map_update_rem_budget (cs: list core_id)
+           (lastSl: duration) (cex: core_id -> option job_id)
+           (bdgE: JEnv (option duration)) : JEnv (option duration):=
+  let ls := map fst (mk_graph cs cex) 
+  in mapEf2 (update_job_rem_budget lastSl ls) bdgE. 
+*)
 
 (***** Job priority update *********************************************)
 
