@@ -728,28 +728,43 @@ Definition fold_delete_reling_update (rs: list res_id)
 (***** LOCKING PROTOCOL RELATED UPDATES ******************************)
 
 (* updates held locks in Lock_info *)
-Definition update_held_lock_info (renv: REnv) (j: job_id)
-           (li: Lock_info) : Lock_info :=
+Definition update_held_lock_info (renv2: REnv (option (job_id * time)))
+           (j: job_id) (li: Lock_info) : Lock_info :=
   match li with
- | L_info v1 v2 v3 v4 => L_info v1 v2 (mk_held_locks renv j) v4 end.   
+ | LJ_info v1 v2 v3 v4 => LJ_info v1 v2 (mk_held_locks renv2 j) v4 end.   
+
+Definition map_update_held_lock_info (renv2: REnv (option (job_id * time)))
+           (jenv3: JEnv Lock_info) : JEnv Lock_info :=
+  mapEf2 (update_held_lock_info renv2) jenv3.
 
 (* updates concurrently blocked jobs in Lock_info *)
-Definition update_concur_info (jenv: JEnv) (renv: REnv) (j: job_id)
-           (li: Lock_info) : Lock_info :=
+Definition update_concur_info (jenv1: JEnv TJob) (jenv3: JEnv Lock_info)
+           (tenv: TEnv Task) (renv2: REnv (option (job_id * time)))
+           (j: job_id) (li: Lock_info) : Lock_info :=
   match li with
- | LFI v1 v2 v3 v4 => LFI v1 v2 v3 (mk_concur_jobs jenv renv j) end.   
+  | LJ_info v1 v2 v3 v4 => LJ_info v1 v2 v3
+                   (mk_concur_jobs jenv1 jenv3 tenv renv2 j) end.   
 
+(*
 (* updates Lock_info *)
-Definition update_lock_info (jenv: JEnv) (renv: REnv)
-           (j: job_id) (ji: Job_info) : Job_info :=
- match ji with
- | JFI v1 v2 v3 li1 v5 v6 v7 =>
-   let li2 := update_held_lock_info renv j li1
-   in let li3 := update_concur_info jenv renv j li2    
-   in JFI v1 v2 v3 li3 v5 v6 v7 end.     
- 
-Definition map_update_lock_info (jenv: JEnv) (renv: REnv) : JEnv :=
-  map (fun x => (fst x, update_lock_info jenv renv (fst x ) (snd x))) jenv.
+Definition update_lock_info (jenv1: JEnv TJob) (jenv3: JEnv Lock_info)
+           (tenv: TEnv Task) (renv2: REnv (option (job_id * time)))
+           (j: job_id) (li1: Lock_info) : Lock_info :=
+   let li2 := update_held_lock_info renv2 j li1
+   in update_concur_info jenv1 jenv3 tenv renv2 j li2.     
+*)
+
+Definition map_update_concur_info (jenv1: JEnv TJob) 
+           (tenv: TEnv Task) (renv2: REnv (option (job_id * time)))
+           (jenv3: JEnv Lock_info) : JEnv Lock_info :=
+  mapEf2 (update_concur_info jenv1 jenv3 tenv renv2) jenv3.
+
+Definition update_lock_info (jenv1: JEnv TJob) 
+           (tenv: TEnv Task) (renv2: REnv (option (job_id * time)))
+           (jenv3: JEnv Lock_info) : JEnv Lock_info :=
+   let jenv3a := map_update_held_lock_info renv2 jenv3
+   in map_update_concur_info jenv1 tenv renv2 jenv3a.     
+
 
 (* updates lock info *)
 Definition LMI_update_lock_info (M: Model)

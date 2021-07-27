@@ -1417,6 +1417,17 @@ Definition resource_reqs (x: Lock_info) (tsk: Task) : list res_id :=
                                 | Some rs =>             
                                    map_ReqMs2csecs (fst rs) end).
 
+Definition resource_reqs_ji (jenv1: JEnv TJob) (jenv3: JEnv Lock_info)
+           (tenv: TEnv Task)
+           (x: job_id) : list res_id :=
+  match (findE jenv1 x, findE jenv3 x) with
+  | (Some y1, Some y3) =>
+    let ti := job_task (base_job (fst y1))
+    in match (findE tenv ti) with
+       | Some tsk => resource_reqs y3 tsk
+       | _ => nil end                            
+  | _ => nil end.                                      
+
 Definition entry_locks (tsk: Task) :
   sec_id -> list res_id := csec_to_locks (task_crt_secs tsk).
 

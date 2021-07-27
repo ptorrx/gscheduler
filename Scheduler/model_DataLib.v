@@ -152,6 +152,41 @@ Definition X_info_map (tr: Clus_envs) (jr: Core_envs) (i: core_id) :
      Ret (XI w x))).      
 
 
+(** LOCKING PROTOCOL RELATED auxiliary functions ************************)
+
+(* maps resources to requesting jobs *)
+Definition mk_lock_req_queue (jenv1: JEnv TJob) (jenv3: JEnv Lock_info)
+           (tenv: TEnv Task) : res_id -> list job_id :=
+  fun res =>
+    let ls := filter (fun x => InList
+          (resource_reqs_ji jenv1 jenv3 tenv (fst x)) res) jenv3
+    in map fst ls.                 
+
+(* maps jobs to locked resources, with granting time *)
+Definition mk_held_locks (renv2: REnv (option (job_id * time)))
+           (j: job_id) : list (res_id * time) :=
+  let ls := unoptE renv2
+  in let hs := filter (fun x => let y := snd x in T_eqb j (fst y)) ls
+  in map (fun x => (fst x, snd (snd x))) hs.                    
+
+(* maps jobs to the list of other jobs they are blocking *)
+Definition mk_concur_jobs (jenv1: JEnv TJob) (jenv3: JEnv Lock_info)
+           (tenv: TEnv Task) (renv2: REnv (option (job_id * time)))
+           (j: job_id) : list job_id :=
+  let rs := map fst (mk_held_locks renv2 j)
+  in filter (fun x => negb (T_eqb x j))
+            (nodupL _ (concat (map (mk_lock_req_queue jenv1 jenv3 tenv) rs))).
+
+(*
+(* maps resources to requesting jobs, with request time *)
+Definition mk_timed_lock_req_queue (jenv: JEnv) : lrqq_type :=
+  fun res =>
+    let ls := mapE timed_lock_request_list jenv
+    in let ws := filter
+                   (fun x => let ls := snd x in inList (map fst ls) res) ls
+    in map (fun x => (fst x, hd 0 (map snd (snd x)))) ws.               
+*)
+
 (******************************************************************)
 (***************** REINTEGRATE 
 (* Migration-related auxiliary functions *)
@@ -309,7 +344,7 @@ Definition mk_locking_map (renv: REnv) : lckm_type :=
 
 (********************************************************************)
 
-(* LOCKING PROTOCOL RELATED auxiliry functions *)
+(* LOCKING PROTOCOL RELATED auxiliary functions *)
 
 (* maps resources to requesting jobs *)
 Definition mk_lock_req_queue (jenv: JEnv) : res_id -> list job_id :=
