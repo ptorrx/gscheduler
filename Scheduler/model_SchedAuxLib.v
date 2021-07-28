@@ -875,22 +875,55 @@ Definition job_priority (JP: JPSpec) (tm: TimeMod) (ji: Job_info) :
      | RR _ => last_ready ji
      end.                             
 
-Definition update_job_priority (JP: JPSpec) (tm: TimeMod) 
+Definition compute_job_priority (PF: TimeMod -> Job_info -> option nat)
+           (tm: TimeMod) 
            (env: Job_envs) : JEnv (option nat) :=
-  map (fun x => (fst x, option_Bind (Job_info_map env (fst x))
+  map (fun x => (x, option_Bind (Job_info_map env x)
+                            (fun w => PF tm w)))
+      (map fst (JE_job env)).
+(*
+map (fun x => (fst x, option_Bind (Job_info_map env (fst x))
                             (fun w => job_priority JP tm w)))
       (JE_job env).
+*)
 
-Definition SJ_update_job_priority (JP: JPSpec) (tm: TimeMod) 
+Definition SJ_update_job_priority (PF: TimeMod -> Job_info -> option nat)
+           (tm: TimeMod) 
   (env: Job_envs) : Sched_envs := 
-  SJE_priority_UD (fun _ => update_job_priority JP tm env) (JE_sched env).
+  SJE_priority_UD (fun _ => compute_job_priority PF tm env) (JE_sched env).
 
-Definition J_update_job_priority (JP: JPSpec) (tm: TimeMod) 
+Definition J_update_job_priority (PF: TimeMod -> Job_info -> option nat)
+           (tm: TimeMod) 
   (env: Job_envs) : Job_envs := 
-  JE_sched_UD (fun _ => SJ_update_job_priority JP tm env) env.
+  JE_sched_UD (fun _ => SJ_update_job_priority PF tm env) env.
 
-Definition ST_update_job_priority (JP: JPSpec) (sst: State) : State := 
-  ST_jenv_UD (J_update_job_priority JP (ST_tm sst)) sst.
+Definition ST_update_job_priority (PF: TimeMod -> Job_info -> option nat)
+           (sst: State) : State := 
+  ST_jenv_UD (J_update_job_priority PF (ST_tm sst)) sst.
+
+(*************************************************************************)
+(***** Task prioriry update ***********************************)
+(* not used *)
+
+Definition compute_task_priority (PF: TimeMod -> Task_info ->
+                                      (clus_id -> option nat))
+           (tm: TimeMod) 
+           (env: Task_envs) : TEnv (clus_id -> option nat) :=
+  map (fun x => (x, fun l => option_Bind (Task_info_map env x)
+                            (fun w => PF tm w l)))
+      (map fst (TE_task env)).
+
+Definition T_update_task_priority (PF: TimeMod -> Task_info ->
+                                       (clus_id -> option nat))
+           (tm: TimeMod) 
+  (env: Task_envs) : Task_envs := 
+  TE_priority_UD (fun _ => compute_task_priority PF tm env) env.
+
+Definition ST_update_task_priority (PF: TimeMod -> Task_info ->
+                                        (clus_id -> option nat))
+           (sst: State) : State := 
+  ST_tenv_UD (T_update_task_priority PF (ST_tm sst)) sst.
+
 
 (*
 Definition SJE_priority_UD_X
@@ -934,6 +967,7 @@ Definition map_update_job_priority (JP: JPSpec) (env: JEnv) (t: time) :
 (******* Designated core update ************************************)
 (* not integrated *)
 
+(*
 Definition update_des_core (c: core_id) (ji: Job_info) : Job_info :=
   match ji with
   | JFI x1 x2 (SFI _ y2 y3 y4 y5) x4 x5 x6 x7 =>
@@ -941,11 +975,11 @@ Definition update_des_core (c: core_id) (ji: Job_info) : Job_info :=
 
 Definition env_update_des_core (env: JEnv) (i: job_id) (c: core_id) :
   JEnv := updateF env i (update_des_core c). 
-
+*)
 
 (***** Task prioriry update ***********************************)
 (* not used *)
-
+(*
 (* update task priority according to the pr parameter *)
 Definition update_task_priority
            (pr: task_id -> core_id -> option nat)
@@ -965,7 +999,7 @@ Definition QM_update_task_priorities (M: Model) : SM0 M := fun sst =>
              | SST _ x1 x2 x3 x4 x5 x6 =>
                Ret0 M (SST M (f x1) x2 x3 x4 x5 x6) end.    
 
-
+*)
 (*
 Definition update_job_rec_serviceA (cenv: CEnv)
            (c: core_id) (ji: Job_info) : Job_info := 
