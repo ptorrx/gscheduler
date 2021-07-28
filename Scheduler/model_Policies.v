@@ -27,14 +27,15 @@ Record Arch : Type := AA {
   (* 2: maps cores to affinities *)
   A_core2affinity : core_id -> aff_id ;
   (* 3: maps affinities to clusters *)
-  A_affinity2cluster : aff_id -> clus_id ;
+  A_core2cluster : core_id -> clus_id ;
 
   (* derived *)
   A_core_list : list core_id :=
     nodupL _ A_base_core_list ;
   
-  A_core2cluster (c: core_id) : clus_id :=
+(*  A_core2cluster (c: core_id) : clus_id :=
     A_affinity2cluster (A_core2affinity c) ;
+*)
   
   A_affinity_list_map (cs: list core_id) : list aff_id :=
     Map_image A_core2affinity cs ;
@@ -42,20 +43,20 @@ Record Arch : Type := AA {
   A_affinity_list : list aff_id :=
     A_affinity_list_map A_core_list ;
   
-  A_cluster_list_map (bs: list aff_id) : list clus_id :=
-    Map_image A_affinity2cluster bs ; 
+  A_cluster_list_map (bs: list core_id) : list clus_id :=
+    Map_image A_core2cluster bs ; 
 
   A_cluster_list : list clus_id :=
-    A_cluster_list_map A_affinity_list ;
+    A_cluster_list_map A_core_list ;
 
-  A_cluster2affinity (l: clus_id) : list aff_id :=
-    Map_ct_image A_affinity2cluster A_affinity_list l ;
+  A_cluster2cores (l: clus_id) : list core_id :=
+    Map_ct_image A_core2cluster A_core_list l ;
   
   A_affinity2cores (a: aff_id) : list core_id :=
     Map_ct_image A_core2affinity A_core_list a ;
 
-  A_cluster2cores (l: clus_id) : list core_id :=
-    concat (map A_affinity2cores (A_cluster2affinity l)) ;
+(*  A_cluster2cores (l: clus_id) : list core_id :=
+    concat (map A_affinity2cores (A_cluster2affinity l)) ; *)
 }. 
 
 (* NOTE: we consider two variants of partitioning with respect to
@@ -298,11 +299,11 @@ Record Model : Type := MM {
   model_job_pol : JPSpec := job_pol model_scheduling_pol ;  
   model_core_list := A_core_list model_arch ;
   model_core2affinity := A_core2affinity model_arch ;
-  model_affinity2cluster := A_affinity2cluster model_arch ;
+  model_core2cluster := A_core2cluster model_arch ;
  
-  model_core2cluster : core_id -> clus_id :=
+(*  model_core2cluster : core_id -> clus_id :=
     fun x => model_affinity2cluster (model_core2affinity x) ;
-  
+*)  
 (*  model_cores : list core_id := nodupN model_core_list ; *)
 (*  model_clusters : list clus_id := nodupN (map fst model_cluster_env) ; *)
 (*  model_tasks : list task_id := nodupN (map fst model_task_env) ; *)

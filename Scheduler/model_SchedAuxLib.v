@@ -257,6 +257,8 @@ Definition preempt_and_update_enq_all (t: time)
   in let h := (fun y x => preempt_and_update_enq_one t f g y (fst x) (snd x)) 
   in fold_rightRS h (env, cenv) cs.
 
+
+(************************************************************************)
 (* updates Cluster_info, based on 1) active task shift and 2) budget
    update *)
 Definition abs_cluster_switch_update (tenv: Task_envs) 
@@ -347,7 +349,8 @@ Definition map_update_enq_time (t: time)
 
 (* instantiation of the abstract function to match Round Robin:
    preemption is forced, and the enqueing time/budget is updated
-   correspondingly *)
+   correspondingly (NOTICE: here service is not updated, which means
+   it need to have been already updated) *)
 Definition RR_preempt_and_update_enq (t: time) 
            (env: Job_envs) (cenv: Core_envs) 
   : RS (Job_envs * Core_envs) :=
