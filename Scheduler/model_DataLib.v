@@ -93,19 +93,23 @@ Definition task2cores (A: Arch) (tenv: TEnv (list aff_id))
   | Some bs => concat (map (A_affinity2cores A) bs)
   | _ => nil end.                   
 
+(*
 Definition task2clusters (A: Arch) (tenv: TEnv (list aff_id))
            (i: task_id) : list clus_id :=
   match findE tenv i with
   | Some bs => map (A_affinity2cluster A) bs
   | _ => nil end.                   
+*)
 
 Definition TaskAffinities (tenv: TEnv (list aff_id)) 
   : TEnv (list aff_id) :=
   MapToEnv (task2affinities tenv) (map fst tenv).
-  
+
+(*
 Definition TaskClusters (A: Arch) (tenv: TEnv (list aff_id)) 
   : TEnv (list clus_id) :=
   MapToEnv (task2clusters A tenv) (map fst tenv).
+*)
 
 Definition TaskCores (A: Arch) (tenv: TEnv (list aff_id)) 
   : TEnv (list core_id) :=

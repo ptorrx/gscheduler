@@ -22,58 +22,74 @@ Import ListNotations.
 
 (* from SchedAuxLib *)
 
-Definition init_job_entry' (P: JPSpec)
+Definition init_job_entry' (P: JPSpec) (tenv: TEnv Task)
            (g: core_id -> aff_id)
-           (h: core_id -> clus_id)           
-           (f: job_id -> option core_id)        
+           (h: core_id -> clus_id)                   
            (t: time) 
-           (x: job_id) (j: Job) : (job_id * Job_info) :=
+           (x: job_id) (j: Job) : RS (job_id * Job_info) :=
   let tid := j_task_id j in
   let c := arrival_core j in
   let fbf := match P with
              | RR bdg => bdg
              | _ => fun _ _ => None end in              
   let fb := fbf tid (h c)   
-  in (x, J_info (j, t)
-                (SJ_info (f x) (g c) (h c) None fb)
+  in match (findE tenv tid) with
+     | None => Error _ None  
+     | Some tsk => OK _
+                (x, J_info (j, FJ t (t + task_deadline tsk) (task_cost tsk))
+                (SJ_info (g c) (h c) None fb)
                 (LJ_info None nil nil nil)
                 (TJ_info (Some t) fb 0)
-                 PSNil).
+                 PSNil) end.
 
-Definition init_job_entry (P: JPSpec)
+Definition init_job_entry (P: JPSpec) (tenv: TEnv Task)
            (g: core_id -> aff_id)
-           (h: core_id -> clus_id)           
-           (f: job_id -> option core_id)          
+           (h: core_id -> clus_id)                     
            (t: time) 
-           (x: job_id * Job) : (job_id * Job_info) :=
-   init_job_entry' P g h f t (fst x) (snd x).
-
+           (x: job_id * Job) : RS (job_id * Job_info) :=
+  init_job_entry' P tenv g h t (fst x) (snd x).
 
 (* Updates the job environment, adding the new arrivals *)
-Definition update_jenv_with_new_job (P: JPSpec)
+Definition update_jenv_with_new_job (P: JPSpec) (tenv: TEnv Task)
            (g: core_id -> aff_id)
            (h: core_id -> clus_id)           
-           (f: job_id -> option core_id)          
            (t: time)
            (x: job_id * Job) (jenv: Job_envs) : RS Job_envs :=
-  let w := init_job_entry P g h f t x
-  in JE_add_new (fst w) (snd w) jenv.                        
+  RS_Bind (init_job_entry P tenv g h t x)
+          (fun w => JE_add_new (fst w) (snd w) jenv).                        
 
 (* Updates the job environment, adding the new arrivals *)
-Definition update_jenv_with_new_jobs (P: JPSpec)
+Definition update_jenv_with_new_jobs (P: JPSpec) (tenv: TEnv Task)
            (g: core_id -> aff_id)
-           (h: core_id -> clus_id)           
-           (f: job_id -> option core_id)          
+           (h: core_id -> clus_id)                  
            (t: time) 
            (arvs: arvs_type) (jenv: Job_envs) : RS Job_envs :=
   let arvs1 := concat (map snd arvs)
-  in fold_rightRS (update_jenv_with_new_job P g h f t) jenv arvs1. 
+  in fold_rightRS (update_jenv_with_new_job P tenv g h t) jenv arvs1. 
 
 
 (**********************************************************************)
 
 (*** GENERIC SCHEDULING OPERATIONS *)
 
+Definition JEnv_complete (env: Job_envs) (j: job_id) : option bool :=
+(*  let fenv := Full_info_map (ST_tenv sst) (ST_jenv sst) *)
+  option_Bind (Job_info_map env j) (fun x => Ret (completed x)).                          
+Definition JEnv_blocked (env: Job_envs) (j: job_id) : option bool :=
+  let renv := JE_lock env                  
+  in option_Bind (findE renv j) (fun x => match (LJ_reqs x) with
+                                          | None => Ret false      
+                                          | Some (nil, _) => Ret false
+                                          | _ => Ret true end).
+
+Definition SST_strongly_blocked (sst: State) (j: job_id) : option bool :=
+  let je := ST_jenv sst
+  in let te := ST_tenv sst
+  in let re := ST_renv sst
+  in let fenv := Full_info_map te je
+     in option_Bind (fenv j) (fun x => Ret (strongly_blocked re x)).
+
+(*
 Definition SST_complete (sst: State) (j: job_id) : option bool :=
   let fenv := Full_info_map (ST_tenv sst) (ST_jenv sst)
   in option_Bind (fenv j) (fun x => match x with FI a b =>
@@ -93,13 +109,13 @@ Definition SST_strongly_blocked (sst: State) (j: job_id) : option bool :=
   in let re := ST_renv sst
   in let fenv := Full_info_map te je
      in option_Bind (fenv j) (fun x => Ret (strongly_blocked re x)).
+*)
 
+Definition filter_complete (env: Job_envs) : Job_envs :=
+  J_filterFP JEnv_complete env.
 
-Definition filter_complete (sst: State) : Job_envs :=
-  JE_filterFP SST_complete sst.
-
-Definition filter_blocked (sst: State) : Job_envs :=
-  JE_filterFP SST_blocked sst.
+Definition filter_blocked (env: Job_envs) : Job_envs :=
+  J_filterFP JEnv_blocked env.
 
 Definition filter_strongly_blocked (sst: State) : Job_envs :=
   JE_filterFP SST_strongly_blocked sst.
@@ -408,7 +424,7 @@ Definition preempt_strongly_blocked (tenv: Task_envs)
 
 Definition preempt_blocked (sst: State) : RS Core_envs := 
 (*           (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv := *)
-  let f := InList (map fst (JE_job (filter_blocked sst))) in
+  let f := InList (map fst (JE_job (filter_blocked (ST_jenv sst)))) in
   cond_preempt_allI f (ST_cenv sst).
 
 (***** Preempt and delete completed ******************************)
@@ -420,11 +436,11 @@ Definition preempt_blocked (sst: State) : RS Core_envs :=
 
 Definition preempt_complete (sst: State) : RS Core_envs := 
 (*           (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv := *)
-  let f := InList (map fst (JE_job (filter_complete sst))) in
+  let f := InList (map fst (JE_job (filter_complete (ST_jenv sst)))) in
   cond_preempt_allI f (ST_cenv sst).
 
 Definition delete_complete (sst: State) : Job_envs :=
-  filter_complete sst.
+  filter_complete (ST_jenv sst).
 
 (*
   let ls := map fst (filter_completed env) in
@@ -826,7 +842,9 @@ Definition map_update_rem_budget (cs: list core_id)
 
 (***** Job priority update *********************************************)
 
+
 (* defines a generic job policy based on Job_info information *)
+(*
 Definition compute_job_priority (env: Job_envs)
            (ff: Job_info -> option nat) :
   job_id -> option nat :=
@@ -835,18 +853,71 @@ Definition compute_job_priority (env: Job_envs)
                       | None => None
                       end.                            
 
+Definition Job_policy (JP: JPSpec) (tm: TimeMod) (env: Job_envs) :
+  job_id -> option nat :=
+  let infoE := Job_info_map env 
+  in match JP with
+     | FCFS => compute_job_priority env
+                        (fun x => Some (sync_arrival x))
+     | EDF => compute_job_priority env (fun x => Some (abs_deadline x))
+     | LLF => compute_job_priority env (fun x => Some (laxity x t))
+     | RR _ => compute_job_priority env last_ready
+     end.                             
+ *)
+
 (* specializes the job policy to each sort *)
-Definition Job_policy (JP: JPSpec) (env: Job_envs) (t: time) :
-  job_id -> option nat.
-Admitted.
-(*  :=
-  match JP with
-  | FCFS => compute_job_priority env (fun x => Some (sync_arrival x))
-  | EDF => compute_job_priority env (fun x => Some (abs_deadline x))
-  | LLF => compute_job_priority env (fun x => Some (laxity x t))
-  | RR _ => compute_job_priority env last_ready
-  end.                             
-*)
+Definition job_priority (JP: JPSpec) (tm: TimeMod) (ji: Job_info) :
+  option nat := 
+     match JP with
+     | FCFS => Some (sync_arrival (J_job ji))
+     | EDF => Some (abs_deadline (J_job ji))
+     | LLF => Some (laxity ji tm)
+     | RR _ => last_ready ji
+     end.                             
+
+Definition update_job_priority (JP: JPSpec) (tm: TimeMod) 
+           (env: Job_envs) : JEnv (option nat) :=
+  map (fun x => (fst x, option_Bind (Job_info_map env (fst x))
+                            (fun w => job_priority JP tm w)))
+      (JE_job env).
+
+Definition SJ_update_job_priority (JP: JPSpec) (tm: TimeMod) 
+  (env: Job_envs) : Sched_envs := 
+  SJE_priority_UD (fun _ => update_job_priority JP tm env) (JE_sched env).
+
+Definition J_update_job_priority (JP: JPSpec) (tm: TimeMod) 
+  (env: Job_envs) : Job_envs := 
+  JE_sched_UD (fun _ => SJ_update_job_priority JP tm env) env.
+
+Definition ST_update_job_priority (JP: JPSpec) (sst: State) : State := 
+  ST_jenv_UD (J_update_job_priority JP (ST_tm sst)) sst.
+
+(*
+Definition SJE_priority_UD_X
+  (tr: JEnv (option nat) -> JEnv (option nat))
+  (rd: Job_envs) : Sched_envs :=
+  match rd with
+  | SJ_envs x1 x2 x3 x4 => SJ_envs x1 x2 (tr x3) x4 end.  
+
+
+Definition SJ_update_job_priority (JP: JPSpec) (tm: TimeMod) 
+  (env: Sched_envs) : Sched_envs :=
+  SJE_priority_UD (mapE (fun x => (Job_policy JP tm) (Job_info_map env x)) env).
+
+Definition J_update_job_priority (JP: JPSpec) (tm: TimeMod) (ji: Job_info) :
+  Job_info :=
+  SJ_priority_UD (fun _ => Job_policy JP tm ji).
+
+  match ki with
+  | J_envs x1 (SJ_envs w1 w2 w3 w4 w5) x4 x5 =>
+     J_envs x1 (SJ_envs w1 w2 w3 (Job_policy JP env t k) w5) x4 x5  
+  end.
+
+
+Definition map_update_job_priority (JP: JPSpec) (tm: TimeMod)
+           (env: JEnv) : JEnv :=
+  mapE2 (update_job_priority JP env t) env. 
+
 
 Definition update_job_priority (JP: JPSpec) (env: Job_envs) (t: time)
             (k: job_id) (ki: Job_info) : Job_info :=
@@ -858,7 +929,7 @@ Definition update_job_priority (JP: JPSpec) (env: Job_envs) (t: time)
 Definition map_update_job_priority (JP: JPSpec) (env: JEnv) (t: time) :
   JEnv :=
   mapE2 (update_job_priority JP env t) env. 
-
+*)
 
 (******* Designated core update ************************************)
 (* not integrated *)
