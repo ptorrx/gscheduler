@@ -1134,7 +1134,34 @@ Definition init_cluster_info (P: TaskPolicy)
     CLS x1 (init_active_tasks P cid) (task_budget_asgnm P cid) end.
 *)
 
+Definition init_with_None {K T} {X: BDT K}
+  (tenv: Env K (option T)) : Env K (option T) :=     
+  map_updateE (map fst tenv) (fun _ => None) tenv.
 
+Definition init_with_Zero {K} {X: BDT K}
+  (tenv: Env K nat) : Env K nat :=     
+  map_updateE (map fst tenv) (fun _ => 0) tenv.
+
+Definition init_with_Nil {K T} {X: BDT K}
+  (tenv: Env K (list T)) : Env K (list T) :=     
+  map_updateE (map fst tenv) (fun _ => nil) tenv.
+
+Definition init_core_job (tenv: CEnv (option job_id)) :
+  CEnv (option job_id) := init_with_None tenv.     
+
+Definition init_core_task (tenv: CEnv (option task_id)) :
+  CEnv (option task_id) := init_with_None tenv.     
+
+Definition init_core_service (tenv: CEnv duration) :
+  CEnv duration := init_with_Zero tenv.     
+
+Definition init_core_envs 
+           (tenv: Core_envs) : Core_envs :=
+  let tenv' := CE_task_UD init_core_task tenv
+  in let tenv'' := CE_job_UD init_core_job tenv'
+  in CE_service_UD init_core_service tenv''.                   
+
+(*
 (* initialise Core_info *)
 Definition init_core_info (P: TaskPolicy)
            (cid: core_id) (cinf: Core_info) : Core_info := 
@@ -1155,5 +1182,5 @@ Definition map_init_cluster_info
            (P: TaskPolicy)
            (env: LEnv) : LEnv :=
   mapE2 (init_cluster_info P) env.
-
+*)
 
