@@ -85,7 +85,7 @@ Record ActPol : Type := {
 (*** SCHEDULING POLICIES *********************************************)
 
 (* task scheduling policies; TDMA requires clusters *)
-Variant TPSpec := TDMA (bdg: clus_id -> option duration)
+Variant TPSpec := TDMA (bdg: task_id -> clus_id -> option duration)
                  | FP (prt: task_id -> clus_id -> option nat)
                  | NoTP.
 
@@ -103,17 +103,17 @@ Record SchedPol : Type := SchedP {
 
 Definition No2Map : task_id -> clus_id -> option nat := fun _ _ => None.
 
-Definition NoMap : nat -> option nat := fun _ => None.
+Definition NoMap : clus_id -> option nat := fun _ => None.
 
 (* includes task policy info and clustering info *)
 Record TaskPolicy := TSP {
        task_priority_asgnm : task_id -> clus_id -> option nat ;
-       task_budget_asgnm : clus_id -> option nat ;
+       task_budget_asgnm : task_id -> clus_id -> option nat ;
        init_active_tasks : clus_id -> list task_id ;
 }.       
 
 Definition NoTaskPolicy (fc: clus_id -> list task_id) :
-  TaskPolicy := TSP No2Map (fun _ => None) fc.
+  TaskPolicy := TSP No2Map No2Map fc.
 
 (* includes job policy info *)
 Record JobPolicy := JSP {

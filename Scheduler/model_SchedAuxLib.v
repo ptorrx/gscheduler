@@ -22,7 +22,7 @@ Import ListNotations.
 
 (* from SchedAuxLib *)
 
-Definition init_job_entry' (P: JPSpec) (tenv: TEnv Task)
+Definition init_job_entry_base (P: JPSpec) (tenv: TEnv Task)
            (g: core_id -> aff_id)
            (h: core_id -> clus_id)                   
            (t: time) 
@@ -47,7 +47,7 @@ Definition init_job_entry (P: JPSpec) (tenv: TEnv Task)
            (h: core_id -> clus_id)                     
            (t: time) 
            (x: job_id * Job) : RS (job_id * Job_info) :=
-  init_job_entry' P tenv g h t (fst x) (snd x).
+  init_job_entry_base P tenv g h t (fst x) (snd x).
 
 (* Updates the job environment, adding the new arrivals *)
 Definition update_jenv_with_new_job (P: JPSpec) (tenv: TEnv Task)
@@ -289,7 +289,8 @@ Definition preempt_and_update_enq_all (t: time)
    update *)
 Definition abs_cluster_switch_update (tenv: Task_envs) 
            (newacts: Clus_info -> list task_id)
-           (flbdg: Task_envs -> list task_id -> clus_id -> option time)
+           (flbdg: Task_envs -> list task_id ->
+                   clus_id -> task_id -> option time)
            (l: clus_id) (lenv: Clus_envs) : Clus_envs :=
   match (Clus_info_map lenv l) with
   | None => lenv
@@ -316,15 +317,16 @@ Definition abs_cluster_switch_update (tenv: Task_envs)
 (* abstractly: switch task to the next in the cluster list, if the
    remaining budget is zero; then reset the remaining budget to the
    full one for the new task, and preempts the job *)
-
-Definition abs_shift_act_task (tenv: Task_envs) 
+Definition abs_shift_act_task_one (tenv: Task_envs) 
            (clup: Task_envs -> clus_id -> Clus_envs -> Clus_envs) 
-           (l: clus_id) 
-           (lenv: Clus_envs) (cenv: Core_envs) : Clus_envs * Core_envs :=
-  match (Clus_info_map lenv l) with
+           (l: clus_id) (ti: task_id)
+           (xenv: Clus_envs * Core_envs) : Clus_envs * Core_envs :=
+  let lenv := fst xenv
+  in let cenv := snd xenv                
+  in match (Clus_info_map lenv l) with
   | None => (lenv, cenv)
   | Some ci =>             
-    match (L_budget ci) with
+    match (L_budget ci ti) with
     | None => (lenv, cenv)
     | Some rb =>
       if eqb rb 0 
@@ -334,6 +336,12 @@ Definition abs_shift_act_task (tenv: Task_envs)
            in (lenv1, cenv1)          
       else (lenv, cenv) end end.                        
 
+Definition abs_shift_act_task (tenv: Task_envs) 
+           (clup: Task_envs -> clus_id -> Clus_envs -> Clus_envs) 
+           (l: clus_id) 
+           (lenv: Clus_envs) (cenv: Core_envs) : Clus_envs * Core_envs := 
+  fold_right (abs_shift_act_task_one tenv clup l) (lenv, cenv)
+             (map fst (TE_task tenv)).
 
 (***** Preempt out-of-budget jobs (for RR) ****************************)
 
@@ -523,16 +531,17 @@ Definition delete_completed_jobs (env: JEnv) : JEnv :=
    Cluster_info (the full budget is determined by the head of the
    active task list *)
 Definition update_tr_budget 
-           (d: duration) (c: option duration) :
-                            option duration :=
-  match c with
+           (d: duration) (c: task_id -> option duration) :
+  task_id -> option duration :=
+  fun tsk => 
+  match c tsk with
   | Some z => Some (z - d)
   | _ => None end.
 
 (* for 1: map update *)
 Definition map_update_task_rem_budget
-           (d: duration) (cenv: LEnv (option duration)) :
-  LEnv (option duration) :=
+           (d: duration) (cenv: LEnv (task_id -> option duration)) :
+  LEnv (task_id -> option duration) :=
   mapE (update_tr_budget d) cenv.
 
 Definition update_task_rem_budget
@@ -572,14 +581,25 @@ Definition TDMA_shift (cl: Cluster_info) : list task_id :=
 (* retrieve full task budget *)
 Definition default_full_active_task_budget
            (tenv: Task_envs)
-           (acts: list task_id) (c: clus_id) : option time := 
+           (acts: list task_id) (c: clus_id) (ti: task_id) : option time := 
    let ww := Task_info_map tenv  
-   in match acts with
+   in match (InList acts ti) with
+   | false => None      
+   | true => match ww ti with 
+               | Some v => T_budget v c
+               | _ => None end end.
+
+(*
+Definition default_full_active_task_budget
+           (tenv: Task_envs)
+           (acts: list task_id) (c: clus_id) (ti: task_id) : option time := 
+(*   let ww := Task_info_map tenv  *)
+   in match (InList acts ti) with
    | nil => None      
    | x :: _ => match ww x with 
                | Some v => T_budget v c
                | _ => None end end.
-
+*)
 (*
 (* retrieve full task budget *)
 Definition default_full_active_task_budget (tenv: Task_envs)
@@ -1029,4 +1049,111 @@ Definition update_job_rec_serviceA (cenv: CEnv)
                update_rec_service t ji
   | None => ji end.                                
 *)
+
+
+(***** TIME-0 SCHEDULER INITIALISATION **********************************)
+
+(** Initialize the scheduler (at time 0) *)
+
+(* in TDMA initialisation, defines the cluster active tasks as the
+   head of the cluster tasks *)
+Definition TDMA_init_act_tasks_base (ci: Clus_info) : list task_id :=
+  let ts := L_active ci in
+  match ts with | x :: xs => [x] | _ => nil end.
+
+Definition TDMA_init_act_tasks (ci: option Clus_info) : list task_id :=
+  match ci with
+  | None => nil
+  | Some x => TDMA_init_act_tasks_base x end.           
+
+(* map each core to its TDMA inititial active task *)
+Definition TDMA_map_init_act_tasks (lenv: Clus_envs) (c: clus_id) :
+  list task_id := 
+  TDMA_init_act_tasks (Clus_info_map lenv c). 
+(*  
+  findL (mapE TDMA_init_act_tasks lenv) c. *)
+
+(* computes the task scheduling policy at initialisation time *)
+Definition comp_init_TaskPolicy (M: Model)
+           (sst : State ) (P: TPSpec) :
+  TaskPolicy :=
+  let P := model_task_pol M
+  in let tp := mk_state_task_priority P
+  in let fc := fun _ => map fst (model_task_env M) 
+  in match P with
+     | TDMA bdg =>
+         let mcc := TDMA_map_init_act_tasks (ST_lenv sst) 
+         in TSP tp bdg mcc 
+     | FP prt => TSP tp No2Map fc
+     | _ => NoTaskPolicy fc end.                           
+
+Definition init_task_priority (P: TaskPolicy)
+  (tenv: TEnv (clus_id -> option nat)) : TEnv (clus_id -> option nat) :=     
+  map_updateE (map fst tenv) (task_priority_asgnm P) tenv.
+  
+Definition init_full_task_budget (P: TaskPolicy) 
+  (tenv: TEnv (clus_id -> option nat)) : TEnv (clus_id -> option nat) :=     
+  map_updateE (map fst tenv) (task_budget_asgnm P) tenv.
+
+(* for FP, TDMA and RR: sets policy and full budget in Task_info *)
+Definition init_task_envs (P: TaskPolicy)
+           (tenv: Task_envs) : Task_envs :=
+  let tenv' := TE_priority_UD (init_task_priority P) tenv
+  in TE_budget_UD (init_full_task_budget P) tenv'.                            
+
+(*
+(* for FP, TDMA and RR: sets policy and full budget in Task_info *)
+Definition init_task_info (P: TaskPolicy)
+           (tid: task_id) (tinf: Task_info) : Task_info := 
+  match tinf with TKI x1 x2 _ _ x5 =>
+      TKI x1 x2 (task_priority_asgnm P tid)  
+                (task_budget_asgnm P) end.
+*)
+
+Definition TDMA_init_active (P: TaskPolicy)
+  (tenv: LEnv (list task_id)) : LEnv (list task_id) :=     
+  map_updateE (map fst tenv) (init_active_tasks P) tenv.
+  
+Definition TDMA_init_rem_task_budget (P: TaskPolicy) 
+  (tenv: LEnv (task_id -> option nat)) : LEnv (task_id -> option nat) :=     
+  map_updateE (map fst tenv) (fun x y => task_budget_asgnm P y x) tenv.
+
+
+(* for TDMA: additionally sets active tasks and task remaining budget
+   in Cluster_info *)
+Definition TDMA_init_clus_envs (P: TaskPolicy)
+           (tenv: Clus_envs) : Clus_envs :=
+  let tenv' := LE_active_UD (TDMA_init_active P) tenv
+  in LE_budget_UD (TDMA_init_rem_task_budget P) tenv'.                            
+(*
+(* for TDMA: additionally sets active tasks and task remaining budget
+   in Cluster_info *)
+Definition init_cluster_info (P: TaskPolicy)
+           (cid: cluster_id) (cinf: Cluster_info) : Cluster_info := 
+  match cinf with CLS x1 _ _ =>
+    CLS x1 (init_active_tasks P cid) (task_budget_asgnm P cid) end.
+*)
+
+
+(* initialise Core_info *)
+Definition init_core_info (P: TaskPolicy)
+           (cid: core_id) (cinf: Core_info) : Core_info := 
+  match cinf with CFI x1 x2 _ _ =>
+    CFI x1 x2 (TJI None None) 0 end.
+
+Definition map_init_task_info
+           (P: TaskPolicy)
+           (env: TEnv) : TEnv :=
+  mapE2 (init_task_info P) env.
+
+Definition map_init_core_info
+           (P: TaskPolicy)
+           (env: CEnv) : CEnv :=
+  mapE2 (init_core_info P) env.
+
+Definition map_init_cluster_info
+           (P: TaskPolicy)
+           (env: LEnv) : LEnv :=
+  mapE2 (init_cluster_info P) env.
+
 

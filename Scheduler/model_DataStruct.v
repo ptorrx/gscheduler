@@ -36,7 +36,7 @@ Record Clus_envs : Type := L_envs {
   (* 2 *)
   LE_active : LEnv (list task_id) ;
   (* 3 *)
-  LE_budget : LEnv (option duration) ;
+  LE_budget : LEnv (task_id -> option duration) ;
 }.                            
 
 Record Clus_info : Type := L_info {
@@ -45,7 +45,7 @@ Record Clus_info : Type := L_info {
   (* 2 *)
   L_active : list task_id ;
   (* 3 *)
-  L_budget : option duration ;
+  L_budget : task_id -> option duration ;
 }.                            
 
 (* mutable core data: cluster; speed; exec data; locally received 
@@ -319,7 +319,8 @@ Definition LE_active_UD (tr: LEnv (list task_id) -> LEnv (list task_id))
   | L_envs x1 x2 x3 => L_envs x1 (tr x2) x3 end.  
 
 Definition LE_budget_UD
-           (tr: LEnv (option duration) -> LEnv (option duration))
+           (tr: LEnv (task_id -> option duration) ->
+                LEnv (task_id -> option duration))
            (rd: Clus_envs) : Clus_envs :=
   match rd with
   | L_envs x1 x2 x3 => L_envs x1 x2 (tr x3) end.  
@@ -339,7 +340,8 @@ Definition LE_active_MUD {M: Type -> Type} (K: Monad M)
     Bind (tr x2) (fun y => Ret (L_envs x1 y x3)) end.  
 
 Definition LE_budget_MUD {M: Type -> Type} (K: Monad M)
-           (tr: LEnv (option duration) -> M (LEnv (option duration)))
+           (tr: LEnv (task_id -> option duration) ->
+                M (LEnv (task_id -> option duration)))
            (rd: Clus_envs) : M Clus_envs :=
   match rd with
   | L_envs x1 x2 x3 =>
@@ -541,6 +543,41 @@ Definition Task_info_map (rd: Task_envs) (i: task_id) : option Task_info :=
                          | (Some y1, Some y2, Some y3, Some y4) =>
                             Some (T_info y1 y2 y3 y4)
                          | _ => None end end.          
+
+
+Definition TE_gen_update 
+           (F: forall K V, BDT K -> K -> V -> Env K V -> Env K V)
+           (j: task_id) (li: Task_info)
+           (rd: Task_envs) : Task_envs :=
+  match li with
+  | T_info rs hs hl cn =>
+    match rd with
+    | T_envs x1 x2 x3 x4 => 
+      T_envs (F _ _ _ j rs x1)
+              (F _ _ _ j hs x2)
+              (F _ _ _ j hl x3)
+              (F _ _ _ j cn x4)                                       
+    end
+  end.  
+
+Definition TE_gen_updateM M (X: Monad M)
+           (F: forall K V, BDT K -> K -> V -> Env K V -> M (Env K V))
+           (j: task_id) (li: Task_info)
+           (rd: Task_envs) : M Task_envs :=
+  match li with
+  | T_info rs hs hl cn =>
+    match rd with
+    | T_envs x1 x2 x3 x4 => 
+      Bind4 X T_envs (F _ _ _ j rs x1)
+                    (F _ _ _ j hs x2)
+                    (F _ _ _ j hl x3)
+                    (F _ _ _ j cn x4)                                       
+    end
+  end.  
+
+Definition TE_add_new :=
+   TE_gen_update (@updateE).
+
 
 (************************************************************************)
 
