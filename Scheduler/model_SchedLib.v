@@ -53,14 +53,24 @@ Definition TM_base_update (t: duration) (tm : TimeMod) : TimeMod :=
   match tm with
   | TM v1 v2 v3 => TM (v1 + t) t v3 end. 
 
+Definition ST_TM_base_update (t: duration) 
+           (sst: State) : State :=
+  ST_tm_UD (TM_base_update t) sst.                           
+
+(* the next activation time *)
 Variable act_bound_pol : Model -> State -> RS duration.
 
 (* updates the next activation time *)
-Definition TM_update_next (M: Model) 
+Definition ST_TM_next_update (M: Model) 
   (sst: State) : RS State :=
-  let tr0 := fun sst => TM_next_MUD _ (fun _ => act_bound_pol M sst) (ST_tm sst)
-  in ST_tm_MUD _ tr0 sst.                     
+  let tr := fun _ => TM_next_MUD _
+                                 (fun _ => act_bound_pol M sst) (ST_tm sst)
+  in ST_tm_MUD _ tr sst.                               
 
+Definition ST_TM_update (M: Model) (t: duration) 
+  (sst: State) : RS State :=
+  let sst1 := ST_TM_base_update t sst
+  in ST_TM_next_update M sst1.                             
 
 
 (******** Job arrival manager ***************************************)

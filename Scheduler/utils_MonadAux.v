@@ -263,6 +263,83 @@ Lemma Seq_assoc {S A B C: Type} : forall (v1: SM S A)
   intros; eapply Bind_assoc.
 Qed.  
 
+
+(*********************************************************************)
+
+Definition SA (T: Type) := T -> RS T.
+
+Definition SRet {S: Type} : SA S := fun x => OK S x.
+
+Definition SSeq {S: Type} : SA S -> SA S -> SA S :=
+  fun x y s => match (x s) with
+             | OK _ s' => y s'
+             | Error _ _ => Error _ None end.                     
+
+(*
+Definition RunState {S A: Type} (m : SM S A) (s : S)  : option S :=
+   match m s with 
+   | Error _ _ => None 
+   | OK _ (_, s') => Some s'
+   end. 
+
+Definition put {S: Type} (s : S) : SM S unit :=
+  fun _ => OK _ (tt, s).
+
+Definition get {S: Type} : SM S S :=
+  fun s => OK _ (s, s).
+
+Definition modify {S: Type} (f : S -> S) : SM S unit :=
+  SM_Bind get (fun s => put (f s)).
+
+
+Lemma SM_BindRet_simpl1 {S A B: Type} : forall (a: A) (f: A -> SM S B),
+    SM_Bind (SM_Ret a) f = f a.
+  intros; auto.
+Qed.
+
+Require Import FunctionalExtensionality.
+
+Lemma SM_BindRet_simpl2 {S A B: Type} : forall (x: SM S A),
+    SM_Bind x SM_Ret = x.
+  intros.
+  unfold SM_Bind, SM_Ret.
+  eapply functional_extensionality; intro.
+  destruct (x x0); eauto.
+  destruct a; eauto.
+Qed.
+
+Lemma SM_Bind_assoc {S A B C: Type} : forall (x: SM S A)
+                                    (f1: A -> SM S B) (f2: B -> SM S C),
+    SM_Bind (SM_Bind x f1) f2 = SM_Bind x (fun v => SM_Bind (f1 v) f2).
+  intros.
+  unfold SM_Bind.
+  eapply functional_extensionality; intro.
+  destruct (x x0); auto.
+  destruct a; eauto.
+Qed.  
+
+Instance SM_Monad {S: Type} : Monad (SM S) := {|
+  Ret := @SM_Ret S ;
+  Bind := @SM_Bind S ;
+  BindRet_simpl1 := @SM_BindRet_simpl1 S ;
+  BindRet_simpl2 := @SM_BindRet_simpl2 S ;
+  Bind_assoc := @SM_Bind_assoc S
+  |}.
+ *)
+
+Notation "A >>> B" := (SSeq A B)
+                        (at level 42, left associativity).
+
+Lemma SSeq_assoc {S: Type} : forall (v1: SA S)
+                                         (v2: SA S) (v3: SA S),
+    v1 >>> v2 >>> v3 = v1 >>> (v2 >>> v3).
+  unfold SSeq.
+  intros.
+  eapply functional_extensionality.
+  intros.
+  destruct (v1 x); simpl; eauto.
+Qed.  
+
 (********************************************************************)
 
 (* Require Import PeanoNat. *)

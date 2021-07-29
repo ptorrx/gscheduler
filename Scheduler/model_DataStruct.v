@@ -1649,3 +1649,14 @@ Record TJ_info : Type := TJI {
    tj_task : option task_id ;                          
  }.                            
 *)
+
+Definition RS0 := RS State.
+Definition OK0 (s: State) := OK _ s. 
+Definition Error0 : RS State := Error State None.
+
+Definition SM0 := State -> RS (unit * State).
+
+Notation "A >>> B" := (Seq (Ret _ A) B)
+                        (at level 42, left associativity).
+
+
