@@ -157,9 +157,15 @@ Definition env_OK_prop {K V: Type} (m: Env K V) : Prop :=
 
 (* in-place update *)
 Definition updateE {K V: Type} {X: BDT K}
-            (z: K) (t: V) (g: Env K V) :
-    Env K V := map (fun x => if (T_eqb (fst x) z) then (fst x, t) else x) g.
+           (z: K) (t: V) (g: Env K V) : Env K V :=
+  map (fun x => if (T_eqb (fst x) z) then (fst x, t) else x) g.
 
+Definition strict_updateE {K V: Type} {X: BDT K} 
+           (z: K) (v: V) (env: Env K V) : RS (Env K V) :=
+  match (findE env z) with
+  | None => Error _ None
+  | Some x => Ret (updateE z v env) end.                
+  
 (* not-in-place update *)
 Definition nip_updateE {K V: Type} (z: K) (t: V) (g: Env K V) :
     Env K V := (z,t) :: g.

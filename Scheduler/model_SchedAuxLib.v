@@ -82,12 +82,19 @@ Definition JEnv_blocked (env: Job_envs) (j: job_id) : option bool :=
                                           | Some (nil, _) => Ret false
                                           | _ => Ret true end).
 
+(*
 Definition SST_strongly_blocked (sst: State) (j: job_id) : option bool :=
   let je := ST_jenv sst
   in let te := ST_tenv sst
   in let re := ST_renv sst
   in let fenv := Full_info_map te je
      in option_Bind (fenv j) (fun x => Ret (strongly_blocked re x)).
+*)
+
+Definition Env_strongly_blocked (te: Task_envs)
+           (re: Res_envs) (je: Job_envs) (j: job_id) : option bool :=
+  let fenv := Full_info_map te je
+  in option_Bind (fenv j) (fun x => Ret (strongly_blocked re x)).
 
 (*
 Definition SST_complete (sst: State) (j: job_id) : option bool :=
@@ -117,16 +124,19 @@ Definition filter_complete (env: Job_envs) : Job_envs :=
 Definition filter_blocked (env: Job_envs) : Job_envs :=
   J_filterFP JEnv_blocked env.
 
-Definition filter_strongly_blocked (sst: State) : Job_envs :=
-  JE_filterFP SST_strongly_blocked sst.
+Definition filter_strongly_blocked (te: Task_envs)
+           (re: Res_envs) (je: Job_envs) : Job_envs :=
+  J_filterFP (Env_strongly_blocked te re) je.
 
 
 (* preempts job, not task *)
 Definition basic_preemptM {T: Type} (cenv: CEnv (option T)) (c: core_id) :
-  RS (CEnv (option T)) :=
-  match (findE cenv c) with
+  RS (CEnv (option T)) := strict_updateE c None cenv.  
+(*
+match (findE cenv c) with
   | None => Error _ None
   | Some x => Ret (updateE c None cenv) end.                
+ *)
 
 Definition basic_preempt {T: Type} (cenv: CEnv (option T)) (c: core_id) :
   CEnv (option T) := updateE c None cenv.                
@@ -327,12 +337,13 @@ Definition abs_shift_act_task (tenv: Task_envs)
 
 (***** Preempt out-of-budget jobs (for RR) ****************************)
 
+(*
 Definition switch_enq_time (JP: JPSpec) 
            (et0 et: option time) : option time :=
   match JP with
   | RR _ => et
   | _ => et0 end.                                                      
-
+*)
 
 (* updates enqueing time and resets remaining budget (for RR). The
  idea is to update the enqueing time and reset the budget (whenever
@@ -355,7 +366,7 @@ Definition TJEnvs_update_enq_time
   | TJ_envs x1 x2 x3 => TJ_envs (updateE j et x1) (updateE j bd x2) x3
   end.                              
 
-(* updates enqueing time and reset budget *)
+(* updates enqueing time and reset budget (for RR) *)
 Definition map_update_enq_time (t: time)
            (j: job_id) (env: Job_envs) : Job_envs :=
   match (Job_info_map env j) with
@@ -367,10 +378,11 @@ Definition map_update_enq_time (t: time)
    preemption is forced, and the enqueing time/budget is updated
    correspondingly (NOTICE: here service is not updated, which means
    it need to have been already updated) *)
-Definition RR_preempt_and_update_enq (t: time) 
+Definition RR_preempt_and_update_enq (tm: TimeMod) 
            (env: Job_envs) (cenv: Core_envs) 
   : RS (Job_envs * Core_envs) :=
-  preempt_and_update_enq_all t
+  let t := TM_time tm 
+  in preempt_and_update_enq_all t
                            (fun x => lift_eqb (rem_budget x) (Some 0))
                            (map_update_enq_time t)
                            env cenv.
@@ -422,10 +434,11 @@ Definition preempt_strongly_blocked (tenv: Task_envs)
 
 (***** Preempt blocked *******************************************)
 
-Definition preempt_blocked (sst: State) : RS Core_envs := 
+Definition preempt_blocked (jenv: Job_envs) (cenv: Core_envs) :
+  RS Core_envs := 
 (*           (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv := *)
-  let f := InList (map fst (JE_job (filter_blocked (ST_jenv sst)))) in
-  cond_preempt_allI f (ST_cenv sst).
+  let f := InList (map fst (JE_job (filter_blocked jenv))) in
+  cond_preempt_allI f cenv.
 
 (***** Preempt and delete completed ******************************)
 
@@ -434,13 +447,14 @@ Definition preempt_blocked (sst: State) : RS Core_envs :=
    2. remove them from the environment
 *)
 
-Definition preempt_complete (sst: State) : RS Core_envs := 
+Definition preempt_complete (jenv: Job_envs) (cenv: Core_envs) :
+  RS Core_envs := 
 (*           (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv := *)
-  let f := InList (map fst (JE_job (filter_complete (ST_jenv sst)))) in
-  cond_preempt_allI f (ST_cenv sst).
+  let f := InList (map fst (JE_job (filter_complete jenv))) in
+  cond_preempt_allI f cenv.
 
-Definition delete_complete (sst: State) : Job_envs :=
-  filter_complete (ST_jenv sst).
+Definition delete_complete (jenv: Job_envs) : Job_envs :=
+  filter_complete jenv.
 
 (*
   let ls := map fst (filter_completed env) in
@@ -558,7 +572,7 @@ Definition TDMA_shift (cl: Cluster_info) : list task_id :=
 (* retrieve full task budget *)
 Definition default_full_active_task_budget
            (tenv: Task_envs)
-           (acts: list task_id) : clus_id -> option time := fun c =>
+           (acts: list task_id) (c: clus_id) : option time := 
    let ww := Task_info_map tenv  
    in match acts with
    | nil => None      
@@ -574,7 +588,6 @@ Definition default_full_active_task_budget (tenv: Task_envs)
    | Some v => task_budget v c
    | _ => None end.
 *)
-
 
 Definition cluster_switch_update (tenv: Task_envs) 
             (ci: clus_id) (lenv: Clus_envs) : Clus_envs :=
@@ -708,25 +721,30 @@ Definition update_reling_hist
              REnv (list (NotMs * duration)) :=
   updateF (fst w) (fun xs => (snd w) :: xs) renv.  
 
-Definition delete_reling_base 
+Definition delete_reling
            (w: res_id * (NotMs * duration))
            (renv: REnv (option (job_id * time))) :
              REnv (option (job_id * time)) :=
   updateF (fst w) (fun _ => None) renv.  
 
-Definition delete_reling 
+Definition full_delete_reling 
            (w: res_id * (NotMs * duration))
            (renv: Res_envs) : Res_envs :=
-  RE_locked_UD (delete_reling_base w)
+  RE_locked_UD (delete_reling w)
   (RE_hist_UD (update_reling_hist w) renv).             
   
 Definition delete_reling_update (serv: JEnv time) (t: time)
            (x: res_id * option (time * NotMs)) (renv: Res_envs) : Res_envs :=   
   let w := rel_notif_info serv t x
   in match w with
-     | Some z => delete_reling z renv
+     | Some z => full_delete_reling z renv
      | _ => renv end.                          
 
+(*
+Definition IQM_delete_reling (te: Time_envs) (tm: TimeMod)
+           (x: res_id * option (time * NotMs)) (renv: Res_envs) : Res_envs :=   
+   delete_reling_update (TJE_service te) (TM_time tm) x renv.          
+*)
 (*  
   let f := fun ri => match ri with
                      RFI rs ld hs => RFI rs None (snd w :: hs) end in 
@@ -741,10 +759,12 @@ Definition delete_reling_update (env: JEnv) (t: time)
      | _ => renv end.                          
 *)
 
-Definition fold_delete_reling_update (rs: list res_id) 
-           (larvs: larvs_type) (env: Time_envs) (renv: Res_envs) (t: time) :
+Definition fold_delete_reling_update (rs: list res_id) (tm: TimeMod)
+           (larvs: larvs_type) (env: Time_envs) (renv: Res_envs)  :
   Res_envs := let ws := all_new_rel_notifs larvs rs  
-          in fold_right (delete_reling_update (TJE_service env) t) renv ws.
+              in fold_right
+                   (delete_reling_update (TJE_service env) (TM_time tm))
+                   renv ws.
 
 
 (***** LOCKING PROTOCOL RELATED UPDATES ******************************)
@@ -815,9 +835,10 @@ Definition update_job_rem_budget (* cenv: CEnv *) (d: duration)
 
 (* the update is made only in the executing jobs *)
 Definition map_update_job_rem_budget 
-           (lastSl: duration) (cenv: CEnv Core_info)
+           (tm: TimeMod) (cenv: CEnv Core_info)
            (bdgE: JEnv (option duration)) : JEnv (option duration) :=
-  fold_right (update_job_rem_budget lastSl) bdgE (map snd cenv).
+  let lastSl := TM_last tm 
+  in fold_right (update_job_rem_budget lastSl) bdgE (map snd cenv).
 
 (*
   let ls := map fst (mk_graph cs cex) 

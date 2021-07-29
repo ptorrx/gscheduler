@@ -287,7 +287,7 @@ Record TimeMod : Type := TM {
 (* 1: clock *)
   TM_time : instant ;
 
-(* 2: preceeding slice duration *)
+(* 2: preceding slice duration *)
   TM_last : duration ;
 
 (* 3: next activation *)
