@@ -230,7 +230,6 @@ Definition AM_switch_act_task (M: Model) : State -> State :=
   SST_lenv_cenv_UD (fun sst => TDMA_switch_act_tasks
                                 (ST_tenv sst) (ST_lenv sst) (ST_cenv sst)).
                
-
 (*
 Definition AM_switch_act_tasks (M: Model) : SM0 M :=
   fun sst => let ls := mclusters M sst 
@@ -243,8 +242,16 @@ Definition AM_switch_act_tasks (M: Model) : SM0 M :=
 (*** Adding lock requests *********************************************)
 
 (* updates the job env by adding all the new lock requests *)
+(* 1. adding new lock requests to the job environment and updating
+      core received service *)
+Definition LM_add_lock_reqs (larvs: larvs_type) : State -> RS State :=
+  fun sst => 
+  ST_jenv_MUD _ (TL1_add_lock_reqs larvs (ST_tm sst)) sst. 
+
+(*
+(* updates the job env by adding all the new lock requests *)
 Definition SILM_add_lock_reqs (env: JEnv) (larvs: larvs_type)
-    (prev_t: time) : JEnv :=
+    (prev_t: time) : JEnv := 
   map (fun x => (fst x, add_lock_reqs larvs prev_t (fst x) (snd x))) env.
 
 (* 1. adding new lock requests to the job environment and updating
@@ -259,7 +266,7 @@ Definition ILM_add_lock_reqs (M: Model) (larvs: larvs_type) : SM0 M :=
 Definition LM_add_lock_reqs (M: Model) (MD: ModelData) : SM0 M :=
   let larvs := res_int_arrivals MD
   in ILM_add_lock_reqs M larvs.                              
-
+*)
 
 (*** Update core received service ***************************************)
 

@@ -649,6 +649,27 @@ Definition update_history (h: list ReqInfo)
   | (Some w, a1) => w :: a1     
   | _ => h end.  
 
+Check new_lock_reqs.
+
+(* add lock requests, also updates access history *)
+Definition add_lock_reqs_base (nlrs: option (time * list ReqMs))
+           (prev_t: time) (ji: Lock_info) (serv: time) :
+   Lock_info :=
+(*  let nlrs := new_lock_reqs larvs j *)
+  let nlrs1 := instr_lock_reqs nlrs prev_t serv       
+  in match ji with 
+     | LJ_info w1 w2 w3 w4 =>
+       LJ_info nlrs1 (update_history w2 nlrs1) w3 w4 end. 
+
+Definition add_lock_reqs (larvs: larvs_type) (se: JEnv duration) 
+           (prev_t: time) (j: job_id) (ji: Lock_info) :
+  RS (job_id * Lock_info) :=
+   let nlrs := new_lock_reqs larvs j
+   in match (findE se j) with
+      | Some x => OK _ (j, add_lock_reqs_base nlrs prev_t ji x)
+      | _ => Error _ None end.               
+
+(*
 (* add lock requests, also updates access history *)
 Definition add_lock_reqs_base (larvs: larvs_type)
            (prev_t: time) (j: job_id) (ji: Lock_info) (serv: time) :
@@ -659,11 +680,31 @@ Definition add_lock_reqs_base (larvs: larvs_type)
      | LJ_info w1 w2 w3 w4 =>
        LJ_info nlrs1 (update_history w2 nlrs1) w3 w4 end. 
 
-Definition add_lock_reqs (larvs: larvs_type)
-           (prev_t: time) (j: job_id) (se: JEnv duration) (ji: Lock_info) :
+Definition add_lock_reqs (larvs: larvs_type) (se: JEnv duration) 
+           (prev_t: time) (j: job_id) (ji: Lock_info) :
    option Lock_info := 
-  option_Bind (findE se j) (fun x =>
-                              Ret (add_lock_reqs_base larvs prev_t j ji x)). 
+   option_Bind (findE se j)
+               (fun x => Ret (add_lock_reqs_base larvs prev_t j ji x)). 
+*)
+
+(* updates the job env by adding all the new lock requests *)
+Definition TL0_add_lock_reqs (larvs: larvs_type) (tm: TimeMod)
+           (env: Job_envs) : RS (JEnv Lock_info) :=
+  let prev_t := TM_previous tm
+  in let jse := TJE_service (JE_time env)
+  in let jlo := JE_lock env                           
+     in fold_rightRS (fun x ys =>
+           match (add_lock_reqs larvs jse prev_t (fst x) (snd x)) with 
+           | OK _ w => OK _ (w :: ys) | _ => Error _ None end) nil jlo.
+
+Definition TL1_add_lock_reqs (larvs: larvs_type) (tm: TimeMod)
+           (env: Job_envs) : RS (Job_envs) := 
+  JE_lock_MUD _ (fun _ => TL0_add_lock_reqs larvs tm env) env.
+
+(*
+     in map (fun x => (fst x,
+                    add_lock_reqs larvs jse prev_t (fst x) (snd x))) jlo.
+*)
 
 (*************************************************************************)
 (* computes the service received during the last slice; if the job has

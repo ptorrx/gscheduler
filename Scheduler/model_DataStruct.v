@@ -290,8 +290,11 @@ Record TimeMod : Type := TM {
 (* 2: preceding slice duration *)
   TM_last : duration ;
 
-(* 3: next activation *)
-  TM_next : duration ;                         
+(* 3: next activation (bound) *)
+  TM_next : duration ;
+
+  (* previous activation *)
+  TM_previous : instant := TM_time - TM_last ;
 }.                             
 
 

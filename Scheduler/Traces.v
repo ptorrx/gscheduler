@@ -177,14 +177,22 @@ Definition SliceModelFrameUpdate (M: Model) (arv: Arrival_seq)
                                     arv t bd (model_data M mf))
            (sched_state M mf) (slice_time M mf + 1).
 
+(**** the State Update takes place at the end, 
+   after the Slice-long ModelFrame Update *)
 Definition EndSliceModelFrame (M: Model) (arv: Arrival_seq)
            (mf: ModelFrame M) :
   RS (ModelFrame M) :=
   let mf1 := SliceModelFrameUpdate M arv mf
   in ModelFrameUpdateP M mf1.                                 
 
-(* Scheduler trace, associating an arrival sequence and a sequence of
-model frames *)
+(**** Scheduler trace, associating an arrival sequence and a sequence
+of model frames. Notice that InitModelFrame here works as end of the
+empty slice (no job arriving at time t<0). The schedule in the output
+state is determined by the arrivals in the current slice, and it is
+executed in the next slice. Also notice: two possible ways to locate
+temporally State Update: either A) End=StateUpdate, Start=End + 1; or
+B) StateUpdate=End +1, Start=StateUpdate. here we use B, but in the
+CertiKOS paper A seemed better to interace Prosa. *)
 Inductive ModelFrameTrace (M: Model) (arv: Arrival_seq) :
   forall (mf: ModelFrame M), Type := 
 | MFTraceF : ModelFrameTrace M arv (InitModelFrame M)
@@ -195,6 +203,8 @@ Inductive ModelFrameTrace (M: Model) (arv: Arrival_seq) :
 
 (*******************)
 
+(**** the State Update takes place at the start, 
+   before the Slice-long ModelFrame Update *)
 Definition StartSliceModelFrame (M: Model) (arv: Arrival_seq)
            (mf: ModelFrame M) :
   RS (ModelFrame M) :=
@@ -209,8 +219,13 @@ Definition SliceModelFrameUpdateS (M: Model) (arv: Arrival_seq)
   | Error _ _ => ErrorN
   | OK _ mf => OK _ (SliceModelFrameUpdate M arv mf) end.
 
-(* Scheduler trace, associating an arrival sequence and a sequence of
-model frames *)
+(**** Scheduler trace, associating an arrival sequence and a sequence
+of model frames. Notice that since InitModelFrame has empty data, it
+either corresponds to the start of a slice, or to the end of an empty
+slice. For the slice to be empty, though, we need to assume that there
+are no jobs coming at 0. The schedule in the output state is
+determined by the arrivals in the previous slice, and it is executed
+in the current slice. *)
 Inductive ModelFrameTraceS (M: Model) (arv: Arrival_seq) :
   forall (mf: ModelFrame M), Type := 
 | MFTraceSF : ModelFrameTraceS M arv (InitModelFrame M)
