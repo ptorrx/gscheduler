@@ -22,6 +22,8 @@ Import ListNotations.
 
 (* from SchedAuxLib *)
 
+Open Scope nat_scope.
+
 Definition init_job_entry_base (P: JPSpec) (tenv: TEnv Task)
            (g: core_id -> aff_id)
            (h: core_id -> clus_id)                   
@@ -62,10 +64,11 @@ Definition update_jenv_with_new_job (P: JPSpec) (tenv: TEnv Task)
 Definition update_jenv_with_new_jobs (P: JPSpec) (tenv: TEnv Task)
            (g: core_id -> aff_id)
            (h: core_id -> clus_id)                  
-           (t: time) 
+           (tm: TimeMod) 
            (arvs: arvs_type) (jenv: Job_envs) : RS Job_envs :=
   let arvs1 := concat (map snd arvs)
-  in fold_rightRS (update_jenv_with_new_job P tenv g h t) jenv arvs1. 
+  in fold_rightRS (update_jenv_with_new_job P tenv g h (TM_time tm))
+                  jenv arvs1. 
 
 
 (**********************************************************************)
@@ -531,7 +534,7 @@ Definition delete_completed_jobs (env: JEnv) : JEnv :=
 (* for 1: update the remaining budget for running tasks in
    Cluster_info (the full budget is determined by the head of the
    active task list *)
-Definition update_tr_budget 
+Definition update_task_rem_budget 
            (d: duration) (c: task_id -> option duration) :
   task_id -> option duration :=
   fun tsk => 
@@ -543,11 +546,13 @@ Definition update_tr_budget
 Definition map_update_task_rem_budget
            (d: duration) (cenv: LEnv (task_id -> option duration)) :
   LEnv (task_id -> option duration) :=
-  mapE (update_tr_budget d) cenv.
+  mapE (update_task_rem_budget d) cenv.
 
-Definition update_task_rem_budget
-           (d: duration) (cenv: Clus_envs) : Clus_envs :=
-  LE_budget_UD (map_update_task_rem_budget d) cenv.
+Definition TDMA_update_task_rem_budget
+           (tm: TimeMod) (cenv: Clus_envs) : Clus_envs :=
+  LE_budget_UD (map_update_task_rem_budget (TM_last tm)) cenv.
+
+(**********************************************************************)
 
 (** for 2: shift active task (for TDMA) *)
 Definition TDMA_shift (cl: Clus_info) : list task_id :=
@@ -615,14 +620,14 @@ Definition cluster_switch_update (tenv: Task_envs)
   abs_cluster_switch_update tenv TDMA_shift
                             default_full_active_task_budget ci lenv.
 
-Definition TDMA_shift_act_task (tenv: Task_envs) (ci: clus_id) 
+Definition shift_act_task (tenv: Task_envs) (ci: clus_id) 
            (lenv: Clus_envs) (cenv: Core_envs) : Clus_envs * Core_envs :=
   abs_shift_act_task tenv cluster_switch_update ci lenv cenv.
 
-Definition map_switch_act_tasks (tenv: Task_envs) (lenv: Clus_envs)
-           (cenv: Core_envs)
-  (ls: list clus_id) : Clus_envs * Core_envs :=
-  let f := fun x y => TDMA_shift_act_task tenv x (fst y) (snd y) 
+Definition TDMA_switch_act_tasks (tenv: Task_envs) (lenv: Clus_envs)
+           (cenv: Core_envs) : Clus_envs * Core_envs :=
+  let ls := map fst (LE_cluster lenv)
+  in let f := fun x y => shift_act_task tenv x (fst y) (snd y) 
   in fold_right f (lenv, cenv) ls.
 
 

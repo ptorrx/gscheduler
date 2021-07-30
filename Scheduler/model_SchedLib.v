@@ -108,8 +108,21 @@ Definition ST_TM_update (M: Model) (t: duration) :
 (* Initial update of the job environment, by adding the freshly
    initialised new arrivals *)
 Definition add_new_jobs (M: Model) (arvs: arvs_type) :
-  State -> RS Job_envs :=
-  fun sst => let P := model_job_pol M 
+  State -> RS State :=
+  fun sst => let P := model_job_pol M
+        in let tenv := TE_task (ST_tenv sst)
+        in let tm := ST_tm sst                              
+        in ST_jenv_MUD _ (update_jenv_with_new_jobs P tenv
+                                                  (model_core2affinity M)
+                                                  (model_core2cluster M)
+                                                  tm arvs) sst.
+
+Definition AM_add_new_jobs (MM: Model) (MD: ModelData)
+  : State -> RS State :=
+  let arvs := job_arrivals MD  
+  in add_new_jobs MM arvs. 
+
+(*                                    
      in match sst with
              | SST x1 x2 x3 x4 x5 x6 =>
                update_jenv_with_new_jobs P
@@ -132,7 +145,7 @@ Definition AM_add_new_jobs (MM: Model) (MD: ModelData)
   : State -> RS State :=
   let arvs := job_arrivals MD  
   in IAM_add_new_jobs MM arvs. 
-
+*)
 
 (***** Adding preemptive sections *************************************)
 
@@ -158,6 +171,12 @@ Definition AM_add_preempt_secs (M: Model) (MD: ModelData) : SM0 M :=
 
 (***** Preempt out-of-budget jobs (for RR) ****************************)
 
+Definition QM_preempt_out_of_budget (MM: Model) : State -> RS State :=
+  let F := fun sst => RR_preempt_and_update_enq (ST_tm sst)
+                                        (ST_jenv sst) (ST_cenv sst)     
+  in SST_jenv_cenv_MUD _ F.                             
+
+(*
 Definition budget_based_update (M: Model) (cs: list core_id) :
   State M -> RS (JEnv * CEnv) :=
   fun sst => let JP := model_job_pol M 
@@ -173,7 +192,7 @@ Definition IQM_preempt_out_of_budget (M: Model)
 Definition QM_preempt_out_of_budget (MM: Model) : SM0 MM :=
   let cs := model_cores MM
   in IQM_preempt_out_of_budget MM cs.                   
-
+*)
   
 (******** TDMA budget manager ***************************************)
 (*
@@ -186,22 +205,40 @@ Definition QM_preempt_out_of_budget (MM: Model) : SM0 MM :=
 
 (* 1: TDMA-related: updates remaining task budgets, by subtracting the
   last slice duration.
-*)
+ *)
+Definition AM_update_task_rem_budget (M: Model) : State -> State :=
+  SST_lenv_UD (fun sst => TDMA_update_task_rem_budget
+                                (ST_tm sst) (ST_lenv sst)).
+               
+(*  
+  fun sst => match sst with
+             | SST _ x1 x2 x3 x4 x5 x6 =>
+               Ret0 M (SST M x1 x2 x3 x4
+                         (TDMA_update_task_rem_budget (tmm_LastSlice x6) x5)
+                         x6) end. 
+
 Definition AM_update_task_rem_budget (M: Model) : SM0 M :=
   fun sst => match sst with
              | SST _ x1 x2 x3 x4 x5 x6 =>
                Ret0 M (SST M x1 x2 x3 x4
-                         (map_update_task_rem_budget (tmm_LastSlice x6) x5)
+                         (TDMA_update_task_rem_budget (tmm_LastSlice x6) x5)
                          x6) end. 
+*)
 
 (* 2, 3: TDMA-related: switch active task and reset budgets *)
+Definition AM_switch_act_task (M: Model) : State -> State :=
+  SST_lenv_cenv_UD (fun sst => TDMA_switch_act_tasks
+                                (ST_tenv sst) (ST_lenv sst) (ST_cenv sst)).
+               
+
+(*
 Definition AM_switch_act_tasks (M: Model) : SM0 M :=
   fun sst => let ls := mclusters M sst 
     in match sst with
              | SST _ x1 x2 x3 x4 x5 x6 =>
                let pp := map_switch_act_tasks x1 x5 x3 ls
                in Ret0 M (SST M x1 x2 (snd pp) x4 (fst pp) x6) end. 
-
+*)
 
 (*** Adding lock requests *********************************************)
 

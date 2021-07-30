@@ -1662,5 +1662,26 @@ Notation "A >>>' B" := (Seq A B)
 Notation "A .>>> B" := (Seq (Ret _ A) B)
                         (at level 42, left associativity).
 
+Open Scope type_scope.
 
+Definition SST_jenv_cenv_UD (tr: State -> (Job_envs * Core_envs))
+      (rd: State) : State :=
+  match rd with                            
+  | SST x1 x2 x3 x4 x5 x6 =>
+    let ys := tr rd
+    in SST x1 (fst ys) (snd ys) x4 x5 x6 end.  
+
+Definition SST_jenv_cenv_MUD {M: Type -> Type} (K: Monad M)
+      (tr: State -> M (Job_envs * Core_envs))
+      (rd: State) : M State :=
+  match rd with
+  | SST x1 x2 x3 x4 x5 x6 =>
+    Bind (tr rd) (fun y => Ret (SST x1 (fst y) (snd y) x4 x5 x6)) end.  
+
+Definition SST_lenv_cenv_UD (tr: State -> (Clus_envs * Core_envs))
+      (rd: State) : State :=
+  match rd with                            
+  | SST x1 x2 x3 x4 x5 x6 =>
+    let ys := tr rd
+    in SST x1 x2 (snd ys) (fst ys) x5 x6 end.  
 
