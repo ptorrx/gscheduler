@@ -115,7 +115,7 @@ Qed.
   forall (f: A -> RS B), 
 *)
 
-Instance RS_Monad : Monad RS := {|
+Global Instance RS_Monad : Monad RS := {|
   Ret := @RS_Ret ;
   Bind := @RS_Bind ;
   BindRet_simpl1 := @RS_BindRet_simpl1 ;
@@ -178,7 +178,7 @@ Lemma option_Bind_assoc {A B C: Type} :
   intros; destruct x; eauto.
 Qed.  
 
-Instance option_Monad : Monad option := {|
+Global Instance option_Monad : Monad option := {|
   Ret := @option_Ret ;
   Bind := @option_Bind ;
   BindRet_simpl1 := @option_BindRet_simpl1 ;
@@ -248,7 +248,7 @@ Lemma SM_Bind_assoc {S A B C: Type} : forall (x: SM S A)
   destruct a; eauto.
 Qed.  
 
-Instance SM_Monad {S: Type} : Monad (SM S) := {|
+Global Instance SM_Monad {S: Type} : Monad (SM S) := {|
   Ret := @SM_Ret S ;
   Bind := @SM_Bind S ;
   BindRet_simpl1 := @SM_BindRet_simpl1 S ;
@@ -274,6 +274,9 @@ Definition SSeq {S: Type} : SA S -> SA S -> SA S :=
   fun x y s => match (x s) with
              | OK _ s' => y s'
              | Error _ _ => Error _ None end.                     
+
+Definition SComp {T1 T2 T3: Type} : (T1 -> T2) -> (T2 -> T3) -> (T1 -> T3) :=
+  fun x y s => y (x s).                     
 
 (*
 Definition RunState {S A: Type} (m : SM S A) (s : S)  : option S :=
@@ -327,18 +330,32 @@ Instance SM_Monad {S: Type} : Monad (SM S) := {|
   |}.
  *)
 
-Notation "A >>> B" := (SSeq A B)
+Notation "A >s> B" := (SSeq A B)
                         (at level 42, left associativity).
+
+Notation "A >c> B" := (SComp A B)
+                        (at level 42, left associativity).
+
 
 Lemma SSeq_assoc {S: Type} : forall (v1: SA S)
                                          (v2: SA S) (v3: SA S),
-    v1 >>> v2 >>> v3 = v1 >>> (v2 >>> v3).
+    v1 >s> v2 >s> v3 = v1 >s> (v2 >s> v3).
   unfold SSeq.
   intros.
   eapply functional_extensionality.
   intros.
   destruct (v1 x); simpl; eauto.
 Qed.  
+
+Lemma SComp_assoc {T1 T2 T3 T4: Type} : forall (v1: T1 -> T2)
+                                         (v2: T2 -> T3) (v3: T3 -> T4),
+    v1 >c> v2 >c> v3 = v1 >c> (v2 >c> v3).
+  unfold SComp.
+  intros.
+  eapply functional_extensionality.
+  intros; eauto.
+Qed.  
+
 
 (********************************************************************)
 

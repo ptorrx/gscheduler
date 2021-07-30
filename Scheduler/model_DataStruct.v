@@ -1656,7 +1656,11 @@ Definition Error0 : RS State := Error State None.
 
 Definition SM0 := State -> RS (unit * State).
 
-Notation "A >>> B" := (Seq (Ret _ A) B)
+Notation "A >>>' B" := (Seq A B)
                         (at level 42, left associativity).
+
+Notation "A .>>> B" := (Seq (Ret _ A) B)
+                        (at level 42, left associativity).
+
 
 

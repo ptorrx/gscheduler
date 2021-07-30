@@ -74,7 +74,8 @@ Definition update_jenv_with_new_jobs (P: JPSpec) (tenv: TEnv Task)
 
 Definition JEnv_complete (env: Job_envs) (j: job_id) : option bool :=
 (*  let fenv := Full_info_map (ST_tenv sst) (ST_jenv sst) *)
-  option_Bind (Job_info_map env j) (fun x => Ret (completed x)).                          
+  option_Bind (Job_info_map env j) (fun x => Ret (completed x)).
+
 Definition JEnv_blocked (env: Job_envs) (j: job_id) : option bool :=
   let renv := JE_lock env                  
   in option_Bind (findE renv j) (fun x => match (LJ_reqs x) with

@@ -25,11 +25,32 @@ Import ListNotations.
 (*********************************************************************)
 (***** TIME-0 SCHEDULER INITIALISATION *******************************)
 
-(**************** REINTEGRATE 
 (* MODEL: initialize the model with a task scheduling policy, by
   updating the task environment. Only needed for the initialisation of
   the scheduler with task policies (FP, TDMA) and budget policies
   (TDMA, RR) *) 
+Definition gen_base_init (P: TaskPolicy) :
+  State -> State :=
+    let f := init_task_envs P         
+    in let g := init_core_envs          
+    in ST_tenv_UD f >c> ST_cenv_UD g.
+       
+Definition TDMA_base_init (P: TaskPolicy) :
+  State -> State :=
+    let F := gen_base_init P          
+    in let h := TDMA_init_clus_envs P 
+    in F >c> (ST_lenv_UD h).
+       
+Definition ST_base_init (M: Model) :
+  State -> State := fun sst =>
+    let TP := model_task_pol M
+    in let P := comp_init_TaskPolicy M sst TP
+    in match TP with
+       | TDMA _ => TDMA_base_init P 
+       | _ => gen_base_init P 
+       end sst.                     
+
+(*
 Definition MODEL_init_task_policy (M: Model) :
   State -> State :=
   fun sst =>
@@ -41,8 +62,8 @@ Definition MODEL_init_task_policy (M: Model) :
              | SST _ x1 x2 x3 x4 x5 x6 =>
                SST M (f (task_pspec M sst) x1) x2 (g (task_pspec M sst) x3)
                    x4 (h (task_pspec M sst) x5) x6 end.    
-
 *)
+
 (****** POST-INITIALISATION, arrival phase ****************************)
 
 (******* Time manager *********************************************)
@@ -67,10 +88,17 @@ Definition ST_TM_next_update (M: Model)
                                  (fun _ => act_bound_pol M sst) (ST_tm sst)
   in ST_tm_MUD _ tr sst.                               
 
-Definition ST_TM_update (M: Model) (t: duration) 
+(*
+Definition ST_TM_update' (M: Model) (t: duration) 
   (sst: State) : RS State :=
   let sst1 := ST_TM_base_update t sst
   in ST_TM_next_update M sst1.                             
+ *)
+
+(* t is the duration of the last slice *)
+Definition ST_TM_update (M: Model) (t: duration) :
+  State -> RS State :=
+  ST_TM_base_update t >c> ST_TM_next_update M.                             
 
 
 (******** Job arrival manager ***************************************)
