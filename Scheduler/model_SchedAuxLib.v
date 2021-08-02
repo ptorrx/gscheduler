@@ -731,6 +731,14 @@ Definition update_core_rec_service (larvs: larvs_type)
            (cenv4: CEnv duration) : CEnv duration :=
   map2Ef (update_core_rec_service_base larvs prev_t sl_dur) cenv3 cenv4. 
 
+
+Definition Envs_update_core_rec_service (larvs: larvs_type)
+           (tm: TimeMod) (cenv: Core_envs) : Core_envs :=
+  let prev_t := TM_previous tm
+  in let sl_dur := TM_last tm 
+  in let cenv3 := CE_job cenv                           
+  in CE_service_UD (update_core_rec_service larvs prev_t sl_dur cenv3) cenv.
+
 (*
 Definition update_core_rec_service (larvs: larvs_type)
            (prev_t sl_dur: time) (ci: Core_info): Core_info :=
@@ -749,6 +757,7 @@ Definition update_rec_service (t: time) (serv: JEnv time) : JEnv time :=
   mapE (fun x => x + t) serv.
 *)
 
+(*
 Definition update_job_rec_service (* cenv: CEnv *)
            (ci: Core_info) (env: JEnv time) : JEnv time := 
   let t := C_service ci 
@@ -760,7 +769,31 @@ Definition update_job_rec_service (* cenv: CEnv *)
 Definition fold_update_job_rec_service (cenv: CEnv Core_info)
            (env: JEnv time) : JEnv time :=
   fold_right update_job_rec_service env (map snd cenv).
+*)
 
+Definition update_job_rec_service (* cenv: CEnv *)
+           (cenv3: CEnv (option job_id)) (cenv4: CEnv duration)
+           (c: core_id) (env: JEnv time) : RS (JEnv time) := 
+(*  let t := C_service ci 
+  in let mi := C_job ci in *)
+  match (findE cenv3 c, findE cenv4 c) with
+  | (Some mi, Some serv) =>   
+     Ret match mi with 
+         | None => env 
+         | Some j => updateF j (fun x => x + serv) env end
+  | _ => Error _ None end.
+
+Definition fold_update_job_rec_service 
+           (cenv3: CEnv (option job_id)) (cenv4: CEnv duration)
+           (env: JEnv time) : RS (JEnv time) :=
+  fold_rightRS (update_job_rec_service cenv3 cenv4) env (map fst cenv3).
+
+Definition TM_update_job_rec_service 
+           (cenv: Core_envs)
+           (env: Time_envs) : RS (Time_envs) :=
+  let cenv3 := CE_job cenv
+  in let cenv4 := CE_service cenv
+  in TJE_service_MUD _ (fold_update_job_rec_service cenv3 cenv4) env.                          
 (*
 Definition fold_update_job_rec_service (env: JEnv) (cenv: CEnv) 
            (cs: list core_id) : JEnv :=
