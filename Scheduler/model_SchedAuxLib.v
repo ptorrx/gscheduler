@@ -859,9 +859,11 @@ Definition delete_reling_update (env: JEnv) (t: time)
      | _ => renv end.                          
 *)
 
-Definition fold_delete_reling_update (rs: list res_id) (tm: TimeMod)
-           (larvs: larvs_type) (env: Time_envs) (renv: Res_envs)  :
-  Res_envs := let ws := all_new_rel_notifs larvs rs  
+Definition fold_delete_reling_update (* rs: list res_id *)
+           (larvs: larvs_type) (tm: TimeMod)
+           (env: Time_envs) (renv: Res_envs) : Res_envs :=
+  let rs := map fst (RE_res renv)
+  in let ws := all_new_rel_notifs larvs rs  
               in fold_right
                    (delete_reling_update (TJE_service env) (TM_time tm))
                    renv ws.

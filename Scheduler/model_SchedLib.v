@@ -345,17 +345,27 @@ Definition QM_update_service M (* cs: list core_id *) : SM0 M :=
 *)
   
 (* preempt from cenv0 and delete from env0 *)
-Definition QM_delete_completed (M: Model) : SM0 M :=
+Definition QM_delete_complete : State -> State :=
+  fun sst => ST_jenv_UD delete_complete sst.
+
+(*
+  (M: Model) : SM0 M :=
   fun sst => match sst with
              | SST _ x1 env0 cenv0 x4 x5 x6 =>
                let cenv := map_preempt_complete env0 cenv0 
                in let jenv := delete_completed_jobs env0  
          in Ret0 M (SST M x1 jenv cenv x4 x5 x6) end. 
-
+*)
 
 (******* Delete resource lockings ***************************************)
 
 (* 3. delete resource lockings *)
+Definition Envs_release_locks (md: ModelData) : State -> State :=
+  fun sst => let larvs := res_int_arrivals md
+             in let tm := ST_tm sst
+             in let env := JE_time (ST_jenv sst)
+             in ST_renv_UD (fold_delete_reling_update larvs tm env) sst.                  
+(*
 Definition ILM_release_locks (M: Model) (larvs: larvs_type) : SM0 M :=
   fun sst => let rs := mresources M sst 
    in match sst with
@@ -367,35 +377,58 @@ Definition ILM_release_locks (M: Model) (larvs: larvs_type) : SM0 M :=
 Definition LM_release_locks (M: Model) (MD: ModelData) : SM0 M :=
   let larvs := res_int_arrivals MD
   in ILM_release_locks M larvs.                              
-
+*)
 
 (***** Preempt completed ******************************************)
 
 (* preempt completed jobs *)
-Definition QM_preempt_completed (M: Model) (* cs: list core_id *) :
+Definition QM_preempt_completed : State -> RS State :=
+  fun sst => ST_cenv_MUD _ (preempt_complete (ST_jenv sst)) sst.
+
+(*
+           (M: Model) (* cs: list core_id *) :
   SM0 M :=
   fun sst => match sst with
       | SST _ x1 x2 x3 x4 x5 x6 =>
          let cs := map fst x3        
          in Ret0 M (SST M x1 x2 (IQM_preempt_comp x2 x3 cs) x4 x5 x6) end. 
-
+*)
 
 (***** Preempt blocked *******************************************)
 
 (* preempt blocked jobs *)
-Definition QM_preempt_blocked (M: Model) (* cs: list core_id *) :
+Definition QM_preempt_blocked : State -> RS State :=
+  fun sst => ST_cenv_MUD _ (preempt_blocked (ST_jenv sst)) sst.
+
+(*
+           (M: Model) (* cs: list core_id *) :
   SM0 M :=
   fun sst => match sst with
       | SST _ x1 x2 x3 x4 x5 x6 =>
         let cs := map fst x3         
         in Ret0 M (SST M x1 x2 (IQM_preempt_blocked x2 x3 cs) x4 x5 x6) end. 
+*)
 
 (***** Lock info update **********************************************)
 
 (* updates Lock_info *)
+Definition Envs_update_lock_info (tenv: Task_envs) (renv: Res_envs) 
+  (jenv: Job_envs) : Job_envs :=
+  let tenv1 := TE_task tenv
+  in let renv2 := RE_locked renv 
+  in let jenv1 := JE_job jenv 
+  in JE_lock_UD (update_lock_info tenv1 renv2 jenv1) jenv.                      
+  
+Definition ST_update_lock_info : State -> State :=
+  fun sst => let tenv := ST_tenv sst
+             in let renv := ST_renv sst 
+  in ST_jenv_UD (Envs_update_lock_info tenv renv) sst.                      
+
+(*
+(* updates Lock_info *)
 Definition LM_update_lock_info (M: Model) : SM0 M :=
   SST_jenv_update M (LMI_update_lock_info M).
-
+*)
 
 (***** LOCKING PROTOCOL RELATED ***************************************)
 
