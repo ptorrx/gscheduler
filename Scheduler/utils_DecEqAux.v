@@ -170,6 +170,88 @@ Instance list_T_BDT {T: Type} (X: BDT T) : BDT (list T).
   eapply list_T_eqb_eq; eauto.
 Defined.
 
+(*****************************************************************)
+
+(* decidable pair types *)
+
+Definition pair_T_eqb {T1 T2: Type} (X1: BDT T1) (X2: BDT T2)
+         (x y: (T1 * T2)) : bool :=
+  match (x, y) with
+  | ((x1, x2), (y1, y2)) => match (T_eqb x1 y1, T_eqb x2 y2) with
+                            | (true, true) => true
+                            | (_, _) => false                                
+  end end.   
+
+Lemma pair_T_eq_dec {T1 T2: Type} (X1: BDT T1) (X2: BDT T2) :
+  forall (x y: (T1 * T2)), {x = y} + {x <> y}.
+  destruct x; intros.
+  destruct y.
+  generalize (T_eq_dec t0 t2); intro k1.
+  generalize (T_eq_dec t1 t3); intro k2.
+  destruct k1 as [e1 | e1].
+  destruct k2 as [e2 | e2].
+  inversion e1; subst; auto.
+
+  right.
+  inversion e1; subst.
+  intuition.
+  inversion H0; subst.
+  auto.
+  
+  right.
+  destruct k2.
+  intuition.
+  inversion e; subst.
+  inversion H; subst.
+  auto.
+
+  intuition.
+  inversion H; subst.
+  auto.
+Qed.  
+    
+Lemma pair_T_eqb_eq {T1 T2: Type} (X1: BDT T1) (X2: BDT T2) :
+  forall x y,
+     pair_T_eqb X1 X2 x y = true <-> @Logic.eq (T1 * T2) x y.
+  destruct x; intros.
+  destruct y.
+  intuition.
+  unfold pair_T_eqb in H.
+
+  remember (T_eqb t0 t2) as k1.
+  destruct k1.
+  symmetry in Heqk1.
+  remember (T_eqb t1 t3) as k2.
+  destruct k2.
+  symmetry in Heqk2.
+  eapply (T_eqb_eq t0 t2) in Heqk1.
+  eapply (T_eqb_eq t1 t3) in Heqk2.
+  inversion Heqk1; subst; auto.
+  intuition.
+  intuition.
+  
+  unfold pair_T_eqb.
+  inversion H; subst.
+  rewrite T_eqb_refl.
+  rewrite T_eqb_refl.
+  auto.
+Qed.  
+  
+Instance pair_T_BDT {T1 T2: Type} (X1: BDT T1) (X2: BDT T2) :
+  BDT (T1 * T2).
+  econstructor.
+  eapply pair_T_eq_dec; eauto.
+  eapply pair_T_eqb_eq; eauto.
+Defined.
+
+(********************************************************************)
+
+Instance nat_T_BDT : BDT nat.
+  econstructor.
+  eapply Nat.eq_dec; eauto.
+  eapply Nat.eqb_eq; eauto.
+Defined.
+
 
 (********************************************************************)
 
