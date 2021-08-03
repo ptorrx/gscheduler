@@ -191,12 +191,12 @@ Definition MigrPol (T: Type) : Type :=
 
 Definition ClusterMigrPol := MigrPol clus_id.
 Definition AffinityMigrPol := MigrPol aff_id.
-Definition CoreMigrPol := MigrPol core_id.
+(* Definition CoreMigrPol := MigrPol core_id. *)
 
 Record LoadBalPol : Type := LBPol {
                                 cluster_migr_pol : ClusterMigrPol ;
                                 affinity_migr_pol : AffinityMigrPol ;
-                                core_migr_pol : CoreMigrPol ;
+                             (*   core_migr_pol : CoreMigrPol ; *)
                                 }.
 
 (*

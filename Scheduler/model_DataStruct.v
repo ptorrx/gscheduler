@@ -132,11 +132,11 @@ Record Lock_envs : Type := LJ_envs {
   (* 1: notice, all access requests must come at the same time *)    
   LJE_reqs : JEnv (option ReqInfo) ; 
 
-  (* 2: lock request history - needed for consistency checking *)
-  LJE_hist : JEnv (list ReqInfo) ;
-
-  (* 3: locked resources, with granting time *) 
+  (* 2: locked resources, with granting time *) 
   LJE_held : JEnv (list (res_id * time)) ;
+  
+  (* 3: lock request history - needed for consistency checking *)
+  LJE_hist : JEnv (list ReqInfo) ;
 
   (* 4: concurrently blocked jobs; needed for priority inheritance
      protocols *)
@@ -148,17 +148,16 @@ Record Lock_info : Type := LJ_info {
   (* 1: notice, all access requests must come at the same time *)    
   LJ_reqs : option ReqInfo ; 
 
-  (* 2: lock request history - needed for consistency checking *)
-  LJ_hist : list ReqInfo ;
-
-  (* 3: locked resources, with granting time *) 
+  (* 2: locked resources, with granting time *) 
   LJ_held : list (res_id * time) ;
+
+  (* 3: lock request history - needed for consistency checking *)
+  LJ_hist : list ReqInfo ;
 
   (* 4: concurrently blocked jobs; needed for priority inheritance
      protocols *)
   LJ_concur : list job_id ;
   }.                               
-
 
 
 (* scheduling manager info *)
@@ -591,14 +590,14 @@ Definition LJE_reqs_UD (tr: JEnv (option ReqInfo) -> JEnv (option ReqInfo))
   match rd with
   | LJ_envs x1 x2 x3 x4 => LJ_envs (tr x1) x2 x3 x4 end.  
 
-Definition LJE_hist_UD
-      (tr: JEnv (list ReqInfo) -> JEnv (list ReqInfo))
+Definition LJE_held_UD
+      (tr: JEnv (list (res_id * time)) -> JEnv (list (res_id * time)))
       (rd: Lock_envs) : Lock_envs :=
   match rd with
   | LJ_envs x1 x2 x3 x4 => LJ_envs x1 (tr x2) x3 x4 end.  
 
-Definition LJE_held_UD
-      (tr: JEnv (list (res_id * time)) -> JEnv (list (res_id * time)))
+Definition LJE_hist_UD
+      (tr: JEnv (list ReqInfo) -> JEnv (list ReqInfo))
       (rd: Lock_envs) : Lock_envs :=
   match rd with
   | LJ_envs x1 x2 x3 x4 => LJ_envs x1 x2 (tr x3) x4 end.  
@@ -617,16 +616,16 @@ Definition LJE_reqs_MUD {M: Type -> Type} (K: Monad M)
   | LJ_envs x1 x2 x3 x4 =>
     Bind (tr x1) (fun y => Ret (LJ_envs y x2 x3 x4)) end.  
 
-Definition LJE_hist_MUD {M: Type -> Type} (K: Monad M)
-   (tr: JEnv (list ReqInfo) -> M (JEnv (list ReqInfo)))
-   (rd: Lock_envs) : M Lock_envs :=
+Definition LJE_held_MUD {M: Type -> Type} (K: Monad M)
+  (tr: JEnv (list (res_id * time)) -> M (JEnv (list (res_id * time))))
+  (rd: Lock_envs) : M Lock_envs :=
   match rd with
   | LJ_envs x1 x2 x3 x4 =>
     Bind (tr x2) (fun y => Ret (LJ_envs x1 y x3 x4)) end.  
 
-Definition LJE_held_MUD {M: Type -> Type} (K: Monad M)
-  (tr: JEnv (list (res_id * time)) -> M (JEnv (list (res_id * time))))
-  (rd: Lock_envs) : M Lock_envs :=
+Definition LJE_hist_MUD {M: Type -> Type} (K: Monad M)
+   (tr: JEnv (list ReqInfo) -> M (JEnv (list ReqInfo)))
+   (rd: Lock_envs) : M Lock_envs :=
   match rd with
   | LJ_envs x1 x2 x3 x4 =>
     Bind (tr x3) (fun y => Ret (LJ_envs x1 x2 y x4)) end.  

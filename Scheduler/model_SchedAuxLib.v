@@ -79,13 +79,42 @@ Definition JEnv_complete (env: Job_envs) (j: job_id) : option bool :=
 (*  let fenv := Full_info_map (ST_tenv sst) (ST_jenv sst) *)
   option_Bind (Job_info_map env j) (fun x => Ret (completed x)).
 
-Definition JEnv_blocked (env: Job_envs) (j: job_id) : option bool :=
-  let renv := JE_lock env                  
-  in option_Bind (findE renv j) (fun x => match (LJ_reqs x) with
+Definition LJEnv_blocked (env: JEnv Lock_info) (j: job_id) : option bool :=
+  option_Bind (findE env j) (fun x => match (LJ_reqs x) with
                                           | None => Ret false      
                                           | Some (nil, _) => Ret false
                                           | _ => Ret true end).
 
+Definition JEnv_blocked (env: Job_envs) (j: job_id) : option bool :=
+  let renv := JE_lock env                  
+  in LJEnv_blocked renv j.
+
+(* the job is on the core, nominally executing. It may be either
+   receiving service, blocked or task-blocked. In the latter case, it
+   is just waiting for preemption. In case it is blocked, it is
+   waiting either for resource allocation or preemption. *)
+Definition on_core_jobs (cenv: CEnv (option job_id)) : list job_id :=
+  mapP snd cenv.
+
+Definition on_core (cenv: CEnv (option job_id)) (j: job_id) : bool :=
+  InList (on_core_jobs cenv) j.
+
+Fixpoint which_core (cenv: CEnv (option job_id)) (j: job_id) :
+  option core_id :=
+  match cenv with
+  | nil => None
+  | c :: cs => let k := which_core cs j
+    in match (snd c) with
+       | Some x => if (T_eqb x j) then Some (fst c) else k
+       | _ => k
+       end end.         
+ 
+(*
+  option_Bind (findE renv j) (fun x => match (LJ_reqs x) with
+                                          | None => Ret false      
+                                          | Some (nil, _) => Ret false
+                                          | _ => Ret true end).
+*)
 (*
 Definition SST_strongly_blocked (sst: State) (j: job_id) : option bool :=
   let je := ST_jenv sst
@@ -659,7 +688,7 @@ Definition add_lock_reqs_base (nlrs: option (time * list ReqMs))
   let nlrs1 := instr_lock_reqs nlrs prev_t serv       
   in match ji with 
      | LJ_info w1 w2 w3 w4 =>
-       LJ_info nlrs1 (update_history w2 nlrs1) w3 w4 end. 
+       LJ_info nlrs1 w2 (update_history w3 nlrs1) w4 end. 
 
 Definition add_lock_reqs (larvs: larvs_type) (se: JEnv duration) 
            (prev_t: time) (j: job_id) (ji: Lock_info) :
@@ -875,7 +904,7 @@ Definition fold_delete_reling_update (* rs: list res_id *)
 Definition update_held_lock_info (renv2: REnv (option (job_id * time)))
            (j: job_id) (li: Lock_info) : Lock_info :=
   match li with
- | LJ_info v1 v2 v3 v4 => LJ_info v1 v2 (mk_held_locks renv2 j) v4 end.   
+ | LJ_info v1 v2 v3 v4 => LJ_info v1 (mk_held_locks renv2 j) v3 v4 end.   
 
 Definition map_update_held_lock_info (renv2: REnv (option (job_id * time)))
            (jenv3: JEnv Lock_info) : JEnv Lock_info :=
@@ -928,19 +957,22 @@ Definition LMI_update_csec_prior (LP: LockProtocol) (jenv: JEnv) : JEnv :=
 (******* update job remaining budget ************************************)
 
 (* the remaining budget is decreased by the last slice duration *)
-Definition update_job_rem_budget (* cenv: CEnv *) (d: duration)
-           (ci: Core_info) (env: JEnv (option time)) : JEnv (option time) := 
-  let mi := C_job ci 
-  in match mi with 
+Definition update_job_rem_budget (d: duration) (mi: option job_id)
+           (env: JEnv (option time)) : JEnv (option time) := 
+     match mi with 
      | None => env 
      | Some j => updateF j (fun x => Bind x (fun y => Some (y - d))) env end.
 
 (* the update is made only in the executing jobs *)
 Definition map_update_job_rem_budget 
-           (tm: TimeMod) (cenv: CEnv Core_info)
+           (tm: TimeMod) (cenv: CEnv (option job_id))
            (bdgE: JEnv (option duration)) : JEnv (option duration) :=
   let lastSl := TM_last tm 
   in fold_right (update_job_rem_budget lastSl) bdgE (map snd cenv).
+
+Definition Sched_update_job_rem_budget (tm: TimeMod)
+           (cenv: Core_envs) (jenv: Sched_envs) : Sched_envs :=
+  SJE_budget_UD (map_update_job_rem_budget tm (CE_job cenv)) jenv.
 
 (*
   let ls := map fst (mk_graph cs cex) 
@@ -988,16 +1020,6 @@ Definition Job_policy (JP: JPSpec) (tm: TimeMod) (env: Job_envs) :
      end.                             
  *)
 
-(* specializes the job policy to each sort *)
-Definition job_priority (JP: JPSpec) (tm: TimeMod) (ji: Job_info) :
-  option nat := 
-     match JP with
-     | FCFS => Some (sync_arrival (J_job ji))
-     | EDF => Some (abs_deadline (J_job ji))
-     | LLF => Some (laxity ji tm)
-     | RR _ => last_ready ji
-     end.                             
-
 Definition compute_job_priority (PF: TimeMod -> Job_info -> option nat)
            (tm: TimeMod) 
            (env: Job_envs) : JEnv (option nat) :=
@@ -1023,6 +1045,7 @@ Definition J_update_job_priority (PF: TimeMod -> Job_info -> option nat)
 Definition ST_update_job_priority (PF: TimeMod -> Job_info -> option nat)
            (sst: State) : State := 
   ST_jenv_UD (J_update_job_priority PF (ST_tm sst)) sst.
+
 
 (*************************************************************************)
 (***** Task prioriry update ***********************************)

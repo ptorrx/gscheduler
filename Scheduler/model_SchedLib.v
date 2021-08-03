@@ -431,7 +431,7 @@ Definition LM_update_lock_info (M: Model) : SM0 M :=
 *)
 
 (***** LOCKING PROTOCOL RELATED ***************************************)
-
+(*
 (* updates critical section priorities *)
 Definition ILM_lock_prot_update (M: Model) (sst: SchedState M) :
   RS JEnv := let LP := model_lock_protocol M
@@ -440,7 +440,7 @@ Definition ILM_lock_prot_update (M: Model) (sst: SchedState M) :
 
 Definition LM_lock_prot_update (M: Model) : SM0 M :=
   SST_jenv_update M (ILM_lock_prot_update M).
-
+*)
 (* Definition API_lock_prot_update (MM: Model) : SM0 MM :=
   LM_lock_prot_update MM.                             *) 
 
@@ -450,6 +450,16 @@ Definition LM_lock_prot_update (M: Model) : SM0 M :=
 
 
 (* updates the job remaining budget in the currently executing jobs)*)
+Definition Envs_update_job_rem_budget (tm: TimeMod)
+           (cenv: Core_envs) (jenv: Job_envs) : Job_envs :=
+  JE_sched_UD (Sched_update_job_rem_budget tm cenv) jenv.
+
+Definition ST_update_job_rem_budget : State -> State :=
+  fun sst => 
+     ST_jenv_UD (Envs_update_job_rem_budget (ST_tm sst) (ST_cenv sst)) sst.
+
+
+(*
 Definition QM_update_rem_budget (M: Model) (* cs: list core_id *) :
   SM0 M :=
   fun sst => match sst with
@@ -460,17 +470,32 @@ Definition QM_update_rem_budget (M: Model) (* cs: list core_id *) :
                                 (tmm_LastSlice x6) x2
                                 (currently_executing M sst))
                     x3 x4 x5 x6) end. 
+*)
 
 (***** Job priority update *********************************************)
 
+(* specializes the job policy to each sort *)
+Definition job_priority (JP: JPSpec) (tm: TimeMod) (ji: Job_info) :
+  option nat := 
+     match JP with
+     | FCFS => Some (sync_arrival (J_job ji))
+     | EDF => Some (abs_deadline (J_job ji))
+     | LLF => Some (laxity ji tm)
+     | RR _ => last_ready ji
+     end.                             
+
 (* updates job priorities in the job env *)
+Definition MM_update_job_priority (M: Model) : State -> State := 
+  ST_update_job_priority (job_priority (model_job_pol M)).
+
+(*
 Definition QM_update_job_priorities (M: Model) : SM0 M :=
   fun sst => let JP := model_job_pol M 
     in match sst with
        | SST _ x1 x2 x3 x4 x5 x6 =>
          Ret0 M (SST M x1 (map_update_job_priority JP x2 (tmm_SchedTime x6))
                    x3 x4 x5 x6) end. 
-
+*)
 (*
 Definition API_update_job_priorities (MM: Model) : SM0 MM :=
   QM_update_job_priorities MM.            
@@ -478,6 +503,10 @@ Definition API_update_job_priorities (MM: Model) : SM0 MM :=
 
 (***** Priority switch **************************************************)
 
+(* Needed to mark out the jobs that are already running. To be applied
+at the beginning of a cycle, before the new scheduling. (this makes it
+non-declarative) *)
+(*
 Definition priority_switch_one (ji: Job_info) : Job_info :=
   match ji with
   | JFI x1 x2 x3 x4 x5 x6 x7 =>
@@ -498,12 +527,41 @@ Definition SM_priority_switch (M: Model) : SM0 M :=
          let x2a := priority_switch x3 x2 
          in Ret0 M (SST M x1 x2a x3 x4 x5 x6) end. 
 
-
+*)
 (**** Migration manager **********************************************)
 (* not integrated *)
 
+Definition cluster_migrate (F: State -> job_id -> option clus_id)
+           (sst: State) : State :=
+  let senv := SJE_cluster (JE_sched (ST_jenv sst))
+  in let F' := opt_mapE (F sst)
+               (*  (fun x => match F sst (fst x) with
+                            | Some y => y | _ => snd x end) *)
+  in let F'' := SJE_cluster_UD F'
+  in let F''' := JE_sched_UD F''                                
+  in ST_jenv_UD F''' sst.
+
 (* concrete application of the balancing policiy P *)
-Definition CM_cluster_migrate (M: Model)
+Definition CM_cluster_migrate (M: Model) : State -> State :=
+  cluster_migrate (cluster_migr_pol (model_load_balancing_pol M)).
+
+
+Definition affinity_migrate (F: State -> job_id -> option aff_id)
+           (sst: State) : State :=
+  let senv := SJE_affinity (JE_sched (ST_jenv sst))
+  in let F' := opt_mapE (F sst)
+               (*  (fun x => match F sst (fst x) with
+                            | Some y => y | _ => snd x end) *)
+  in let F'' := SJE_affinity_UD F'
+  in let F''' := JE_sched_UD F''                                
+  in ST_jenv_UD F''' sst.
+
+(* concrete application of the balancing policiy P *)
+Definition CM_affinity_migrate (M: Model) : State -> State :=
+  affinity_migrate (affinity_migr_pol (model_load_balancing_pol M)).
+
+
+(*
            (*A: Arch) (P: ClusterMigrPol*) :
   SchedState M -> SchedState M :=
   fun sst => let A := model_arch M 
@@ -524,7 +582,9 @@ Definition CM_affinity_migrate (M: Model)
                let je1 := AffinityMigrate A P x1 je0
                                          (maffinities M sst) (mtasks M sst)  
                in SST M x1 je1 x3 x4 x5 x6 end. 
+*)
 
+(*
 Definition CM_core_migrate (M: Model)
            (*A: Arch) (P: CoreMigrPol*) :
   SchedState M -> SchedState M :=
@@ -535,3 +595,4 @@ Definition CM_core_migrate (M: Model)
                let je1 := CoreMigrate A P x5 x1 je0
                                          (mcores M sst) (mtasks M sst)  
                in SST M x1 je1 x3 x4 x5 x6 end. 
+*)
