@@ -133,7 +133,7 @@ Definition mk_state_task_priority (TP: TPSpec) :
 (*** LOCKING PROTOCOL ***********************************************)
 
 (* order on clusters; explicitly needed only in locking protocols *)
-Definition ClusterPol : Type := clus_id -> nat.
+Definition ClusterPol : Type := State -> clus_id -> nat.
 
 (* protocol_pre: defines priority for lock requests; protocol_post:
    defines job priority in critical section *)
@@ -141,30 +141,33 @@ Record LockProtocol : Type := LP {
   (* 1 *)                                
   lp_cluster_pol : ClusterPol ;
   (* 2 *)                                
-  lp_protocol_pre : Job_info -> Job_info -> option bool ;
+  lp_protocol_pre : option (State -> job_id -> job_id -> bool) ;
   (* 3 *)
-  lp_protocol_post : JEnv Job_info -> job_id -> option Job_info ;
+  lp_protocol_post : State -> job_id -> sec_id -> SEnv LPPS ;
   
   (* computed *)
 (*  lp_protocol_post_env : JEnv Job_info -> job_id -> JEnv :=
       fun env i => updateEO env i (lp_protocol_post env i) ;  *)
   }.
 
-Definition cluster_id : clus_id -> nat :=
-  fun x => match x with LId n => n end.
+Definition cluster_id : State -> clus_id -> nat :=
+  fun _ x => match x with LId n => n end.
   
 Definition NoLP : LockProtocol :=
-  LP cluster_id (fun _ _ => None) findE.
+  LP cluster_id None (fun _ _ _ => nil).
 
+(*
 Definition NPTrivLP : LockProtocol :=
-  LP cluster_id (fun _ _ => None)
+  LP cluster_id None (fun _ _ x => (x, PSNil) :: ()).
+*)
+(*
      (fun env x => match (findE env x) with
                    | None => None   
                    | Some ji => 
                      match ji with
                      | J_info v1 v2 v3 v4 v5 =>
                          Some (J_info v1 v2 v3 v4 (NP v2 false)) end end).  
-
+*)
 
 (*** MIGRATION POLICIES ********************************************)
 

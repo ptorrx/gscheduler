@@ -42,7 +42,7 @@ Definition init_job_entry_base (P: JPSpec) (tenv: TEnv Task)
                 (SJ_info (g c) (h c) None fb)
                 (LJ_info None nil nil nil)
                 (TJ_info (Some t) fb 0)
-                 PSNil) end.
+                 nil) end.
 
 Definition init_job_entry (P: JPSpec) (tenv: TEnv Task)
            (g: core_id -> aff_id)

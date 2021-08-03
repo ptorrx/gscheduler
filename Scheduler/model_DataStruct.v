@@ -260,7 +260,7 @@ Record Job_envs : Type := J_envs {
   JE_time : Time_envs ; 
   
   (* 5: SCHEDULING AND LOCK MANAGER *)
-  JE_csec : JEnv LPPS
+  JE_csec : JEnv (SEnv LPPS)
 }.                     
 
 (* Job extended with scheduling info *)
@@ -279,7 +279,7 @@ Record Job_info : Type := J_info {
   J_time : Time_info ; 
   
   (* 7: SCHEDULING AND LOCK MANAGER *)
-  J_csec : LPPS
+  J_csec : SEnv LPPS
 }.                     
 
 
@@ -983,7 +983,7 @@ Definition JE_time_UD (tr: Time_envs -> Time_envs)
   match rd with
   | J_envs x1 x2 x3 x4 x5 => J_envs x1 x2 x3 (tr x4) x5 end.  
 
-Definition JE_csec_UD (tr: JEnv LPPS -> JEnv LPPS)
+Definition JE_csec_UD (tr: JEnv (SEnv LPPS) -> JEnv (SEnv LPPS))
   (rd: Job_envs) : Job_envs :=
   match rd with
   | J_envs x1 x2 x3 x4 x5 => J_envs x1 x2 x3 x4 (tr x5) end.  
@@ -1018,7 +1018,7 @@ Definition JE_time_MUD {M: Type -> Type} (K: Monad M)
     Bind (tr x4) (fun y => Ret (J_envs x1 x2 x3 y x5)) end.  
 
 Definition JE_csec_MUD {M: Type -> Type} (K: Monad M)
-           (tr: JEnv LPPS -> M (JEnv LPPS))
+           (tr: JEnv (SEnv LPPS) -> M (JEnv (SEnv LPPS)))
            (rd: Job_envs) : M Job_envs :=
   match rd with
   | J_envs x1 x2 x3 x4 x5 =>
@@ -1355,37 +1355,59 @@ Definition ST_tm_MUD {M: Type -> Type} (K: Monad M)
 (********************************************************************)
 (* Auxiliary functions *)
 
-Definition current_sched_info_A (u: Sched_info) (v: LPPS) : Sched_info :=
-  match v with
-  | PSNil => u  
-  | NP x _ => x  
-  | PSBoost x _ => x
-  | PSInherit x _ => x   
-  | PSMigr x _ => x end.
+Fixpoint current_sched_info_A (u: Sched_info) (vs: SEnv LPPS) :
+  Sched_info :=
+  match vs with
+  | nil => u
+  | w :: ws => match w with
+               | (_, PSNil) => current_sched_info_A u ws  
+               | (_, NP x _) => x  
+               | (_, PSBoost x _) => x
+               | (_, PSInherit x _) => x   
+               | (_, PSMigr x _) => x end end.
 
-Definition switched_prior (v: LPPS) : bool :=
-  match v with
-  | PSNil => false  
+Fixpoint switched_prior (vs: SEnv LPPS) : bool :=
+  match vs with
+  | nil => false
+  | (_, PSNil) :: ws => switched_prior ws             
   | _ => true end.
 
-Definition LPPS_on (x: LPPS) : bool :=
-  match x with
-  | PSNil => false  
-  | NP _ b => b
-  | PSBoost _ b => b
-  | PSInherit _ b => b
-  | PSMigr _ b => b end.                     
+Fixpoint LPPS_on (vs: SEnv LPPS) : bool :=
+  match vs with
+  | nil => false
+  | w :: ws => match w with            
+               | (_, PSNil) => LPPS_on ws  
+               | (_, NP _ b) => b
+               | (_, PSBoost _ b) => b
+               | (_, PSInherit _ b) => b
+               | (_, PSMigr _ b) => b end end.                     
 
-Definition base_sched_info_A (u: Sched_info) (v: LPPS) :
-  Sched_info := if (LPPS_on v) then (current_sched_info_A u v) else u.
+Fixpoint base_sched_info_A (u: Sched_info) (vs: SEnv LPPS) :
+  Sched_info :=
+  match vs with
+  | nil => u
+  | w :: ws => let y := current_sched_info_A u ws  
+    in match w with
+               | (_, PSNil) => y 
+               | (_, NP x b) => if b then x else y  
+               | (_, PSBoost x b) => if b then x else y
+               | (_, PSInherit x b) => if b then x else y   
+               | (_, PSMigr x b) => if b then x else y end end.
 
-Definition switch_on (v: LPPS) : LPPS :=
-  match v with
-  | PSNil => PSNil   
-  | NP x b => NP x true
-  | PSBoost x b => PSBoost x true
-  | PSInherit x b => PSInherit x true
-  | PSMigr x b => PSMigr x true end.                     
+(*
+Definition base_sched_info_A (u: Sched_info) (vs: SEnv LPPS) :
+  Sched_info := if (LPPS_on vs) then (current_sched_info_A u vs) else u.
+*)
+
+Definition switch_on_last (vs: SEnv LPPS) : SEnv LPPS :=
+  match vs with
+  | nil => nil
+  | w :: ws => match w with           
+               | (_, PSNil) => vs   
+               | (a, NP x b) => (a, NP x true) :: ws 
+               | (a, PSBoost x b) => (a, PSBoost x true) :: ws 
+               | (a, PSInherit x b) => (a, PSInherit x true) :: ws
+               | (a, PSMigr x b) => (a, PSMigr x true) :: ws end end.  
                                                      
 
 (* Functions about critical sections *)
