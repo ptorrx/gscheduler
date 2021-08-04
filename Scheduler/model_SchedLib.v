@@ -241,8 +241,6 @@ Definition AM_switch_act_tasks (M: Model) : SM0 M :=
 
 (*** Adding lock requests *********************************************)
 
-Print ModelData.
-
 (* updates the job env by adding all the new lock requests *)
 (* 1. adding new lock requests to the job environment and updating
       core received service *)

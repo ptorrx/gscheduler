@@ -32,7 +32,7 @@ Definition BuildScheduleC (TP: TPSpec) (LP: LockProtocol) (A: Algo)
   (* build the schedule *)
      in match A with
      | V1 => buildSchedule_1 TP LP tenv lenv t l ls env cenv renv
-     | V2 => buildSchedule_2 TP LP tenv lenv t l ls (env, cenv, renv)
+     | V2 => buildSchedule_2_top TP LP tenv lenv t l ls (env, cenv, renv)
      | V3 => buildSchedule_3 TP LP tenv lenv t l ls env cenv renv
      | V4 => buildSchedule_4 TP LP tenv lenv t l ls env cenv renv
      | V5 => buildSchedule_5 TP LP tenv lenv t l ls env cenv renv      

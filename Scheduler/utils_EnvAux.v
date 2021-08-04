@@ -627,6 +627,78 @@ Definition compareF {A} (f: A -> nat) (x y: A)
 
 (******************************************************************)
 
+(* base priority, critical section priority, actual current priority *)
+Variant PriorKind := BPrior | CSPrior | ACPrior.
+                       
+
+(* abtract priority relation: pk - priority kind; bt - has task
+priority; bd - forced to be deterministic; f0 - critical section
+switch; f1 - critical priority; f2 - task priority; f3 - job priority;
+f4 - deterministic-inducing priority *)
+Definition AbsP3Prior {A}
+           (pk: PriorKind)
+           (bt bd: bool)
+           (f0: A -> bool)
+           (f1: A -> option nat)
+           (f2: A -> option nat)
+           (f3: A -> option nat)
+           (f4: A -> nat)
+           (x: A) : (option nat * option nat * option nat) :=
+  let b0 := match pk with
+            | BPrior => false
+            | CSPrior => true
+            | ACPrior => f0 x end
+  in let nd := match (bt, b0) with
+               | (true, true) => (f1 x, None)
+               | (false, true) => (None, f1 x)
+               | (true, false) => (f2 x, f3 x)
+               | (false, false) => (None, f3 x) end
+  in if bd then (nd, Some (f4 x)) else (nd, None).           
+
+Definition AbsP3PriorFI 
+           (pk: PriorKind)
+           (bt bd: bool)
+           (f0: bool)
+           (f1: option nat)
+           (f2: option nat)
+           (f3: option nat)
+           (f4: nat) : (option nat * option nat * option nat) :=
+  let b0 := match pk with
+            | BPrior => false
+            | CSPrior => true
+            | ACPrior => f0 end
+  in let nd := match (bt, b0) with
+               | (true, true) => (f1, None)
+               | (false, true) => (None, f1)
+               | (true, false) => (f2, f3)
+               | (false, false) => (None, f3) end
+  in if bd then (nd, Some f4) else (nd, None).           
+
+Definition PNRel (p1 p2: option nat) : comparison :=
+  match (p1, p2) with
+  | (Some x1, Some x2) => compare x1 x2
+  | (Some _, None) => Gt
+  | (None, Some _) => Lt
+  | _ => Eq end.                      
+
+(* abtract priority relation *)
+Definition PN3Rel (p1 p2: option nat * option nat * option nat) :
+      comparison :=
+  match (p1, p2) with
+  | ((x1, x2, x3), (y1, y2, y3)) =>
+    match (PNRel x1 y1) with
+    | Eq => match (PNRel x2 y2) with
+            | Eq => PNRel x3 y3
+            | v => v end
+    | u => u end end.                 
+
+(*
+           (f1: option (A -> option nat))
+           (f2: A -> option nat) (f3 f4: A -> nat)
+           (x y: A) : comparison :=
+  comparePP f1 x y (compareP f2 x y (compareF f3 x y (compareB f4 x y))). 
+*)
+
 (* abtract priority relation *)
 Definition AbsP4Rel {A} (f1: option (A -> option nat))
            (f2: A -> option nat) (f3 f4: A -> nat)

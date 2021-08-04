@@ -89,6 +89,11 @@ Definition JEnv_blocked (env: Job_envs) (j: job_id) : option bool :=
   let renv := JE_lock env                  
   in LJEnv_blocked renv j.
 
+Definition JEnv_in_cluster (l: clus_id) (env: Job_envs) (j: job_id) :
+  option bool :=
+  let senv := SJE_cluster (JE_sched env) in
+  option_Bind (findE senv j) (fun x => if T_eqb x l then Ret true else None).                  
+                                      
 (* the job is on the core, nominally executing. It may be either
    receiving service, blocked or task-blocked. In the latter case, it
    is just waiting for preemption. In case it is blocked, it is
@@ -161,6 +166,8 @@ Definition filter_strongly_blocked (te: Task_envs)
            (re: Res_envs) (je: Job_envs) : Job_envs :=
   J_filterFP (Env_strongly_blocked te re) je.
 
+Definition filter_in_cluster (l: clus_id) (env: Job_envs) : Job_envs :=
+  J_filterFP (JEnv_in_cluster l) env.
 
 (* preempts job, not task *)
 Definition basic_preemptM {T: Type} (cenv: CEnv (option T)) (c: core_id) :

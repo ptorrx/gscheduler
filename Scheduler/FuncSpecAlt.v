@@ -56,7 +56,8 @@ Fixpoint buildSchedule_1 (TP: TPSpec) (LP: LockProtocol)
       | OK _ (Some (env2, renv2)) =>
         (* conservative meta-policy: the job is already executing and
            it is not task-blocked - then it keeps executing *)
-        if (executing lenv cenv i) then FF 
+        if (executing lenv cenv i) then buildSchedule_1 TP LP tenv lenv t l ws
+                                                      env2 cenv renv2 
         (* STEP 2: the job i is not already executing on a core on which it
            can keep running: then we try to assign a core to i *)
          else let cc := core_assign TP tenv env2 lenv cenv renv2 l i in
@@ -73,7 +74,7 @@ Fixpoint buildSchedule_1 (TP: TPSpec) (LP: LockProtocol)
              end
       end end end.                
 
-
+(*
 (* ALGO 2: alternative *)
 (* main: builds a schedule for the highest priority jobs in the list
    ls, solving locking and scheduling problems in parallel; performs
@@ -134,7 +135,7 @@ Fixpoint buildSchedule_2A (TP: TPSpec) (LP: LockProtocol)
              | _ => ErrorN                   (* check: env2, not env *)   
              end)
       end end end.                
-
+*)
 
 (* ALGO 3 and 4 *)
 (* STEP 1: assign locks to the highest priority jobs *)

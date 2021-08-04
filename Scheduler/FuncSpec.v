@@ -242,7 +242,9 @@ Definition update_res_env1 (i: job_id) (t: time) (r: res_id) (renv: REnv) :
                 (* r is already locked *)          
                | Some (j, _) =>   
                  if Nat.eqb i j
-                   (* r is already locked by i *)
+                   (* r is already locked by i (NOTE: currently it
+                   never occurs; reentring lock requests are filtered
+                   out at arrival) *)
                  then Ret (Some renv)
                    (* r is locked by another job; it implies that i is
                       strongly blocked *)
@@ -424,9 +426,7 @@ Definition full_core_assign_CO (TP: TPSpec) (LP: LockProtocol)
 
 Definition buildSchedule_step (TP: TPSpec) (LP: LockProtocol)  
          (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id) (i: job_id)
-(*         (GG: JEnv -> CEnv -> REnv -> RS (JEnv * CEnv * REnv))  *)
-         (penv: (JEnv * CEnv * REnv)) :
-  RS (JEnv * CEnv * REnv) :=
+         (penv: (JEnv * CEnv * REnv)) : RS (JEnv * CEnv * REnv) :=
     let env := fst (fst penv)
     in let cenv := snd (fst penv)
     in let renv := snd penv
@@ -438,24 +438,25 @@ Definition buildSchedule_step (TP: TPSpec) (LP: LockProtocol)
     | Some fi =>
       let ti := TInf fi 
       in let ji := JInf fi  
-      (* the continuation of the scheduling, in case either i cannot
-         be scheduled or it is already running (and can keep doing so
+      (* returns penv (the input), in case either i cannot be
+         scheduled or it is already running (and can keep doing so
          without migrating), and there is no error *)
-(*      in let FF :=  GG env cenv renv *)
       (* STEP 1: try to satisfy the (i,ji) lock requests *)
       in let qq := locks_assign TP LP tenv env renv i ji t 
       (* qq is None iff (i,ji) is blocked - save for errors *)
       in match qq with
         (* there is an error *)
       | Error _ _ => ErrorN   
-        (* (i,ji) is blocked, so it cannot be scheduled *)
+        (* Never actually arises: (i,ji) is blocked, 
+           so it cannot be scheduled *)
       | OK _ None => Ret penv
         (* the lock requests of (i,ji) have been satisfied; job and
            resource environments have been updated *)          
       | OK _ (Some (env2, renv2)) =>
-        (* STEP 2: preempts all the strongly blocked *)
+        (* STEP 2: preempts all the strongly blocked; needs to be done, as
+           there may be newly blocked jobs. *)
         Bind (preempt_strongly_blocked env2 cenv renv2)  
-        (* (FIXED) conservative meta-policy: the job is already executing and
+        (* conservative meta-policy: the job is already executing and
            it is not task-blocked - then it keeps executing *)
           (fun cenv1 => if (andb (executing lenv cenv1 i)
                                  (can_carry_on tenv env2 lenv cenv1 l i))
@@ -476,21 +477,121 @@ Definition buildSchedule_step (TP: TPSpec) (LP: LockProtocol)
              end)
       end end.                
 
+(* TODO:
+
+   1: DONE - revise strongly_blocked definition to include
+   cannot_continue -> anyway_blocked.
+   
+   2: DONE - add preempt_anyway_blocked at start, (drop None case out
+   of lock_assign: NOT NEEDED), (fix None case handler of core_assign:
+   NOT NEEDED). Alternatively: add preempt_anyway_blocked at start of
+   the recursive algo. 
+
+   Plus: fix inconsistency in treating reentrant locks, wrt
+   strongly_blocked and lock_assign.  *)
+  
+Definition anyway_blocked (renv: REnv) (lenv: LEnv) (fenv: FEnv)
+           (c: core_id) (j: job_id) (ji: Job_info) : bool :=
+  orb (strongly_blocked renv ji) (negb (can_run_on lenv fenv j c)). 
+
+Definition preempt_one_X 
+           (f: Job_info -> bool)
+           (g: job_id -> core_id -> bool)
+           (c: core_id) (fenv: FEnv) (cenv: CEnv) : RS CEnv :=
+  match (findE cenv c) with
+  | None => Ret cenv  
+  | Some ci => let mi := ci_job ci in
+               match mi with
+               | None => Ret cenv
+               | Some j => match (findE fenv j) with  
+                           | None => ErrorN   
+                           | Some ji => if orb (f (JInf ji)) (g j c)
+                                        then Ret (preempt_jobE c cenv)
+                                        else Ret cenv      
+                           end end end.
+
+Definition preempt_all_X 
+           (f: Job_info -> bool)
+           (g: job_id -> core_id -> bool)
+            (fenv: FEnv) (cenv: CEnv) (cs: list core_id) : RS CEnv :=
+  let h := (fun y x => preempt_one_X f g y fenv x) in
+  fold_rightRS h cenv cs.
+
+(* alternatively: could have been based on 'can_carry_on' *)
+Definition preempt_anyway_blocked (fenv: FEnv) (cenv: CEnv)
+           (renv: REnv) (lenv: LEnv) : RS CEnv :=
+  let cs := map fst cenv
+  in preempt_all_X (strongly_blocked renv)
+                   (fun x y => negb (can_run_on lenv fenv x y))
+                   fenv cenv cs.
+
+Definition L_preempt_anyway_blocked (tenv: TEnv) (lenv: LEnv)
+         (penv: (JEnv * CEnv * REnv)) : RS (JEnv * CEnv * REnv) := 
+  let env := fst (fst penv)
+  in let cenv := snd (fst penv)
+  in let renv := snd penv
+  in let fenv := mkFEnv tenv env 
+     in match (preempt_anyway_blocked fenv cenv renv lenv) with
+        | OK _ cenv1 => Ret (env, cenv1, renv)
+        | _ => ErrorN end.                    
+
+
+Definition buildSchedule_full_step (TP: TPSpec) (LP: LockProtocol)  
+         (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id) (i: job_id)
+         (penv: (JEnv * CEnv * REnv)) : RS (JEnv * CEnv * REnv) :=
+   Bind (L_preempt_anyway_blocked tenv lenv penv)
+        (buildSchedule_step TP LP tenv lenv t l i).
+
+(*
+  let env := fst (fst penv)
+    in let cenv := snd (fst penv)
+    in let renv := snd penv
+    in let fenv := mkFEnv tenv env 
+    in Bind (preempt_anyway_blocked fenv cenv renv lenv)
+            (fun cenv1 => buildSchedule_step TP LP tenv lenv t l i
+                                             (env, cenv1, renv)).            
+*)
+
+(* main: builds a schedule for the highest priority jobs in the list
+   ls, solving locking and scheduling problems in parallel; performs
+   blocked job preemption (to ensure idle cores go first on the next
+   round) *)
+Fixpoint buildSchedule_2X (TP: TPSpec) (LP: LockProtocol)  
+         (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id)
+         (ls: list job_id)
+     (penv: (JEnv * CEnv * REnv)) :
+  RS (JEnv * CEnv * REnv) :=
+  (* assumption: ls is ordered by priority *)
+  match ls with
+    (* no more jobs to be scheduled *)
+  | nil => Ret penv (* (env, cenv, renv) *)
+    (* next trying to schedule i *)         
+  | i :: ws => Bind (buildSchedule_full_step TP LP tenv lenv t l i penv)
+                    (buildSchedule_2X TP LP tenv lenv t l ws)
+  end.                               
+
 Fixpoint buildSchedule_2 (TP: TPSpec) (LP: LockProtocol)  
          (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id)
          (ls: list job_id)
      (penv: (JEnv * CEnv * REnv)) :
   RS (JEnv * CEnv * REnv) :=
-  let env := fst (fst penv)
-  in let cenv := snd (fst penv)
-  in let renv := snd penv
   (* assumption: ls is ordered by priority *)
-  in match ls with
+  match ls with
     (* no more jobs to be scheduled *)
-  | nil => Ret (env, cenv, renv)
+  | nil => Ret penv (* (env, cenv, renv) *)
     (* next trying to schedule i *)         
   | i :: ws => Bind (buildSchedule_step TP LP tenv lenv t l i penv)
                     (buildSchedule_2 TP LP tenv lenv t l ws)
   end.                               
 
-
+(* alternative main: builds a schedule for the highest priority jobs
+   in the list ls, solving locking and scheduling problems in
+   parallel; performs blocked job preemption (to ensure idle cores go
+   first on the next round) *)
+Definition buildSchedule_2_top (TP: TPSpec) (LP: LockProtocol)  
+         (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id)
+         (ls: list job_id)
+     (penv: (JEnv * CEnv * REnv)) :
+  RS (JEnv * CEnv * REnv) := 
+  Bind (L_preempt_anyway_blocked tenv lenv penv)
+       (buildSchedule_2 TP LP tenv lenv t l ls).
