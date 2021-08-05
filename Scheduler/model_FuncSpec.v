@@ -188,6 +188,8 @@ Definition SortedClusters (P: ClusterPol) (lenv: Clus_envs) :
   rev (qsort (XPrior_HEqB TP LP tenv env c) (mkXFEnvC tenv env cenv lenv c)).
 *)
 
+
+(*
 (**** Sorting jobs ***************************************************)
 
 (* sorted full environment *)
@@ -449,7 +451,7 @@ Definition max_priority (TP: TPSpec) (tenv: TEnv) (env: JEnv)
 Definition SortedClusters (P: ClusterPol) (lenv: LEnv) : list cluster_id :=
   qsort (ClstPrior P) (map fst lenv).
 
-
+*)
 (******** Generalised scheduling: basic actions ***********************)
 
 (* auxiliary: updates the resource environment with a locking by i for
