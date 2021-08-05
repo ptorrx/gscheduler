@@ -110,9 +110,33 @@ Definition Abs_Prior_HEq
   end.                 
 *)
 
-Definition BasePrior_HEq := Abs_Prior_HEq GenPriorBRelW BPrior. 
-Definition CritPrior_HEq := Abs_Prior_HEq GenPriorBRelW CSPrior. 
-Definition CurnPrior_HEq := Abs_Prior_HEq GenPriorBRelW ACPrior. 
+Definition GenPrior_HEq := Abs_Prior_HEq GenPriorBRelW. 
+
+Definition BasePrior_HEq := GenPrior_HEq BPrior. 
+Definition CritPrior_HEq := GenPrior_HEq CSPrior. 
+Definition CurnPrior_HEq := GenPrior_HEq ACPrior. 
+
+(* strict descending weak relation (>=) with qsort *)
+Definition GenPriorBRelW_rev (pk: PriorKind) (TP: TPSpec) (bd: bool)
+           (t: time) (l: clus_id)
+           (j1 j2: (job_id * FInfo)) : bool :=
+  match (GenPriorRel pk TP bd t l j1 j2) with
+  | Lt => false
+  | _ => true              
+  end.          
+
+(* NOTE: here we need to order the cores lower priority
+   first. priority relation over cores, defined by the priority
+   relation between running jobs. idle cores have lowest priority. *)
+Definition XFPriorB_HEq
+           (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time) (l: clus_id)   
+        (c1 c2: (core_id * (Core_info * option (job_id * FInfo)))) : bool :=
+  let pj1 := snd (snd c1)
+  in let pj2 := snd (snd c2)
+     in match (pj1, pj2) with
+        | (Some fj1, Some fj2) => GenPriorBRelW_rev pk TP bd t l fj1 fj2
+        | (None, Some _) => false
+        | _ => true end.                      
 
 (************************************************************************)
 
@@ -132,6 +156,62 @@ Definition ClusBRel (P: ClusterPol) (lenv: Clus_envs)
   end.         
 
 (***********************************************************************)
+
+(* Sorted environments *)
+
+(* sorted restricted xf environment: we reverse the order, as we want
+   to start from lower priorirty cores *)
+Definition SortedXFEnvCL (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
+           (tenv: Task_envs) (jenv: Job_envs) (l: clus_id) : FEnv :=
+  qsort (GenPriorBRelW pk TP bd t l) (mk_FEnvCL tenv jenv l).
+(*  qsort (DPrior_HEqB TP c) (mkFEnvC tenv env c). *)
+
+(* sorted xf environment *)
+Definition SortedXFEnv (F: clus_id -> list core_id)
+           (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
+           (tenv: Task_envs) (jenv: Job_envs) (cenv: Core_envs)
+           (l: clus_id) : XFEnv :=
+  qsort (XFPriorB_HEq pk TP bd t l) (mk_XFEnvCL F tenv jenv cenv l).
+  
+(* sorted cluster environment *)
+Definition SortedClusters (P: ClusterPol) (lenv: Clus_envs) :
+  list clus_id :=
+  qsort (ClusBRel P lenv) (map fst (LE_cluster lenv)).
+
+
+
+(*
+           (TP: TPSpec) (LP: LockProtocol)
+            (tenv: TEnv) (env: JEnv) 
+            (renv: REnv) (cenv: CEnv) (lenv: LEnv) 
+           (c: cluster_id) : XFEnv :=
+  rev (qsort (XPrior_HEqB TP LP tenv env c) (mkXFEnvC tenv env cenv lenv c)).
+*)
+
+(**** Sorting jobs ***************************************************)
+
+(* sorted full environment *)
+Definition SortedFEnv1 (TP: TPSpec) (tenv: TEnv) (env: JEnv)
+           (c: cluster_id) : FEnv :=
+  qsort (DPrior_HEqB TP c) (mkFEnvC tenv env c).
+
+(* sorted full environment *)
+Definition SortedFEnv (TP: TPSpec) (LP: LockProtocol)
+            (tenv: TEnv) (env: JEnv)
+            (renv: REnv) (lenv: LEnv)
+           (c: cluster_id) : FEnv :=
+  qsort (LP_Prior_HEqB TP LP tenv env c) (mkFEnvC tenv env c).
+
+(* maximum priority job in the environment *)
+Definition max_priority (TP: TPSpec) (tenv: TEnv) (env: JEnv)
+           (c: cluster_id) : option (job_id * FInfo) :=
+  max_prior TP c tenv env (map fst (mkJEnvC env c)).
+
+(* sorted cluster environment *)
+Definition SortedClusters (P: ClusterPol) (lenv: LEnv) : list cluster_id :=
+  qsort (ClstPrior P) (map fst lenv).
+
+
 
 
 
