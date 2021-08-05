@@ -42,10 +42,10 @@ Fixpoint zip {A B} (ls1: list A) (ls2: list B) : list (A * B) :=
   end.         
 
 (* quick sort *)
-Fixpoint qsort {A} (f: A -> A -> bool) (ls: list A) : list A :=
+Fixpoint qsort_R {A} (f: A -> A -> bool) (ls: list A) : list A :=
   match ls with
   | nil => nil
-  | x :: xs => let ys := qsort f xs in 
+  | x :: xs => let ys := qsort_R f xs in 
                let xs1 := filter (fun y => Bool.eqb (f x y) true) ys in
                let xs2 := filter (fun y => Bool.eqb (f x y) false) ys in
                xs1 ++ (x :: xs2) end.

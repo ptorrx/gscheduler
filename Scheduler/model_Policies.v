@@ -133,7 +133,7 @@ Definition mk_state_task_priority (TP: TPSpec) :
 (*** LOCKING PROTOCOL ***********************************************)
 
 (* order on clusters; explicitly needed only in locking protocols *)
-Definition ClusterPol : Type := State -> clus_id -> nat.
+Definition ClusterPol : Type := Clus_envs -> clus_id -> nat.
 
 (* protocol_pre: defines priority for lock requests; protocol_post:
    defines job priority in critical section *)
@@ -150,7 +150,7 @@ Record LockProtocol : Type := LP {
       fun env i => updateEO env i (lp_protocol_post env i) ;  *)
   }.
 
-Definition cluster_id : State -> clus_id -> nat :=
+Definition cluster_id : Clus_envs -> clus_id -> nat :=
   fun _ x => match x with LId n => n end.
   
 Definition NoLP : LockProtocol :=

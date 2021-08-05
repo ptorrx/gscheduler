@@ -11,6 +11,8 @@ Require Import model_Policies.
 Require Import model_DataLib.
 Require Import model_SchedAuxLib.
 Require Import model_SchedLib.
+Require Import model_Compare.
+
 (*
 Require Import AuxLib.
 Require Import ArrivalData.
@@ -53,6 +55,9 @@ Definition BasePriorRel := GenPriorRel BPrior.
 Definition CritPriorRel := GenPriorRel CSPrior.
 Definition CurnPriorRel := GenPriorRel ACPrior.
 
+(* weak ascending relation (<=) with qsort: R a b ---> ... a, b, ... ;
+   in the case of R a a gives true, and therefore qsort does not swap
+   the occurrences (the second a goes into the postfix) *)
 Definition GenPriorBRelW (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
            (l: clus_id)
            (j1 j2: (job_id * FInfo)) : bool :=
@@ -61,6 +66,8 @@ Definition GenPriorBRelW (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
   | _ => true               
   end.          
 
+(* strict ascending relation (<) with qsort; causes unnecessary
+swapping on equal values *)
 Definition GenPriorBRelS (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
            (l: clus_id)
            (j1 j2: (job_id * FInfo)) : bool :=
@@ -70,14 +77,16 @@ Definition GenPriorBRelS (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
   end.          
 
 (* lifted priority relation with error handling *)
-Definition Abs_Prior_HEq (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
+Definition Abs_Prior_HEq
+           (ff: PriorKind -> TPSpec -> bool -> time -> 
+                clus_id -> (job_id * FInfo) -> (job_id * FInfo) -> bool)   
+           (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
            (tenv: Task_envs) (jenv: Job_envs)
-           (ff: clus_id -> (job_id * FInfo) -> (job_id * FInfo) -> bool)   
            (l: clus_id) (j1 j2: job_id) : RS bool :=
   let fenv := Full_info_map tenv (filter_in_cluster l jenv) in
   match (fenv j1, fenv j2) with
    (* OK *) 
-  | (Some fi1, Some fi2) => Ret (ff l (j1, fi1) (j2, fi2))
+  | (Some fi1, Some fi2) => Ret (ff pk TP bd t l (j1, fi1) (j2, fi2))
    (* error, irrelevant *)
   | _ => Error _ None end.                              
 (*                                
@@ -86,6 +95,27 @@ Definition Abs_Prior_HEq (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
   | (None, _) => ErrorN (* false *)
   end.                 
 *)
+
+Definition BasePrior_HEq := Abs_Prior_HEq GenPriorBRelW BPrior. 
+Definition CritPrior_HEq := Abs_Prior_HEq GenPriorBRelW CSPrior. 
+Definition CurnPrior_HEq := Abs_Prior_HEq GenPriorBRelW ACPrior. 
+
+(************************************************************************)
+
+(* cluster priority *)
+Definition ClusterPRel (P: ClusterPol) (lenv: Clus_envs)
+           (c1 c2: clus_id) : comparison :=
+  match (c1, c2) with
+  | (LId x1, LId x2) =>   
+      compareF (P lenv) c1 c2 (compare x1 x2) end.
+
+Definition ClstPrior (P: ClusterPol) (lenv: Clus_envs)
+           (c1 c2: clus_id) : bool :=
+  match (ClusterPRel P lenv c1 c2) with
+  | Gt => false
+  | _ => true
+  end.         
+
 
 
 (*
