@@ -76,6 +76,20 @@ Definition GenPriorBRelS (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
   | _ => false              
   end.          
 
+Definition Full_info_mapCL (tenv: Task_envs) (jenv: Job_envs) (l: clus_id) :
+           job_id -> option FInfo :=
+  Full_info_map tenv (filter_in_cluster l jenv).
+
+Definition mk_FEnvCL (tenv: Task_envs) (jenv: Job_envs) (l: clus_id) : FEnv :=
+  filterEinL (in_cluster_jobs l jenv) (mk_FEnv tenv jenv).
+
+(* F to be instantiated with A_cluster2cores *)
+Definition mk_XFEnvCL (F: clus_id -> list core_id) 
+                       (tenv: Task_envs) (jenv: Job_envs)
+                       (cenv: Core_envs) (l: clus_id) : XFEnv :=
+  filterEinL (F l) (mk_XFEnv tenv jenv cenv).
+
+
 (* lifted priority relation with error handling *)
 Definition Abs_Prior_HEq
            (ff: PriorKind -> TPSpec -> bool -> time -> 
@@ -83,7 +97,7 @@ Definition Abs_Prior_HEq
            (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
            (tenv: Task_envs) (jenv: Job_envs)
            (l: clus_id) (j1 j2: job_id) : RS bool :=
-  let fenv := Full_info_map tenv (filter_in_cluster l jenv) in
+  let fenv := Full_info_mapCL tenv jenv l in
   match (fenv j1, fenv j2) with
    (* OK *) 
   | (Some fi1, Some fi2) => Ret (ff pk TP bd t l (j1, fi1) (j2, fi2))
@@ -102,19 +116,22 @@ Definition CurnPrior_HEq := Abs_Prior_HEq GenPriorBRelW ACPrior.
 
 (************************************************************************)
 
-(* cluster priority *)
-Definition ClusterPRel (P: ClusterPol) (lenv: Clus_envs)
+(* cluster priority relation *)
+Definition ClusRel (P: ClusterPol) (lenv: Clus_envs)
            (c1 c2: clus_id) : comparison :=
   match (c1, c2) with
   | (LId x1, LId x2) =>   
       compareF (P lenv) c1 c2 (compare x1 x2) end.
 
-Definition ClstPrior (P: ClusterPol) (lenv: Clus_envs)
+(* cluster priority boolean relation *)
+Definition ClusBRel (P: ClusterPol) (lenv: Clus_envs)
            (c1 c2: clus_id) : bool :=
-  match (ClusterPRel P lenv c1 c2) with
+  match (ClusRel P lenv c1 c2) with
   | Gt => false
   | _ => true
   end.         
+
+(***********************************************************************)
 
 
 

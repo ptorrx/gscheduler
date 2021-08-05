@@ -35,7 +35,7 @@ Record FInfo : Type := FI {
                             JInf : Job_info ;
                          }.
 
-Record XInfo : Type := XI {
+Record PInfo : Type := PI {
                            LInf : Clus_info ;
                            CIng : Core_info ;
                            }.
@@ -43,8 +43,13 @@ Record XInfo : Type := XI {
 (* full job environment, combining job and task info *)
 Definition FEnv : Type := JEnv FInfo.
 
-(* full core environment, combining core and cluster info *)
-Definition XEnv : Type := CEnv XInfo.
+(* processor state environment, combining core and cluster info *)
+Definition PEnv : Type := CEnv PInfo.
+
+(* executing full info *)
+Definition XFEnv : Type :=
+  CEnv (Core_info * option (job_id * FInfo)).
+
 
 (******************************************************************)
 
@@ -147,14 +152,46 @@ Definition Full_info_map (tr: Task_envs) (jr: Job_envs) (i: job_id) :
      option_Bind (tenv y) (fun w =>
      Ret (FI w x)))).      
   
-Definition X_info_map (tr: Clus_envs) (jr: Core_envs) (i: core_id) :
-  option XInfo :=
+Definition Proc_info_map (tr: Clus_envs) (jr: Core_envs) (i: core_id) :
+  option PInfo :=
   let jenv := Core_info_map jr
   in let tenv := Clus_info_map tr                         
   in option_Bind (jenv i) (fun x =>
      option_Bind (tenv (C_cluster x)) (fun w =>
-     Ret (XI w x))).      
+     Ret (PI w x))).      
 
+(* for each core id, combines core info and full info *)
+Definition XF_info_map (tenv: Task_envs) (jenv: Job_envs) 
+                        (cenv: Core_envs) (c: core_id) :
+  option (Core_info * option (job_id * FInfo)) :=
+  let fimp := Full_info_map tenv jenv
+  in let cimp := Core_info_map cenv
+  in match (cimp c) with
+     | Some ci => Some (ci, match (C_job ci) with
+                            | Some j => mk_prt_graph fimp j
+                            | _ => None (* no executing job *)
+                            end)         
+     | _ => None (* no core info *)                       
+     end.
+
+Definition mk_FEnv (tr: Task_envs) (jr: Job_envs) : FEnv := 
+  PMapToEnv (Full_info_map tr jr) (map fst (JE_job jr)). 
+
+Definition mk_PEnv (tr: Clus_envs) (jr: Core_envs) : PEnv := 
+  PMapToEnv (Proc_info_map tr jr) (map fst (CE_cluster jr)). 
+
+Definition mk_XFEnv (tenv: Task_envs) (jenv: Job_envs) 
+                    (cenv: Core_envs) : XFEnv := 
+  PMapToEnv (XF_info_map tenv jenv cenv) (map fst (CE_cluster cenv)). 
+
+
+
+
+(*
+(* construct the executing full job environment *)
+Definition mkXFEnv (tenv: TEnv) (env: JEnv) (cenv: CEnv) : XFEnv :=
+  unoptionL (map (XFull_info tenv env cenv) (map fst cenv)).
+*)
 
 (** LOCKING PROTOCOL RELATED auxiliary functions ************************)
 

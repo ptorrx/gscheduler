@@ -93,7 +93,6 @@ Definition JEnv_in_cluster (l: clus_id) (env: Job_envs) (j: job_id) :
   option bool :=
   let senv := SJE_cluster (JE_sched env) in
   option_Bind (findE senv j) (fun x => if T_eqb x l then Ret true else None).                  
-                                      
 (* the job is on the core, nominally executing. It may be either
    receiving service, blocked or task-blocked. In the latter case, it
    is just waiting for preemption. In case it is blocked, it is
@@ -113,7 +112,17 @@ Fixpoint which_core (cenv: CEnv (option job_id)) (j: job_id) :
        | Some x => if (T_eqb x j) then Some (fst c) else k
        | _ => k
        end end.         
- 
+
+Definition in_cluster_jobs (l: clus_id) (env: Job_envs) : list job_id :=
+  filterP (JEnv_in_cluster l env) (map fst (JE_job env)).
+
+Definition complete_jobs (env: Job_envs) : list job_id :=
+  filterP (JEnv_complete env) (map fst (JE_job env)).
+
+Definition blocked_jobs (env: Job_envs) : list job_id :=
+  filterP (JEnv_blocked env) (map fst (JE_job env)).
+
+
 (*
   option_Bind (findE renv j) (fun x => match (LJ_reqs x) with
                                           | None => Ret false      
@@ -215,6 +224,7 @@ Definition preempt_jobE (c: core_id) (cenv: CEnv) : CEnv :=
   updateF cenv c preempt_job.
 *)
 
+(* cs are the cores to be preempted *)
 Definition preempt_jobs (cs: list core_id) (cenv: Core_envs) : Core_envs := 
   fold_right preempt_job cenv cs.
 

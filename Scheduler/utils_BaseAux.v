@@ -135,6 +135,13 @@ Fixpoint mk_graph {A B} (cs: list A) (cex: A -> option B) :
                | Some y => (x, y) :: ws
                | _ => ws end end.                   
 
+
+Definition mk_prt_graph {A B} (f: A -> option B) (x: A) : option (A * B) :=
+  match (f x) with
+  | Some y => Some (x, y)
+  | None => None end.                 
+
+
 Definition curry2 {A B C} (f: A * B -> C) : A -> B -> C :=
   fun x y => f (x, y).
 

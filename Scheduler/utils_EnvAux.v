@@ -373,6 +373,17 @@ Definition filterPE1 {K: Type} {X: BDT K} (f: K -> option bool) (V: Type)
            (env: Env K V) : RS (Env K V) :=
   filterPE f env.
 
+Definition filterP {K: Type} (f: K -> option bool) (ls: list K) : list K :=
+  filter (fun x => match (f x) with | Some b => b | _ => false end) ls.
+
+Definition filterEinL {K V: Type} {X: BDT K}
+           (ls: list K) (env: Env K V) : Env K V := 
+  filterE (fun x => InList ls x) env.
+
+Definition filterEoutL {K V: Type} {X: BDT K}
+           (ls: list K) (env: Env K V) : Env K V := 
+  filterE (fun x => negb (InList ls x)) env.
+
 
 (*******************************************************************)
 
