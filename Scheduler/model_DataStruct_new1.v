@@ -4,7 +4,7 @@ Require Import List.
 Require Import utils_BaseAux.
 Require Import utils_DecEqAux.
 Require Import utils_EnvAux.
-Require Import input_ArrivalData.
+Require Import input_ArrivalData_new1.
 
 Import ListNotations.
 Import Nat.
@@ -160,10 +160,10 @@ Record Lock_envs : Type := LJ_envs {
 (* lock manager info. *)
 Record Lock_info : Type := LJ_info {
   (* 1: notice, all access requests must come at the same time *)    
-  LJ_reqs : option ReqInfos ; 
+  LJ_reqs : ReqInfos ; 
 
   (* 2: locked resources, with granting time *) 
-  LJ_held : JEnv HeldInfos ;
+  LJ_held : HeldInfos ;
 
   (* 3: lock request history - needed for consistency checking *)
 (*  LJ_hist : list ReqInfo ; *)
@@ -209,7 +209,7 @@ Record Sched_info : Type := SJ_info {
 
   (* 3: cluster to which the job is assigned *)
   SJ_cluster : clus_id ;
-    
+
   (* 4: job priority, as used with job-based policies *)
   SJ_priority : option nat ;
   
@@ -249,15 +249,14 @@ Record FixedJobInfo : Type := FJ { F_arrival : time ;
 (* job, sync arrival time, absolute deadline *) 
 Definition TJob : Type := (Job * FixedJobInfo).
 
-(* Critical section priority, used in locking protocols *)
-Variant LPPS := PTmr (d: duration)
-                | NPTmr (d: duration)     
-                | PSec (s: Sched_info) (t: bool)  
-                | NPSec (s: Sched_info) (t: bool)  
-                | PSBoost (s: Sched_info) (t: time) 
-                | PSInherit (s: Sched_info) (t: time)
-                | PSMigr (s: Sched_info) (t: time).
 
+Variant TimerP := PT | NPT.
+
+Variant SectionP := PSec | NPSec | PSBoost | PSInherit | PSMigr.
+
+(* Critical section priority, used in locking protocols *)
+Variant LPPS := TMR (tm: TimerP) (d: duration)
+                | SCT (sc: SectionP) (s: Sched_info) (t: time).
 
 (* Job extended with scheduling info *)
 Record Job_envs : Type := J_envs {
@@ -376,74 +375,78 @@ Definition Clus_info_map (rd: Clus_envs) (i: clus_id) : option Clus_info :=
 
 (* Core env transformation *)
 
-Definition CE_cluster_UD (tr: CEnv clus_id -> CEnv clus_id)
+Definition CE_core_UD (tr: CEnv Core -> CEnv Core)
            (rd: Core_envs) : Core_envs :=
   match rd with
-  | C_envs x1 x2 x3 x4 x5 => C_envs (tr x1) x2 x3 x4 x5 end.  
+  | C_envs x1 x2 x3 x4 => C_envs (tr x1) x2 x3 x4 end.  
 
 Definition CE_task_UD (tr: CEnv (option task_id) -> CEnv (option task_id))
            (rd: Core_envs) : Core_envs :=
   match rd with
-  | C_envs x1 x2 x3 x4 x5 => C_envs x1 (tr x2) x3 x4 x5 end.  
+  | C_envs x1 x2 x3 x4 => C_envs x1 (tr x2) x3 x4 end.  
 
 Definition CE_job_UD
            (tr: CEnv (option job_id) -> CEnv (option job_id))
            (rd: Core_envs) : Core_envs :=
   match rd with
-  | C_envs x1 x2 x3 x4 x5 => C_envs x1 x2 (tr x3) x4 x5 end.  
+  | C_envs x1 x2 x3 x4 => C_envs x1 x2 (tr x3) x4 end.  
 
 Definition CE_service_UD (tr: CEnv duration -> CEnv duration)
            (rd: Core_envs) : Core_envs :=
   match rd with
-  | C_envs x1 x2 x3 x4 x5 => C_envs x1 x2 x3 (tr x4) x5 end.  
+  | C_envs x1 x2 x3 x4 => C_envs x1 x2 x3 (tr x4) end.  
 
+(*
 Definition CE_speed_UD
            (tr: CEnv nat -> CEnv nat)
            (rd: Core_envs) : Core_envs :=
   match rd with
   | C_envs x1 x2 x3 x4 x5 => C_envs x1 x2 x3 x4 (tr x5) end.  
+*)
 
-Definition CE_cluster_MUD {M: Type -> Type} (K: Monad M)
-           (tr: CEnv clus_id -> M (CEnv clus_id))
+Definition CE_core_MUD {M: Type -> Type} (K: Monad M)
+           (tr: CEnv Core -> M (CEnv Core))
            (rd: Core_envs) : M Core_envs :=
   match rd with
-  | C_envs x1 x2 x3 x4 x5 =>
-    Bind (tr x1) (fun y => Ret (C_envs y x2 x3 x4 x5)) end.  
+  | C_envs x1 x2 x3 x4 =>
+    Bind (tr x1) (fun y => Ret (C_envs y x2 x3 x4)) end.  
 
 Definition CE_task_MUD {M: Type -> Type} (K: Monad M)
            (tr: CEnv (option task_id) -> M (CEnv (option task_id)))
            (rd: Core_envs) : M Core_envs :=
   match rd with
-  | C_envs x1 x2 x3 x4 x5 =>
-    Bind (tr x2) (fun y => Ret (C_envs x1 y x3 x4 x5)) end.  
+  | C_envs x1 x2 x3 x4 =>
+    Bind (tr x2) (fun y => Ret (C_envs x1 y x3 x4)) end.  
 
 Definition CE_job_MUD {M: Type -> Type} (K: Monad M)
            (tr: CEnv (option job_id) -> M (CEnv (option job_id)))
            (rd: Core_envs) : M Core_envs :=
   match rd with
-  | C_envs x1 x2 x3 x4 x5 =>
-    Bind (tr x3) (fun y => Ret (C_envs x1 x2 y x4 x5)) end.  
+  | C_envs x1 x2 x3 x4 =>
+    Bind (tr x3) (fun y => Ret (C_envs x1 x2 y x4)) end.  
 
 Definition CE_service_MUD {M: Type -> Type} (K: Monad M)
            (tr: CEnv duration -> M (CEnv duration))
            (rd: Core_envs) : M Core_envs :=
   match rd with
-  | C_envs x1 x2 x3 x4 x5 =>
-    Bind (tr x4) (fun y => Ret (C_envs x1 x2 x3 y x5)) end.  
+  | C_envs x1 x2 x3 x4 =>
+    Bind (tr x4) (fun y => Ret (C_envs x1 x2 x3 y)) end.  
 
+(*
 Definition CE_speed_MUD {M: Type -> Type} (K: Monad M)
            (tr: CEnv nat -> M (CEnv nat))
            (rd: Core_envs) : M Core_envs :=
   match rd with
   | C_envs x1 x2 x3 x4 x5 =>
     Bind (tr x5) (fun y => Ret (C_envs x1 x2 x3 x4 y)) end.  
+*)
 
 Definition Core_info_map (rd: Core_envs) (i: core_id) : option Core_info :=
     match rd with
-    | C_envs x1 x2 x3 x4 x5 =>
-      match (findE x1 i, findE x2 i, findE x3 i, findE x4 i, findE x5 i) with
-                         | (Some y1, Some y2, Some y3, Some y4, Some y5) =>
-                            Some (C_info y1 y2 y3 y4 y5)
+    | C_envs x1 x2 x3 x4 =>
+      match (findE x1 i, findE x2 i, findE x3 i, findE x4 i) with
+                         | (Some y1, Some y2, Some y3, Some y4) =>
+                            Some (C_info y1 y2 y3 y4)
                          | _ => None end end.          
 
 (**************************************************************************)
@@ -453,46 +456,50 @@ Definition Core_info_map (rd: Core_envs) (i: core_id) : option Core_info :=
 Definition RE_res_UD (tr: REnv Resource -> REnv Resource)
            (rd: Res_envs) : Res_envs :=
   match rd with
-  | R_envs x1 x2 x3 => R_envs (tr x1) x2 x3 end.  
+  | R_envs x1 x2 => R_envs (tr x1) x2 end.  
 
 Definition RE_locked_UD
-      (tr: REnv (option (job_id * time)) -> REnv (option (job_id * time)))
+      (tr: REnv LockedInfos -> REnv LockedInfos)
       (rd: Res_envs) : Res_envs :=
   match rd with
-  | R_envs x1 x2 x3 => R_envs x1 (tr x2) x3 end.  
+  | R_envs x1 x2 => R_envs x1 (tr x2) end.  
 
+(*
 Definition RE_hist_UD
       (tr: REnv (list (NotMs * duration)) -> REnv (list (NotMs * duration)))
       (rd: Res_envs) : Res_envs :=
   match rd with
-  | R_envs x1 x2 x3 => R_envs x1 x2 (tr x3) end.  
+  | R_envs x1 x2 => R_envs x1 x2 (tr x3) end.  
+*)
 
 Definition RE_res_MUD {M: Type -> Type} (K: Monad M)
            (tr: REnv Resource -> M (REnv Resource))
            (rd: Res_envs) : M Res_envs :=
   match rd with
-  | R_envs x1 x2 x3 =>
-    Bind (tr x1) (fun y => Ret (R_envs y x2 x3)) end.  
+  | R_envs x1 x2 =>
+    Bind (tr x1) (fun y => Ret (R_envs y x2)) end.  
 
 Definition RE_locked_MUD {M: Type -> Type} (K: Monad M)
-   (tr: REnv (option (job_id * time)) -> M (REnv (option (job_id * time))))
+   (tr: REnv LockedInfos -> M (REnv LockedInfos))
    (rd: Res_envs) : M Res_envs :=
   match rd with
-  | R_envs x1 x2 x3 =>
-    Bind (tr x2) (fun y => Ret (R_envs x1 y x3)) end.  
+  | R_envs x1 x2 =>
+    Bind (tr x2) (fun y => Ret (R_envs x1 y)) end.  
 
+(*
 Definition RE_hist_MUD {M: Type -> Type} (K: Monad M)
   (tr: REnv (list (NotMs * duration)) -> M (REnv (list (NotMs * duration))))
   (rd: Res_envs) : M Res_envs :=
   match rd with
   | R_envs x1 x2 x3 =>
     Bind (tr x3) (fun y => Ret (R_envs x1 x2 y)) end.  
+*)
 
 Definition Res_info_map (rd: Res_envs) (i: res_id) : option Res_info :=
     match rd with
-    | R_envs x1 x2 x3 => match (findE x1 i, findE x2 i, findE x3 i) with
-                         | (Some y1, Some y2, Some y3) =>
-                            Some (R_info y1 y2 y3)
+    | R_envs x1 x2 => match (findE x1 i, findE x2 i) with
+                         | (Some y1, Some y2) =>
+                            Some (R_info y1 y2)
                          | _ => None end end.          
 
 
@@ -601,17 +608,18 @@ Definition TE_add_new :=
 
 (* Lock env transformations *)
 
-Definition LJE_reqs_UD (tr: JEnv (option ReqInfo) -> JEnv (option ReqInfo))
+Definition LJE_reqs_UD (tr: JEnv ReqInfos -> JEnv ReqInfos)
            (rd: Lock_envs) : Lock_envs :=
   match rd with
-  | LJ_envs x1 x2 x3 x4 => LJ_envs (tr x1) x2 x3 x4 end.  
+  | LJ_envs x1 x2 => LJ_envs (tr x1) x2 end.  
 
 Definition LJE_held_UD
-      (tr: JEnv (list (res_id * time)) -> JEnv (list (res_id * time)))
+      (tr: JEnv HeldInfos -> JEnv HeldInfos)
       (rd: Lock_envs) : Lock_envs :=
   match rd with
-  | LJ_envs x1 x2 x3 x4 => LJ_envs x1 (tr x2) x3 x4 end.  
+  | LJ_envs x1 x2 => LJ_envs x1 (tr x2) end.  
 
+(*
 Definition LJE_hist_UD
       (tr: JEnv (list ReqInfo) -> JEnv (list ReqInfo))
       (rd: Lock_envs) : Lock_envs :=
@@ -623,22 +631,23 @@ Definition LJE_concur_UD
   (rd: Lock_envs) : Lock_envs :=
   match rd with
   | LJ_envs x1 x2 x3 x4 => LJ_envs x1 x2 x3 (tr x4) end.  
-
+*)
 
 Definition LJE_reqs_MUD {M: Type -> Type} (K: Monad M)
-           (tr: JEnv (option ReqInfo) -> M (JEnv (option ReqInfo)))
+           (tr: JEnv ReqInfos -> M (JEnv ReqInfos))
            (rd: Lock_envs) : M Lock_envs :=
   match rd with
-  | LJ_envs x1 x2 x3 x4 =>
-    Bind (tr x1) (fun y => Ret (LJ_envs y x2 x3 x4)) end.  
+  | LJ_envs x1 x2 =>
+    Bind (tr x1) (fun y => Ret (LJ_envs y x2)) end.  
 
 Definition LJE_held_MUD {M: Type -> Type} (K: Monad M)
-  (tr: JEnv (list (res_id * time)) -> M (JEnv (list (res_id * time))))
+  (tr: JEnv HeldInfos -> M (JEnv HeldInfos))
   (rd: Lock_envs) : M Lock_envs :=
   match rd with
-  | LJ_envs x1 x2 x3 x4 =>
-    Bind (tr x2) (fun y => Ret (LJ_envs x1 y x3 x4)) end.  
+  | LJ_envs x1 x2 =>
+    Bind (tr x2) (fun y => Ret (LJ_envs x1 y)) end.  
 
+(*
 Definition LJE_hist_MUD {M: Type -> Type} (K: Monad M)
    (tr: JEnv (list ReqInfo) -> M (JEnv (list ReqInfo)))
    (rd: Lock_envs) : M Lock_envs :=
@@ -652,14 +661,14 @@ Definition LJE_concur_MUD {M: Type -> Type} (K: Monad M)
   match rd with
   | LJ_envs x1 x2 x3 x4 =>
     Bind (tr x4) (fun y => Ret (LJ_envs x1 x2 x3 y)) end.  
-
+*)
 
 Definition Lock_info_map (rd: Lock_envs) (i: job_id) : option Lock_info :=
     match rd with
-    | LJ_envs x1 x2 x3 x4 =>
-      match (findE x1 i, findE x2 i, findE x3 i, findE x4 i) with
-                         | (Some y1, Some y2, Some y3, Some y4) =>
-                            Some (LJ_info y1 y2 y3 y4)
+    | LJ_envs x1 x2 =>
+      match (findE x1 i, findE x2 i) with
+                         | (Some y1, Some y2) =>
+                            Some (LJ_info y1 y2)
                          | _ => None end end.          
 
 Definition LJE_gen_update 
@@ -667,13 +676,11 @@ Definition LJE_gen_update
            (j: job_id) (li: Lock_info)
            (rd: Lock_envs) : Lock_envs :=
   match li with
-  | LJ_info rs hs hl cn =>
+  | LJ_info rs hs =>
     match rd with
-    | LJ_envs x1 x2 x3 x4 => 
+    | LJ_envs x1 x2 => 
       LJ_envs (F _ _ _ j rs x1)
-              (F _ _ _ j hs x2)
-              (F _ _ _ j hl x3)
-              (F _ _ _ j cn x4)                                       
+              (F _ _ _ j hs x2)         
     end
   end.  
 
@@ -682,13 +689,11 @@ Definition LJE_gen_updateM M (X: Monad M)
            (j: job_id) (li: Lock_info)
            (rd: Lock_envs) : M Lock_envs :=
   match li with
-  | LJ_info rs hs hl cn =>
+  | LJ_info rs hs =>
     match rd with
-    | LJ_envs x1 x2 x3 x4 => 
-      Bind4 X LJ_envs (F _ _ _ j rs x1)
-                    (F _ _ _ j hs x2)
-                    (F _ _ _ j hl x3)
-                    (F _ _ _ j cn x4)                                       
+    | LJ_envs x1 x2 => 
+      Bind2 X LJ_envs (F _ _ _ j rs x1)
+                      (F _ _ _ j hs x2)
     end
   end.  
 
@@ -998,7 +1003,7 @@ Definition JE_time_UD (tr: Time_envs -> Time_envs)
   match rd with
   | J_envs x1 x2 x3 x4 x5 => J_envs x1 x2 x3 (tr x4) x5 end.  
 
-Definition JE_csec_UD (tr: JEnv (SEnv LPPS) -> JEnv (SEnv LPPS))
+Definition JE_csec_UD (tr: JEnv (LKEnv LPPS) -> JEnv (LKEnv LPPS))
   (rd: Job_envs) : Job_envs :=
   match rd with
   | J_envs x1 x2 x3 x4 x5 => J_envs x1 x2 x3 x4 (tr x5) end.  
@@ -1033,7 +1038,7 @@ Definition JE_time_MUD {M: Type -> Type} (K: Monad M)
     Bind (tr x4) (fun y => Ret (J_envs x1 x2 x3 y x5)) end.  
 
 Definition JE_csec_MUD {M: Type -> Type} (K: Monad M)
-           (tr: JEnv (SEnv LPPS) -> M (JEnv (SEnv LPPS)))
+           (tr: JEnv (LKEnv LPPS) -> M (JEnv (LKEnv LPPS)))
            (rd: Job_envs) : M Job_envs :=
   match rd with
   | J_envs x1 x2 x3 x4 x5 =>
@@ -1370,22 +1375,32 @@ Definition ST_tm_MUD {M: Type -> Type} (K: Monad M)
 (********************************************************************)
 (* Auxiliary functions *)
 
-Fixpoint current_sched_info_A (u: Sched_info) (vs: SEnv LPPS) :
+Fixpoint current_sched_info_A (u: Sched_info) (vs: LKEnv LPPS) :
   Sched_info :=
   match vs with
   | nil => u
   | w :: ws => match w with
-               | (_, PSNil) => current_sched_info_A u ws  
-               | (_, NP x _) => x  
-               | (_, PSBoost x _) => x
-               | (_, PSInherit x _) => x   
-               | (_, PSMigr x _) => x end end.
+               | (_, TMR _ _) => current_sched_info_A u ws
+               | (_, SCT _ _ _) => current_sched_info_A u ws              
+  end end.
 
-Fixpoint switched_prior (vs: SEnv LPPS) : bool :=
+Fixpoint base_sched_info_A (t: time) (u: Sched_info) (vs: LKEnv LPPS) :
+  Sched_info :=
+  match vs with
+  | nil => u
+  | w :: ws => let y := base_sched_info_A t u ws  
+    in match w with
+               | (_, TMR _ _) => y 
+               | (_, SCT _ x t0) => if T_eqb t t0 then y else x end end.
+
+
+(*
+Fixpoint has_prior_switched (t: time) (vs: SEnv LPPS) : bool :=
   match vs with
   | nil => false
-  | (_, PSNil) :: ws => switched_prior ws             
-  | _ => true end.
+  | (_, TMR _ _) :: ws => has_prior_switched t ws             
+  | (_, SCT _ _ t0) :: ws =>
+    if T_eqb t t0 then has_prior_switched t ws else true end.
 
 Fixpoint LPPS_on (vs: SEnv LPPS) : bool :=
   match vs with
@@ -1397,17 +1412,6 @@ Fixpoint LPPS_on (vs: SEnv LPPS) : bool :=
                | (_, PSInherit _ b) => b
                | (_, PSMigr _ b) => b end end.                     
 
-Fixpoint base_sched_info_A (u: Sched_info) (vs: SEnv LPPS) :
-  Sched_info :=
-  match vs with
-  | nil => u
-  | w :: ws => let y := current_sched_info_A u ws  
-    in match w with
-               | (_, PSNil) => y 
-               | (_, NP x b) => if b then x else y  
-               | (_, PSBoost x b) => if b then x else y
-               | (_, PSInherit x b) => if b then x else y   
-               | (_, PSMigr x b) => if b then x else y end end.
 
 (*
 Definition base_sched_info_A (u: Sched_info) (vs: SEnv LPPS) :
@@ -1424,22 +1428,7 @@ Definition switch_on_last (vs: SEnv LPPS) : SEnv LPPS :=
                | (a, PSInherit x b) => (a, PSInherit x true) :: ws
                | (a, PSMigr x b) => (a, PSMigr x true) :: ws end end.  
                                                      
-
-(* Functions about critical sections *)
-
-(* returns the locks required by a critical section (implicitly
-   related to a job) *)
-Definition csec_to_locks (css: list (sec_id * CSec)) (cc: sec_id) :
-  list res_id :=
-  match (findE css cc) with
-  | Some x => cs_locks x
-  | None => nil
-  end.            
-
-(* resources required by a list of critical sections in a job *)
-Definition map_csec_to_locks (css: list (sec_id * CSec))
-           (ls: list sec_id) : list res_id := 
-  concat (map (csec_to_locks css) ls).
+*)
 
 (************* Derived from Job_info ********************************)
 
@@ -1465,25 +1454,25 @@ Definition job_current_priority (x: Job_info) : option nat :=
 Definition job_current_budget (x: Job_info) : option duration :=
   SJ_budget (current_sched_info x).
 
-Definition base_sched_info (x: Job_info) : Sched_info :=
-  base_sched_info_A (J_sched x) (J_csec x).
+Definition base_sched_info (t: time) (x: Job_info) : Sched_info :=
+  base_sched_info_A t (J_sched x) (J_csec x).
 
 (*
 Definition base_assigned_core (x: Job_info) : option core_id :=
   SJ_core (base_sched_info x).  
 *)
 
-Definition base_affinity (x: Job_info) : aff_id :=
-  SJ_affinity (base_sched_info x).
+Definition base_affinity (t: time) (x: Job_info) : aff_id :=
+  SJ_affinity (base_sched_info t x).
 
-Definition base_cluster (x: Job_info) : clus_id :=
-  SJ_cluster (base_sched_info x).
+Definition base_cluster (t: time) (x: Job_info) : clus_id :=
+  SJ_cluster (base_sched_info t x).
   
-Definition job_base_priority (x: Job_info) : option nat :=
-  SJ_priority (base_sched_info x).
+Definition job_base_priority (t: time) (x: Job_info) : option nat :=
+  SJ_priority (base_sched_info t x).
 
-Definition job_base_budget (x: Job_info) : option duration :=
-  SJ_budget (base_sched_info x).
+Definition job_base_budget (t: time) (x: Job_info) : option duration :=
+  SJ_budget (base_sched_info t x).
 
   (* time manager *)
 Definition last_ready (x: Job_info) : option instant :=
@@ -1523,12 +1512,33 @@ Definition crt_secs (ti: Task_info) : list (sec_id * CSec) :=
   concur_jobs := li_concur_jobs lock_info ;
 *)  
 
+
+(* Functions about critical sections *)
+
+(* returns the locks required by a critical section (implicitly
+   related to a job) *)
+Definition csec_to_locks (css: list (sec_id * CSec)) (cc: sec_id) :
+  list res_id :=
+  match (findE css cc) with
+  | Some x => cs_locks x
+  | None => nil
+  end.            
+
+(* resources required by a list of critical sections in a job *)
+Definition map_csec_to_locks (css: list (sec_id * CSec))
+           (ls: list sec_id) : list res_id := 
+  concat (map (csec_to_locks css) ls).
+
+(* TO REINTEGRATE:
+
 Definition resource_reqs (x: Lock_info) (tsk: Task) : list res_id :=
   map_csec_to_locks (task_crt_secs tsk)
                     (match (LJ_reqs x) with
                                 | None => nil
                                 | Some rs =>             
                                    map_ReqMs2csecs (fst rs) end).
+
+
 
 Definition resource_reqs_ji (jenv1: JEnv TJob) (jenv3: JEnv Lock_info)
            (tenv: TEnv Task)
@@ -1541,6 +1551,8 @@ Definition resource_reqs_ji (jenv1: JEnv TJob) (jenv3: JEnv Lock_info)
        | _ => nil end                            
   | _ => nil end.                                      
 
+ *)
+
 Definition entry_locks (tsk: Task) :
   sec_id -> list res_id := csec_to_locks (task_crt_secs tsk).
 
@@ -1550,6 +1562,8 @@ Definition entry_locks (tsk: Task) :
      | Some xs => let ys := fst xs
                   in map_ReqMs2ress crt_secs ys end ;
 *)
+
+(* TO REINTEGRATE ?
 
 Definition lock_request_time (x: Lock_info) : option time :=
   let mxs := LJ_reqs x  
@@ -1570,6 +1584,8 @@ Definition missing_locks (x: Lock_info) (tsk: Task) :
 Definition first_request_time (x: Lock_info) (tsk: Task) : option time :=
     let ts := map snd (missing_locks x tsk)
     in min_list ts.
+
+*)
   
 (* inherited job records *)
 (*
@@ -1589,8 +1605,7 @@ Definition ji_task_id (x: Job_info) : task_id :=
 
   (* computed *)
 Definition blocked (x: Lock_info) : bool := match (LJ_reqs x) with
-                    | None => false
-                    | Some (nil, _) => false            
+                    | nil => false            
                     | _ => true end.
 
 Definition exact_arrival (j: TJob) : time := arrival_time (fst j).
@@ -1627,11 +1642,14 @@ Definition completed (x: Job_info) : bool :=
 Definition just_arrived (x: Job_info) : bool :=
   Nat.eqb (rec_service x) 0.
 
+(* TO REINTEGRATE :
+
 Definition is_NP (x: LPPS) : bool :=
   match x with
   | NP _ _ => true
   | _ => false end. 
 
+*)
 
 (**********************************************************************)
 
@@ -1641,17 +1659,24 @@ Record ModelData : Type := MD {
   (* 1: arriving jobs *)
   job_arrivals : arvs_type ;
 
-  (* 2: arriving lock events *)
-  res_int_arrivals : larvs_type ;
+  (* 2: complete jobs *) 
+  complete_jobs : compl_type ;
+  
+  (* 3: arriving lock requests *)
+  req_int : entries_type ;
 
-  (* 3: activation events *)
-  act_arrivals : acts_type ;
+  (* 4: arriving release notifications *)
+  not_int : exits_type ;
+  
+  (* 5: timer evens *)
+  timer_int : tevents_type ;
   }.
 
 (************************************************************************)
 (************************************************************************)
 (************************************************************************)
 
+(*
 Require Import Equality.
 
 Parameter A : Type.
@@ -1678,6 +1703,7 @@ Lemma hhh0: forall a, match f a as o return (f a = o -> bool) with
   eapply e.
 Qed.
 
+*)
 (* Fail rewrite e in m. *)
 
 (*

@@ -42,7 +42,8 @@ Notation "'do' X <- A ; B" := (Bind A (fun X => B))
           (at level 200, X ident, A at level 100, B at level 200).
 
 Definition Bind2 {A1 A2 B: Type} {M: Type -> Type} (K: Monad M)
-           (x1: M A1) (x2: M A2) (f: A1 -> A2 -> B) : M B :=
+           (f: A1 -> A2 -> B)
+           (x1: M A1) (x2: M A2) : M B :=
   Bind x1 (fun y1 => Bind x2 (fun y2 => Ret (f y1 y2))).
 
 Definition Bind3 {A1 A2 A3 B: Type} {M: Type -> Type} (K: Monad M)
