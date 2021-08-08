@@ -239,238 +239,301 @@ Definition AEnv : Type -> Type := Env aff_id.
 Definition SEnv : Type -> Type := Env sec_id.
 Definition REnv : Type -> Type := Env res_id.
 Definition LKEnv : Type -> Type := Env (option (sec_id * res_id)).
+Definition JREnv : Type -> Type := Env (job_id * res_id).
 
 (* the type of the lock request info of a job: that is, the request,
    the request time, and received service at request time (unvaried at
    granting time) *) 
 (* Definition ReqInfo : Type := (list ReqMs * (time * duration)). *)
 
-Definition ReqInfos : Type := REnv ((time * duration) * sec_id).
+Definition ReqInfo : Type := ((job_id * res_id) *
+                               (sec_id * (duration * time))).
+
+(* Definition HeldInfos : Type := REnv (sec_id * time). *)
+
+Definition LockInfo : Type := ((job_id * res_id) * (sec_id * time)).
+
+(*
+Definition input_Reqs' : duration -> entries_type -> JEnv ReqInfos.
+Admitted.
+*)
+
+Definition flatten_ReqMs {A: Type} (a: A) (j: job_id) (rm: ReqMs) :
+  JREnv (sec_id * A) :=
+  match rm with
+  | LReq rs z => fold_right (fun x ys => ((j, x), (z, a)) :: ys) nil rs end.  
+
+Definition flatten_entry {A: Type} (a: A) (e: SEntry) :
+  JREnv (sec_id * A) :=
+  match e with
+  | ENT j rqs => flatten_ReqMs a j rqs end.
+
+(* the duration is the service received by the job at the moment the
+scheduler reads the request; the time tag is the time at which the
+request has been delivered (system time, not scheduler time) *)
+Definition input_Reqs (serv: duration) (e: (time * list SEntry)) :
+  list ReqInfo := concat (map (flatten_entry (serv, (fst e))) (snd e)).
+
+(*
+(* to be merged with previous env *)
+Definition input_Reqs (serv: duration) (es: entries_type) :
+  JEnv ReqInfos := concat (map (input_Req serv) es).
+*)
+
+(* Definition input_Req (serv: duration) (e: (time * list SEntry))
+(jenv: JEnv ReqInfos) : JEnv ReqInfos := let t := fst e in let ls :=
+snd e in let jenv1 := map (flatten_entry (serv, t)) ls in jenv1 ++
+jenv.
+  
+Definition input_Reqs (serv: duration) (es: entries_type) : JEnv
+  ReqInfos := fold_right (input_Req serv) nil es.  *) (* Definition
+  input_Nots' : exits_type -> JEnv HeldInfos.  Admitted.  *)
+
+Definition flatten_NotMs (rm: NotMs) : REnv (sec_id * time) :=
+  match rm with | RNot rs => rs end.
+
+(* the time tag is the scheduler time at which the resource became
+locked (needed to identify the lock) *)
+Definition flatten_exit (e: SExit) : JREnv (sec_id * time)
+  := match e with | EXT j rns => let ls := flatten_NotMs rns
+                                 in map (fun x => ((j, fst x), snd x)) ls end.
+(*
+Definition input_Not {A: Type} (e: A * list SExit) : JEnv HeldInfos :=
+  map flatten_exit (snd e).
+*)  
+ 
+Definition input_Nots (es: exits_type) : list LockInfo :=
+  concat (map flatten_exit (concat (map snd es))).
+  
+(*
+Definition Held_convert (ns: job_id * HeldInfos) :
+  REnv LockedInfos :=
+  let j := fst ns
+  in let ls := snd ns              
+  in map (fun x => (fst x, (j, snd x))) ls.
+*)
+
+
+(* SUPERSEDED: 
+
+Definition ReqInfos : Type := REnv ((duration * time) * sec_id).
 
 Definition HeldInfos : Type := REnv (sec_id * time).
 
 Definition LockedInfos : Type := JEnv (sec_id * time).
 
-Definition input_Reqs : duration -> entries_type -> list ReqInfos.
-Admitted.
-
-Definition input_Nots : exits_type -> list HeldInfos.
-Admitted.
-
-Definition Nots_convert : HeldInfos -> list LockedInfos.
-Admitted.
-
-
 (*
-(*** Derive preemptive sections ***************************************)
+Definition input_Reqs' : duration -> entries_type -> JEnv ReqInfos.
+Admitted.
+*)
+
+Definition flatten_ReqMs {A: Type} (a: A) (rm: ReqMs) :
+  REnv (A * sec_id) :=
+  match rm with
+  | LReq rs z => fold_right (fun x ys => (x, (a, z)) :: ys) nil rs end.  
+
+Definition flatten_entry {A: Type} (a: A) (e: SEntry) :
+  (job_id * (REnv (A * sec_id))) :=
+  match e with
+  | ENT j rqs => (j, flatten_ReqMs a rqs) end.
+
+(* the duration is the service received by the job at the moment the
+scheduler reads the request; the time tag is the time at which the
+request has been delivered (system time, not scheduler time) *)
+Definition input_Req (serv: duration) (e: (time * list SEntry)) :
+  JEnv ReqInfos := map (flatten_entry (serv, (fst e))) (snd e).
+  
+Definition input_Reqs (serv: duration) (es: entries_type) :
+  JEnv ReqInfos := concat (map (input_Req serv) es).
+
+(* Definition input_Req (serv: duration) (e: (time * list SEntry))
+(jenv: JEnv ReqInfos) : JEnv ReqInfos := let t := fst e in let ls :=
+snd e in let jenv1 := map (flatten_entry (serv, t)) ls in jenv1 ++
+jenv.
+  
+Definition input_Reqs (serv: duration) (es: entries_type) : JEnv
+  ReqInfos := fold_right (input_Req serv) nil es.  *) (* Definition
+  input_Nots' : exits_type -> JEnv HeldInfos.  Admitted.  *)
+
+Definition flatten_NotMs (rm: NotMs) : REnv (sec_id * time) :=
+  match rm with | RNot rs => rs end.
+
+(* the time tag is the scheduler time at which the resource became
+locked (needed to identify the lock) *)
+Definition flatten_exit (e: SExit) : (job_id * (REnv (sec_id * time)))
+  := match e with | EXT j rns => (j, flatten_NotMs rns) end.
+
+Definition input_Not {A: Type} (e: A * list SExit) : JEnv HeldInfos :=
+  map flatten_exit (snd e).
+   
+Definition input_Nots (es: exits_type) : JEnv HeldInfos :=
+  concat (map input_Not es).
+  
+
+Definition Held_convert (ns: job_id * HeldInfos) :
+  REnv LockedInfos :=
+  let j := fst ns
+  in let ls := snd ns              
+  in map (fun x => (fst x, (j, snd x))) ls.
+
+*)
+
+
+
+
+(* (*** Derive preemptive sections
+***************************************)
 
 (* Derive preemptive sections from activation requests stored in
-   themodel frame *)
-Definition mk_preempt_sections (ls: acts_type) (j: job_id) :
-  list (time * time) :=
-  fold_right (fun x xs => match x with
-                          | IAR y d1 d2 true =>
-                                if T_eqb y j then (d1,d2) :: xs else xs
-                          | _ => xs    
-                          end) nil (concat (map snd ls)).
+   themodel frame *) Definition mk_preempt_sections (ls: acts_type)
+   (j: job_id) : list (time * time) := fold_right (fun x xs => match x
+   with | IAR y d1 d2 true => if T_eqb y j then (d1,d2) :: xs else xs
+   | _ => xs end) nil (concat (map snd ls)).
 
-Definition mk_npreempt_sections (ls: acts_type) (j: job_id) :
-  list (time * time) :=
-  fold_right (fun x xs => match x with
-                          | IAR y d1 d2 false =>
-                                if T_eqb y j then (d1,d2) :: xs else xs
-                          | _ => xs    
-                          end) nil (concat (map snd ls)).
+Definition mk_npreempt_sections (ls: acts_type) (j: job_id) : list
+  (time * time) := fold_right (fun x xs => match x with | IAR y d1 d2
+  false => if T_eqb y j then (d1,d2) :: xs else xs | _ => xs end) nil
+  (concat (map snd ls)).
 
-Definition mk_toggle_points (ls: acts_type) (j: job_id) :
-  list (time * bool) :=
-  fold_right (fun x xs => match x with
-                          | IAR1 y d1 b =>
-                                if T_eqb y j then (d1,b) :: xs else xs
-                          | _ => xs    
-                          end) nil (concat (map snd ls)).
+Definition mk_toggle_points (ls: acts_type) (j: job_id) : list (time *
+  bool) := fold_right (fun x xs => match x with | IAR1 y d1 b => if
+  T_eqb y j then (d1,b) :: xs else xs | _ => xs end) nil (concat (map
+  snd ls)).
 
-*)
-(*
-  let ls1 := filter (fun x => match x with | IAR y _ _ true =>
-                                             if eqb y j then true else false
-                                           | _ => false    
-                              end)
-                    (concat (map snd ls))
-  in map (fun x => match x with IAR _ d1 d2 true => (d1, d2) end) ls1.
-*)
-(*
-(*** Partition lock envents *******************************************)
+*) (* let ls1 := filter (fun x => match x with | IAR y _ _ true => if
+eqb y j then true else false | _ => false end) (concat (map snd ls))
+in map (fun x => match x with IAR _ d1 d2 true => (d1, d2) end) ls1.
+*) (* (*** Partition lock envents
+*******************************************)
 
 (* partitioning the lock events stored in the model frame *)
 
 (* lock requests: job and critical section it wants to access *)
-Definition lr_type : Type := job_id * ReqMs.
-Definition lrs_type : Type := list lr_type.
+Definition lr_type : Type := job_id * ReqMs.  Definition lrs_type :
+Type := list lr_type.
 
-(* release notifications, with releasing job *)
-Definition rn_type : Type := job_id * NotMs.
-Definition rns_type : Type := list rn_type.
+(* release notifications, with releasing job *) Definition rn_type :
+Type := job_id * NotMs.  Definition rns_type : Type := list rn_type.
 (* Definition acs_type : Type := list ActMs. *)
 
 (* discriminate over a lock event: either a lock request or a release
-   notification *)
-Definition discr_levent (l: SEvent) (ls: lrs_type * rns_type) :
-  lrs_type * rns_type :=
-  match ls with
-  | (ls1, ls2) =>   
-    match l with
-    | SEntry j rq => ((j, rq) :: ls1, ls2)
-    | SExit j rn => (ls1, (j, rn) :: ls2)
-    end end.                
+   notification *) Definition discr_levent (l: SEvent) (ls: lrs_type *
+   rns_type) : lrs_type * rns_type := match ls with | (ls1, ls2) =>
+   match l with | SEntry j rq => ((j, rq) :: ls1, ls2) | SExit j rn =>
+   (ls1, (j, rn) :: ls2) end end.
 
-(* partition a list of lock events *)
-Definition part_levents (ls : list SEvent) :
-  lrs_type * rns_type :=
-  fold_right discr_levent (nil, nil) ls.
+(* partition a list of lock events *) Definition part_levents (ls :
+list SEvent) : lrs_type * rns_type := fold_right discr_levent (nil,
+nil) ls.
 
-Definition LR_levents (ls : list SEvent) :
-  lrs_type := fst (part_levents ls).
+Definition LR_levents (ls : list SEvent) : lrs_type := fst
+  (part_levents ls).
 
-Definition RN_levents (ls : list SEvent) :
-  rns_type := snd (part_levents ls).
-*)
+Definition RN_levents (ls : list SEvent) : rns_type := snd
+  (part_levents ls).  *)
 
 
 
 
 
-(*
-(** LOCK REQUESTS *)
+(* (** LOCK REQUESTS *)
 
-(* gives the incoming lock requests at a given time *)
-Definition LRs (ls: larvs_type) : list (time * lrs_type) :=
-  map (fun x => (fst x, LR_levents (snd x))) ls.
+(* gives the incoming lock requests at a given time *) Definition LRs
+(ls: larvs_type) : list (time * lrs_type) := map (fun x => (fst x,
+LR_levents (snd x))) ls.
 
 (* full information about LRs per job (to be composed with LRs) *)
-Definition lrs_by_job (j: job_id) (tls: list (time * lrs_type)) :
-  list (time * lrs_type) := 
-  let f := (fun lrs => filter (fun x => T_eqb (fst x) j) lrs) in
-  map (fun y => (fst y, f (snd y))) tls.
+Definition lrs_by_job (j: job_id) (tls: list (time * lrs_type)) : list
+(time * lrs_type) := let f := (fun lrs => filter (fun x => T_eqb (fst
+x) j) lrs) in map (fun y => (fst y, f (snd y))) tls.
 
 (* simplified lrs info; we can safely assume that for each incoming
    batch of events, all the lock requests from a job come at the same
    time (the job suspends as soon as it has issued a request) *)
-Definition simpl_lrs_by_job (tls: list (time * lrs_type)) (j: job_id) :
-  (job_id * option (time * list ReqMs)) :=
-  let tls' := lrs_by_job j tls in 
-  match tls' with
-  | nil => (j, None)
-  | w :: ws =>
-    let t := fst w in
-    let ls := concat (map (fun x => map snd (snd x)) tls') in
-    (j, Some (t, ls)) end.
+   Definition simpl_lrs_by_job (tls: list (time * lrs_type)) (j:
+   job_id) : (job_id * option (time * list ReqMs)) := let tls' :=
+   lrs_by_job j tls in match tls' with | nil => (j, None) | w :: ws =>
+   let t := fst w in let ls := concat (map (fun x => map snd (snd x))
+   tls') in (j, Some (t, ls)) end.
 
 (** RELEASE NOTIFICATIONS *)
 
 (* gives the incoming release notifications at a given time *)
-Definition RNs (ls: larvs_type) : list (time * rns_type) :=
-  map (fun x => (fst x, RN_levents (snd x))) ls.
+Definition RNs (ls: larvs_type) : list (time * rns_type) := map (fun x
+=> (fst x, RN_levents (snd x))) ls.
 
-(* full information about RNs per resource (to be composed with RNs) *)
-Definition rns_by_res (r: res_id) (tus: list (time * rns_type)) :
-  list (time * rns_type) := 
-  let f := (fun rns => filter (fun x => T_eqb (fst x) r) rns) in
-  map (fun y => (fst y, f (snd y))) tus.
+(* full information about RNs per resource (to be composed with RNs)
+*) Definition rns_by_res (r: res_id) (tus: list (time * rns_type)) :
+list (time * rns_type) := let f := (fun rns => filter (fun x => T_eqb
+(fst x) r) rns) in map (fun y => (fst y, f (snd y))) tus.
 
 (* simplified rns info (recursive computation); we can assume there is
    at most a release notification for each resource (the resource
    cannot be reassigned until the scheduler can process the
-   notification) *)
-Fixpoint simpl_rns_by_res_R (tus: list (time * rns_type)) (r: res_id) :
-  (res_id * option (time * NotMs)) :=
-  match tus with
-  | nil => (r, None)
-  | w :: ws => match (snd w) with
-               | nil => simpl_rns_by_res_R ws r
-               | z :: zs => (r, Some (fst w, snd z)) end end.           
+   notification) *) Fixpoint simpl_rns_by_res_R (tus: list (time *
+   rns_type)) (r: res_id) : (res_id * option (time * NotMs)) := match
+   tus with | nil => (r, None) | w :: ws => match (snd w) with | nil
+   => simpl_rns_by_res_R ws r | z :: zs => (r, Some (fst w, snd z))
+   end end.
 
-(* simplified rns info (top-level) *)
-Definition simpl_rns_by_res (tus: list (time * rns_type)) (r: res_id) :
-  (res_id * option (time * NotMs)) :=
-  simpl_rns_by_res_R (rns_by_res r tus) r.   
+(* simplified rns info (top-level) *) Definition simpl_rns_by_res
+(tus: list (time * rns_type)) (r: res_id) : (res_id * option (time *
+NotMs)) := simpl_rns_by_res_R (rns_by_res r tus) r.
 
 (* gives the optional release notification for a resource, originating
-   from the incoming lock events through RNs *)
-Definition map_rns_by_res (larvs: larvs_type) (res: res_id) :
-  (res_id * option (time * NotMs)) :=
-  let ms := RNs larvs in
-  let w := snd (simpl_rns_by_res ms res) in
-  match w with
-  | Some (a, b) => (res, Some (a, b))
-  | _ => (res, None) end.                           
+   from the incoming lock events through RNs *) Definition
+   map_rns_by_res (larvs: larvs_type) (res: res_id) : (res_id * option
+   (time * NotMs)) := let ms := RNs larvs in let w := snd
+   (simpl_rns_by_res ms res) in match w with | Some (a, b) => (res,
+   Some (a, b)) | _ => (res, None) end.
 
 
 (** Interface functions *)
 
 (* gives the incoming access requests for a job, originating from the
-   list of incoming lock events through LRs *)
-Definition new_lock_reqs (larvs: larvs_type) (j: job_id) :
-  option (time * list ReqMs) :=
-  snd (simpl_lrs_by_job (LRs larvs) j).
+   list of incoming lock events through LRs *) Definition
+   new_lock_reqs (larvs: larvs_type) (j: job_id) : option (time * list
+   ReqMs) := snd (simpl_lrs_by_job (LRs larvs) j).
 
 (* all the release notifications, given a list of resources *)
 Definition all_new_rel_notifs (larvs: larvs_type) (rs: list res_id) :
-  list (res_id * option (time * NotMs)) :=
-  map (map_rns_by_res larvs) rs.
+list (res_id * option (time * NotMs)) := map (map_rns_by_res larvs)
+rs.
 
 
 (*************************************************************************)
 
-Definition ReqMs2csec (r: ReqMs) : sec_id :=
-  match r with
-(*  | AReq z => z *)
-  | LReq _ z => z end.
+Definition ReqMs2csec (r: ReqMs) : sec_id := match r with (* | AReq z
+  => z *) | LReq _ z => z end.
 
-Definition map_ReqMs2csecs (rs: list ReqMs) : list sec_id :=
-  map ReqMs2csec rs.
+Definition map_ReqMs2csecs (rs: list ReqMs) : list sec_id := map
+  ReqMs2csec rs.
                                                               
-Definition ReqMs2ress (css: list (sec_id * CSec)) (r: ReqMs) :
-  list res_id :=
-  match r with
-(*  | AReq z => match (findE css z) with
-              | Some x => cs_locks x
-              | None => nil
-              end            *)
-  | LReq ls _ => ls end.
+Definition ReqMs2ress (css: list (sec_id * CSec)) (r: ReqMs) : list
+  res_id := match r with (* | AReq z => match (findE css z) with |
+  Some x => cs_locks x | None => nil end *) | LReq ls _ => ls end.
 
-Definition map_ReqMs2ress (css: list (sec_id * CSec)) (rs: list ReqMs) :
-  list res_id :=
-  concat (map (ReqMs2ress css) rs).
+Definition map_ReqMs2ress (css: list (sec_id * CSec)) (rs: list ReqMs)
+  : list res_id := concat (map (ReqMs2ress css) rs).
 
-Definition TimedReqMs2ress (css: list (sec_id * CSec))
-           (t: time) (r: ReqMs) :
-  list (res_id * time) :=
-  match r with
-(*  | AReq z => match (findE css z) with
-              | Some x => map (fun x => (x, t)) (cs_locks x)
-              | None => nil
-              end            *)
-  | LReq ls _ => map (fun x => (x,t)) ls end.
+Definition TimedReqMs2ress (css: list (sec_id * CSec)) (t: time) (r:
+           ReqMs) : list (res_id * time) := match r with (* | AReq z
+           => match (findE css z) with | Some x => map (fun x => (x,
+           t)) (cs_locks x) | None => nil end *) | LReq ls _ => map
+           (fun x => (x,t)) ls end.
 
-Definition map_TimedReqMs2ress (css: list (sec_id * CSec))
-           (w: option (list ReqMs * (time * duration))) :
-  list (res_id * time) :=
-  match w with
-  | Some z =>
-    let tm := fst (snd z)
-    in let rs := fst z              
-       in concat (map (TimedReqMs2ress css tm) rs)
-  | _ => nil end.
+Definition map_TimedReqMs2ress (css: list (sec_id * CSec)) (w: option
+           (list ReqMs * (time * duration))) : list (res_id * time) :=
+           match w with | Some z => let tm := fst (snd z) in let rs :=
+           fst z in concat (map (TimedReqMs2ress css tm) rs) | _ =>
+           nil end.
 
-Definition NotifExtract (x: option (time * NotMs)) :
-  option (job_id * time) :=
-  match x with
-  | Some (t, RNot j _ _) => Some (j, t)
-  | _ => None end.                               
+Definition NotifExtract (x: option (time * NotMs)) : option (job_id *
+  time) := match x with | Some (t, RNot j _ _) => Some (j, t) | _ =>
+  None end.
 
-Definition map_NotifExtract (ws: list (res_id * option (time * NotMs))) :
-  list (res_id * option (job_id * time)) :=
-  mapE NotifExtract ws.
+Definition map_NotifExtract (ws: list (res_id * option (time *
+  NotMs))) : list (res_id * option (job_id * time)) := mapE
+  NotifExtract ws.
 
 *)

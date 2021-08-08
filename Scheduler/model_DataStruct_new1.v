@@ -38,7 +38,18 @@ Definition input_Nots : exits_type -> list HeldInfo.
   
 Definition Nots_convert : list HeldInfo -> list LockedInfo.
 *)
-  
+
+Record ImmS : Type := IMM {
+  (* 1 *)                                
+  LE_cluster : LEnv Cluster ;
+  (* 2 *)                            
+  CE_core : CEnv Core ;            
+  (* 3 *)                             
+  TE_task : TEnv Task ;
+  (* 4 *)                          
+  RE_res : REnv Resource ;
+}.
+                              
 (* cluster extended with mutable data: the active tasks and the
    remaining task budget (used in task budget-based policies such as
    TDMA). The budget is meant to be the same for all the active
@@ -46,7 +57,7 @@ Definition Nots_convert : list HeldInfo -> list LockedInfo.
    time. *)
 Record Clus_envs : Type := L_envs {
   (* 1 *)                                
-  LE_cluster : LEnv Cluster ;
+(*  LE_cluster : LEnv Cluster ; *)
   (* 2 *)
   LE_active : LEnv (list task_id) ;
   (* 3 *)
@@ -55,7 +66,7 @@ Record Clus_envs : Type := L_envs {
 
 Record Clus_info : Type := L_info {
   (* 1 *)                                
-  L_cluster : Cluster ;
+  L_cluster : Cluster ; 
   (* 2 *)
   L_active : list task_id ;
   (* 3 *)
@@ -65,7 +76,7 @@ Record Clus_info : Type := L_info {
 (* mutable core data: cluster; speed; exec data; locally received 
    service *)
 Record Core_envs : Type := C_envs {
-   CE_core : CEnv Core ;            (* 1 *)
+(*   CE_core : CEnv Core ;            (* 1 *) *)
    CE_task : CEnv (option task_id) ;       (* 2 *)
    CE_job : CEnv (option job_id) ;        (* 3 *)
    CE_service : CEnv duration ;          (* 4 *)                    
@@ -81,32 +92,10 @@ Record Core_info : Type := C_info {
  }.
 
 
-(* resource extended with mutable data. ri_locked: says whether the
-   resource is locked and in case, by which job and from which time
-   (lock request granting time). history (for trace consistency
-   checking): list of relase notifications annotated with received
-   service of the releasing job at release time. *)
-Record Res_envs : Type := R_envs {
-   RE_res : REnv Resource ;
-                              
-   RE_locked : REnv LockedInfos ;
-
-(*   RE_hist : REnv (list (NotMs * duration)) ; *)
- }.                             
-
-Record Res_info : Type := R_info {
-   R_res : Resource ;
-                              
-   R_locked : LockedInfos ;
-
-(*   R_hist : list (NotMs * duration) ; *)
- }.                             
-
-
 (* task extended with mutable data *)
 Record Task_envs : Type := T_envs {
   (* 1: the task *)                             
-  TE_task : TEnv Task ;
+(*  TE_task : TEnv Task ; *)
                                
   (* 2: affinities associated with the task (clusters can be derived,
       and so the cores on which the task can run) *)
@@ -141,6 +130,7 @@ Record Task_info : Type := T_info {
 
 (* JOB-RELATED DATA *)
 
+(*
 (* lock manager info. *)
 Record Lock_envs : Type := LJ_envs {
   (* 1: notice, all access requests must come at the same time *)    
@@ -172,6 +162,7 @@ Record Lock_info : Type := LJ_info {
      protocols *)
 (*  LJ_concur : list job_id ; *)
   }.                               
+*)
 
 
 (* scheduling manager info *)
@@ -261,19 +252,19 @@ Variant LPPS := TMR (tm: TimerP) (d: duration)
 (* Job extended with scheduling info *)
 Record Job_envs : Type := J_envs {
   (* 1: immutable job data *)
-  JE_job : JEnv TJob ;
+  JE_job : JEnv TJob ; 
 
   (* MUTABLE *)
-  (* 2: SCHEDULING MANAGER *)
+  (* 1: SCHEDULING MANAGER *)
   JE_sched : Sched_envs ;                            
 
   (* 3: LOCK MANAGED *)
-  JE_lock : JEnv Lock_info ;
+(*  JE_lock : JEnv Lock_info ; *)
  
-  (* 4: TIME MANAGER *)
+  (* 2: TIME MANAGER *)
   JE_time : Time_envs ; 
   
-  (* 5: SCHEDULING AND LOCK MANAGER *)
+  (* 3: SCHEDULING AND LOCK MANAGER *)
   JE_csec : JEnv (LKEnv LPPS)
 }.                     
 
@@ -287,14 +278,38 @@ Record Job_info : Type := J_info {
   J_sched : Sched_info ;                            
 
   (* 4: LOCK MANAGED *)
-  J_lock : Lock_info ;
+(*  J_lock : Lock_info ; *)
  
-  (* 5: TIME MANAGER *)
+  (* 3: TIME MANAGER *)
   J_time : Time_info ; 
   
-  (* 7: SCHEDULING AND LOCK MANAGER *)
+  (* 4: SCHEDULING AND LOCK MANAGER *)
   J_csec : LKEnv LPPS
 }.                     
+
+
+(* resource extended with mutable data. ri_locked: says whether the
+   resource is locked and in case, by which job and from which time
+   (lock request granting time). history (for trace consistency
+   checking): list of relase notifications annotated with received
+   service of the releasing job at release time. *)
+Record Res_envs : Type := R_envs {
+   RE_reqs : JREnv ReqInfo ;
+                              
+   RE_locks : JREnv LockInfo ;
+
+(*   RE_hist : REnv (list (NotMs * duration)) ; *)
+ }.                             
+
+(*
+Record Res_info : Type := R_info {
+   R_res : Resource ;
+                              
+   R_locked : LockedInfos ;
+
+(*   R_hist : list (NotMs * duration) ; *)
+ }.                             
+*)
 
 
 Record TimeMod : Type := TM {
@@ -312,7 +327,7 @@ Record TimeMod : Type := TM {
 }.                             
 
 
-Record State := SST {
+Record State {IM: ImmS} := SST {
   ST_tenv   : Task_envs ;  
   ST_jenv   : Job_envs ; 
   ST_cenv   : Core_envs ; 
@@ -325,76 +340,82 @@ Record State := SST {
 
 (* Cluster env transformations *)
 
-Definition LE_cluster_UD (tr: LEnv Cluster -> LEnv Cluster)
+Definition LE_active_UD (tr: LEnv (list task_id) -> LEnv (list task_id))
            (rd: Clus_envs) : Clus_envs :=
   match rd with
-  | L_envs x1 x2 x3 => L_envs (tr x1) x2 x3 end.  
+  | L_envs x1 x2 => L_envs (tr x1) x2 end.  
 
+(*
 Definition LE_active_UD (tr: LEnv (list task_id) -> LEnv (list task_id))
            (rd: Clus_envs) : Clus_envs :=
   match rd with
   | L_envs x1 x2 x3 => L_envs x1 (tr x2) x3 end.  
+*)
 
 Definition LE_budget_UD
            (tr: LEnv (task_id -> option duration) ->
                 LEnv (task_id -> option duration))
            (rd: Clus_envs) : Clus_envs :=
   match rd with
-  | L_envs x1 x2 x3 => L_envs x1 x2 (tr x3) end.  
+  | L_envs x1 x2 => L_envs x1 (tr x2) end.  
 
+(*
 Definition LE_cluster_MUD {M: Type -> Type} (K: Monad M)
            (tr: LEnv Cluster -> M (LEnv Cluster))
            (rd: Clus_envs) : M Clus_envs :=
   match rd with
   | L_envs x1 x2 x3 =>
     Bind (tr x1) (fun y => Ret (L_envs y x2 x3)) end.  
+*)
 
 Definition LE_active_MUD {M: Type -> Type} (K: Monad M)
            (tr: LEnv (list task_id) -> M (LEnv (list task_id)))
            (rd: Clus_envs) : M Clus_envs :=
   match rd with
-  | L_envs x1 x2 x3 =>
-    Bind (tr x2) (fun y => Ret (L_envs x1 y x3)) end.  
+  | L_envs x1 x2 =>
+    Bind (tr x1) (fun y => Ret (L_envs y x2)) end.  
 
 Definition LE_budget_MUD {M: Type -> Type} (K: Monad M)
            (tr: LEnv (task_id -> option duration) ->
                 M (LEnv (task_id -> option duration)))
            (rd: Clus_envs) : M Clus_envs :=
   match rd with
-  | L_envs x1 x2 x3 =>
-    Bind (tr x3) (fun y => Ret (L_envs x1 x2 y)) end.  
+  | L_envs x1 x2 =>
+    Bind (tr x2) (fun y => Ret (L_envs x1 y)) end.  
 
-Definition Clus_info_map (rd: Clus_envs) (i: clus_id) : option Clus_info :=
+Definition Clus_info_map IM (rd: Clus_envs) (i: clus_id) : option Clus_info :=
     match rd with
-    | L_envs x1 x2 x3 => match (findE x1 i, findE x2 i, findE x3 i) with
-                         | (Some y1, Some y2, Some y3) =>
+    | L_envs x1 x2 =>
+      match (findE (LE_cluster IM) i, findE x1 i, findE x2 i) with
+                      | (Some y1, Some y2, Some y3) =>
                             Some (L_info y1 y2 y3)
-                         | _ => None end end.          
+                      | _ => None end end.          
 
 (************************************************************************)
 
 (* Core env transformation *)
-
+(*
 Definition CE_core_UD (tr: CEnv Core -> CEnv Core)
            (rd: Core_envs) : Core_envs :=
   match rd with
-  | C_envs x1 x2 x3 x4 => C_envs (tr x1) x2 x3 x4 end.  
+  | C_envs x1 x2 x3 => C_envs (tr x1) x2 x3 end.  
+*)
 
 Definition CE_task_UD (tr: CEnv (option task_id) -> CEnv (option task_id))
            (rd: Core_envs) : Core_envs :=
   match rd with
-  | C_envs x1 x2 x3 x4 => C_envs x1 (tr x2) x3 x4 end.  
+  | C_envs x1 x2 x3 => C_envs (tr x1) x2 x3 end.  
 
 Definition CE_job_UD
            (tr: CEnv (option job_id) -> CEnv (option job_id))
            (rd: Core_envs) : Core_envs :=
   match rd with
-  | C_envs x1 x2 x3 x4 => C_envs x1 x2 (tr x3) x4 end.  
+  | C_envs x1 x2 x3 => C_envs x1 (tr x2) x3 end.  
 
 Definition CE_service_UD (tr: CEnv duration -> CEnv duration)
            (rd: Core_envs) : Core_envs :=
   match rd with
-  | C_envs x1 x2 x3 x4 => C_envs x1 x2 x3 (tr x4) end.  
+  | C_envs x1 x2 x3 => C_envs x1 x2 (tr x3) end.  
 
 (*
 Definition CE_speed_UD
@@ -403,34 +424,35 @@ Definition CE_speed_UD
   match rd with
   | C_envs x1 x2 x3 x4 x5 => C_envs x1 x2 x3 x4 (tr x5) end.  
 *)
-
+(*
 Definition CE_core_MUD {M: Type -> Type} (K: Monad M)
            (tr: CEnv Core -> M (CEnv Core))
            (rd: Core_envs) : M Core_envs :=
   match rd with
   | C_envs x1 x2 x3 x4 =>
     Bind (tr x1) (fun y => Ret (C_envs y x2 x3 x4)) end.  
+*)
 
 Definition CE_task_MUD {M: Type -> Type} (K: Monad M)
            (tr: CEnv (option task_id) -> M (CEnv (option task_id)))
            (rd: Core_envs) : M Core_envs :=
   match rd with
-  | C_envs x1 x2 x3 x4 =>
-    Bind (tr x2) (fun y => Ret (C_envs x1 y x3 x4)) end.  
+  | C_envs x1 x2 x3 =>
+    Bind (tr x1) (fun y => Ret (C_envs y x2 x3)) end.  
 
 Definition CE_job_MUD {M: Type -> Type} (K: Monad M)
            (tr: CEnv (option job_id) -> M (CEnv (option job_id)))
            (rd: Core_envs) : M Core_envs :=
   match rd with
-  | C_envs x1 x2 x3 x4 =>
-    Bind (tr x3) (fun y => Ret (C_envs x1 x2 y x4)) end.  
+  | C_envs x1 x2 x3 =>
+    Bind (tr x2) (fun y => Ret (C_envs x1 y x3)) end.  
 
 Definition CE_service_MUD {M: Type -> Type} (K: Monad M)
            (tr: CEnv duration -> M (CEnv duration))
            (rd: Core_envs) : M Core_envs :=
   match rd with
-  | C_envs x1 x2 x3 x4 =>
-    Bind (tr x4) (fun y => Ret (C_envs x1 x2 x3 y)) end.  
+  | C_envs x1 x2 x3 =>
+    Bind (tr x3) (fun y => Ret (C_envs x1 x2 y)) end.  
 
 (*
 Definition CE_speed_MUD {M: Type -> Type} (K: Monad M)
@@ -441,130 +463,79 @@ Definition CE_speed_MUD {M: Type -> Type} (K: Monad M)
     Bind (tr x5) (fun y => Ret (C_envs x1 x2 x3 x4 y)) end.  
 *)
 
-Definition Core_info_map (rd: Core_envs) (i: core_id) : option Core_info :=
+Definition Core_info_map IM (rd: Core_envs) (i: core_id) : option Core_info :=
     match rd with
-    | C_envs x1 x2 x3 x4 =>
-      match (findE x1 i, findE x2 i, findE x3 i, findE x4 i) with
+    | C_envs x1 x2 x3 =>
+      match (findE (CE_core IM) i, findE x1 i, findE x2 i, findE x3 i) with
                          | (Some y1, Some y2, Some y3, Some y4) =>
                             Some (C_info y1 y2 y3 y4)
-                         | _ => None end end.          
-
-(**************************************************************************)
-
-(* Resource env transformations *)
-
-Definition RE_res_UD (tr: REnv Resource -> REnv Resource)
-           (rd: Res_envs) : Res_envs :=
-  match rd with
-  | R_envs x1 x2 => R_envs (tr x1) x2 end.  
-
-Definition RE_locked_UD
-      (tr: REnv LockedInfos -> REnv LockedInfos)
-      (rd: Res_envs) : Res_envs :=
-  match rd with
-  | R_envs x1 x2 => R_envs x1 (tr x2) end.  
-
-(*
-Definition RE_hist_UD
-      (tr: REnv (list (NotMs * duration)) -> REnv (list (NotMs * duration)))
-      (rd: Res_envs) : Res_envs :=
-  match rd with
-  | R_envs x1 x2 => R_envs x1 x2 (tr x3) end.  
-*)
-
-Definition RE_res_MUD {M: Type -> Type} (K: Monad M)
-           (tr: REnv Resource -> M (REnv Resource))
-           (rd: Res_envs) : M Res_envs :=
-  match rd with
-  | R_envs x1 x2 =>
-    Bind (tr x1) (fun y => Ret (R_envs y x2)) end.  
-
-Definition RE_locked_MUD {M: Type -> Type} (K: Monad M)
-   (tr: REnv LockedInfos -> M (REnv LockedInfos))
-   (rd: Res_envs) : M Res_envs :=
-  match rd with
-  | R_envs x1 x2 =>
-    Bind (tr x2) (fun y => Ret (R_envs x1 y)) end.  
-
-(*
-Definition RE_hist_MUD {M: Type -> Type} (K: Monad M)
-  (tr: REnv (list (NotMs * duration)) -> M (REnv (list (NotMs * duration))))
-  (rd: Res_envs) : M Res_envs :=
-  match rd with
-  | R_envs x1 x2 x3 =>
-    Bind (tr x3) (fun y => Ret (R_envs x1 x2 y)) end.  
-*)
-
-Definition Res_info_map (rd: Res_envs) (i: res_id) : option Res_info :=
-    match rd with
-    | R_envs x1 x2 => match (findE x1 i, findE x2 i) with
-                         | (Some y1, Some y2) =>
-                            Some (R_info y1 y2)
                          | _ => None end end.          
 
 
 (************************************************************************)
 
 (* Task env transformations *)
-
+(*
 Definition TE_task_UD (tr: TEnv Task -> TEnv Task)
            (rd: Task_envs) : Task_envs :=
   match rd with
   | T_envs x1 x2 x3 x4 => T_envs (tr x1) x2 x3 x4 end.  
+*)
 
 Definition TE_affinities_UD
       (tr: TEnv (list aff_id) -> TEnv (list aff_id))
       (rd: Task_envs) : Task_envs :=
   match rd with
-  | T_envs x1 x2 x3 x4 => T_envs x1 (tr x2) x3 x4 end.  
+  | T_envs x1 x2 x3 => T_envs (tr x1) x2 x3 end.  
 
 Definition TE_priority_UD
       (tr: TEnv (clus_id -> option nat) -> TEnv (clus_id -> option nat))
       (rd: Task_envs) : Task_envs :=
   match rd with
-  | T_envs x1 x2 x3 x4 => T_envs x1 x2 (tr x3) x4 end.  
+  | T_envs x1 x2 x3 => T_envs x1 (tr x2) x3 end.  
 
 Definition TE_budget_UD
   (tr: TEnv (clus_id -> option duration) -> TEnv (clus_id -> option duration))
   (rd: Task_envs) : Task_envs :=
   match rd with
-  | T_envs x1 x2 x3 x4 => T_envs x1 x2 x3 (tr x4) end.  
+  | T_envs x1 x2 x3 => T_envs x1 x2 (tr x3) end.  
 
-
+(*
 Definition TE_task_MUD {M: Type -> Type} (K: Monad M)
            (tr: TEnv Task -> M (TEnv Task))
            (rd: Task_envs) : M Task_envs :=
   match rd with
-  | T_envs x1 x2 x3 x4 =>
-    Bind (tr x1) (fun y => Ret (T_envs y x2 x3 x4)) end.  
+  | T_envs x1 x2 x3 =>
+    Bind (tr x1) (fun y => Ret (T_envs y x2 x3)) end.  
+*)
 
 Definition TE_affinities_MUD {M: Type -> Type} (K: Monad M)
    (tr: TEnv (list aff_id) -> M (TEnv (list aff_id)))
    (rd: Task_envs) : M Task_envs :=
   match rd with
-  | T_envs x1 x2 x3 x4 =>
-    Bind (tr x2) (fun y => Ret (T_envs x1 y x3 x4)) end.  
+  | T_envs x1 x2 x3 =>
+    Bind (tr x1) (fun y => Ret (T_envs y x2 x3)) end.  
 
 Definition TE_priority_MUD {M: Type -> Type} (K: Monad M)
   (tr: TEnv (clus_id -> option nat) -> M (TEnv (clus_id -> option nat)))
   (rd: Task_envs) : M Task_envs :=
   match rd with
-  | T_envs x1 x2 x3 x4 =>
-    Bind (tr x3) (fun y => Ret (T_envs x1 x2 y x4)) end.  
+  | T_envs x1 x2 x3 =>
+    Bind (tr x2) (fun y => Ret (T_envs x1 y x3)) end.  
 
 Definition TE_budget_MUD {M: Type -> Type} (K: Monad M)
   (tr: TEnv (clus_id -> option duration) ->
                 M (TEnv (clus_id -> option duration)))
   (rd: Task_envs) : M Task_envs :=
   match rd with
-  | T_envs x1 x2 x3 x4 =>
-    Bind (tr x4) (fun y => Ret (T_envs x1 x2 x3 y)) end.  
+  | T_envs x1 x2 x3 =>
+    Bind (tr x3) (fun y => Ret (T_envs x1 x2 y)) end.  
 
 
-Definition Task_info_map (rd: Task_envs) (i: task_id) : option Task_info :=
-    match rd with
-    | T_envs x1 x2 x3 x4 =>
-      match (findE x1 i, findE x2 i, findE x3 i, findE x4 i) with
+Definition Task_info_map IM (rd: Task_envs) (i: task_id) :
+  option Task_info := match rd with
+    | T_envs x1 x2 x3 =>
+      match (findE (TE_task IM) i, findE x1 i, findE x2 i, findE x3 i) with
                          | (Some y1, Some y2, Some y3, Some y4) =>
                             Some (T_info y1 y2 y3 y4)
                          | _ => None end end.          
@@ -575,13 +546,12 @@ Definition TE_gen_update
            (j: task_id) (li: Task_info)
            (rd: Task_envs) : Task_envs :=
   match li with
-  | T_info rs hs hl cn =>
+  | T_info _ hs hl cn =>
     match rd with
-    | T_envs x1 x2 x3 x4 => 
-      T_envs (F _ _ _ j rs x1)
-              (F _ _ _ j hs x2)
-              (F _ _ _ j hl x3)
-              (F _ _ _ j cn x4)                                       
+    | T_envs x1 x2 x3 => 
+      T_envs (F _ _ _ j hs x1)
+              (F _ _ _ j hl x2)
+              (F _ _ _ j cn x3)                                       
     end
   end.  
 
@@ -590,13 +560,12 @@ Definition TE_gen_updateM M (X: Monad M)
            (j: task_id) (li: Task_info)
            (rd: Task_envs) : M Task_envs :=
   match li with
-  | T_info rs hs hl cn =>
+  | T_info _ hs hl cn =>
     match rd with
-    | T_envs x1 x2 x3 x4 => 
-      Bind4 X T_envs (F _ _ _ j rs x1)
-                    (F _ _ _ j hs x2)
-                    (F _ _ _ j hl x3)
-                    (F _ _ _ j cn x4)                                       
+    | T_envs x1 x2 x3 => 
+      Bind3 X T_envs (F _ _ _ j hs x1)
+                    (F _ _ _ j hl x2)
+                    (F _ _ _ j cn x3)                                       
     end
   end.  
 
@@ -605,115 +574,6 @@ Definition TE_add_new :=
 
 
 (************************************************************************)
-
-(* Lock env transformations *)
-
-Definition LJE_reqs_UD (tr: JEnv ReqInfos -> JEnv ReqInfos)
-           (rd: Lock_envs) : Lock_envs :=
-  match rd with
-  | LJ_envs x1 x2 => LJ_envs (tr x1) x2 end.  
-
-Definition LJE_held_UD
-      (tr: JEnv HeldInfos -> JEnv HeldInfos)
-      (rd: Lock_envs) : Lock_envs :=
-  match rd with
-  | LJ_envs x1 x2 => LJ_envs x1 (tr x2) end.  
-
-(*
-Definition LJE_hist_UD
-      (tr: JEnv (list ReqInfo) -> JEnv (list ReqInfo))
-      (rd: Lock_envs) : Lock_envs :=
-  match rd with
-  | LJ_envs x1 x2 x3 x4 => LJ_envs x1 x2 (tr x3) x4 end.  
-
-Definition LJE_concur_UD
-  (tr: JEnv (list job_id) -> JEnv (list job_id))
-  (rd: Lock_envs) : Lock_envs :=
-  match rd with
-  | LJ_envs x1 x2 x3 x4 => LJ_envs x1 x2 x3 (tr x4) end.  
-*)
-
-Definition LJE_reqs_MUD {M: Type -> Type} (K: Monad M)
-           (tr: JEnv ReqInfos -> M (JEnv ReqInfos))
-           (rd: Lock_envs) : M Lock_envs :=
-  match rd with
-  | LJ_envs x1 x2 =>
-    Bind (tr x1) (fun y => Ret (LJ_envs y x2)) end.  
-
-Definition LJE_held_MUD {M: Type -> Type} (K: Monad M)
-  (tr: JEnv HeldInfos -> M (JEnv HeldInfos))
-  (rd: Lock_envs) : M Lock_envs :=
-  match rd with
-  | LJ_envs x1 x2 =>
-    Bind (tr x2) (fun y => Ret (LJ_envs x1 y)) end.  
-
-(*
-Definition LJE_hist_MUD {M: Type -> Type} (K: Monad M)
-   (tr: JEnv (list ReqInfo) -> M (JEnv (list ReqInfo)))
-   (rd: Lock_envs) : M Lock_envs :=
-  match rd with
-  | LJ_envs x1 x2 x3 x4 =>
-    Bind (tr x3) (fun y => Ret (LJ_envs x1 x2 y x4)) end.  
-
-Definition LJE_concur_MUD {M: Type -> Type} (K: Monad M)
-  (tr: JEnv (list job_id) -> M (JEnv (list job_id)))
-  (rd: Lock_envs) : M Lock_envs :=
-  match rd with
-  | LJ_envs x1 x2 x3 x4 =>
-    Bind (tr x4) (fun y => Ret (LJ_envs x1 x2 x3 y)) end.  
-*)
-
-Definition Lock_info_map (rd: Lock_envs) (i: job_id) : option Lock_info :=
-    match rd with
-    | LJ_envs x1 x2 =>
-      match (findE x1 i, findE x2 i) with
-                         | (Some y1, Some y2) =>
-                            Some (LJ_info y1 y2)
-                         | _ => None end end.          
-
-Definition LJE_gen_update 
-           (F: forall K V, BDT K -> K -> V -> Env K V -> Env K V)
-           (j: job_id) (li: Lock_info)
-           (rd: Lock_envs) : Lock_envs :=
-  match li with
-  | LJ_info rs hs =>
-    match rd with
-    | LJ_envs x1 x2 => 
-      LJ_envs (F _ _ _ j rs x1)
-              (F _ _ _ j hs x2)         
-    end
-  end.  
-
-Definition LJE_gen_updateM M (X: Monad M)
-           (F: forall K V, BDT K -> K -> V -> Env K V -> M (Env K V))
-           (j: job_id) (li: Lock_info)
-           (rd: Lock_envs) : M Lock_envs :=
-  match li with
-  | LJ_info rs hs =>
-    match rd with
-    | LJ_envs x1 x2 => 
-      Bind2 X LJ_envs (F _ _ _ j rs x1)
-                      (F _ _ _ j hs x2)
-    end
-  end.  
-
-Definition LJE_add_new :=
-   LJE_gen_updateM RS _ (@env_add_new).
-
-(*
-Definition LJE_update (j: job_id) (li: Lock_info) 
-           (rd: Lock_envs) : RS Lock_envs :=
-  match li with
-  | LJ_info rs hs hl cn =>
-    match rd with
-    | LJ_envs x1 x2 x3 x4 => 
-      Bind4 RS_Monad LJ_envs (env_add_new j rs x1)
-                    (env_add_new j hs x2)
-                    (env_add_new j hl x3)
-                    (env_add_new j cn x4)                                       
-    end
-  end.  
-*)
 
 (*        
   match ji with
@@ -986,74 +846,78 @@ Definition TJE_add_new :=
 Definition JE_job_UD (tr: JEnv TJob -> JEnv TJob)
            (rd: Job_envs) : Job_envs :=
   match rd with
-  | J_envs x1 x2 x3 x4 x5 => J_envs (tr x1) x2 x3 x4 x5 end.  
+  | J_envs x1 x2 x3 x4 => J_envs (tr x1) x2 x3 x4 end.  
 
 Definition JE_sched_UD (tr: Sched_envs -> Sched_envs)
       (rd: Job_envs) : Job_envs :=
   match rd with
-  | J_envs x1 x2 x3 x4 x5 => J_envs x1 (tr x2) x3 x4 x5 end.  
+  | J_envs x1 x2 x3 x4 => J_envs x1 (tr x2) x3 x4 end.  
 
+(*
 Definition JE_lock_UD (tr: JEnv Lock_info -> JEnv Lock_info)
       (rd: Job_envs) : Job_envs :=
   match rd with
   | J_envs x1 x2 x3 x4 x5 => J_envs x1 x2 (tr x3) x4 x5 end.  
+*)
 
 Definition JE_time_UD (tr: Time_envs -> Time_envs)
   (rd: Job_envs) : Job_envs :=
   match rd with
-  | J_envs x1 x2 x3 x4 x5 => J_envs x1 x2 x3 (tr x4) x5 end.  
+  | J_envs x1 x2 x3 x4 => J_envs x1 x2 (tr x3) x4 end.  
 
 Definition JE_csec_UD (tr: JEnv (LKEnv LPPS) -> JEnv (LKEnv LPPS))
   (rd: Job_envs) : Job_envs :=
   match rd with
-  | J_envs x1 x2 x3 x4 x5 => J_envs x1 x2 x3 x4 (tr x5) end.  
+  | J_envs x1 x2 x3 x4 => J_envs x1 x2 x3 (tr x4) end.  
 
 
 Definition JE_job_MUD {M: Type -> Type} (K: Monad M)
            (tr: JEnv TJob -> M (JEnv TJob))
            (rd: Job_envs) : M Job_envs :=
   match rd with
-  | J_envs x1 x2 x3 x4 x5 =>
-    Bind (tr x1) (fun y => Ret (J_envs y x2 x3 x4 x5)) end.  
+  | J_envs x1 x2 x3 x4 =>
+    Bind (tr x1) (fun y => Ret (J_envs y x2 x3 x4)) end.  
 
 Definition JE_sched_MUD {M: Type -> Type} (K: Monad M)
       (tr: Sched_envs -> M Sched_envs)
       (rd: Job_envs) : M Job_envs :=
   match rd with
-  | J_envs x1 x2 x3 x4 x5 =>
-    Bind (tr x2) (fun y => Ret (J_envs x1 y x3 x4 x5)) end.  
+  | J_envs x1 x2 x3 x4 =>
+    Bind (tr x2) (fun y => Ret (J_envs x1 y x3 x4)) end.  
 
+(*
 Definition JE_lock_MUD {M: Type -> Type} (K: Monad M)
       (tr: JEnv Lock_info -> M (JEnv Lock_info))
       (rd: Job_envs) : M Job_envs :=
   match rd with
-  | J_envs x1 x2 x3 x4 x5 =>
+  | J_envs x1 x2 x3 x4 =>
     Bind (tr x3) (fun y => Ret (J_envs x1 x2 y x4 x5)) end.  
+*)
 
 Definition JE_time_MUD {M: Type -> Type} (K: Monad M)
      (tr: Time_envs -> M Time_envs)
      (rd: Job_envs) : M Job_envs :=
   match rd with
-  | J_envs x1 x2 x3 x4 x5 =>
-    Bind (tr x4) (fun y => Ret (J_envs x1 x2 x3 y x5)) end.  
+  | J_envs x1 x2 x3 x4 =>
+    Bind (tr x3) (fun y => Ret (J_envs x1 x2 y x4)) end.  
 
 Definition JE_csec_MUD {M: Type -> Type} (K: Monad M)
            (tr: JEnv (LKEnv LPPS) -> M (JEnv (LKEnv LPPS)))
            (rd: Job_envs) : M Job_envs :=
   match rd with
-  | J_envs x1 x2 x3 x4 x5 =>
-    Bind (tr x5) (fun y => Ret (J_envs x1 x2 x3 x4 y)) end.  
+  | J_envs x1 x2 x3 x4 =>
+    Bind (tr x4) (fun y => Ret (J_envs x1 x2 x3 y)) end.  
 
 
 Definition Job_info_map (rd: Job_envs) (i: job_id) : option Job_info :=
     match rd with
-    | J_envs x1 x2 x3 x4 x5 =>
+    | J_envs x1 x2 x3 x4 =>
       let sj := Sched_info_map x2 i
 (*      in let lj := Lock_info_map x3 i *)
-      in let tj := Time_info_map x4 i                           
-      in match (findE x1 i, sj, findE x3 i, tj, findE x5 i) with
-                         | (Some y1, Some y2, Some y3, Some y4, Some y5) =>
-                            Some (J_info y1 y2 y3 y4 y5)
+      in let tj := Time_info_map x3 i                           
+      in match (findE x1 i, sj, tj, findE x4 i) with
+                         | (Some y1, Some y2, Some y3, Some y4) =>
+                            Some (J_info y1 y2 y3 y4)
                          | _ => None end end.          
 
 
@@ -1073,29 +937,27 @@ Definition JE_job_update (j: job_id) (ji: Job_info)
 Definition JE_add_new (j: job_id) (ji: Job_info) 
            (rd: Job_envs) : RS Job_envs :=
   match ji with
-  | J_info tj sch lk tm cs =>
+  | J_info tj sch tm cs =>
     match rd with
-    | J_envs x1 x2 x3 x4 x5 => 
-      Bind5 RS_Monad J_envs (env_add_new j tj x1)
+    | J_envs x1 x2 x3 x4 => 
+      Bind4 RS_Monad J_envs (env_add_new j tj x1)
                     (SJE_add_new j sch x2)
-                    (env_add_new j lk x3)
-                    (TJE_add_new j tm x4)
-                    (env_add_new j cs x5)
+                    (TJE_add_new j tm x3)
+                    (env_add_new j cs x4)
     end
   end.  
 
 Definition JE_delete_one (j: job_id) (rd: Job_envs) : Job_envs :=
     match rd with
-    | J_envs x1 x2 x3 x4 x5 =>
-      match (x2, x4) with
+    | J_envs x1 x2 x3 x4 =>
+      match (x2, x3) with
       | (SJ_envs v1 v2 v3 v4, TJ_envs w1 w2 w3) =>   
       J_envs (deleteE x1 j)
              (SJ_envs (deleteE v1 j) (deleteE v2 j)
                       (deleteE v3 j) (deleteE v4 j))
-             (deleteE x3 j)
              (TJ_envs (deleteE w1 j) (deleteE w2 j)
                       (deleteE w3 j))
-             (deleteE x5 j) end end.
+             (deleteE x4 j) end end.
 
 Definition JE_delete (js: list job_id) (rd: Job_envs) : Job_envs := 
   fold_right JE_delete_one rd js.
@@ -1104,29 +966,25 @@ Definition JE_filter0 (f: Job_envs -> job_id -> bool) (jenv: Job_envs) :
   Job_envs :=
   match jenv with
   | J_envs x1 (SJ_envs y1 y2 y3 y4)
-           x3
            (TJ_envs v1 v2 v3)
-           x5 =>
+           x4 =>
     let g := filterE1 (f jenv)
     in J_envs (g _ x1) (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4))
-              (g _ x3)
               (TJ_envs (g _ v1) (g _ v2) (g _ v3))
-              (g _ x5) end.                
+              (g _ x4) end.                
 
-Definition JE_filter (f: State -> job_id -> bool) (sst: State) :
+Definition JE_filter IM (f: @State IM -> job_id -> bool) (sst: State) :
   Job_envs :=
   match (ST_jenv sst) with
   | J_envs x1
            (SJ_envs y1 y2 y3 y4)
-           x3
            (TJ_envs v1 v2 v3)
-           x5 =>
+           x4 =>
     let g := filterE1 (f sst)
     in J_envs (g _ x1)
               (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4))
-              (g _ x3)
               (TJ_envs (g _ v1) (g _ v2) (g _ v3))
-              (g _ x5) end.                
+              (g _ x4) end.                
 
 Definition AJE_filterFP {X: Type} (G: X -> Job_envs)
            (f: X -> job_id -> option bool) (sst: X) :
@@ -1134,47 +992,214 @@ Definition AJE_filterFP {X: Type} (G: X -> Job_envs)
   match (G sst) with
   | J_envs x1
            (SJ_envs y1 y2 y3 y4)
-           x3
            (TJ_envs v1 v2 v3)
-           x5 =>
+           x4 =>
     let g := filterFPE1 (f sst)
     in J_envs (g _ x1)
               (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4))
-              (g _ x3)
               (TJ_envs (g _ v1) (g _ v2) (g _ v3))
-              (g _ x5) end.                
+              (g _ x4) end.                
 
-Definition JE_filterFP (f: State -> job_id -> option bool) (sst: State) :
+Definition JE_filterFP IM (f: State -> job_id -> option bool)
+           (sst: @State IM) :
   Job_envs := AJE_filterFP ST_jenv f sst.
 
 Definition J_filterFP (f: Job_envs -> job_id -> option bool) (env: Job_envs) :
   Job_envs := AJE_filterFP id f env.
 
 
-Definition JE_filterP (f: State -> job_id -> option bool) (sst: State) :
+Definition JE_filterP (IM: ImmS)
+           (f: @State IM -> job_id -> option bool) (sst: State) :
   RS Job_envs :=
   match (ST_jenv sst) with
   | J_envs x1
            (SJ_envs y1 y2 y3 y4)
-           x3
            (TJ_envs v1 v2 v3)
-           x5 =>
+           x4 =>
     let g := filterPE1 (f sst)
-    in Bind5 _ J_envs (g _ x1)
+    in Bind4 _ J_envs (g _ x1)
               (Bind4 _ SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4))
-              (g _ x3)
               (Bind3 _ TJ_envs (g _ v1) (g _ v2) (g _ v3))
-              (g _ x5) end.                
+              (g _ x4) end.                
 
-Definition SST_filter (f: State -> job_id -> bool) (sst: State) :
+Definition SST_filter IM (f: @State IM -> job_id -> bool) (sst: State) :
   State :=
   match sst with
-  | SST x1 x2 x3 x4 x5 x6 => SST x1 (JE_filter f sst) x3 x4 x5 x6 end.  
+  | SST _ x1 x2 x3 x4 x5 x6 => SST IM x1 (JE_filter _ f sst) x3 x4 x5 x6 end.  
 
-Definition SST_filterFP (f: State -> job_id -> option bool) (sst: State) :
+Definition SST_filterFP IM (f: State -> job_id -> option bool) (sst: State) :
   State :=
   match sst with
-  | SST x1 x2 x3 x4 x5 x6 => SST x1 (JE_filterFP f sst) x3 x4 x5 x6 end.  
+  | SST _ x1 x2 x3 x4 x5 x6 =>
+    SST IM x1 (JE_filterFP IM f sst) x3 x4 x5 x6 end.  
+
+(************************************************************************)
+
+(**************************************************************************)
+
+(* Resource env transformations *)
+
+Definition RE_reqs_UD (tr: JREnv ReqInfo -> JREnv ReqInfo)
+           (rd: Res_envs) : Res_envs :=
+  match rd with
+  | R_envs x1 x2 => R_envs (tr x1) x2 end.  
+
+Definition RE_locks_UD
+      (tr: JREnv LockInfo -> JREnv LockInfo)
+      (rd: Res_envs) : Res_envs :=
+  match rd with
+  | R_envs x1 x2 => R_envs x1 (tr x2) end.  
+
+(*
+Definition RE_hist_UD
+      (tr: REnv (list (NotMs * duration)) -> REnv (list (NotMs * duration)))
+      (rd: Res_envs) : Res_envs :=
+  match rd with
+  | R_envs x1 x2 => R_envs x1 x2 (tr x3) end.  
+*)
+
+Definition RE_res_MUD {M: Type -> Type} (K: Monad M)
+           (tr: JREnv ReqInfo -> M (JREnv ReqInfo))
+           (rd: Res_envs) : M Res_envs :=
+  match rd with
+  | R_envs x1 x2 =>
+    Bind (tr x1) (fun y => Ret (R_envs y x2)) end.  
+
+Definition RE_locked_MUD {M: Type -> Type} (K: Monad M)
+   (tr: JREnv LockInfo -> M (JREnv LockInfo))
+   (rd: Res_envs) : M Res_envs :=
+  match rd with
+  | R_envs x1 x2 =>
+    Bind (tr x2) (fun y => Ret (R_envs x1 y)) end.  
+
+(*
+Definition RE_hist_MUD {M: Type -> Type} (K: Monad M)
+  (tr: REnv (list (NotMs * duration)) -> M (REnv (list (NotMs * duration))))
+  (rd: Res_envs) : M Res_envs :=
+  match rd with
+  | R_envs x1 x2 x3 =>
+    Bind (tr x3) (fun y => Ret (R_envs x1 x2 y)) end.  
+*)
+(*
+Definition Res_info_map (rd: Res_envs) (i: res_id) : option Res_info :=
+    match rd with
+    | R_envs x1 x2 => match (findE x1 i, findE x2 i) with
+                         | (Some y1, Some y2) =>
+                            Some (R_info y1 y2)
+                         | _ => None end end.          
+*)
+
+
+(*
+(* Lock env transformations *)
+
+Definition LJE_reqs_UD (tr: JEnv ReqInfos -> JEnv ReqInfos)
+           (rd: Lock_envs) : Lock_envs :=
+  match rd with
+  | LJ_envs x1 x2 => LJ_envs (tr x1) x2 end.  
+
+Definition LJE_held_UD
+      (tr: JEnv HeldInfos -> JEnv HeldInfos)
+      (rd: Lock_envs) : Lock_envs :=
+  match rd with
+  | LJ_envs x1 x2 => LJ_envs x1 (tr x2) end.  
+
+(*
+Definition LJE_hist_UD
+      (tr: JEnv (list ReqInfo) -> JEnv (list ReqInfo))
+      (rd: Lock_envs) : Lock_envs :=
+  match rd with
+  | LJ_envs x1 x2 x3 x4 => LJ_envs x1 x2 (tr x3) x4 end.  
+
+Definition LJE_concur_UD
+  (tr: JEnv (list job_id) -> JEnv (list job_id))
+  (rd: Lock_envs) : Lock_envs :=
+  match rd with
+  | LJ_envs x1 x2 x3 x4 => LJ_envs x1 x2 x3 (tr x4) end.  
+*)
+
+Definition LJE_reqs_MUD {M: Type -> Type} (K: Monad M)
+           (tr: JEnv ReqInfos -> M (JEnv ReqInfos))
+           (rd: Lock_envs) : M Lock_envs :=
+  match rd with
+  | LJ_envs x1 x2 =>
+    Bind (tr x1) (fun y => Ret (LJ_envs y x2)) end.  
+
+Definition LJE_held_MUD {M: Type -> Type} (K: Monad M)
+  (tr: JEnv HeldInfos -> M (JEnv HeldInfos))
+  (rd: Lock_envs) : M Lock_envs :=
+  match rd with
+  | LJ_envs x1 x2 =>
+    Bind (tr x2) (fun y => Ret (LJ_envs x1 y)) end.  
+
+(*
+Definition LJE_hist_MUD {M: Type -> Type} (K: Monad M)
+   (tr: JEnv (list ReqInfo) -> M (JEnv (list ReqInfo)))
+   (rd: Lock_envs) : M Lock_envs :=
+  match rd with
+  | LJ_envs x1 x2 x3 x4 =>
+    Bind (tr x3) (fun y => Ret (LJ_envs x1 x2 y x4)) end.  
+
+Definition LJE_concur_MUD {M: Type -> Type} (K: Monad M)
+  (tr: JEnv (list job_id) -> M (JEnv (list job_id)))
+  (rd: Lock_envs) : M Lock_envs :=
+  match rd with
+  | LJ_envs x1 x2 x3 x4 =>
+    Bind (tr x4) (fun y => Ret (LJ_envs x1 x2 x3 y)) end.  
+*)
+
+Definition Lock_info_map (rd: Lock_envs) (i: job_id) : option Lock_info :=
+    match rd with
+    | LJ_envs x1 x2 =>
+      match (findE x1 i, findE x2 i) with
+                         | (Some y1, Some y2) =>
+                            Some (LJ_info y1 y2)
+                         | _ => None end end.          
+
+Definition LJE_gen_update 
+           (F: forall K V, BDT K -> K -> V -> Env K V -> Env K V)
+           (j: job_id) (li: Lock_info)
+           (rd: Lock_envs) : Lock_envs :=
+  match li with
+  | LJ_info rs hs =>
+    match rd with
+    | LJ_envs x1 x2 => 
+      LJ_envs (F _ _ _ j rs x1)
+              (F _ _ _ j hs x2)         
+    end
+  end.  
+
+Definition LJE_gen_updateM M (X: Monad M)
+           (F: forall K V, BDT K -> K -> V -> Env K V -> M (Env K V))
+           (j: job_id) (li: Lock_info)
+           (rd: Lock_envs) : M Lock_envs :=
+  match li with
+  | LJ_info rs hs =>
+    match rd with
+    | LJ_envs x1 x2 => 
+      Bind2 X LJ_envs (F _ _ _ j rs x1)
+                      (F _ _ _ j hs x2)
+    end
+  end.  
+
+Definition LJE_add_new :=
+   LJE_gen_updateM RS _ (@env_add_new).
+
+(*
+Definition LJE_update (j: job_id) (li: Lock_info) 
+           (rd: Lock_envs) : RS Lock_envs :=
+  match li with
+  | LJ_info rs hs hl cn =>
+    match rd with
+    | LJ_envs x1 x2 x3 x4 => 
+      Bind4 RS_Monad LJ_envs (env_add_new j rs x1)
+                    (env_add_new j hs x2)
+                    (env_add_new j hl x3)
+                    (env_add_new j cn x4)                                       
+    end
+  end.  
+*)
+*)
 
 (************************************************************************)
 
@@ -1222,154 +1247,154 @@ Definition TM_next_MUD {M: Type -> Type} (K: Monad M)
 
 (* Scheduler state transformations *)
 
-Definition SST_tenv_UD (tr: State -> Task_envs)
+Definition SST_tenv_UD IM (tr: @State IM -> Task_envs)
            (rd: State) : State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 => SST (tr rd) x2 x3 x4 x5 x6 end.  
+  | SST _ x1 x2 x3 x4 x5 x6 => SST IM (tr rd) x2 x3 x4 x5 x6 end.  
 
-Definition SST_jenv_UD (tr: State -> Job_envs)
+Definition SST_jenv_UD IM (tr: @State IM -> Job_envs)
       (rd: State) : State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 => SST x1 (tr rd) x3 x4 x5 x6 end.  
+  | SST _ x1 x2 x3 x4 x5 x6 => SST IM x1 (tr rd) x3 x4 x5 x6 end.  
 
-Definition SST_cenv_UD (tr: State -> Core_envs)
+Definition SST_cenv_UD IM (tr: @State IM -> Core_envs)
       (rd: State) : State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 => SST x1 x2 (tr rd) x4 x5 x6 end.  
+  | SST _ x1 x2 x3 x4 x5 x6 => SST IM x1 x2 (tr rd) x4 x5 x6 end.  
 
-Definition SST_lenv_UD (tr: State -> Clus_envs)
+Definition SST_lenv_UD IM (tr: @State IM -> Clus_envs)
   (rd: State) : State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 => SST x1 x2 x3 (tr rd) x5 x6 end.  
+  | SST _ x1 x2 x3 x4 x5 x6 => SST IM x1 x2 x3 (tr rd) x5 x6 end.  
 
-Definition SST_renv_UD (tr: State -> Res_envs)
+Definition SST_renv_UD IM (tr: @State IM -> Res_envs)
   (rd: State) : State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 => SST x1 x2 x3 x4 (tr rd) x6 end.  
+  | SST _ x1 x2 x3 x4 x5 x6 => SST IM x1 x2 x3 x4 (tr rd) x6 end.  
 
-Definition SST_tm_UD (tr: State -> TimeMod)
+Definition SST_tm_UD IM (tr: @State IM -> TimeMod)
   (rd: State) : State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 => SST x1 x2 x3 x4 x5 (tr rd) end.  
+  | SST _ x1 x2 x3 x4 x5 x6 => SST IM x1 x2 x3 x4 x5 (tr rd) end.  
 
 
-Definition SST_tenv_MUD {M: Type -> Type} (K: Monad M)
-           (tr: State -> M Task_envs)
+Definition SST_tenv_MUD {M: Type -> Type} (K: Monad M) IM
+           (tr: @State IM -> M Task_envs)
            (rd: State) : M State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 =>
-    Bind (tr rd) (fun y => Ret (SST y x2 x3 x4 x5 x6)) end.  
+  | SST _ x1 x2 x3 x4 x5 x6 =>
+    Bind (tr rd) (fun y => Ret (SST IM y x2 x3 x4 x5 x6)) end.  
 
-Definition SST_jenv_MUD {M: Type -> Type} (K: Monad M)
-      (tr: State -> M Job_envs)
+Definition SST_jenv_MUD {M: Type -> Type} (K: Monad M) IM
+      (tr: @State IM -> M Job_envs)
       (rd: State) : M State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 =>
-    Bind (tr rd) (fun y => Ret (SST x1 y x3 x4 x5 x6)) end.  
+  | SST _ x1 x2 x3 x4 x5 x6 =>
+    Bind (tr rd) (fun y => Ret (SST IM x1 y x3 x4 x5 x6)) end.  
 
-Definition SST_cenv_MUD {M: Type -> Type} (K: Monad M)
-      (tr: State -> M Core_envs)
+Definition SST_cenv_MUD {M: Type -> Type} (K: Monad M) IM
+      (tr: @State IM -> M Core_envs)
       (rd: State) : M State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 =>
-    Bind (tr rd) (fun y => Ret (SST x1 x2 y x4 x5 x6)) end.  
+  | SST _ x1 x2 x3 x4 x5 x6 =>
+    Bind (tr rd) (fun y => Ret (SST IM x1 x2 y x4 x5 x6)) end.  
 
-Definition SST_lenv_MUD {M: Type -> Type} (K: Monad M)
-      (tr: State -> M Clus_envs)
+Definition SST_lenv_MUD {M: Type -> Type} (K: Monad M) IM
+      (tr: @State IM -> M Clus_envs)
       (rd: State) : M State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 =>
-    Bind (tr rd) (fun y => Ret (SST x1 x2 x3 y x5 x6)) end.  
+  | SST _ x1 x2 x3 x4 x5 x6 =>
+    Bind (tr rd) (fun y => Ret (SST IM x1 x2 x3 y x5 x6)) end.  
 
-Definition SST_renv_MUD {M: Type -> Type} (K: Monad M)
-      (tr: State -> M Res_envs)
+Definition SST_renv_MUD {M: Type -> Type} (K: Monad M) IM
+      (tr: @State IM -> M Res_envs)
       (rd: State) : M State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 =>
-    Bind (tr rd) (fun y => Ret (SST x1 x2 x3 x4 y x6)) end.  
+  | SST _ x1 x2 x3 x4 x5 x6 =>
+    Bind (tr rd) (fun y => Ret (SST IM x1 x2 x3 x4 y x6)) end.  
 
-Definition SST_tm_MUD {M: Type -> Type} (K: Monad M)
-      (tr: State -> M TimeMod)
+Definition SST_tm_MUD {M: Type -> Type} (K: Monad M) IM 
+      (tr: @State IM -> M TimeMod)
       (rd: State) : M State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 =>
-    Bind (tr rd) (fun y => Ret (SST x1 x2 x3 x4 x5 y)) end.  
+  | SST _ x1 x2 x3 x4 x5 x6 =>
+    Bind (tr rd) (fun y => Ret (SST IM x1 x2 x3 x4 x5 y)) end.  
 
 
 (* Scheduler state transformations *)
 
-Definition ST_tenv_UD (tr: Task_envs -> Task_envs)
-           (rd: State) : State :=
+Definition ST_tenv_UD IM (tr: Task_envs -> Task_envs)
+           (rd: @State IM) : State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 => SST (tr x1) x2 x3 x4 x5 x6 end.  
+  | SST _ x1 x2 x3 x4 x5 x6 => SST IM (tr x1) x2 x3 x4 x5 x6 end.  
 
-Definition ST_jenv_UD (tr: Job_envs -> Job_envs)
-      (rd: State) : State :=
+Definition ST_jenv_UD IM (tr: Job_envs -> Job_envs)
+      (rd: @State IM) : State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 => SST x1 (tr x2) x3 x4 x5 x6 end.  
+  | SST _ x1 x2 x3 x4 x5 x6 => SST IM x1 (tr x2) x3 x4 x5 x6 end.  
 
-Definition ST_cenv_UD (tr: Core_envs -> Core_envs)
-      (rd: State) : State :=
+Definition ST_cenv_UD IM (tr: Core_envs -> Core_envs)
+      (rd: @State IM) : State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 => SST x1 x2 (tr x3) x4 x5 x6 end.  
+  | SST _ x1 x2 x3 x4 x5 x6 => SST IM x1 x2 (tr x3) x4 x5 x6 end.  
 
-Definition ST_lenv_UD (tr: Clus_envs -> Clus_envs)
-  (rd: State) : State :=
+Definition ST_lenv_UD IM (tr: Clus_envs -> Clus_envs)
+  (rd: @State IM) : State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 => SST x1 x2 x3 (tr x4) x5 x6 end.  
+  | SST _ x1 x2 x3 x4 x5 x6 => SST IM x1 x2 x3 (tr x4) x5 x6 end.  
 
-Definition ST_renv_UD (tr: Res_envs -> Res_envs)
-  (rd: State) : State :=
+Definition ST_renv_UD IM (tr: Res_envs -> Res_envs)
+  (rd: @State IM) : State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 => SST x1 x2 x3 x4 (tr x5) x6 end.  
+  | SST _ x1 x2 x3 x4 x5 x6 => SST IM x1 x2 x3 x4 (tr x5) x6 end.  
 
-Definition ST_tm_UD (tr: TimeMod -> TimeMod)
-  (rd: State) : State :=
+Definition ST_tm_UD IM (tr: TimeMod -> TimeMod)
+  (rd: @State IM) : State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 => SST x1 x2 x3 x4 x5 (tr x6) end.  
+  | SST _ x1 x2 x3 x4 x5 x6 => SST IM x1 x2 x3 x4 x5 (tr x6) end.  
 
 
-Definition ST_tenv_MUD {M: Type -> Type} (K: Monad M)
+Definition ST_tenv_MUD {M: Type -> Type} (K: Monad M) IM
            (tr: Task_envs -> M Task_envs)
-           (rd: State) : M State :=
+           (rd: @State IM) : M State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 =>
-    Bind (tr x1) (fun y => Ret (SST y x2 x3 x4 x5 x6)) end.  
+  | SST _ x1 x2 x3 x4 x5 x6 =>
+    Bind (tr x1) (fun y => Ret (SST IM y x2 x3 x4 x5 x6)) end.  
 
-Definition ST_jenv_MUD {M: Type -> Type} (K: Monad M)
+Definition ST_jenv_MUD {M: Type -> Type} (K: Monad M) IM
       (tr: Job_envs -> M Job_envs)
-      (rd: State) : M State :=
+      (rd: @State IM) : M State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 =>
-    Bind (tr x2) (fun y => Ret (SST x1 y x3 x4 x5 x6)) end.  
+  | SST _ x1 x2 x3 x4 x5 x6 =>
+    Bind (tr x2) (fun y => Ret (SST IM x1 y x3 x4 x5 x6)) end.  
 
-Definition ST_cenv_MUD {M: Type -> Type} (K: Monad M)
+Definition ST_cenv_MUD {M: Type -> Type} (K: Monad M) IM
       (tr: Core_envs -> M Core_envs)
-      (rd: State) : M State :=
+      (rd: @State IM) : M State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 =>
-    Bind (tr x3) (fun y => Ret (SST x1 x2 y x4 x5 x6)) end.  
+  | SST _ x1 x2 x3 x4 x5 x6 =>
+    Bind (tr x3) (fun y => Ret (SST IM x1 x2 y x4 x5 x6)) end.  
 
-Definition ST_lenv_MUD {M: Type -> Type} (K: Monad M)
+Definition ST_lenv_MUD {M: Type -> Type} (K: Monad M) IM
       (tr: Clus_envs -> M Clus_envs)
-      (rd: State) : M State :=
+      (rd: @State IM) : M State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 =>
-    Bind (tr x4) (fun y => Ret (SST x1 x2 x3 y x5 x6)) end.  
+  | SST _ x1 x2 x3 x4 x5 x6 =>
+    Bind (tr x4) (fun y => Ret (SST IM x1 x2 x3 y x5 x6)) end.  
 
-Definition ST_renv_MUD {M: Type -> Type} (K: Monad M)
+Definition ST_renv_MUD {M: Type -> Type} (K: Monad M) IM
       (tr: Res_envs -> M Res_envs)
-      (rd: State) : M State :=
+      (rd: @State IM) : M State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 =>
-    Bind (tr x5) (fun y => Ret (SST x1 x2 x3 x4 y x6)) end.  
+  | SST _ x1 x2 x3 x4 x5 x6 =>
+    Bind (tr x5) (fun y => Ret (SST IM x1 x2 x3 x4 y x6)) end.  
 
-Definition ST_tm_MUD {M: Type -> Type} (K: Monad M)
+Definition ST_tm_MUD {M: Type -> Type} (K: Monad M) IM
       (tr: TimeMod -> M TimeMod)
-      (rd: State) : M State :=
+      (rd: @State IM) : M State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 =>
-    Bind (tr x6) (fun y => Ret (SST x1 x2 x3 x4 x5 y)) end.  
+  | SST _ x1 x2 x3 x4 x5 x6 =>
+    Bind (tr x6) (fun y => Ret (SST IM x1 x2 x3 x4 x5 y)) end.  
 
 
 (********************************************************************)
@@ -1602,11 +1627,12 @@ Definition job_task_id (jr: Job_envs) (j: job_id) : option task_id :=
 Definition ji_task_id (x: Job_info) : task_id := 
   tjob_task_id (J_job x).
  
-
+(*
   (* computed *)
 Definition blocked (x: Lock_info) : bool := match (LJ_reqs x) with
                     | nil => false            
                     | _ => true end.
+*)
 
 Definition exact_arrival (j: TJob) : time := arrival_time (fst j).
 
@@ -1716,11 +1742,11 @@ Record TJ_info : Type := TJI {
  }.                            
 *)
 
-Definition RS0 := RS State.
-Definition OK0 (s: State) := OK _ s. 
-Definition Error0 : RS State := Error State None.
+Definition RS0 {IM: ImmS} := RS (@State IM).
+Definition OK0 {IM: ImmS} (s: @State IM) := OK _ s. 
+Definition Error0 {IM: ImmS} : RS (@State IM) := Error State None.
 
-Definition SM0 := State -> RS (unit * State).
+Definition SM0 {IM: ImmS} := @State IM -> RS (unit * @State IM).
 
 Notation "A >>>' B" := (Seq A B)
                         (at level 42, left associativity).
@@ -1730,24 +1756,24 @@ Notation "A .>>> B" := (Seq (Ret _ A) B)
 
 Open Scope type_scope.
 
-Definition SST_jenv_cenv_UD (tr: State -> (Job_envs * Core_envs))
+Definition SST_jenv_cenv_UD IM (tr: @State IM -> (Job_envs * Core_envs))
       (rd: State) : State :=
   match rd with                            
-  | SST x1 x2 x3 x4 x5 x6 =>
+  | SST _ x1 x2 x3 x4 x5 x6 =>
     let ys := tr rd
-    in SST x1 (fst ys) (snd ys) x4 x5 x6 end.  
+    in SST IM x1 (fst ys) (snd ys) x4 x5 x6 end.  
 
-Definition SST_jenv_cenv_MUD {M: Type -> Type} (K: Monad M)
-      (tr: State -> M (Job_envs * Core_envs))
+Definition SST_jenv_cenv_MUD {M: Type -> Type} (K: Monad M) IM
+      (tr: @State IM -> M (Job_envs * Core_envs))
       (rd: State) : M State :=
   match rd with
-  | SST x1 x2 x3 x4 x5 x6 =>
-    Bind (tr rd) (fun y => Ret (SST x1 (fst y) (snd y) x4 x5 x6)) end.  
+  | SST _ x1 x2 x3 x4 x5 x6 =>
+    Bind (tr rd) (fun y => Ret (SST IM x1 (fst y) (snd y) x4 x5 x6)) end.  
 
-Definition SST_lenv_cenv_UD (tr: State -> (Clus_envs * Core_envs))
-      (rd: State) : State :=
+Definition SST_lenv_cenv_UD IM (tr: State -> (Clus_envs * Core_envs))
+      (rd: @State IM) : State :=
   match rd with                            
-  | SST x1 x2 x3 x4 x5 x6 =>
+  | SST _ x1 x2 x3 x4 x5 x6 =>
     let ys := tr rd
-    in SST x1 x2 (snd ys) (fst ys) x5 x6 end.  
+    in SST IM x1 x2 (snd ys) (fst ys) x5 x6 end.  
 
