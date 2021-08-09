@@ -1662,14 +1662,24 @@ Definition latency (j: TJob) (tm: TimeMod) : duration :=
 Definition laxity (x: Job_info) (tm: TimeMod) : duration :=
   latency (J_job x) tm - remaining_cost x.
 
-Definition pending (x: Job_info) : bool :=
+Definition pending_Old (x: Job_info) : bool :=
   Nat.ltb (rec_service x) (job_cost (J_job x)).
 
-Definition completed (x: Job_info) : bool :=
-  negb (pending x).
+Definition completed_Old (x: Job_info) : bool :=
+  negb (pending_Old x).
 
 Definition just_arrived (x: Job_info) : bool :=
   Nat.eqb (rec_service x) 0.
+
+(***************)
+
+Definition completed (ls: compl_type) (x: job_id) : bool :=
+  InList (map snd ls) x.
+
+(*
+Definition pending_Old (x: Job_info) : bool :=
+  Nat.ltb (rec_service x) (job_cost (J_job x)).
+*)
 
 (* TO REINTEGRATE :
 

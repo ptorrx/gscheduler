@@ -268,6 +268,10 @@ Definition Locked_resources (renv: REnv (option (job_id * time))) :
   map fst (filter (fun x => is_some (snd x)) renv).
 *)
 
+Definition blocked (jrenv1: list ReqInfo) (j: job_id) : bool :=
+  let xs := findEE1to2 jrenv1 j   
+  in match xs with nil => false | _ => true end.                 
+  
 Definition strongly_blocked (jrenv1: list ReqInfo)
            (jrenv2: list LockInfo) (j: job_id) : bool :=
   let ls := locked_resources jrenv2

@@ -1,0 +1,1317 @@
+Require Import Nat.
+Require Import PeanoNat.
+Require Import List.
+Require Import ListSet. 
+
+Require Import utils_BaseAux.
+Require Import utils_EnvAux.
+Require Import input_ArrivalData_new1.
+Require Import model_DataStruct_new1.
+Require Import model_Policies.
+Require Import model_DataLib.
+(*
+Require Import AuxLib.
+Require Import ArrivalData.
+Require Import DataStruct.
+Require Import DataLib.
+Require Import State.
+Require Import SchedAuxLib.
+*)
+
+Import ListNotations.
+
+(* from SchedAuxLib *)
+
+Open Scope nat_scope.
+
+Definition init_job_entry_base (P: JPSpec) (tenv: TEnv Task)
+           (g: core_id -> aff_id)
+           (h: core_id -> clus_id)                   
+           (t: time) 
+           (x: job_id) (j: Job) : RS (job_id * Job_info) :=
+  let tid := j_task_id j in
+  let c := arrival_core j in
+  let fbf := match P with
+             | RR bdg => bdg
+             | _ => fun _ _ => None end in              
+  let fb := fbf tid (h c)   
+  in match (findE tenv tid) with
+     | None => Error _ None  
+     | Some tsk => OK _
+                (x, J_info (j, FJ t (t + task_deadline tsk) (task_cost tsk))
+                (SJ_info (g c) (h c) None fb)
+ (*               (LJ_info None nil nil nil) *)
+                (TJ_info (Some t) fb 0)
+                 nil) end.
+
+Definition init_job_entry (P: JPSpec) (tenv: TEnv Task)
+           (g: core_id -> aff_id)
+           (h: core_id -> clus_id)                     
+           (t: time) 
+           (x: job_id * Job) : RS (job_id * Job_info) :=
+  init_job_entry_base P tenv g h t (fst x) (snd x).
+
+(* Updates the job environment, adding the new arrivals *)
+Definition update_jenv_with_new_job (P: JPSpec) (tenv: TEnv Task)
+           (g: core_id -> aff_id)
+           (h: core_id -> clus_id)           
+           (t: time)
+           (x: job_id * Job) (jenv: Job_envs) : RS Job_envs :=
+  RS_Bind (init_job_entry P tenv g h t x)
+          (fun w => JE_add_new (fst w) (snd w) jenv).                        
+
+(* Updates the job environment, adding the new arrivals *)
+Definition update_jenv_with_new_jobs (P: JPSpec) (tenv: TEnv Task)
+           (g: core_id -> aff_id)
+           (h: core_id -> clus_id)                  
+           (tm: TimeMod) 
+           (arvs: arvs_type) (jenv: Job_envs) : RS Job_envs :=
+  let arvs1 := concat (map snd arvs)
+  in fold_rightRS (update_jenv_with_new_job P tenv g h (TM_time tm))
+                  jenv arvs1. 
+
+
+(**********************************************************************)
+
+(*** GENERIC SCHEDULING OPERATIONS *)
+
+Definition JEnv_complete_Old (env: Job_envs) (j: job_id) : option bool :=
+(*  let fenv := Full_info_map (ST_tenv sst) (ST_jenv sst) *)
+  option_Bind (Job_info_map env j) (fun x => Ret (completed_Old x)).
+
+(*
+Definition LJEnv_blocked (env: JEnv Lock_info) (j: job_id) : option bool :=
+  option_Bind (findE env j) (fun x => match (LJ_reqs x) with
+                                          | None => Ret false      
+                                          | Some (nil, _) => Ret false
+                                          | _ => Ret true end).
+
+Definition JEnv_blocked (env: Job_envs) (j: job_id) : option bool :=
+  let renv := JE_lock env                  
+  in LJEnv_blocked renv j.
+*)
+
+Definition JEnv_in_cluster (l: clus_id) (env: Job_envs) (j: job_id) :
+  option bool :=
+  let senv := SJE_cluster (JE_sched env) in
+  option_Bind (findE senv j) (fun x => if T_eqb x l then Ret true else None).                  
+(* the job is on the core, nominally executing. It may be either
+   receiving service, blocked or task-blocked. In the latter case, it
+   is just waiting for preemption. In case it is blocked, it is
+   waiting either for resource allocation or preemption. *)
+Definition on_core_jobs (cenv: CEnv (option job_id)) : list job_id :=
+  mapP snd cenv.
+
+Definition on_core (cenv: CEnv (option job_id)) (j: job_id) : bool :=
+  InList (on_core_jobs cenv) j.
+
+Fixpoint which_core (cenv: CEnv (option job_id)) (j: job_id) :
+  option core_id :=
+  match cenv with
+  | nil => None
+  | c :: cs => let k := which_core cs j
+    in match (snd c) with
+       | Some x => if (T_eqb x j) then Some (fst c) else k
+       | _ => k
+       end end.         
+
+Definition in_cluster_jobs (l: clus_id) (env: Job_envs) : list job_id :=
+  filterP (JEnv_in_cluster l env) (map fst (JE_job env)).
+
+Definition complete_jobs (ls: compl_type) (env: Job_envs) : list job_id :=
+  filter (completed ls) (map fst (JE_job env)).
+
+Definition blocked_jobs (jrenv: list ReqInfo) (env: Job_envs) :
+  list job_id :=
+  filter (blocked jrenv) (map fst (JE_job env)).
+
+
+(*
+  option_Bind (findE renv j) (fun x => match (LJ_reqs x) with
+                                          | None => Ret false      
+                                          | Some (nil, _) => Ret false
+                                          | _ => Ret true end).
+*)
+(*
+Definition SST_strongly_blocked (sst: State) (j: job_id) : option bool :=
+  let je := ST_jenv sst
+  in let te := ST_tenv sst
+  in let re := ST_renv sst
+  in let fenv := Full_info_map te je
+     in option_Bind (fenv j) (fun x => Ret (strongly_blocked re x)).
+*)
+
+Definition strongly_blocked_jobs (jrenv1: list ReqInfo)
+           (jrenv2: list LockInfo) (env: Job_envs) :
+  list job_id :=
+  filter (strongly_blocked jrenv1 jrenv2) (map fst (JE_job env)).
+
+(*
+           (te: Task_envs)
+           (re: Res_envs) (je: Job_envs) (j: job_id) : option bool :=
+  let fenv := Full_info_map te je
+  in option_Bind (fenv j) (fun x => Ret (strongly_blocked re x)).
+*)
+(*
+Definition SST_complete (sst: State) (j: job_id) : option bool :=
+  let fenv := Full_info_map (ST_tenv sst) (ST_jenv sst)
+  in option_Bind (fenv j) (fun x => match x with FI a b =>
+                          Ret (completed b (T_task a)) end).                          
+Definition SST_blocked (sst: State) (j: job_id) : option bool :=
+  let rr := ST_jenv sst
+  in let renv := JE_lock rr                  
+(*  in let renv := LJE_reqs xr  *)
+  in option_Bind (findE renv j) (fun x => match (LJ_reqs x) with
+                                          | None => Ret false      
+                                          | Some (nil, _) => Ret false
+                                          | _ => Ret true end).
+
+Definition SST_strongly_blocked (sst: State) (j: job_id) : option bool :=
+  let je := ST_jenv sst
+  in let te := ST_tenv sst
+  in let re := ST_renv sst
+  in let fenv := Full_info_map te je
+     in option_Bind (fenv j) (fun x => Ret (strongly_blocked re x)).
+*)
+
+Definition filter_complete (ls: compl_type) (env: Job_envs) : Job_envs :=
+  JE_filter0 (fun _ => completed ls) env.
+
+Definition filter_blocked (jrenv: list ReqInfo) (env: Job_envs) :
+  Job_envs := JE_filter0 (fun _ => blocked jrenv) env.
+
+Definition filter_strongly_blocked (jrenv1: list ReqInfo)
+           (jrenv2: list LockInfo) (je: Job_envs) : Job_envs :=
+  JE_filter0 (fun _ => strongly_blocked jrenv1 jrenv2) je.
+
+Definition filter_in_cluster (l: clus_id) (env: Job_envs) : Job_envs :=
+  J_filterFP (JEnv_in_cluster l) env.
+
+(* preempts job, not task *)
+Definition basic_preemptM {T: Type} (cenv: CEnv (option T)) (c: core_id) :
+  RS (CEnv (option T)) := strict_updateE c None cenv.  
+(*
+match (findE cenv c) with
+  | None => Error _ None
+  | Some x => Ret (updateE c None cenv) end.                
+ *)
+
+Definition basic_preempt {T: Type} (cenv: CEnv (option T)) (c: core_id) :
+  CEnv (option T) := updateE c None cenv.                
+
+Definition preempt_jobM (c: core_id) (cenv: Core_envs) : RS Core_envs :=
+  match cenv with
+  | C_envs x1 x2 x3 =>
+    RS_Bind (basic_preemptM x1 c) (fun x1' => RS_Bind (basic_preemptM x2 c) 
+                               (fun x2' => Ret (C_envs x1' x2' x3))) end.
+
+Definition preempt_job (c: core_id) (cenv: Core_envs) : Core_envs :=
+  match cenv with
+  | C_envs x1 x2 x3 =>
+    let x1' := basic_preempt x1 c
+    in let x2' := basic_preempt x2 c
+    in C_envs x1' x2' x3 end.
+
+(*
+  match c with
+  | CFI x1 x2 mj _ =>
+    match mj with
+    | (TJI (Some i) _) => CFI x1 x2 (TJI None None) 0 
+    | _ => c end end.
+*)
+
+(*****************)
+(*
+Definition preempt_job (c: Core_info) : Core_info :=
+  match c with
+  | CFI x1 x2 mj _ =>
+    match mj with
+    | (TJI (Some i) _) => CFI x1 x2 (TJI None None) 0 
+    | _ => c end end.
+
+Definition preempt_jobE (c: core_id) (cenv: CEnv) : CEnv :=
+  updateF cenv c preempt_job.
+*)
+
+(* cs are the cores to be preempted *)
+Definition preempt_jobs (cs: list core_id) (cenv: Core_envs) : Core_envs := 
+  fold_right preempt_job cenv cs.
+
+(* generic function, to preempt a job from the core environment 
+  and update the job environment (according to g), when the condition f
+  holds *)
+Definition preempt_and_update_enq_one (t: time) 
+           (f: Job_info -> bool)
+           (g: job_id -> Job_envs -> Job_envs)
+           (c: core_id) (env: Job_envs) (cenv: Core_envs) :
+  RS (Job_envs * Core_envs) :=
+  match (findE (CE_job cenv) c) with
+  | None => Ret (env, cenv)  
+  | Some mi => match mi with
+               | None => Ret (env, cenv)
+               | Some j => match (Job_info_map env j) with  
+                           | None => Error _ None   
+                           | Some ji => if (f ji)
+                                        then Ret (g j env,
+                                                 preempt_job c cenv)
+                                        else Ret (env, cenv)       
+                           end end end.
+
+(* generic function, to preempt a job from the core environment when
+  the condition f holds *)
+Definition cond_preempt_oneJ 
+           (f: Job_info -> bool)
+           (c: core_id) (env: Job_envs) (cenv: Core_envs) :
+  RS Core_envs :=
+  match (findE (CE_job cenv) c) with
+  | None => Ret cenv  
+  | Some mi => match mi with
+               | None => Ret cenv
+               | Some j => match (Job_info_map env j) with  
+                           | None => Error _ None   
+                           | Some ji => if (f ji)
+                                        then Ret (preempt_job c cenv)
+                                        else Ret cenv      
+                           end end end.
+
+(* map preempts *)
+Definition cond_preempt_allJ IM 
+           (f: Job_info -> bool)
+           (env: Job_envs) (cenv: Core_envs) : RS Core_envs :=
+  let cs := present_cores IM
+  in let h := (fun y x => cond_preempt_oneJ f y env x) 
+  in fold_rightRS h cenv cs.
+
+
+(* generic function, to preempt a job from the core environment when
+  the condition f holds *)
+Definition cond_preempt_oneF IM
+           (f: FInfo -> bool)
+           (c: core_id) (tenv: Task_envs) (env: Job_envs) (cenv: Core_envs) :
+  RS Core_envs :=
+  match (findE (CE_job cenv) c) with
+  | None => Ret cenv  
+  | Some mi => match mi with
+               | None => Ret cenv
+               | Some j => match (Full_info_map IM tenv env j) with  
+                           | None => Error _ None   
+                           | Some ji => if (f ji)
+                                        then Ret (preempt_job c cenv)
+                                        else Ret cenv      
+                           end end end.
+
+(* map preempts *)
+Definition cond_preempt_allF IM 
+           (f: FInfo -> bool)
+           (tenv: Task_envs) (env: Job_envs) (cenv: Core_envs) :
+  RS Core_envs :=
+  let cs := present_cores IM
+  in let h := (fun y x => cond_preempt_oneF IM f y tenv env x) 
+  in fold_rightRS h cenv cs.
+
+(* generic function, to preempt a job from the core environment when
+  the condition f holds *)
+Definition cond_preempt_oneI 
+           (f: job_id -> bool)
+           (c: core_id) (cenv: Core_envs) :
+  RS Core_envs :=
+  match (findE (CE_job cenv) c) with
+  | None => Ret cenv  
+  | Some mi => match mi with
+               | None => Ret cenv
+               | Some j => if (f j) then Ret (preempt_job c cenv)
+                           else Ret cenv      
+                           end end.
+
+(* map preempts *)
+Definition cond_preempt_allI IM 
+           (f: job_id -> bool)
+           (cenv: Core_envs) :
+  RS Core_envs :=
+  let cs := present_cores IM
+  in let h := (fun y x => cond_preempt_oneI f y x) 
+  in fold_rightRS h cenv cs.
+
+(* map preempts *)
+Definition preempt_and_update_enq_all IM (t: time)
+           (f: Job_info -> bool)
+           (g: job_id -> Job_envs -> Job_envs)           
+           (env: Job_envs) (cenv: Core_envs) :
+  RS (Job_envs * Core_envs) :=
+  let cs := present_cores IM
+  in let h := (fun y x => preempt_and_update_enq_one t f g y (fst x) (snd x)) 
+  in fold_rightRS h (env, cenv) cs.
+
+
+(************************************************************************)
+(* updates Cluster_info, based on 1) active task shift and 2) budget
+   update *)
+Definition abs_cluster_switch_update (tenv: Task_envs) 
+           (newacts: Clus_info -> list task_id)
+           (flbdg: Task_envs -> list task_id ->
+                   clus_id -> task_id -> option time)
+           (l: clus_id) (lenv: Clus_envs) : Clus_envs :=
+  match (Clus_info_map lenv l) with
+  | None => lenv
+  | Some ci =>             
+    let acts1 := newacts ci 
+    in let tbg1 := flbdg tenv acts1 l
+    in match lenv with
+    | L_envs x1 x2 x3        
+      => L_envs x1 (updateE l acts1 x2) (updateE l tbg1 x3) end end.
+
+(*
+(* updates Cluster_info, based on 1) active task shift and 2) budget
+   update *)
+Definition abs_cluster_switch_update (tenv: Task_envs) 
+           (newacts: Clus_info -> list task_id)
+           (flbdg: Task_envs -> list task_id -> clus_id -> option time)
+           (ci: clus_id) (l: Clus_info) : Clus_info :=
+    let acts1 := newacts l in
+    let tbg1 := flbdg tenv acts1 ci in
+    match l with
+    | CLS x1 _ _ => CLS x1 acts1 tbg1 end.
+*)
+
+(* abstractly: switch task to the next in the cluster list, if the
+   remaining budget is zero; then reset the remaining budget to the
+   full one for the new task, and preempts the job *)
+Definition abs_shift_act_task_one (tenv: Task_envs) 
+           (clup: Task_envs -> clus_id -> Clus_envs -> Clus_envs) 
+           (l: clus_id) (ti: task_id)
+           (xenv: Clus_envs * Core_envs) : Clus_envs * Core_envs :=
+  let lenv := fst xenv
+  in let cenv := snd xenv                
+  in match (Clus_info_map lenv l) with
+  | None => (lenv, cenv)
+  | Some ci =>             
+    match (L_budget ci ti) with
+    | None => (lenv, cenv)
+    | Some rb =>
+      if eqb rb 0 
+      then let lenv1 := clup tenv l lenv  
+           in let cs := cluster_cores (L_cluster ci) 
+           in let cenv1 := preempt_jobs cs cenv  
+           in (lenv1, cenv1)          
+      else (lenv, cenv) end end.                        
+
+Definition abs_shift_act_task (tenv: Task_envs) 
+           (clup: Task_envs -> clus_id -> Clus_envs -> Clus_envs) 
+           (l: clus_id) 
+           (lenv: Clus_envs) (cenv: Core_envs) : Clus_envs * Core_envs := 
+  fold_right (abs_shift_act_task_one tenv clup l) (lenv, cenv)
+             (map fst (TE_task tenv)).
+
+(***** Preempt out-of-budget jobs (for RR) ****************************)
+
+(*
+Definition switch_enq_time (JP: JPSpec) 
+           (et0 et: option time) : option time :=
+  match JP with
+  | RR _ => et
+  | _ => et0 end.                                                      
+*)
+
+(* updates enqueing time and resets remaining budget (for RR). The
+ idea is to update the enqueing time and reset the budget (whenever
+ the remaining budget hits zero) before recomputing the
+ priorities. For the freshly preempted job, the enqueing time will
+ then be the highest one, and thus the priority will be the lowest
+ anyway. *)                   
+(*
+Definition update_enq_time_info (JP: JPSpec) (t: time)
+           (ji: Job_info) : Job_info := 
+  match ji with
+  | JFI x1 x2 (SFI w1 w2 w3 w4 fb) x4 (TMI et z1 z2) x6 x7 =>
+    let n_et := switch_enq_time JP et (Some t) in
+    JFI x1 x2 (SFI w1 w2 w3 w4 fb) x4 (TMI n_et fb z2) x6 x7 end.
+*)
+
+Definition TJEnvs_update_enq_time
+           (j: job_id) (et bd: option time) (env: Time_envs) : Time_envs :=
+  match env with 
+  | TJ_envs x1 x2 x3 => TJ_envs (updateE j et x1) (updateE j bd x2) x3
+  end.                              
+
+(* updates enqueing time and reset budget (for RR) *)
+Definition map_update_enq_time (t: time)
+           (j: job_id) (env: Job_envs) : Job_envs :=
+  match (Job_info_map env j) with
+  | None => env
+  | Some ji => let fbdg := SJ_budget (J_sched ji)
+               in JE_time_UD (TJEnvs_update_enq_time j (Some t) fbdg) env end.
+
+(* instantiation of the abstract function to match Round Robin:
+   preemption is forced, and the enqueing time/budget is updated
+   correspondingly (NOTICE: here service is not updated, which means
+   it need to have been already updated) *)
+Definition RR_preempt_and_update_enq (tm: TimeMod) 
+           (env: Job_envs) (cenv: Core_envs) 
+  : RS (Job_envs * Core_envs) :=
+  let t := TM_time tm 
+  in preempt_and_update_enq_all t
+                           (fun x => lift_eqb (rem_budget x) (Some 0))
+                           (map_update_enq_time t)
+                           env cenv.
+
+(*
+Definition JEnvs_update_enq_time
+           (j: job_id) (env: Job_envs) : Job_envs :=
+  match env with 
+  | J_ x1 x2 x3 x4 x5 => 
+     
+Definition map_update_enq_time (JP: JPSpec) (t: time)
+           (j: job_id) (env: Job_envs) : Job_envs :=
+  match env with
+  | J_envs x1 x2 x3 x4 x5 =>
+    J_envs x1 (updateE j )
+  
+  match (Job_info_map env j) with
+  | None => env
+  | Some ji => let full_bdg := SJ_budget (J_sched ji)
+               in J
+  
+  updateF env j (update_enq_time_info JP t). 
+*)
+
+(* instantiation of the abstract function to match Round Robin:
+   preemption is forced, and the enqueing time is updated
+   correspondingly *)
+(*
+Definition preempt_and_update_enq (JP: JPSpec) (t: time) 
+           (env: JEnv) (cenv: CEnv) (* cs: list core_id *)
+  : RS (JEnv * CEnv) :=
+  let cs := map fst cenv 
+  in preempt_and_update_enq_all t
+                           (fun x => lift_eqb (rem_budget x) (Some 0))
+                           (fun env j => map_update_enq_time JP t j env)
+                           env cenv cs.
+*)
+
+
+(**** preempt strongly blocked *****************************************)
+
+Definition preempt_strongly_blocked (tenv: Task_envs)
+           (env: Job_envs) (cenv: Core_envs)
+           (renv: Res_envs)
+  (* cs: list core_id *) : RS Core_envs :=
+(*  let cs := map fst (CE_cluster cenv) *)
+  cond_preempt_allF (strongly_blocked renv) tenv env cenv.
+
+
+(***** Preempt blocked *******************************************)
+
+Definition preempt_blocked (jenv: Job_envs) (cenv: Core_envs) :
+  RS Core_envs := 
+(*           (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv := *)
+  let f := InList (map fst (JE_job (filter_blocked jenv))) in
+  cond_preempt_allI f cenv.
+
+(***** Preempt and delete completed ******************************)
+
+(* needs to be applied *after* received service update. 
+   1. preempt completed jobs from the executing jobs 
+   2. remove them from the environment
+*)
+
+Definition preempt_complete (jenv: Job_envs) (cenv: Core_envs) :
+  RS Core_envs := 
+(*           (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv := *)
+  let f := InList (map fst (JE_job (filter_complete jenv))) in
+  cond_preempt_allI f cenv.
+
+Definition delete_complete (jenv: Job_envs) : Job_envs :=
+  filter_complete jenv.
+
+(*
+  let ls := map fst (filter_completed env) in
+  match (findE cenv c) with
+  | None => cenv
+  | Some x => match (ci_job x) with
+              | None => cenv
+              | Some j => if (inList ls j)
+                          then updateF cenv c preempt_job
+                          else cenv end end.                              
+
+Definition IQM_preempt_comp (env: JEnv) (cenv: CEnv)
+           (cs: list core_id) : CEnv :=
+  fold_right (preempt_comp env) cenv cs.
+*)
+
+
+(*
+Definition preempt_blocked (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv :=
+  let ls := map fst (filter_blocked env) in
+  match (findE cenv c) with
+  | None => cenv
+  | Some x => match (ci_job x) with
+              | None => cenv
+              | Some j => if (inList ls j)
+                          then updateF cenv c preempt_job
+                          else cenv end end.                              
+
+Definition IQM_preempt_blocked (env: JEnv) (cenv: CEnv)
+           (cs: list core_id) : CEnv :=
+  fold_right (preempt_blocked env) cenv cs.
+*)
+
+(**** Delete completed jobs ****************************************)
+
+(* needs to be applied *after* received service update. 
+   1. preempt completed jobs from the executing jobs 
+   1. remove them from the environment
+*)
+(*   
+Definition preempt_completed_job (env: JEnv)
+           (c: Core_info) : Core_info :=
+    match (findP env (ci_job c)) with
+    | Some ji => if pending ji then c else preempt_job c 
+    | None => c end.              
+
+(* for 1 *)
+Definition map_preempt_complete (env: JEnv) (cenv: CEnv) : CEnv :=
+  mapE (preempt_completed_job env) cenv.
+
+(* for 2 *)
+Definition delete_completed_jobs (env: JEnv) : JEnv :=
+  filter (fun x => completed (snd x)) env.  
+*)
+
+(******** TDMA budget manager ***************************************)
+(*
+  updares the TDMA task budgets. 
+  This involves three sequential actions.
+  1. update remaining task budgets
+  2. switch active tasks, if needed (for empty budgets)
+  3. reset empty budgets
+*)
+
+(* for 1: update the remaining budget for running tasks in
+   Cluster_info (the full budget is determined by the head of the
+   active task list *)
+Definition update_task_rem_budget 
+           (d: duration) (c: task_id -> option duration) :
+  task_id -> option duration :=
+  fun tsk => 
+  match c tsk with
+  | Some z => Some (z - d)
+  | _ => None end.
+
+(* for 1: map update *)
+Definition map_update_task_rem_budget
+           (d: duration) (cenv: LEnv (task_id -> option duration)) :
+  LEnv (task_id -> option duration) :=
+  mapE (update_task_rem_budget d) cenv.
+
+Definition TDMA_update_task_rem_budget
+           (tm: TimeMod) (cenv: Clus_envs) : Clus_envs :=
+  LE_budget_UD (map_update_task_rem_budget (TM_last tm)) cenv.
+
+(**********************************************************************)
+
+(** for 2: shift active task (for TDMA) *)
+Definition TDMA_shift (cl: Clus_info) : list task_id :=
+  match cl with L_info cl acts _ =>
+    match acts with          
+    | k :: ks => (nextL (cluster_tasks cl) k) ++ ks 
+    | _ => nil end end.
+
+(*
+Definition update_task_rem_budget 
+           (d: duration) (c: Cluster_info) : Cluster_info :=
+  match c with
+  | CLS x1 x2 y2rb =>
+    let w := match y2rb with
+             | Some z => Some (z - d)
+             | _ => None end in                  
+    CLS x1 x2 w end.
+
+(* for 1: map update *)
+Definition map_update_task_rem_budget
+           (d: duration) (cenv: LEnv) : LEnv :=
+  mapE (update_task_rem_budget d) cenv.
+
+(** for 2: shift active task (for TDMA) *)
+Definition TDMA_shift (cl: Cluster_info) : list task_id :=
+  match cl with CLS cl acts _ =>
+    match acts with          
+    | k :: ks => (nextL (cluster_tasks cl) k) ++ ks 
+    | _ => nil end end.
+*)
+
+(* retrieve full task budget *)
+Definition default_full_active_task_budget
+           (tenv: Task_envs)
+           (acts: list task_id) (c: clus_id) (ti: task_id) : option time := 
+   let ww := Task_info_map tenv  
+   in match (InList acts ti) with
+   | false => None      
+   | true => match ww ti with 
+               | Some v => T_budget v c
+               | _ => None end end.
+
+(*
+Definition default_full_active_task_budget
+           (tenv: Task_envs)
+           (acts: list task_id) (c: clus_id) (ti: task_id) : option time := 
+(*   let ww := Task_info_map tenv  *)
+   in match (InList acts ti) with
+   | nil => None      
+   | x :: _ => match ww x with 
+               | Some v => T_budget v c
+               | _ => None end end.
+*)
+(*
+(* retrieve full task budget *)
+Definition default_full_active_task_budget (tenv: Task_envs)
+           (acts: list task_id) : clus_id -> option time := fun c => 
+   match (findH tenv acts) with
+   | Some v => task_budget v c
+   | _ => None end.
+*)
+
+Definition cluster_switch_update (tenv: Task_envs) 
+            (ci: clus_id) (lenv: Clus_envs) : Clus_envs :=
+  abs_cluster_switch_update tenv TDMA_shift
+                            default_full_active_task_budget ci lenv.
+
+Definition shift_act_task (tenv: Task_envs) (ci: clus_id) 
+           (lenv: Clus_envs) (cenv: Core_envs) : Clus_envs * Core_envs :=
+  abs_shift_act_task tenv cluster_switch_update ci lenv cenv.
+
+Definition TDMA_switch_act_tasks (tenv: Task_envs) (lenv: Clus_envs)
+           (cenv: Core_envs) : Clus_envs * Core_envs :=
+  let ls := map fst (LE_cluster lenv)
+  in let f := fun x y => shift_act_task tenv x (fst y) (snd y) 
+  in fold_right f (lenv, cenv) ls.
+
+
+(*** Adding lock requests *********************************************)
+
+Definition instr_lock_reqs (x: option (time * list ReqMs))
+           (prev_t: time) (serv: duration) :
+  option ReqInfo := (* (list ReqMs * (time * duration)) := *)
+  match x with
+  | Some w => let t0 := fst w
+              in let d1 := t0 - prev_t
+              in let d2 := serv + d1                                
+                 in Some (snd w, (t0, d2)) 
+  | _ => None end.                       
+
+Definition update_history (h: list ReqInfo)
+           (x: option (list ReqMs * (time * duration))) : list ReqInfo := 
+  match (x, h) with
+  | (Some w, a1) => w :: a1     
+  | _ => h end.  
+
+Check new_lock_reqs.
+
+(* add lock requests, also updates access history *)
+Definition add_lock_reqs_base (nlrs: option (time * list ReqMs))
+           (prev_t: time) (ji: Lock_info) (serv: time) :
+   Lock_info :=
+(*  let nlrs := new_lock_reqs larvs j *)
+  let nlrs1 := instr_lock_reqs nlrs prev_t serv       
+  in match ji with 
+     | LJ_info w1 w2 w3 w4 =>
+       LJ_info nlrs1 w2 (update_history w3 nlrs1) w4 end. 
+
+Definition add_lock_reqs (larvs: larvs_type) (se: JEnv duration) 
+           (prev_t: time) (j: job_id) (ji: Lock_info) :
+  RS (job_id * Lock_info) :=
+   let nlrs := new_lock_reqs larvs j
+   in match (findE se j) with
+      | Some x => OK _ (j, add_lock_reqs_base nlrs prev_t ji x)
+      | _ => Error _ None end.               
+
+(*
+(* add lock requests, also updates access history *)
+Definition add_lock_reqs_base (larvs: larvs_type)
+           (prev_t: time) (j: job_id) (ji: Lock_info) (serv: time) :
+   Lock_info :=
+  let nlrs := new_lock_reqs larvs j
+  in let nlrs1 := instr_lock_reqs nlrs prev_t serv       
+  in match ji with 
+     | LJ_info w1 w2 w3 w4 =>
+       LJ_info nlrs1 (update_history w2 nlrs1) w3 w4 end. 
+
+Definition add_lock_reqs (larvs: larvs_type) (se: JEnv duration) 
+           (prev_t: time) (j: job_id) (ji: Lock_info) :
+   option Lock_info := 
+   option_Bind (findE se j)
+               (fun x => Ret (add_lock_reqs_base larvs prev_t j ji x)). 
+*)
+
+(* updates the job env by adding all the new lock requests *)
+Definition TL0_add_lock_reqs (larvs: larvs_type) (tm: TimeMod)
+           (env: Job_envs) : RS (JEnv Lock_info) :=
+  let prev_t := TM_previous tm
+  in let jse := TJE_service (JE_time env)
+  in let jlo := JE_lock env                           
+     in fold_rightRS (fun x ys =>
+           match (add_lock_reqs larvs jse prev_t (fst x) (snd x)) with 
+           | OK _ w => OK _ (w :: ys) | _ => Error _ None end) nil jlo.
+
+Definition TL1_add_lock_reqs (larvs: larvs_type) (tm: TimeMod)
+           (env: Job_envs) : RS (Job_envs) := 
+  JE_lock_MUD _ (fun _ => TL0_add_lock_reqs larvs tm env) env.
+
+(*
+     in map (fun x => (fst x,
+                    add_lock_reqs larvs jse prev_t (fst x) (snd x))) jlo.
+*)
+
+(*************************************************************************)
+(* computes the service received during the last slice; if the job has
+   queued a request, we assume it has not been receiving service since
+   then
+ *)
+Definition compute_core_rec_service {T} (pt: option (time * T))
+           (prev_t sl_dur: time) : time :=
+  match pt with
+  | None => sl_dur
+  | Some x => (fst x) - prev_t 
+  end.            
+
+Definition update_core_rec_service_base (larvs: larvs_type)
+           (prev_t sl_dur: time) (ji: option job_id)
+           (dd: duration) : duration :=
+  match ji with
+  | None => dd
+  | Some x => let pt := new_lock_reqs larvs x  
+              in compute_core_rec_service pt prev_t sl_dur end.           
+
+Definition update_core_rec_service (larvs: larvs_type)
+           (prev_t sl_dur: time) (cenv3: CEnv (option job_id))
+           (cenv4: CEnv duration) : CEnv duration :=
+  map2Ef (update_core_rec_service_base larvs prev_t sl_dur) cenv3 cenv4. 
+
+
+Definition Envs_update_core_rec_service (larvs: larvs_type)
+           (tm: TimeMod) (cenv: Core_envs) : Core_envs :=
+  let prev_t := TM_previous tm
+  in let sl_dur := TM_last tm 
+  in let cenv3 := CE_job cenv                           
+  in CE_service_UD (update_core_rec_service larvs prev_t sl_dur cenv3) cenv.
+
+(*
+Definition update_core_rec_service (larvs: larvs_type)
+           (prev_t sl_dur: time) (ci: Core_info): Core_info :=
+  match ci with
+  | CFI x1 x2 (TJI j t) _ =>
+    match j with
+    | None => ci
+    | Some i => let pt := new_lock_reqs larvs i in 
+                let nb := compute_core_rec_service pt prev_t sl_dur in
+                CFI x1 x2 (TJI j t) nb end end.
+*)
+
+(****** Update service ********************************************)
+(*
+Definition update_rec_service (t: time) (serv: JEnv time) : JEnv time :=
+  mapE (fun x => x + t) serv.
+*)
+
+(*
+Definition update_job_rec_service (* cenv: CEnv *)
+           (ci: Core_info) (env: JEnv time) : JEnv time := 
+  let t := C_service ci 
+  in let mi := C_job ci 
+  in match mi with 
+     | None => env 
+     | Some j => updateF j (fun x => x + t) env end.
+
+Definition fold_update_job_rec_service (cenv: CEnv Core_info)
+           (env: JEnv time) : JEnv time :=
+  fold_right update_job_rec_service env (map snd cenv).
+*)
+
+Definition update_job_rec_service (* cenv: CEnv *)
+           (cenv3: CEnv (option job_id)) (cenv4: CEnv duration)
+           (c: core_id) (env: JEnv time) : RS (JEnv time) := 
+(*  let t := C_service ci 
+  in let mi := C_job ci in *)
+  match (findE cenv3 c, findE cenv4 c) with
+  | (Some mi, Some serv) =>   
+     Ret match mi with 
+         | None => env 
+         | Some j => updateF j (fun x => x + serv) env end
+  | _ => Error _ None end.
+
+Definition fold_update_job_rec_service 
+           (cenv3: CEnv (option job_id)) (cenv4: CEnv duration)
+           (env: JEnv time) : RS (JEnv time) :=
+  fold_rightRS (update_job_rec_service cenv3 cenv4) env (map fst cenv3).
+
+Definition TM_update_job_rec_service 
+           (cenv: Core_envs)
+           (env: Time_envs) : RS (Time_envs) :=
+  let cenv3 := CE_job cenv
+  in let cenv4 := CE_service cenv
+  in TJE_service_MUD _ (fold_update_job_rec_service cenv3 cenv4) env.                          
+(*
+Definition fold_update_job_rec_service (env: JEnv) (cenv: CEnv) 
+           (cs: list core_id) : JEnv :=
+  fold_right (update_job_rec_service cenv) env cs.
+*)
+
+(*********************************************************************)
+
+(******* Delete resource lockings ***************************************)
+
+(* add service info to a release notification *)
+Definition rel_notif_info (serv: JEnv time) (t: time)
+           (x: res_id * option (time * NotMs)) :
+  option (res_id * (NotMs * duration)) :=
+  match (snd x) with
+  | Some (t1, RNot j z zs) =>
+    match (findE serv j) with
+    | Some sr => Some (fst x, (RNot j z zs, sr + (t1 - t)))
+    | _ => None end                                               
+  | _ => None end.                               
+
+Definition update_reling_hist 
+           (w: res_id * (NotMs * duration))
+           (renv: REnv (list (NotMs * duration))) :
+             REnv (list (NotMs * duration)) :=
+  updateF (fst w) (fun xs => (snd w) :: xs) renv.  
+
+Definition delete_reling
+           (w: res_id * (NotMs * duration))
+           (renv: REnv (option (job_id * time))) :
+             REnv (option (job_id * time)) :=
+  updateF (fst w) (fun _ => None) renv.  
+
+Definition full_delete_reling 
+           (w: res_id * (NotMs * duration))
+           (renv: Res_envs) : Res_envs :=
+  RE_locked_UD (delete_reling w)
+  (RE_hist_UD (update_reling_hist w) renv).             
+  
+Definition delete_reling_update (serv: JEnv time) (t: time)
+           (x: res_id * option (time * NotMs)) (renv: Res_envs) : Res_envs :=   
+  let w := rel_notif_info serv t x
+  in match w with
+     | Some z => full_delete_reling z renv
+     | _ => renv end.                          
+
+(*
+Definition IQM_delete_reling (te: Time_envs) (tm: TimeMod)
+           (x: res_id * option (time * NotMs)) (renv: Res_envs) : Res_envs :=   
+   delete_reling_update (TJE_service te) (TM_time tm) x renv.          
+*)
+(*  
+  let f := fun ri => match ri with
+                     RFI rs ld hs => RFI rs None (snd w :: hs) end in 
+   updateF renv (fst w) f.
+
+(* deletes a resource locking and updates history *) 
+Definition delete_reling_update (env: JEnv) (t: time)
+           (x: res_id * option (time * NotMs)) (renv: REnv) : REnv :=           
+  let w := rel_notif_info env t x
+  in match w with
+     | Some z => delete_reling z renv
+     | _ => renv end.                          
+*)
+
+Definition fold_delete_reling_update (* rs: list res_id *)
+           (larvs: larvs_type) (tm: TimeMod)
+           (env: Time_envs) (renv: Res_envs) : Res_envs :=
+  let rs := map fst (RE_res renv)
+  in let ws := all_new_rel_notifs larvs rs  
+              in fold_right
+                   (delete_reling_update (TJE_service env) (TM_time tm))
+                   renv ws.
+
+
+(***** LOCKING PROTOCOL RELATED UPDATES ******************************)
+
+(* updates held locks in Lock_info *)
+Definition update_held_lock_info (renv2: REnv (option (job_id * time)))
+           (j: job_id) (li: Lock_info) : Lock_info :=
+  match li with
+ | LJ_info v1 v2 v3 v4 => LJ_info v1 (mk_held_locks renv2 j) v3 v4 end.   
+
+Definition map_update_held_lock_info (renv2: REnv (option (job_id * time)))
+           (jenv3: JEnv Lock_info) : JEnv Lock_info :=
+  mapEf2 (update_held_lock_info renv2) jenv3.
+
+(* updates concurrently blocked jobs in Lock_info *)
+Definition update_concur_info (jenv1: JEnv TJob) (jenv3: JEnv Lock_info)
+           (tenv: TEnv Task) (renv2: REnv (option (job_id * time)))
+           (j: job_id) (li: Lock_info) : Lock_info :=
+  match li with
+  | LJ_info v1 v2 v3 v4 => LJ_info v1 v2 v3
+                   (mk_concur_jobs jenv1 jenv3 tenv renv2 j) end.   
+
+(*
+(* updates Lock_info *)
+Definition update_lock_info (jenv1: JEnv TJob) (jenv3: JEnv Lock_info)
+           (tenv: TEnv Task) (renv2: REnv (option (job_id * time)))
+           (j: job_id) (li1: Lock_info) : Lock_info :=
+   let li2 := update_held_lock_info renv2 j li1
+   in update_concur_info jenv1 jenv3 tenv renv2 j li2.     
+*)
+
+Definition map_update_concur_info (jenv1: JEnv TJob) 
+           (tenv: TEnv Task) (renv2: REnv (option (job_id * time)))
+           (jenv3: JEnv Lock_info) : JEnv Lock_info :=
+  mapEf2 (update_concur_info jenv1 jenv3 tenv renv2) jenv3.
+
+Definition update_lock_info 
+           (tenv: TEnv Task) (renv2: REnv (option (job_id * time)))
+           (jenv1: JEnv TJob) (jenv3: JEnv Lock_info) : JEnv Lock_info :=
+   let jenv3a := map_update_held_lock_info renv2 jenv3
+   in map_update_concur_info jenv1 tenv renv2 jenv3a.     
+
+(*
+TO REINTEGRATE:
+
+(* updates lock info *)
+Definition LMI_update_lock_info (M: Model)
+           (sst: SchedState M) : RS JEnv :=
+ match sst with
+ | SST _ x1 x2 x3 x4 x5 x6 => Ret (map_update_lock_info x2 x4) end.
+
+(* updates critical section priorities *)
+Definition LMI_update_csec_prior (LP: LockProtocol) (jenv: JEnv) : JEnv :=
+  unoptionE (map (fun x => (fst x, lp_protocol_post LP jenv (fst x))) jenv).
+*)
+
+(*********** Computation of budgets and priorities *****)
+
+(******* update job remaining budget ************************************)
+
+(* the remaining budget is decreased by the last slice duration *)
+Definition update_job_rem_budget (d: duration) (mi: option job_id)
+           (env: JEnv (option time)) : JEnv (option time) := 
+     match mi with 
+     | None => env 
+     | Some j => updateF j (fun x => Bind x (fun y => Some (y - d))) env end.
+
+(* the update is made only in the executing jobs *)
+Definition map_update_job_rem_budget 
+           (tm: TimeMod) (cenv: CEnv (option job_id))
+           (bdgE: JEnv (option duration)) : JEnv (option duration) :=
+  let lastSl := TM_last tm 
+  in fold_right (update_job_rem_budget lastSl) bdgE (map snd cenv).
+
+Definition Sched_update_job_rem_budget (tm: TimeMod)
+           (cenv: Core_envs) (jenv: Sched_envs) : Sched_envs :=
+  SJE_budget_UD (map_update_job_rem_budget tm (CE_job cenv)) jenv.
+
+(*
+  let ls := map fst (mk_graph cs cex) 
+  in mapEf2 (update_job_rem_budget lastSl ls) bdgE. 
+
+Definition update_job_rem_budget 
+           (d: duration) (js: list job_id) 
+           (j: job_id) (bdg: option duration) : option duration :=  
+   match bdg with
+   | Some y => match (InList js j) with
+               | true => Some (y - d)
+               | _ => Some y end
+   | _ => None end.
+
+(* the update is made only in the executing jobs *)
+Definition map_update_rem_budget (cs: list core_id)
+           (lastSl: duration) (cex: core_id -> option job_id)
+           (bdgE: JEnv (option duration)) : JEnv (option duration):=
+  let ls := map fst (mk_graph cs cex) 
+  in mapEf2 (update_job_rem_budget lastSl ls) bdgE. 
+*)
+
+(***** Job priority update *********************************************)
+
+
+(* defines a generic job policy based on Job_info information *)
+(*
+Definition compute_job_priority (env: Job_envs)
+           (ff: Job_info -> option nat) :
+  job_id -> option nat :=
+     fun j: job_id => match Job_info_map env j with
+                      | Some ji => ff ji
+                      | None => None
+                      end.                            
+
+Definition Job_policy (JP: JPSpec) (tm: TimeMod) (env: Job_envs) :
+  job_id -> option nat :=
+  let infoE := Job_info_map env 
+  in match JP with
+     | FCFS => compute_job_priority env
+                        (fun x => Some (sync_arrival x))
+     | EDF => compute_job_priority env (fun x => Some (abs_deadline x))
+     | LLF => compute_job_priority env (fun x => Some (laxity x t))
+     | RR _ => compute_job_priority env last_ready
+     end.                             
+ *)
+
+Definition compute_job_priority (PF: TimeMod -> Job_info -> option nat)
+           (tm: TimeMod) 
+           (env: Job_envs) : JEnv (option nat) :=
+  map (fun x => (x, option_Bind (Job_info_map env x)
+                            (fun w => PF tm w)))
+      (map fst (JE_job env)).
+(*
+map (fun x => (fst x, option_Bind (Job_info_map env (fst x))
+                            (fun w => job_priority JP tm w)))
+      (JE_job env).
+*)
+
+Definition SJ_update_job_priority (PF: TimeMod -> Job_info -> option nat)
+           (tm: TimeMod) 
+  (env: Job_envs) : Sched_envs := 
+  SJE_priority_UD (fun _ => compute_job_priority PF tm env) (JE_sched env).
+
+Definition J_update_job_priority (PF: TimeMod -> Job_info -> option nat)
+           (tm: TimeMod) 
+  (env: Job_envs) : Job_envs := 
+  JE_sched_UD (fun _ => SJ_update_job_priority PF tm env) env.
+
+Definition ST_update_job_priority (PF: TimeMod -> Job_info -> option nat)
+           (sst: State) : State := 
+  ST_jenv_UD (J_update_job_priority PF (ST_tm sst)) sst.
+
+
+(*************************************************************************)
+(***** Task prioriry update ***********************************)
+(* not used *)
+
+Definition compute_task_priority (PF: TimeMod -> Task_info ->
+                                      (clus_id -> option nat))
+           (tm: TimeMod) 
+           (env: Task_envs) : TEnv (clus_id -> option nat) :=
+  map (fun x => (x, fun l => option_Bind (Task_info_map env x)
+                            (fun w => PF tm w l)))
+      (map fst (TE_task env)).
+
+Definition T_update_task_priority (PF: TimeMod -> Task_info ->
+                                       (clus_id -> option nat))
+           (tm: TimeMod) 
+  (env: Task_envs) : Task_envs := 
+  TE_priority_UD (fun _ => compute_task_priority PF tm env) env.
+
+Definition ST_update_task_priority (PF: TimeMod -> Task_info ->
+                                        (clus_id -> option nat))
+           (sst: State) : State := 
+  ST_tenv_UD (T_update_task_priority PF (ST_tm sst)) sst.
+
+
+(*
+Definition SJE_priority_UD_X
+  (tr: JEnv (option nat) -> JEnv (option nat))
+  (rd: Job_envs) : Sched_envs :=
+  match rd with
+  | SJ_envs x1 x2 x3 x4 => SJ_envs x1 x2 (tr x3) x4 end.  
+
+
+Definition SJ_update_job_priority (JP: JPSpec) (tm: TimeMod) 
+  (env: Sched_envs) : Sched_envs :=
+  SJE_priority_UD (mapE (fun x => (Job_policy JP tm) (Job_info_map env x)) env).
+
+Definition J_update_job_priority (JP: JPSpec) (tm: TimeMod) (ji: Job_info) :
+  Job_info :=
+  SJ_priority_UD (fun _ => Job_policy JP tm ji).
+
+  match ki with
+  | J_envs x1 (SJ_envs w1 w2 w3 w4 w5) x4 x5 =>
+     J_envs x1 (SJ_envs w1 w2 w3 (Job_policy JP env t k) w5) x4 x5  
+  end.
+
+
+Definition map_update_job_priority (JP: JPSpec) (tm: TimeMod)
+           (env: JEnv) : JEnv :=
+  mapE2 (update_job_priority JP env t) env. 
+
+
+Definition update_job_priority (JP: JPSpec) (env: Job_envs) (t: time)
+            (k: job_id) (ki: Job_info) : Job_info :=
+  match ki with
+  | J_envs x1 (SJ_envs w1 w2 w3 w4 w5) x4 x5 =>
+     J_envs x1 (SJ_envs w1 w2 w3 (Job_policy JP env t k) w5) x4 x5  
+  end.
+
+Definition map_update_job_priority (JP: JPSpec) (env: JEnv) (t: time) :
+  JEnv :=
+  mapE2 (update_job_priority JP env t) env. 
+*)
+
+(******* Designated core update ************************************)
+(* not integrated *)
+
+(*
+Definition update_des_core (c: core_id) (ji: Job_info) : Job_info :=
+  match ji with
+  | JFI x1 x2 (SFI _ y2 y3 y4 y5) x4 x5 x6 x7 =>
+    JFI x1 x2 (SFI (Some c) y2 y3 y4 y5) x4 x5 x6 x7 end.
+
+Definition env_update_des_core (env: JEnv) (i: job_id) (c: core_id) :
+  JEnv := updateF env i (update_des_core c). 
+*)
+
+(***** Task prioriry update ***********************************)
+(* not used *)
+(*
+(* update task priority according to the pr parameter *)
+Definition update_task_priority
+           (pr: task_id -> core_id -> option nat)
+           (tid: task_id) (tinf: Task_info) : Task_info := 
+  match tinf with 
+  TKI x1 x2 _ x4 => TKI x1 x2 (pr tid) x4 end.
+
+Definition map_update_task_priority
+           (pr: task_id -> core_id -> option nat)
+           (env: TEnv) : TEnv :=
+  mapE2 (update_task_priority pr) env.                   
+
+(* updates priorities in the task env *) 
+Definition QM_update_task_priorities (M: Model) : SM0 M := fun sst =>
+      let f := map_update_task_priority (state_task_priority M sst) in  
+      match sst with
+             | SST _ x1 x2 x3 x4 x5 x6 =>
+               Ret0 M (SST M (f x1) x2 x3 x4 x5 x6) end.    
+
+*)
+(*
+Definition update_job_rec_serviceA (cenv: CEnv)
+           (c: core_id) (ji: Job_info) : Job_info := 
+  match (findE cenv c) with
+  | Some ci => let t := running_service ci in
+               update_rec_service t ji
+  | None => ji end.                                
+*)
+
+
+(***** TIME-0 SCHEDULER INITIALISATION **********************************)
+
+(** Initialize the scheduler (at time 0) *)
+
+(* in TDMA initialisation, defines the cluster active tasks as the
+   head of the cluster tasks *)
+Definition TDMA_init_act_tasks_base (ci: Clus_info) : list task_id :=
+  let ts := L_active ci in
+  match ts with | x :: xs => [x] | _ => nil end.
+
+Definition TDMA_init_act_tasks (ci: option Clus_info) : list task_id :=
+  match ci with
+  | None => nil
+  | Some x => TDMA_init_act_tasks_base x end.           
+
+(* map each core to its TDMA inititial active task *)
+Definition TDMA_map_init_act_tasks (lenv: Clus_envs) (c: clus_id) :
+  list task_id := 
+  TDMA_init_act_tasks (Clus_info_map lenv c). 
+(*  
+  findL (mapE TDMA_init_act_tasks lenv) c. *)
+
+(* computes the task scheduling policy at initialisation time *)
+Definition comp_init_TaskPolicy (M: Model)
+           (sst : State ) (P: TPSpec) :
+  TaskPolicy :=
+  let P := model_task_pol M
+  in let tp := mk_state_task_priority P
+  in let fc := fun _ => map fst (model_task_env M) 
+  in match P with
+     | TDMA bdg =>
+         let mcc := TDMA_map_init_act_tasks (ST_lenv sst) 
+         in TSP tp bdg mcc 
+     | FP prt => TSP tp No2Map fc
+     | _ => NoTaskPolicy fc end.                           
+
+Definition init_task_priority (P: TaskPolicy)
+  (tenv: TEnv (clus_id -> option nat)) : TEnv (clus_id -> option nat) :=     
+  map_updateE (map fst tenv) (task_priority_asgnm P) tenv.
+  
+Definition init_full_task_budget (P: TaskPolicy) 
+  (tenv: TEnv (clus_id -> option nat)) : TEnv (clus_id -> option nat) :=     
+  map_updateE (map fst tenv) (task_budget_asgnm P) tenv.
+
+(* for FP, TDMA and RR: sets policy and full budget in Task_info *)
+Definition init_task_envs (P: TaskPolicy)
+           (tenv: Task_envs) : Task_envs :=
+  let tenv' := TE_priority_UD (init_task_priority P) tenv
+  in TE_budget_UD (init_full_task_budget P) tenv'.                            
+
+(*
+(* for FP, TDMA and RR: sets policy and full budget in Task_info *)
+Definition init_task_info (P: TaskPolicy)
+           (tid: task_id) (tinf: Task_info) : Task_info := 
+  match tinf with TKI x1 x2 _ _ x5 =>
+      TKI x1 x2 (task_priority_asgnm P tid)  
+                (task_budget_asgnm P) end.
+*)
+
+Definition TDMA_init_active (P: TaskPolicy)
+  (tenv: LEnv (list task_id)) : LEnv (list task_id) :=     
+  map_updateE (map fst tenv) (init_active_tasks P) tenv.
+  
+Definition TDMA_init_rem_task_budget (P: TaskPolicy) 
+  (tenv: LEnv (task_id -> option nat)) : LEnv (task_id -> option nat) :=     
+  map_updateE (map fst tenv) (fun x y => task_budget_asgnm P y x) tenv.
+
+
+(* for TDMA: additionally sets active tasks and task remaining budget
+   in Cluster_info *)
+Definition TDMA_init_clus_envs (P: TaskPolicy)
+           (tenv: Clus_envs) : Clus_envs :=
+  let tenv' := LE_active_UD (TDMA_init_active P) tenv
+  in LE_budget_UD (TDMA_init_rem_task_budget P) tenv'.                            
+(*
+(* for TDMA: additionally sets active tasks and task remaining budget
+   in Cluster_info *)
+Definition init_cluster_info (P: TaskPolicy)
+           (cid: cluster_id) (cinf: Cluster_info) : Cluster_info := 
+  match cinf with CLS x1 _ _ =>
+    CLS x1 (init_active_tasks P cid) (task_budget_asgnm P cid) end.
+*)
+
+Definition init_with_None {K T} {X: BDT K}
+  (tenv: Env K (option T)) : Env K (option T) :=     
+  map_updateE (map fst tenv) (fun _ => None) tenv.
+
+Definition init_with_Zero {K} {X: BDT K}
+  (tenv: Env K nat) : Env K nat :=     
+  map_updateE (map fst tenv) (fun _ => 0) tenv.
+
+Definition init_with_Nil {K T} {X: BDT K}
+  (tenv: Env K (list T)) : Env K (list T) :=     
+  map_updateE (map fst tenv) (fun _ => nil) tenv.
+
+Definition init_core_job (tenv: CEnv (option job_id)) :
+  CEnv (option job_id) := init_with_None tenv.     
+
+Definition init_core_task (tenv: CEnv (option task_id)) :
+  CEnv (option task_id) := init_with_None tenv.     
+
+Definition init_core_service (tenv: CEnv duration) :
+  CEnv duration := init_with_Zero tenv.     
+
+Definition init_core_envs 
+           (tenv: Core_envs) : Core_envs :=
+  let tenv' := CE_task_UD init_core_task tenv
+  in let tenv'' := CE_job_UD init_core_job tenv'
+  in CE_service_UD init_core_service tenv''.                   
+
+(*
+(* initialise Core_info *)
+Definition init_core_info (P: TaskPolicy)
+           (cid: core_id) (cinf: Core_info) : Core_info := 
+  match cinf with CFI x1 x2 _ _ =>
+    CFI x1 x2 (TJI None None) 0 end.
+
+Definition map_init_task_info
+           (P: TaskPolicy)
+           (env: TEnv) : TEnv :=
+  mapE2 (init_task_info P) env.
+
+Definition map_init_core_info
+           (P: TaskPolicy)
+           (env: CEnv) : CEnv :=
+  mapE2 (init_core_info P) env.
+
+Definition map_init_cluster_info
+           (P: TaskPolicy)
+           (env: LEnv) : LEnv :=
+  mapE2 (init_cluster_info P) env.
+*)
+
