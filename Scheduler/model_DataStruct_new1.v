@@ -88,7 +88,10 @@ Record Core_info : Type := C_info {
    C_task : option task_id ;       (* 2 *)
    C_job : option job_id ;        (* 3 *)
    C_service : duration ;          (* 4 *)                    
-(*   C_speed : nat ;                (* 5 *)  *)                         
+   (*   C_speed : nat ;                (* 5 *)  *)
+
+   C_cluster := core_cluster C_core ;
+   C_speed := core_speed C_core ;
  }.
 
 

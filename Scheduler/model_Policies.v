@@ -3,8 +3,8 @@ Require Import List.
 
 Require Import utils_EnvAux.
 Require Import utils_BaseAux.
-Require Import input_ArrivalData.
-Require Import model_DataStruct.
+Require Import input_ArrivalData_new1.
+Require Import model_DataStruct_new1.
 (*
 Require Import model_TRecs.
 Require Import model_DerDataStruct. 
@@ -74,7 +74,7 @@ Definition activs_type := list (job_id * list (time * time)).
 Definition ActBoundPol : Type := CEnv Job_info -> 
                                  activs_type -> time -> duration.
 
-Definition EventActPol : Type := time -> act_type -> bool.
+Definition EventActPol : Type := time -> tevents_type -> bool.
 
 Record ActPol : Type := {
   act_bound_pol : ActBoundPol ;
@@ -141,9 +141,9 @@ Record LockProtocol : Type := LP {
   (* 1 *)                                
   lp_cluster_pol : ClusterPol ;
   (* 2 *)                                
-  lp_protocol_pre : option (State -> job_id -> job_id -> bool) ;
+  lp_protocol_pre : option (Res_envs -> Job_envs -> job_id -> job_id -> bool) ;
   (* 3 *)
-  lp_protocol_post : State -> job_id -> sec_id -> SEnv LPPS ;
+  lp_protocol_post : Res_envs -> Job_envs -> job_id -> sec_id -> SEnv LPPS ;
   
   (* computed *)
 (*  lp_protocol_post_env : JEnv Job_info -> job_id -> JEnv :=
@@ -154,7 +154,7 @@ Definition cluster_id : Clus_envs -> clus_id -> nat :=
   fun _ x => match x with LId n => n end.
   
 Definition NoLP : LockProtocol :=
-  LP cluster_id None (fun _ _ _ => nil).
+  LP cluster_id None (fun _ _ _ _ => nil).
 
 (*
 Definition NPTrivLP : LockProtocol :=
@@ -187,7 +187,7 @@ Definition noMigration_old T : MigrPol_old T := fun _ _ ls j =>
 
 
 Definition MigrPol (T: Type) : Type :=
-  State -> job_id -> option T.
+  Clus_envs -> Core_envs -> Task_envs -> Job_envs -> job_id -> option T.
 
 Definition ClusterMigrPol := MigrPol clus_id.
 Definition AffinityMigrPol := MigrPol aff_id.
@@ -280,21 +280,22 @@ Variant Algo : Type := V1 | V2 | V3 | V4 | V5.
    resources). environments are key-value association lists (we
    enforce no duplicates). *)
 Record Model : Type := MM {
-  (* 1 - 3 *)
+  (* 1 - 4 *)
   model_cluster_env : LEnv Cluster ;
+  model_core_env : CEnv Core ;
   model_task_env : TEnv Task ;
   model_resource_env : REnv Resource ;
-  (* 4 *)                           
+  (* 5 *)                           
   model_arch : Arch ;
-  (* 5 *)
-  model_activation_pol : ActPol ;
   (* 6 *)
-  model_scheduling_pol : SchedPol ;
+  model_activation_pol : ActPol ;
   (* 7 *)
-  model_lock_protocol : LockProtocol ;
+  model_scheduling_pol : SchedPol ;
   (* 8 *)
-  model_load_balancing_pol : LoadBalPol ;
+  model_lock_protocol : LockProtocol ;
   (* 9 *)
+  model_load_balancing_pol : LoadBalPol ;
+  (* 10 *)
   model_algorithm : Algo ;
   
   (* derived *) 
