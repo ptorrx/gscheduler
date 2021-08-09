@@ -346,19 +346,19 @@ Definition preempt_and_update_enq_all IM (t: time)
 (************************************************************************)
 (* updates Cluster_info, based on 1) active task shift and 2) budget
    update *)
-Definition abs_cluster_switch_update (tenv: Task_envs) 
+Definition abs_cluster_switch_update IM (tenv: Task_envs) 
            (newacts: Clus_info -> list task_id)
            (flbdg: Task_envs -> list task_id ->
                    clus_id -> task_id -> option time)
            (l: clus_id) (lenv: Clus_envs) : Clus_envs :=
-  match (Clus_info_map lenv l) with
+  match (Clus_info_map IM lenv l) with
   | None => lenv
   | Some ci =>             
     let acts1 := newacts ci 
     in let tbg1 := flbdg tenv acts1 l
     in match lenv with
-    | L_envs x1 x2 x3        
-      => L_envs x1 (updateE l acts1 x2) (updateE l tbg1 x3) end end.
+    | L_envs x2 x3        
+      => L_envs (updateE l acts1 x2) (updateE l tbg1 x3) end end.
 
 (*
 (* updates Cluster_info, based on 1) active task shift and 2) budget
@@ -376,13 +376,13 @@ Definition abs_cluster_switch_update (tenv: Task_envs)
 (* abstractly: switch task to the next in the cluster list, if the
    remaining budget is zero; then reset the remaining budget to the
    full one for the new task, and preempts the job *)
-Definition abs_shift_act_task_one (tenv: Task_envs) 
+Definition abs_shift_act_task_one IM (tenv: Task_envs) 
            (clup: Task_envs -> clus_id -> Clus_envs -> Clus_envs) 
            (l: clus_id) (ti: task_id)
            (xenv: Clus_envs * Core_envs) : Clus_envs * Core_envs :=
   let lenv := fst xenv
   in let cenv := snd xenv                
-  in match (Clus_info_map lenv l) with
+  in match (Clus_info_map IM lenv l) with
   | None => (lenv, cenv)
   | Some ci =>             
     match (L_budget ci ti) with
@@ -395,12 +395,12 @@ Definition abs_shift_act_task_one (tenv: Task_envs)
            in (lenv1, cenv1)          
       else (lenv, cenv) end end.                        
 
-Definition abs_shift_act_task (tenv: Task_envs) 
+Definition abs_shift_act_task IM (tenv: Task_envs) 
            (clup: Task_envs -> clus_id -> Clus_envs -> Clus_envs) 
            (l: clus_id) 
            (lenv: Clus_envs) (cenv: Core_envs) : Clus_envs * Core_envs := 
-  fold_right (abs_shift_act_task_one tenv clup l) (lenv, cenv)
-             (map fst (TE_task tenv)).
+  fold_right (abs_shift_act_task_one IM tenv clup l) (lenv, cenv)
+             (present_tasks IM).
 
 (***** Preempt out-of-budget jobs (for RR) ****************************)
 
@@ -445,11 +445,11 @@ Definition map_update_enq_time (t: time)
    preemption is forced, and the enqueing time/budget is updated
    correspondingly (NOTICE: here service is not updated, which means
    it need to have been already updated) *)
-Definition RR_preempt_and_update_enq (tm: TimeMod) 
+Definition RR_preempt_and_update_enq IM (tm: TimeMod) 
            (env: Job_envs) (cenv: Core_envs) 
   : RS (Job_envs * Core_envs) :=
   let t := TM_time tm 
-  in preempt_and_update_enq_all t
+  in preempt_and_update_enq_all IM t
                            (fun x => lift_eqb (rem_budget x) (Some 0))
                            (map_update_enq_time t)
                            env cenv.
@@ -491,21 +491,24 @@ Definition preempt_and_update_enq (JP: JPSpec) (t: time)
 
 (**** preempt strongly blocked *****************************************)
 
-Definition preempt_strongly_blocked (tenv: Task_envs)
-           (env: Job_envs) (cenv: Core_envs)
-           (renv: Res_envs)
+Definition preempt_strongly_blocked IM 
+           (cenv: Core_envs)
+            (jrenv1: list ReqInfo)
+            (jrenv2: list LockInfo)
   (* cs: list core_id *) : RS Core_envs :=
 (*  let cs := map fst (CE_cluster cenv) *)
-  cond_preempt_allF (strongly_blocked renv) tenv env cenv.
+  cond_preempt_allI IM (strongly_blocked jrenv1 jrenv2) cenv.
 
 
 (***** Preempt blocked *******************************************)
 
-Definition preempt_blocked (jenv: Job_envs) (cenv: Core_envs) :
+Definition preempt_blocked IM (* jenv: Job_envs *)
+           (jrenv1: list ReqInfo)
+           (cenv: Core_envs) :
   RS Core_envs := 
 (*           (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv := *)
-  let f := InList (map fst (JE_job (filter_blocked jenv))) in
-  cond_preempt_allI f cenv.
+(*  let f := InList (map fst (JE_job (filter_blocked jrenv1))) in *)
+  cond_preempt_allI IM (blocked jrenv1) cenv.
 
 (***** Preempt and delete completed ******************************)
 
@@ -514,14 +517,15 @@ Definition preempt_blocked (jenv: Job_envs) (cenv: Core_envs) :
    2. remove them from the environment
 *)
 
-Definition preempt_complete (jenv: Job_envs) (cenv: Core_envs) :
+Definition preempt_complete IM (ls: compl_type) (*jenv: Job_envs*)
+           (cenv: Core_envs) :
   RS Core_envs := 
 (*           (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv := *)
-  let f := InList (map fst (JE_job (filter_complete jenv))) in
-  cond_preempt_allI f cenv.
+(*  let f := InList (map fst (JE_job (filter_complete jenv))) in *)
+  cond_preempt_allI IM (completed ls) cenv.
 
-Definition delete_complete (jenv: Job_envs) : Job_envs :=
-  filter_complete jenv.
+Definition delete_complete (ls: compl_type) (jenv: Job_envs) : Job_envs :=
+  filter_complete ls jenv.
 
 (*
   let ls := map fst (filter_completed env) in
@@ -640,10 +644,10 @@ Definition TDMA_shift (cl: Cluster_info) : list task_id :=
 *)
 
 (* retrieve full task budget *)
-Definition default_full_active_task_budget
+Definition default_full_active_task_budget IM 
            (tenv: Task_envs)
            (acts: list task_id) (c: clus_id) (ti: task_id) : option time := 
-   let ww := Task_info_map tenv  
+   let ww := Task_info_map IM tenv  
    in match (InList acts ti) with
    | false => None      
    | true => match ww ti with 
@@ -670,19 +674,19 @@ Definition default_full_active_task_budget (tenv: Task_envs)
    | _ => None end.
 *)
 
-Definition cluster_switch_update (tenv: Task_envs) 
+Definition cluster_switch_update IM (tenv: Task_envs) 
             (ci: clus_id) (lenv: Clus_envs) : Clus_envs :=
-  abs_cluster_switch_update tenv TDMA_shift
-                            default_full_active_task_budget ci lenv.
+  abs_cluster_switch_update IM tenv TDMA_shift
+                            (default_full_active_task_budget IM) ci lenv.
 
-Definition shift_act_task (tenv: Task_envs) (ci: clus_id) 
+Definition shift_act_task IM (tenv: Task_envs) (ci: clus_id) 
            (lenv: Clus_envs) (cenv: Core_envs) : Clus_envs * Core_envs :=
-  abs_shift_act_task tenv cluster_switch_update ci lenv cenv.
+  abs_shift_act_task IM tenv (cluster_switch_update IM) ci lenv cenv.
 
-Definition TDMA_switch_act_tasks (tenv: Task_envs) (lenv: Clus_envs)
+Definition TDMA_switch_act_tasks IM (tenv: Task_envs) (lenv: Clus_envs)
            (cenv: Core_envs) : Clus_envs * Core_envs :=
-  let ls := map fst (LE_cluster lenv)
-  in let f := fun x y => shift_act_task tenv x (fst y) (snd y) 
+  let ls := present_clusters IM
+  in let f := fun x y => shift_act_task IM tenv x (fst y) (snd y) 
   in fold_right f (lenv, cenv) ls.
 
 
