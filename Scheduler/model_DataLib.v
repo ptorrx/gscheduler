@@ -230,12 +230,22 @@ Definition mk_held_locks (renv2: REnv (option (job_id * time)))
 
 
 (* maps jobs to the list of other jobs they are blocking *)
-Definition mk_concur_jobs (jenv1: JEnv TJob) (jenv3: JEnv Lock_info)
+Definition mk_concur_jobs (jrenv1: list ReqInfo) (jrenv2: list LockInfo)
+           (j: job_id) : list job_id :=
+  let hldlcks := map fst (mk_held_locks jrenv2 j)
+  in let rqs := EEnvK1 jrenv1
+  in nodupL _ (concat (map (v_filter_ks rqs) hldlcks)).
+                
+(*  let ls := interfK1 jrenv j in nodupL _ (remove T_eq_dec j ls). *)
+
+(*
+           (jenv1: JEnv TJob) (jenv3: JEnv Lock_info)
            (tenv: TEnv Task) (renv2: REnv (option (job_id * time)))
            (j: job_id) : list job_id :=
   let rs := map fst (mk_held_locks renv2 j)
   in filter (fun x => negb (T_eqb x j))
             (nodupL _ (concat (map (mk_lock_req_queue jenv1 jenv3 tenv) rs))).
+*)
 
 (*
 (* maps resources to requesting jobs, with request time *)
@@ -246,6 +256,40 @@ Definition mk_timed_lock_req_queue (jenv: JEnv) : lrqq_type :=
                    (fun x => let ls := snd x in inList (map fst ls) res) ls
     in map (fun x => (fst x, hd 0 (map snd (snd x)))) ws.               
 *)
+
+(** strongly blocked ********************************************)
+
+Definition locked_resources (jrenv: list LockInfo) : list res_id :=
+  nodupL _ (map fst (EEnvK2 jrenv)).                             
+
+(*
+Definition Locked_resources (renv: REnv (option (job_id * time))) :
+  list res_id :=
+  map fst (filter (fun x => is_some (snd x)) renv).
+*)
+
+Definition strongly_blocked (jrenv1: list ReqInfo)
+           (jrenv2: list LockInfo) (j: job_id) : bool :=
+  let ls := locked_resources jrenv2
+  in let xs := findEE1to2 jrenv1 j
+  in let ks := filter (InList ls) xs                        
+  in match ks with nil => false | _ => true end.                 
+  
+(*
+Definition strongly_blocked_base (renv: REnv (option (job_id * time)))
+           (x: Lock_info) (tsk: Task) : bool := 
+(*           (renv: Res_envs) (ji: Job_info) : bool :=  *)
+  let ls := resource_reqs x tsk
+  in let ks := filter (fun x => InList (Locked_resources renv) x) ls
+  in match ks with nil => false | _ => true end.                 
+*)
+(*
+Definition strongly_blocked (renv: Res_envs) 
+           (x: FInfo) : bool :=
+  strongly_blocked_base (RE_locked renv) (J_lock (JInf x)) (T_task (TInf x)).
+*)
+
+
 
 (******************************************************************)
 (***************** REINTEGRATE 
@@ -701,23 +745,6 @@ Definition reorder_cores (cenv: CEnv) : CEnv :=
   fst pcs ++ snd pcs.     
 
 *)
-
-(** strongly blocked ********************************************)
-
-Definition Locked_resources (renv: REnv (option (job_id * time))) :
-  list res_id :=
-  map fst (filter (fun x => is_some (snd x)) renv).
-
-Definition strongly_blocked_base (renv: REnv (option (job_id * time)))
-           (x: Lock_info) (tsk: Task) : bool := 
-(*           (renv: Res_envs) (ji: Job_info) : bool :=  *)
-  let ls := resource_reqs x tsk
-  in let ks := filter (fun x => InList (Locked_resources renv) x) ls
-  in match ks with nil => false | _ => true end.                 
-
-Definition strongly_blocked (renv: Res_envs) 
-           (x: FInfo) : bool :=
-  strongly_blocked_base (RE_locked renv) (J_lock (JInf x)) (T_task (TInf x)).
 
 
 

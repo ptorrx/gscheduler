@@ -296,32 +296,6 @@ Definition countE2 {A B} (ls: list (A * list (nat * list B))) :
   map (fun x => (fst x, map (fun y => (fst y, length (snd y))) (snd x))) ls.
 *)
 
-(*******************************************************************)
-
-(* given an association lists, returns the list of the values
-   that have a given key *)
-Definition k_filter_vs {K A} {X: BDT K} (ws: Env K A) (k: K) : list A  :=
-  map snd (filter (fun x => T_eqb (fst x) k) ws).
-
-(* given an association lists, returns the list of the keys
-   that have a given value *)
-Definition v_filter_ks {K A} {X: BDT K} (ws: list (A * K))
-           (j: K) : list A :=
-  map fst (filter (fun x => T_eqb j (snd x)) ws).
-
-(* delates all the entries with value j from the list *) 
-Definition v_delete_entry {K A} {X: BDT K} (ls: list (A * K)) (j: K) :
-  list (A * K) :=
-  filter (fun x => negb (T_eqb j (snd x))) ls.
-
-
-(*******************************************************************)
-
-Definition Map_ct_image {A B} {X: BDT B}
-           (f: A -> B) (ls: list A) (v: B) : list A :=
-  fold_right (fun x ys => if T_eqb (f x) v then x :: ys else ys) nil ls.
-
-
 (********************************************************************)
 
 Definition option_bool_flatten (x: option bool) : bool :=
@@ -350,6 +324,12 @@ Definition filterE {K V: Type} (f: K -> bool)
 
 Definition filterE1 {K: Type} (f: K -> bool) (V: Type) 
            (env: Env K V) : Env K V := filterE f env.
+
+Definition filterE2 {K V: Type} (f: V -> bool) (env: Env K V) :
+  Env K V := filter (fun x => f (snd x)) env.
+
+Definition LEnvNE {K V: Type} (ls: Env K (list V)) : Env K (list V) :=
+  filterE2 (fun x => match x with | nil => false | _ => true end) ls.
 
 Definition filterFPE {K V: Type} (f: K -> option bool)
            (env: Env K V) : Env K V :=
@@ -388,12 +368,41 @@ Definition filterEoutL {K V: Type} {X: BDT K}
 
 (*******************************************************************)
 
+(* given an association lists, returns the list of the values
+   that have a given key *)
+Definition k_filter_vs {K A} {X: BDT K} (ws: Env K A) (k: K) : list A  :=
+  map snd (filterE (fun x => T_eqb x k) ws).
+(*  map snd (filter (fun x => T_eqb (fst x) k) ws). *)
+
+(* given an association lists, returns the list of the keys
+   that have a given value *)
+Definition v_filter_ks {K A} {X: BDT K} (ws: list (A * K))
+           (j: K) : list A :=
+  map fst (filterE2 (fun x => T_eqb j x) ws).
+(*  map fst (filter (fun x => T_eqb j (snd x)) ws). *)
+
+(* delates all the entries with value j from the list *) 
+Definition v_delete_entry {K A} {X: BDT K} (ls: list (A * K)) (j: K) :
+  list (A * K) :=
+  filterE2 (fun x => negb (T_eqb j x)) ls.
+
+
+(*******************************************************************)
+
+Definition Map_ct_image {A B} {X: BDT B}
+           (f: A -> B) (ls: list A) (v: B) : list A :=
+  fold_right (fun x ys => if T_eqb (f x) v then x :: ys else ys) nil ls.
+
+
+(*******************************************************************)
+
 Definition updateF {K V: Type} {X: BDT K} (z: K) (f: V -> V) (g: Env K V) :
   Env K V := map (fun x => if (T_eqb (fst x) z) then (fst x, f (snd x))
                           else x) g.
 
-(* resturns nil both when the key is not present and when the
-associated list is empty *)
+(* returns the list of all the values associated with a key; returns
+nil both when the key is not present and when the associated list is
+empty *)
 Fixpoint findL {K V: Type} {X: BDT K} (m: Env K (list V)) (k: K) :
   list V := match m with
             | nil => nil
@@ -639,13 +648,31 @@ Definition AbsP4Rel {A} (f1: option (A -> option nat))
 
 (*******************************************************************)
 
-Definition filterE2 {K V: Type} (f: V -> bool) (env: Env K V) :
-  Env K V := filter (fun x => f (snd x)) env.
-
-Definition LEnvNE {K V: Type} (ls: Env K (list V)) : Env K (list V) :=
-  filterE2 (fun x => match x with | nil => false | _ => true end) ls.
-
 Definition EEnv K1 K2 T := Env (K1 * K2) T.
+
+Definition REEnv {K1 K2 V: Type} {X1: BDT K1} {X2: BDT K2}
+           (ms: EEnv K1 K2 V) : EEnv K2 K1 V := 
+  map (fun x => let y := fst x in ((snd y, fst y), snd x)) ms.
+
+Definition EEnvK1 {K1 K2 V: Type} {X1: BDT K1} {X2: BDT K2}
+           (ms: EEnv K1 K2 V) : Env K1 K2 := map fst ms.
+
+Definition EEnvK2 {K1 K2 V: Type} {X1: BDT K1} {X2: BDT K2}
+           (ms: EEnv K1 K2 V) : Env K2 K1 := map fst (REEnv ms).
+
+Definition EEnvK1L {K1 K2 V: Type} {X1: BDT K1} {X2: BDT K2}
+           (ms: EEnv K1 K2 V) : Env K1 (list K2) := mkLEnv (EEnvK1 ms).
+
+Definition EEnvK2L {K1 K2 V: Type} {X1: BDT K1} {X2: BDT K2}
+           (ms: EEnv K1 K2 V) : Env K2 (list K1) := mkLEnv (EEnvK2 ms).
+
+Definition findEE1to2 {K1 K2 V: Type} {X1: BDT K1} {X2: BDT K2}
+           (ms: EEnv K1 K2 V) (k1: K1) : list K2 :=
+  findEL (EEnvK1 ms) k1.
+  
+Definition findEE2to1 {K1 K2 V: Type} {X1: BDT K1} {X2: BDT K2}
+           (ms: EEnv K1 K2 V) (k2: K2) : list K1 :=
+  findEL (EEnvK2 ms) k2.
 
 Definition EEnv1 {K1 K2 V: Type} {X1: BDT K1} {X2: BDT K2}
            (ms: EEnv K1 K2 V) : Env K1 (K2 * V) :=
@@ -695,6 +722,13 @@ Definition findEE2L2 {K1 K2 V: Type} {X1: BDT K1} {X2: BDT K2}
            (ms: EEnv K1 K2 V) (k2: K2) (k1: K1) : list V :=
   findL (findEE2L ms k2) k1.
 
+Definition interfK1 {K1 K2 V: Type} {X1: BDT K1} {X2: BDT K2}
+           (ms: EEnv K1 K2 V) (k1: K1) : list K1 :=
+  let ls := EEnvK1 ms
+  in let vs:= findEE1to2 ms k1 
+  in concat (map (v_filter_ks ls) vs). 
+
+(*
 (* LEnvNE is actually not needed *)
 Definition findEE1to2 {K1 K2 V: Type} {X1: BDT K1} {X2: BDT K2}
            (ms: EEnv K1 K2 V) (k1: K1) : list K2 :=
@@ -704,7 +738,7 @@ Definition findEE1to2 {K1 K2 V: Type} {X1: BDT K1} {X2: BDT K2}
 Definition findEE2to1 {K1 K2 V: Type} {X1: BDT K1} {X2: BDT K2}
            (ms: EEnv K1 K2 V) (k2: K2) : list K1 :=
   let ls := LEnvNE (findEE2L ms k2) in map fst ls.
-
+*)
 
 (********************************************************************)
 (* Fixpoint min_list (ls: list nat) : option nat := match ls with |
