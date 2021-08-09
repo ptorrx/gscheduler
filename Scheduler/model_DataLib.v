@@ -202,19 +202,32 @@ Definition mkXFEnv (tenv: TEnv) (env: JEnv) (cenv: CEnv) : XFEnv :=
 (** LOCKING PROTOCOL RELATED auxiliary functions ************************)
 
 (* maps resources to requesting jobs *)
-Definition mk_lock_req_queue (jenv1: JEnv TJob) (jenv3: JEnv Lock_info)
+Definition mk_lock_req_queue (jrenv: list ReqInfo) (r: res_id) :
+  list job_id := findEE2to1 jrenv r.
+
+(*
+Definition mk_lock_req_queue (jenv1: JEnv TJob) (jenv3: JREnv ReqInfo)
            (tenv: TEnv Task) : res_id -> list job_id :=
   fun res =>
     let ls := filter (fun x => InList
           (resource_reqs_ji jenv1 jenv3 tenv (fst x)) res) jenv3
     in map fst ls.                 
+*)
 
+(* maps jobs to locked resources, with granting time *)
+Definition mk_held_locks (jrenv: list LockInfo)
+           (j: job_id) : list (res_id * list (sec_id * time)) := 
+  findEE1L jrenv j.
+
+(*
 (* maps jobs to locked resources, with granting time *)
 Definition mk_held_locks (renv2: REnv (option (job_id * time)))
            (j: job_id) : list (res_id * time) :=
   let ls := unoptE renv2
   in let hs := filter (fun x => let y := snd x in T_eqb j (fst y)) ls
   in map (fun x => (fst x, snd (snd x))) hs.                    
+*)
+
 
 (* maps jobs to the list of other jobs they are blocking *)
 Definition mk_concur_jobs (jenv1: JEnv TJob) (jenv3: JEnv Lock_info)

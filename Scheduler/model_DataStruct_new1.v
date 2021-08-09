@@ -297,9 +297,9 @@ Record Job_info : Type := J_info {
    checking): list of relase notifications annotated with received
    service of the releasing job at release time. *)
 Record Res_envs : Type := R_envs {
-   RE_reqs : JREnv ReqInfo ;
+   RE_reqs : list ReqInfo ;
                               
-   RE_locks : JREnv LockInfo ;
+   RE_locks : list LockInfo ;
 
 (*   RE_hist : REnv (list (NotMs * duration)) ; *)
  }.                             
@@ -1042,13 +1042,13 @@ Definition SST_filterFP IM (f: State -> job_id -> option bool) (sst: State) :
 
 (* Resource env transformations *)
 
-Definition RE_reqs_UD (tr: JREnv ReqInfo -> JREnv ReqInfo)
+Definition RE_reqs_UD (tr: list ReqInfo -> list ReqInfo)
            (rd: Res_envs) : Res_envs :=
   match rd with
   | R_envs x1 x2 => R_envs (tr x1) x2 end.  
 
 Definition RE_locks_UD
-      (tr: JREnv LockInfo -> JREnv LockInfo)
+      (tr: list LockInfo -> list LockInfo)
       (rd: Res_envs) : Res_envs :=
   match rd with
   | R_envs x1 x2 => R_envs x1 (tr x2) end.  
@@ -1062,14 +1062,14 @@ Definition RE_hist_UD
 *)
 
 Definition RE_res_MUD {M: Type -> Type} (K: Monad M)
-           (tr: JREnv ReqInfo -> M (JREnv ReqInfo))
+           (tr: list ReqInfo -> M (list ReqInfo))
            (rd: Res_envs) : M Res_envs :=
   match rd with
   | R_envs x1 x2 =>
     Bind (tr x1) (fun y => Ret (R_envs y x2)) end.  
 
 Definition RE_locked_MUD {M: Type -> Type} (K: Monad M)
-   (tr: JREnv LockInfo -> M (JREnv LockInfo))
+   (tr: list LockInfo -> M (list LockInfo))
    (rd: Res_envs) : M Res_envs :=
   match rd with
   | R_envs x1 x2 =>
