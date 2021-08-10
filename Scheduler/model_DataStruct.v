@@ -1553,7 +1553,7 @@ Definition missing_locks (x: Lock_info) (tsk: Task) :
 
 Definition first_request_time (x: Lock_info) (tsk: Task) : option time :=
     let ts := map snd (missing_locks x tsk)
-    in min_list ts.
+    in list_min ts.
   
 (* inherited job records *)
 (*

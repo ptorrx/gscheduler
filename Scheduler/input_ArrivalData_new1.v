@@ -277,6 +277,10 @@ Definition flatten_entry {A: Type} (a: A) (e: SEntry) :
 Definition input_Reqs (e: (time * list SEntry)) :
   list ReqInfo := concat (map (flatten_entry (fst e)) (snd e)).
 
+Definition input_SEntries (es: entries_type) :
+  list ReqInfo := concat (map input_Reqs es).
+
+
 (*
 (* to be merged with previous env *)
 Definition input_Reqs (serv: duration) (es: entries_type) :

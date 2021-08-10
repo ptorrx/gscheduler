@@ -91,15 +91,31 @@ Definition is_some {T} (ls: option T) : bool :=
   | _ => true
   end.         
 
-Fixpoint min_list (ls: list nat) : option nat :=
+(* min_list *)
+Fixpoint list_min (ls: list nat) : option nat :=
   match ls with
   | nil => None
   | [x] => Some x
-  | x :: xs => let m := min_list xs
+  | x :: xs => let m := list_min xs
                in match m with
                   | Some y => Some (min x y)
                   | None => None end end.           
 
+
+Fixpoint list_maxP (ls: list nat) : option nat :=
+  match ls with
+  | nil => None
+  | [x] => Some x
+  | x :: xs => let m := list_maxP xs
+               in match m with
+                  | Some y => Some (max x y)
+                  | None => None end end.           
+
+Fixpoint list_max (ls: list nat) : nat :=
+  match ls with
+  | nil => 0
+  | [x] => x
+  | x :: xs => let y := list_max xs in (max x y) end.           
 
 (* and-or list, to help represent branching control-flow points in a
    task or job *)
