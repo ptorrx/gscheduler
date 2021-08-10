@@ -99,7 +99,10 @@ Record Cluster : Type := {
   cluster_affinity_tasks : aff_id -> list task_id ;
 
   (* ensures in the cluster each core has (at most) a single affinity
-  *)
+   *)
+  (* NOTE: either change this to 'core_id -> list aff_id', or drop
+  altogether; redundancy wrt cluster_affinity_cores. Alternatively,
+  store affinity information with the cores. *)
   cluster_affinity_map : core_id -> option aff_id :=
     findE cluster_affinity_env ;
 
@@ -126,8 +129,8 @@ Record Core : Type := {
 
 (* Timed events: timer-based, purely dynamic. JobNPreempt: make job
 non-preemptible for the next d time units *)
-Variant TEvent := JobNPreempt (j: job_id) (d: duration)             
-               | JobPreempt (j: job_id) (d: duration).             
+Variant TEvent := JobNPreempt (c: core_id) (j: job_id) (d: duration)  
+               | JobPreempt (c: core_id) (j: job_id) (d: duration).   
 
 (*
 (* Purely dynamic events (advance notification, job termination,
@@ -162,9 +165,9 @@ involve requesting locks or releasing them. Reques/release become
 effective at scheduler activation. Each event is associated with a
 single section. There can be more events coming at the same time
 (though this might not be the case if they are requests). *)
-Variant SEntry := ENT (j: job_id) (rq: ReqMs).
+Variant SEntry := ENT (c: core_id) (j: job_id) (rq: ReqMs).
 
-Variant SExit := EXT (j: job_id) (rn: NotMs).
+Variant SExit := EXT (c: core_id) (j: job_id) (rn: NotMs).
 
 (*
 lock events: LR- lock request (or access requests): a job requests
@@ -189,12 +192,11 @@ lock events: LR- lock request (or access requests): a job requests
    SE- section events 
 *)
 Variant Event : Type :=  ACT : forall (t: instant), Event 
-                     | JA : forall (t: instant) (c: core_id) (i: job_id)
-                                    (j: BaseJob), Event
-                     | JC : forall (t: instant) (j: job_id), Event
-                     | TE : forall (t: instant) (e: TEvent), Event 
-                     | EN : forall (t: instant) (le: SEntry), Event
-                     | EX : forall (t: instant) (le: SExit), Event.  
+  | JA : forall (t: instant) (c: core_id) (i: job_id) (j: BaseJob), Event
+  | JC : forall (t: instant) (c: core_id) (j: job_id), Event
+  | TE : forall (t: instant) (e: TEvent), Event 
+  | EN : forall (t: instant) (le: SEntry), Event
+  | EX : forall (t: instant) (le: SExit), Event.  
  
 (* job including arrival info (time and core, but not the id) *)
 Record Job : Type := J3 {
@@ -247,7 +249,7 @@ Definition JREnv : Type -> Type := Env (job_id * res_id).
 (* Definition ReqInfo : Type := (list ReqMs * (time * duration)). *)
 
 Definition ReqInfo : Type := ((job_id * res_id) *
-                               (sec_id * (duration * time))).
+                                      (core_id * sec_id * time)).
 
 (* Definition HeldInfos : Type := REnv (sec_id * time). *)
 
@@ -258,21 +260,22 @@ Definition input_Reqs' : duration -> entries_type -> JEnv ReqInfos.
 Admitted.
 *)
 
-Definition flatten_ReqMs {A: Type} (a: A) (j: job_id) (rm: ReqMs) :
-  JREnv (sec_id * A) :=
+Definition flatten_ReqMs {A: Type} (a: A)
+           (c: core_id) (j: job_id) (rm: ReqMs) :
+  JREnv (core_id * sec_id * A) :=
   match rm with
-  | LReq rs z => fold_right (fun x ys => ((j, x), (z, a)) :: ys) nil rs end.  
+  | LReq rs z =>
+    fold_right (fun x ys => ((j, x), (c, z, a)) :: ys) nil rs end.  
 
 Definition flatten_entry {A: Type} (a: A) (e: SEntry) :
-  JREnv (sec_id * A) :=
+  JREnv (core_id * sec_id * A) :=
   match e with
-  | ENT j rqs => flatten_ReqMs a j rqs end.
+  | ENT c j rqs => flatten_ReqMs a c j rqs end.
 
-(* the duration is the service received by the job at the moment the
-scheduler reads the request; the time tag is the time at which the
-request has been delivered (system time, not scheduler time) *)
-Definition input_Reqs (serv: duration) (e: (time * list SEntry)) :
-  list ReqInfo := concat (map (flatten_entry (serv, (fst e))) (snd e)).
+(* the time tag is the time at which the request has been delivered
+(system time, not scheduler time) *)
+Definition input_Reqs (e: (time * list SEntry)) :
+  list ReqInfo := concat (map (flatten_entry (fst e)) (snd e)).
 
 (*
 (* to be merged with previous env *)
@@ -295,7 +298,7 @@ Definition flatten_NotMs (rm: NotMs) : REnv (sec_id * time) :=
 (* the time tag is the scheduler time at which the resource became
 locked (needed to identify the lock) *)
 Definition flatten_exit (e: SExit) : JREnv (sec_id * time)
-  := match e with | EXT j rns => let ls := flatten_NotMs rns
+  := match e with | EXT _ j rns => let ls := flatten_NotMs rns
                                  in map (fun x => ((j, fst x), snd x)) ls end.
 (*
 Definition input_Not {A: Type} (e: A * list SExit) : JEnv HeldInfos :=

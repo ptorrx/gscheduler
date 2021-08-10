@@ -126,6 +126,20 @@ Definition blocked_jobs (jrenv: list ReqInfo) (env: Job_envs) :
   filter (blocked jrenv) (map fst (JE_job env)).
 
 
+Definition cumul_service (jenv: JEnv duration)
+           (cenv2: CEnv (option job_id)) (cenv3: CEnv duration)
+           (j: job_id) : duration :=
+  let old_srv := findE jenv j
+  in match old_srv with
+     | None => 0  (* error *)
+     | Some x => let wc := which_core cenv2 j
+                 in match wc with
+                    | None => x  
+                    | Some c => match (findE cenv3 c) with
+                                | None => x  (* error *)
+                                | Some ns => ns + x end end end.   
+
+
 (*
   option_Bind (findE renv j) (fun x => match (LJ_reqs x) with
                                           | None => Ret false      
@@ -692,6 +706,124 @@ Definition TDMA_switch_act_tasks IM (tenv: Task_envs) (lenv: Clus_envs)
 
 (*** Adding lock requests *********************************************)
 
+Definition format_ReqMs (rm: ReqMs) : list (res_id * sec_id) :=
+  match rm with LReq rs z => map (fun x => (x, z)) rs end.
+
+Definition format_SEntry (te: time * SEntry) :
+  list (core_id * job_id * (time * (res_id * sec_id))) :=
+  match te with
+  | (t, ENT c j rm) => map (fun x => (c, j, (t, x))) (format_ReqMs rm) end.  
+
+Definition format_SEntry_list (t: time) (es: list SEntry) :
+  list (time * SEntry) := map (fun x => (t, x)) es.
+
+Definition format_SEntries (es: entries_type) :
+  list (core_id * job_id * (time * (res_id * sec_id))) :=
+  concat (concat (map (fun x => let ls := format_SEntry_list (fst x) (snd x)
+                in map format_SEntry ls) es)). 
+
+Variable suspending_policy : task_id -> core_id ->
+                             list (res_id * sec_id) -> bool. 
+
+Variable list_max : list nat -> nat.
+
+(* not needed *)
+Definition compute_new_core_serviceM IM (cenv: Core_envs)
+           (es: list (time * (res_id * sec_id)))
+           (curr_t prec_t: time) (c: core_id) (j: job_id) : RS time :=
+  let t := list_max (map fst es)
+  in let d1 := t - prec_t
+  in let d2 := curr_t - prec_t                    
+  in let ls := map snd es                   
+  in match (Core_info_map IM cenv c) with
+     | None => Error _ None
+     | Some ci => let s := C_service ci
+       in match (C_task ci, C_job ci) with
+          | (Some t, Some j0) => if T_eqb j0 j then 
+                                  Ret (if suspending_policy t c ls
+                                       then (s + d1) else (s + d2))
+                                 else Error _ None  
+          | _ => Error _ None  
+          end end.                     
+
+Definition compute_new_core_service
+           (es: list (time * (res_id * sec_id))) (curr_t prec_t: time)
+           (cenv1: CEnv (option task_id)) (cenv3: CEnv duration)
+            (c: core_id) : time :=
+  let t := list_max (map fst es)
+  in let d1 := t - prec_t
+  in let d2 := curr_t - prec_t                    
+  in let ls := map snd es                   
+  in match (findE cenv1 c, findE cenv3 c) with
+     | (Some (Some t), Some s) =>
+       if suspending_policy t c ls then (s + d1) else (s + d2)
+     | _ => 0  
+     end.                     
+
+Definition update_core_service
+           (es: entries_type) (tm: TimeMod)  (*curr_t prec_t: time*)
+           (cenv1: CEnv (option task_id))
+           (c: core_id)
+           (cenv3: CEnv duration) : CEnv duration :=  
+  let ls := k_filter_vs (EEnv1 (format_SEntries es)) c
+  in let d1 := compute_new_core_service (map snd ls)
+                                        (TM_time tm) (TM_previous tm)
+                                        cenv1 cenv3 c
+  in updateE c d1 cenv3.         
+
+Definition fold_update_core_service IM
+           (es: entries_type) (tm: TimeMod)  (*curr_t prec_t: time*)
+           (cenv1: CEnv (option task_id))
+           (cenv3: CEnv duration) : CEnv duration :=  
+  fold_right (update_core_service es tm cenv1) cenv3 (present_cores IM).   
+
+Definition Envs_update_core_service IM
+           (es: entries_type) (tm: TimeMod)
+           (cenv: Core_envs) : Core_envs :=
+  CE_service_UD (fold_update_core_service IM es tm (CE_task cenv)) cenv.
+  
+(*************************************************************************)
+
+(* instr_lock_reqs *)
+Definition ReqMs2ReqInfos 
+               (curr_t: time) (serv: duration) (j: job_id) (rm: ReqMs) :
+  list ReqInfo := (* (list ReqMs * (time * duration)) := *)
+  match rm with
+  | LReq rs z =>
+    map (fun x => ((j, x), (z, (curr_t, serv)))) rs end.        
+
+Definition TmSEntries2ReqInfos (curr_t prec_t: time)
+           (serv: duration) (e: entry_type) : list ReqInfo :=
+  match e with
+  | (t, ls) => let serv1 := serv + (t - prec_t)  
+               in concat (map (SEntry2ReqInfos curr_t serv1) ls) end.    
+
+Definition SEntries2ReqInfos (es: entries_type) (curr_t prec_t: time)
+           (serv: duration) : list ReqInfo :=
+   concat (map (TmSEntries2ReqInfos curr_t prec_t serv) es).
+
+
+
+
+(* instr_lock_reqs *)
+Definition SEntry2ReqInfos 
+               (curr_t: time) (serv: duration) (rm: SEntry) :
+  list ReqInfo := (* (list ReqMs * (time * duration)) := *)
+  match rm with
+  | ENT j (LReq rs z) =>
+    map (fun x => ((j, x), (z, (curr_t, serv)))) rs end.        
+
+Definition TmSEntries2ReqInfos (curr_t prec_t: time)
+           (serv: duration) (e: entry_type) : list ReqInfo :=
+  match e with
+  | (t, ls) => let serv1 := serv + (t - prec_t)  
+               in concat (map (SEntry2ReqInfos curr_t serv1) ls) end.    
+
+Definition SEntries2ReqInfos (es: entries_type) (curr_t prec_t: time)
+           (serv: duration) : list ReqInfo :=
+   concat (map (TmSEntries2ReqInfos curr_t prec_t serv) es).
+
+(*
 Definition instr_lock_reqs (x: option (time * list ReqMs))
            (prev_t: time) (serv: duration) :
   option ReqInfo := (* (list ReqMs * (time * duration)) := *)
@@ -709,9 +841,16 @@ Definition update_history (h: list ReqInfo)
   | _ => h end.  
 
 Check new_lock_reqs.
+*)
 
 (* add lock requests, also updates access history *)
-Definition add_lock_reqs_base (nlrs: option (time * list ReqMs))
+Definition add_lock_reqs_base (es: entries_type) (curr_t prec_t: time)
+           (serv: duration) (jrenv: list ReqInfo) : list ReqInfo :=
+  (SEntries2ReqInfos ) ++ jrenv
+
+
+
+           (nlrs: option (time * list ReqMs))
            (prev_t: time) (ji: Lock_info) (serv: time) :
    Lock_info :=
 (*  let nlrs := new_lock_reqs larvs j *)
@@ -829,6 +968,10 @@ Definition fold_update_job_rec_service (cenv: CEnv Core_info)
            (env: JEnv time) : JEnv time :=
   fold_right update_job_rec_service env (map snd cenv).
 *)
+
+(* IMPORTANT NOTE: we update job service ONLY when we preempt;
+   cumulative service for running jobs should be defined by referring
+   to core info *)
 
 Definition update_job_rec_service (* cenv: CEnv *)
            (cenv3: CEnv (option job_id)) (cenv4: CEnv duration)
