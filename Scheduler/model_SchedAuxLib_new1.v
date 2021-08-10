@@ -125,20 +125,10 @@ Definition blocked_jobs (jrenv: list ReqInfo) (env: Job_envs) :
   list job_id :=
   filter (blocked jrenv) (map fst (JE_job env)).
 
-
-Definition cumul_service (jenv: JEnv duration)
-           (cenv2: CEnv (option job_id)) (cenv3: CEnv duration)
-           (j: job_id) : duration :=
-  let old_srv := findE jenv j
-  in match old_srv with
-     | None => 0  (* error *)
-     | Some x => let wc := which_core cenv2 j
-                 in match wc with
-                    | None => x  
-                    | Some c => match (findE cenv3 c) with
-                                | None => x  (* error *)
-                                | Some ns => ns + x end end end.   
-
+Definition strongly_blocked_jobs (jrenv1: list ReqInfo)
+           (jrenv2: list LockInfo) (env: Job_envs) :
+  list job_id :=
+  filter (strongly_blocked jrenv1 jrenv2) (map fst (JE_job env)).
 
 (*
   option_Bind (findE renv j) (fun x => match (LJ_reqs x) with
@@ -154,11 +144,6 @@ Definition SST_strongly_blocked (sst: State) (j: job_id) : option bool :=
   in let fenv := Full_info_map te je
      in option_Bind (fenv j) (fun x => Ret (strongly_blocked re x)).
 *)
-
-Definition strongly_blocked_jobs (jrenv1: list ReqInfo)
-           (jrenv2: list LockInfo) (env: Job_envs) :
-  list job_id :=
-  filter (strongly_blocked jrenv1 jrenv2) (map fst (JE_job env)).
 
 (*
            (te: Task_envs)
@@ -200,6 +185,26 @@ Definition filter_strongly_blocked (jrenv1: list ReqInfo)
 
 Definition filter_in_cluster (l: clus_id) (env: Job_envs) : Job_envs :=
   J_filterFP (JEnv_in_cluster l) env.
+
+
+(*********************************************************************)
+
+Definition cumul_service (jenv: JEnv duration)
+           (cenv2: CEnv (option job_id)) (cenv3: CEnv duration)
+           (j: job_id) : duration :=
+  let old_srv := findE jenv j
+  in match old_srv with
+     | None => 0  (* error *)
+     | Some x => let wc := which_core cenv2 j
+                 in match wc with
+                    | None => x  
+                    | Some c => match (findE cenv3 c) with
+                                | None => x  (* error *)
+                                | Some ns => ns + x end end end.   
+
+
+
+(**********************************************************************)
 
 (* preempts job, not task *)
 Definition basic_preemptM {T: Type} (cenv: CEnv (option T)) (c: core_id) :
