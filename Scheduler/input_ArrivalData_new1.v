@@ -54,6 +54,8 @@ Record CSec : Type := {
   min_cost : duration ;
   max_cost : duration ;
 
+  fully_NP : bool ;
+
   earliest_end := cs_earliest + min_cost ;
   latest_end := cs_latest + max_cost ;
   }.
@@ -67,10 +69,12 @@ Record Task : Type := TK {
   task_deadline : duration ; (* relative deadline *)
   task_cost : duration ;   (* worst case execution time *)
 
-  task_np_slices : list (duration * duration) ; (* non-preemptive slices;
+(*  task_np_slices : list (duration * duration) ; (* non-preemptive slices;
                                   durations are relative to cost;  
                                   duration 1: from job start to slice start; 
                                   duration 2: slice duration *)
+*)
+  task_NP_bias : bool ;
   task_crt_secs : list (sec_id * CSec) ;
   task_csec_flow : bunch sec_id ;
   }.
@@ -83,12 +87,14 @@ Record BaseJob : Type := BJ {
   job_deadline : option duration ;   
   job_cost : option duration ;    
 
-  job_np_slices : option (list (time * time)) ;
+(*  job_np_slices : option (list (time * time)) ; *)
+  job_NP_bias : option bool ;
   job_crt_secs : option (list (sec_id * CSec)) ;
   job_csec_flow : option (bunch sec_id) ;
   }.
 
-(* a cluster of cores, and the tasks that are allowed to run on those
+(* NOTE: REDUNDANCIES. 
+   a cluster of cores, and the tasks that are allowed to run on those
    cores. Clusters are meant to partition the cores exhaustively (each
    core belongs to a single cluster). They are further partitioned by
    affinities, and the set of the cluster cores is defined so to
@@ -100,11 +106,9 @@ Record Cluster : Type := {
 
   (* ensures in the cluster each core has (at most) a single affinity
    *)
-  (* NOTE: either change this to 'core_id -> list aff_id', or drop
-  altogether; redundancy wrt cluster_affinity_cores. Alternatively,
-  store affinity information with the cores. *)
-  cluster_affinity_map : core_id -> option aff_id :=
-    findE cluster_affinity_env ;
+  (* Alternatively, store affinity information with the cores. *)
+  cluster_affinity_map : core_id -> list aff_id :=
+    findEL cluster_affinity_env ;
 
   (* DOUBLE CHECK! returns the cores in each affinity *)
   cluster_affinity_cores : aff_id -> list core_id :=
@@ -127,11 +131,15 @@ Record Core : Type := {
 (********************************************************************)
 (*** ARRIVAL SEQUENCE COMPONENTS *)
 
+(* Timed events: timer-based, purely dynamic. Changes job sched state
+for the next d time units, according to tag *)
+Variant TEvent := Timer (c: core_id) (j: job_id) (d: duration) (tag: nat).  
+(*
 (* Timed events: timer-based, purely dynamic. JobNPreempt: make job
 non-preemptible for the next d time units *)
 Variant TEvent := JobNPreempt (c: core_id) (j: job_id) (d: duration)  
                | JobPreempt (c: core_id) (j: job_id) (d: duration).   
-
+*)
 (*
 (* Purely dynamic events (advance notification, job termination,
 scheduler activation): true -> to preemptible, false -> to
