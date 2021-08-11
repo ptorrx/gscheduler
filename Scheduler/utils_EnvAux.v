@@ -521,6 +521,11 @@ Definition lift_eqb (x y: option nat) : bool :=
   | (None, None) => true
   | _ => false end.
 
+Definition strict_lift_eqb (x y: option nat) : option bool :=
+  match (x,y) with
+  | (Some v, Some w) => Some (eqb v w)
+  | _ => None end.
+
 Definition leq_list (ls: list (nat * nat)) (t: nat) :
   list (nat * nat) :=
   filter (fun x => let y := snd x in eqb y (min y t)) ls.

@@ -60,7 +60,7 @@ Record Clus_envs : Type := L_envs {
 (*  LE_cluster : LEnv Cluster ; *)
   (* 2 *)
   LE_active : LEnv (list task_id) ;
-  (* 3 *)
+  (* 3 : task remaining budget *)
   LE_budget : LEnv (task_id -> option duration) ;
 }.                            
 
@@ -83,13 +83,21 @@ Record Core_envs : Type := C_envs {
 (*   CE_speed : CEnv nat ;                (* 5 *)    *)                       
  }.
 
+Record Core_mut_info : Type := CM_info {
+   CM_task : option task_id ;       (* 2 *)
+   CM_job : option job_id ;        (* 3 *)
+   CM_service : duration ;          (* 4 *)                    
+ }.
+
 Record Core_info : Type := C_info {
    C_core : Core ;            (* 1 *)
-   C_task : option task_id ;       (* 2 *)
-   C_job : option job_id ;        (* 3 *)
-   C_service : duration ;          (* 4 *)                    
+   C_mut_info : Core_mut_info ;         
    (*   C_speed : nat ;                (* 5 *)  *)
 
+   C_task := CM_task C_mut_info ;
+   C_job := CM_job C_mut_info ;
+   C_service := CM_service C_mut_info ;
+   
    C_cluster := core_cluster C_core ;
    C_speed := core_speed C_core ;
  }.
@@ -186,7 +194,7 @@ Record Sched_envs : Type := SJ_envs {
   (* 3: job priority, as used with job-based policies *)
   SJE_priority : JEnv (option nat) ;
   
-  (* 4: full job budget, as used with RR *)
+  (* 4: full job budget, as used with RR; initialised by task (or policy) *)
   SJE_budget : JEnv (option duration) ;
 
   (* 5: NP tag *)
@@ -477,8 +485,26 @@ Definition Core_info_map IM (rd: Core_envs) (i: core_id) : option Core_info :=
     | C_envs x1 x2 x3 =>
       match (findE (CE_core IM) i, findE x1 i, findE x2 i, findE x3 i) with
                          | (Some y1, Some y2, Some y3, Some y4) =>
-                            Some (C_info y1 y2 y3 y4)
+                            Some (C_info y1 (CM_info y2 y3 y4))
                          | _ => None end end.          
+
+
+Definition CE_gen_update 
+           (F: forall K V, BDT K -> K -> V -> Env K V -> Env K V)
+           (j: core_id) (li: Core_mut_info)
+           (rd: Core_envs) : Core_envs :=
+  match li with
+  | CM_info hs hl cn =>
+    match rd with
+    | C_envs x1 x2 x3 => 
+      C_envs (F _ _ _ j hs x1)
+              (F _ _ _ j hl x2)
+              (F _ _ _ j cn x3)                                       
+    end
+  end.  
+
+Definition CE_update :=
+   CE_gen_update (@updateE).
 
 
 (************************************************************************)
