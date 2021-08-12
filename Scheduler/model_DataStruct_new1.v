@@ -293,6 +293,8 @@ Definition GLocalPol : Type := job_id -> LocalPol.
 Variant LPPS := TMR (* tm: TimerP *) (P: LocalPol) (d: duration) (t: time)
                 | SCT (* sc: SectionP *) (P: LocalPol) (t: time).
 
+Definition CSec_envs := JEnv (LKEnv LPPS).
+
 (* Job extended with scheduling info *)
 Record Job_envs : Type := J_envs {
   (* 1: immutable job data *)
@@ -1525,6 +1527,9 @@ Definition base_sched_info (t: time)
      | (Some x, Some y) => Some (base_sched_info_A senv renv t x y)
      | _ => None end.                              
 
+Definition baseSchedInfo (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+                  (j: job_id) : option Sched_info :=
+   base_sched_info (TM_time tm) (JE_sched jenv) (JE_csec jenv) renv j.        
 
 (*
 Fixpoint prec_sched_info_A (t: time) (u: Sched_info) (vs: LKEnv LPPS) :
@@ -1780,11 +1785,11 @@ Definition latency (j: TJob) (tm: TimeMod) : duration :=
 Definition laxity (x: Job_info) (tm: TimeMod) : duration :=
   latency (J_job x) tm - remaining_cost x.
 
-Definition pending_Old (x: Job_info) : bool :=
+Definition supp_pending (x: Job_info) : bool :=
   Nat.ltb (rec_service x) (job_cost (J_job x)).
 
-Definition completed_Old (x: Job_info) : bool :=
-  negb (pending_Old x).
+Definition supp_completed (x: Job_info) : bool :=
+  negb (supp_pending x).
 
 Definition just_arrived (x: Job_info) : bool :=
   Nat.eqb (rec_service x) 0.
@@ -1793,6 +1798,13 @@ Definition just_arrived (x: Job_info) : bool :=
 
 Definition completed (ls: compl_type) (x: job_id) : bool :=
   InList (map snd ls) x.
+
+Definition weakly_completed (ls: compl_type) (env: Job_envs)
+           (x: job_id) : bool :=
+  orb (completed ls x) (match (Job_info_map env x) with
+                        | Some b => supp_completed b | _ => false end).   
+
+
 
 (*
 Definition pending_Old (x: Job_info) : bool :=

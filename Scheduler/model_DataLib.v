@@ -268,17 +268,34 @@ Definition Locked_resources (renv: REnv (option (job_id * time))) :
   map fst (filter (fun x => is_some (snd x)) renv).
 *)
 
-Definition blocked (jrenv1: list ReqInfo) (j: job_id) : bool :=
+(* was: blocked *)
+Definition requesting (jrenv1: list ReqInfo) (j: job_id) : bool :=
   let xs := findEE1to2 jrenv1 j   
   in match xs with nil => false | _ => true end.                 
-  
-Definition strongly_blocked (jrenv1: list ReqInfo)
+
+(* was: strongly blocked; these jobs are actualy blocked, but may not
+be preempted *)
+Definition weakly_blocked (jrenv1: list ReqInfo)
            (jrenv2: list LockInfo) (j: job_id) : bool :=
   let ls := locked_resources jrenv2
   in let xs := findEE1to2 jrenv1 j
   in let ks := filter (InList ls) xs                        
   in match ks with nil => false | _ => true end.                 
-  
+
+(* blocked and can be preempted *)
+Definition strongly_blocked (tm: TimeMod) (jenv: Job_envs) (res: Res_envs)
+           (j: job_id) : bool :=
+  let jrenv1 := RE_reqs res
+  in let jrenv2 := RE_locks res                           
+  in match (baseSchedInfo tm jenv res j) with         
+     | Some x => match (SJ_nptag x) with
+                 | Some b => weakly_blocked jrenv1 jrenv2 j
+                 | _ => true
+                 end
+     | _ => true end.              
+       
+
+
 (*
 Definition strongly_blocked_base (renv: REnv (option (job_id * time)))
            (x: Lock_info) (tsk: Task) : bool := 

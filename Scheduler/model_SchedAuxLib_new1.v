@@ -91,14 +91,16 @@ Definition JEnv_blocked (env: Job_envs) (j: job_id) : option bool :=
   in LJEnv_blocked renv j.
 *)
 
+(* job j is assigned to cluster l (either executing or not) *)
 Definition JEnv_in_cluster (l: clus_id) (env: Job_envs) (j: job_id) :
   option bool :=
   let senv := SJE_cluster (JE_sched env) in
   option_Bind (findE senv j) (fun x => if T_eqb x l then Ret true else None).                  
 (* the job is on the core, nominally executing. It may be either
-   receiving service, blocked or task-blocked. In the latter case, it
-   is just waiting for preemption. In case it is blocked, it is
-   waiting either for resource allocation or preemption. *)
+   receiving service, requesting (includes np-blocked) or
+   task-blocked. In the latter case, it is just waiting for
+   preemption. In case it is requesting, it is waiting either for
+   resource allocation or preemption. *)
 Definition on_core_jobs (cenv: CEnv (option job_id)) : list job_id :=
   mapP snd cenv.
 
@@ -121,6 +123,7 @@ Definition in_cluster_jobs (l: clus_id) (env: Job_envs) : list job_id :=
 Definition complete_jobs (ls: compl_type) (env: Job_envs) : list job_id :=
   filter (completed ls) (map fst (JE_job env)).
 
+(* should be: waiting jobs, or requesting jobs *)
 Definition blocked_jobs (jrenv: list ReqInfo) (env: Job_envs) :
   list job_id :=
   filter (blocked jrenv) (map fst (JE_job env)).
@@ -248,6 +251,30 @@ Definition gen_cond_preempt_and_update (* t: time *)
                              else Ret (env, cenv)       
                            end end end.
 
+Definition minimal_cond_preempt_and_update (* t: time *) 
+           (f: job_id -> option bool)
+           (g: time -> job_id -> Time_envs -> Time_envs)
+           (c: core_id) (env: Time_envs) (cenv: Core_envs) :
+  RS (Time_envs * Core_envs) :=
+  match (findE (CE_job cenv) c) with
+  | None => Error _ None (* Ret (env, cenv) *)  
+  | Some mi => match mi with
+               | None => Ret (env, cenv)
+               | Some j => match (f j) with
+                           | None => Error _ None   
+                           | Some b => if b 
+                             then (match (Time_info_map env j) with  
+                                | (Some ji) =>
+                                let pp := base_core_preemptM c cenv
+                                in match pp with
+                                     | None => Error _ None
+                                     | Some (cenv1, srv) =>
+                                       Ret (g srv j env, cenv1) end
+                                | _ => Error _ None end) 
+                             else Ret (env, cenv)       
+                           end end end.
+
+
 (* map preempts *)
 Definition gen_cond_preempt_and_update_all IM (* t: time *)
            (f: job_id -> option bool)
@@ -269,6 +296,28 @@ Definition gen_preempt_and_update_list (* t: time *)
   RS (Time_envs * Core_envs) :=
   let h := (fun y x => gen_cond_preempt_and_update (fun _ => Some true)
                                                       g senv y
+                                                      (fst x) (snd x)) 
+  in fold_rightRS h (env, cenv) cs.
+
+
+Definition gminimal_cond_preempt_and_update_all IM (* t: time *)
+           (f: job_id -> option bool)
+           (g: time -> job_id -> Time_envs -> Time_envs) 
+           (env: Time_envs) (cenv: Core_envs) :
+  RS (Time_envs * Core_envs) :=
+  let cs := present_cores IM
+  in let h := (fun y x => minimal_cond_preempt_and_update f g y
+                                                      (fst x) (snd x)) 
+  in fold_rightRS h (env, cenv) cs.
+
+(* map preempts *)
+Definition gminimal_preempt_and_update_list (* t: time *)
+           (g: time -> job_id -> Time_envs -> Time_envs)  
+           (env: Time_envs) (cenv: Core_envs)
+           (cs: list core_id) :
+  RS (Time_envs * Core_envs) :=
+  let h := (fun y x => minimal_cond_preempt_and_update (fun _ => Some true)
+                                                      g y
                                                       (fst x) (snd x)) 
   in fold_rightRS h (env, cenv) cs.
 
@@ -355,7 +404,7 @@ Definition TJEnvs_minimal_preempt_update
 
 
 Definition full_preempt_and_update_list (t: time)
-           (g: (option time) -> time -> job_id -> Time_envs -> Time_envs)  
+ (*          (g: (option time) -> time -> job_id -> Time_envs -> Time_envs) *) 
            (senv: job_id -> option Sched_info)
            (env: Time_envs) (cenv: Core_envs)
            (cs: list core_id) :
@@ -364,13 +413,12 @@ Definition full_preempt_and_update_list (t: time)
            (TJEnvs_full_preempt_update (Some t)) senv env cenv cs.
 
 Definition minimal_preempt_and_update_list 
-           (g: (option time) -> time -> job_id -> Time_envs -> Time_envs)  
-           (senv: job_id -> option Sched_info)
+ (*          (g: (option time) -> time -> job_id -> Time_envs -> Time_envs)  *)
            (env: Time_envs) (cenv: Core_envs)
            (cs: list core_id) :
   RS (Time_envs * Core_envs) :=
-    gen_preempt_and_update_list 
-           (fun _ => TJEnvs_minimal_preempt_update) senv env cenv cs.
+    gminimal_preempt_and_update_list 
+           TJEnvs_minimal_preempt_update env cenv cs.
 
 Definition cond_full_preempt_and_update (t: time) 
            (f: job_id -> option bool)
@@ -380,7 +428,7 @@ Definition cond_full_preempt_and_update (t: time)
   gen_cond_preempt_and_update f
      (TJEnvs_full_preempt_update (Some t)) senv c env cenv.                 
 
-Definition cond_minimal_preempt_and_update 
+Definition cond_minimal_preempt_and_update1 
            (f: job_id -> option bool)
            (senv: job_id -> option Sched_info)
            (c: core_id) 
@@ -388,7 +436,8 @@ Definition cond_minimal_preempt_and_update
   gen_cond_preempt_and_update f
      (fun _ => TJEnvs_minimal_preempt_update) senv c env cenv.                 
 
-(* RR style preemption, with enqueing time update and budget resetting *)
+(* FULL: RR style preemption, with enqueing time update and budget
+resetting *)
 Definition cond_full_preempt_and_update_all IM (t: time) 
            (f: job_id -> option bool)
            (senv: job_id -> option Sched_info)
@@ -396,13 +445,13 @@ Definition cond_full_preempt_and_update_all IM (t: time)
   gen_cond_preempt_and_update_all IM f
      (TJEnvs_full_preempt_update (Some t)) senv env cenv.                 
 
-(* basic preemption, only service is updated *)
+(* MINIMAL: basic preemption, only service is updated; works with
+   budgetless, non-reenqueing policies *)
 Definition cond_minimal_preempt_and_update_all IM (* t: time *) 
-           (f: job_id -> option bool)
-           (senv: job_id -> option Sched_info) 
+           (f: job_id -> option bool) 
            (env: Time_envs) (cenv: Core_envs) : RS (Time_envs * Core_envs) :=
-  gen_cond_preempt_and_update_all IM f
-     (fun _ => TJEnvs_minimal_preempt_update) senv env cenv.                 
+  gminimal_cond_preempt_and_update_all IM f
+     TJEnvs_minimal_preempt_update env cenv.                 
 
 Definition JEnv_gen_preempt_and_update_list (* tm: TimeMod *)
            (gg: (option time) -> time -> job_id -> Time_envs -> Time_envs)  
@@ -414,7 +463,7 @@ Definition JEnv_gen_preempt_and_update_list (* tm: TimeMod *)
   in let senv := JE_sched env
   in let penv := JE_csec env
   in let ps := base_sched_info ct senv penv renv                        
-  in let benv := TJE_budget tenv                
+(*  in let benv := TJE_budget tenv           *)     
   in let ww := gen_preempt_and_update_list gg ps tenv cenv cs
   in match ww with
      | OK _ (tenv1, cenv1) => Ret (JE_time_UD (fun _ => tenv1) env, cenv1)
@@ -430,12 +479,39 @@ Definition JEnv_gen_cond_preempt_and_update_all IM (* tm: TimeMod *)
   in let senv := JE_sched env                       
   in let penv := JE_csec env
   in let ps := base_sched_info ct senv penv renv                        
-  in let benv := TJE_budget tenv                
+(*  in let benv := TJE_budget tenv *)               
   in let ww := gen_cond_preempt_and_update_all IM (ff env) gg 
                                                 ps tenv cenv
   in match ww with
      | OK _ (tenv1, cenv1) => Ret (JE_time_UD (fun _ => tenv1) env, cenv1)
      | _ => Error _ None end.                           
+
+Definition JEnv_minimal_preempt_and_update_list (* tm: TimeMod *)
+           (cs: list core_id) (env: Job_envs) (cenv: Core_envs) :
+  RS (Job_envs * Core_envs) :=
+(*  let ct := TM_time tm *)
+  let tenv := JE_time env
+(*  in let penv := JE_csec env                       
+  in let benv := TJE_budget tenv            *)    
+  in let ww := minimal_preempt_and_update_list tenv cenv cs
+  in match ww with
+     | OK _ (tenv1, cenv1) => Ret (JE_time_UD (fun _ => tenv1) env, cenv1)
+     | _ => Error _ None end.                           
+
+Definition JEnv_minimal_cond_preempt_and_update_all IM (* tm: TimeMod *)
+           (ff: Job_envs -> job_id -> option bool)
+           (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
+(*  let ct := TM_time tm  *)
+  let tenv := JE_time env                       
+(*  in let penv := JE_csec env
+  in let ps := base_sched_info ct senv penv renv                        
+  in let benv := TJE_budget tenv             *)   
+  in let ww := gminimal_cond_preempt_and_update_all IM (ff env) 
+                         TJEnvs_minimal_preempt_update tenv cenv
+  in match ww with
+     | OK _ (tenv1, cenv1) => Ret (JE_time_UD (fun _ => tenv1) env, cenv1)
+     | _ => Error _ None end.                           
+
 
 Definition RR_preempt_cond (env: Job_envs) (j: job_id) : option bool :=
   let tenv := JE_time env
@@ -688,65 +764,6 @@ Definition preempt_and_update_enq_all IM (t: time)
 *)
 
 
-(************************************************************************)
-(* updates Cluster_info, based on 1) active task shift and 2) budget
-   update *)
-Definition abs_cluster_switch_update IM (tenv: Task_envs) 
-           (newacts: Clus_info -> list task_id)
-           (flbdg: Task_envs -> list task_id ->
-                   clus_id -> task_id -> option time)
-           (l: clus_id) (lenv: Clus_envs) : Clus_envs :=
-  match (Clus_info_map IM lenv l) with
-  | None => lenv
-  | Some ci =>             
-    let acts1 := newacts ci 
-    in let tbg1 := flbdg tenv acts1 l
-    in match lenv with
-    | L_envs x2 x3        
-      => L_envs (updateE l acts1 x2) (updateE l tbg1 x3) end end.
-
-(*
-(* updates Cluster_info, based on 1) active task shift and 2) budget
-   update *)
-Definition abs_cluster_switch_update (tenv: Task_envs) 
-           (newacts: Clus_info -> list task_id)
-           (flbdg: Task_envs -> list task_id -> clus_id -> option time)
-           (ci: clus_id) (l: Clus_info) : Clus_info :=
-    let acts1 := newacts l in
-    let tbg1 := flbdg tenv acts1 ci in
-    match l with
-    | CLS x1 _ _ => CLS x1 acts1 tbg1 end.
-*)
-
-(* abstractly: switch task to the next in the cluster list, if the
-   remaining budget is zero; then reset the remaining budget to the
-   full one for the new task, and preempts the job *)
-Definition abs_shift_act_task_one IM (tenv: Task_envs) 
-           (clup: Task_envs -> clus_id -> Clus_envs -> Clus_envs) 
-           (l: clus_id) (ti: task_id)
-           (xenv: Clus_envs * Core_envs) : Clus_envs * Core_envs :=
-  let lenv := fst xenv
-  in let cenv := snd xenv                
-  in match (Clus_info_map IM lenv l) with
-  | None => (lenv, cenv)
-  | Some ci =>             
-    match (L_budget ci ti) with
-    | None => (lenv, cenv)
-    | Some rb =>
-      if eqb rb 0 
-      then let lenv1 := clup tenv l lenv  
-           in let cs := cluster_cores (L_cluster ci) 
-           in let cenv1 := preempt_jobs cs cenv  
-           in (lenv1, cenv1)          
-      else (lenv, cenv) end end.                        
-
-Definition abs_shift_act_task IM (tenv: Task_envs) 
-           (clup: Task_envs -> clus_id -> Clus_envs -> Clus_envs) 
-           (l: clus_id) 
-           (lenv: Clus_envs) (cenv: Core_envs) : Clus_envs * Core_envs := 
-  fold_right (abs_shift_act_task_one IM tenv clup l) (lenv, cenv)
-             (present_tasks IM).
-
 
 (**** preempt strongly blocked *****************************************)
 
@@ -839,6 +856,111 @@ Definition map_preempt_complete (env: JEnv) (cenv: CEnv) : CEnv :=
 Definition delete_completed_jobs (env: JEnv) : JEnv :=
   filter (fun x => completed (snd x)) env.  
 *)
+
+
+(************************************************************************)
+(* updates Cluster_info, based on 1) active task shift and 2) budget
+   update *)
+Definition abs_cluster_switch_update IM (tenv: Task_envs) 
+           (newacts: Clus_info -> list task_id)
+           (flbdg: Task_envs -> list task_id ->
+                   clus_id -> task_id -> option time)
+           (l: clus_id) (lenv: Clus_envs) : Clus_envs :=
+  match (Clus_info_map IM lenv l) with
+  | None => lenv
+  | Some ci =>             
+    let acts1 := newacts ci 
+    in let tbg1 := flbdg tenv acts1 l
+    in match lenv with
+    | L_envs x2 x3        
+      => L_envs (updateE l acts1 x2) (updateE l tbg1 x3) end end.
+
+(*
+(* updates Cluster_info, based on 1) active task shift and 2) budget
+   update *)
+Definition abs_cluster_switch_update (tenv: Task_envs) 
+           (newacts: Clus_info -> list task_id)
+           (flbdg: Task_envs -> list task_id -> clus_id -> option time)
+           (ci: clus_id) (l: Clus_info) : Clus_info :=
+    let acts1 := newacts l in
+    let tbg1 := flbdg tenv acts1 ci in
+    match l with
+    | CLS x1 _ _ => CLS x1 acts1 tbg1 end.
+*)
+
+(* abstractly: switch task to the next in the cluster list, if the
+   remaining budget is zero; then reset the remaining budget to the
+   full one for the new task, and preempts the job *)
+Definition abs_gen_shift_act_task_one IM (tenv: Task_envs) 
+           (clup: Task_envs -> clus_id -> Clus_envs -> Clus_envs)
+           (tm: TimeMod) (renv: Res_envs) (senv: Sched_envs) (penv: CSec_envs)
+           (l: clus_id) (ti: task_id)
+           (xenv: Time_envs * Core_envs * Clus_envs) :
+  RS (Time_envs * Core_envs * Clus_envs) :=
+  let ct := TM_time tm
+  in let lenv := snd xenv                
+  in let cenv := snd (fst xenv)
+  in let tmenv := fst (fst xenv)
+  in let ps := base_sched_info ct senv penv renv                     
+  in let FF := full_preempt_and_update_list ct ps tmenv cenv          
+  in match (Clus_info_map IM lenv l) with
+  | None => Error _ None
+  | Some ci =>             
+    match (L_budget ci ti) with
+    | None => Ret xenv
+    | Some rb =>
+      if eqb rb 0 
+      then let lenv1 := clup tenv l lenv  
+           in let cs := cluster_cores (L_cluster ci) 
+           in RS_Bind (FF cs) (fun denv => RS_Ret (denv, lenv1))          
+      else Ret xenv end end.                        
+
+
+Definition abs_minimal_shift_act_task_one IM (tenv: Task_envs) 
+           (clup: Task_envs -> clus_id -> Clus_envs -> Clus_envs)
+     (* (tm: TimeMod) (renv: Res_envs) (senv: Sched_envs) (penv: CSec_envs) *)
+           (l: clus_id) (ti: task_id)
+           (xenv: Time_envs * Core_envs * Clus_envs) :
+  RS (Time_envs * Core_envs * Clus_envs) :=
+(*  let ct := TM_time tm *)
+  let lenv := snd xenv                
+  in let cenv := snd (fst xenv)
+  in let tmenv := fst (fst xenv)
+(*  in let ps := base_sched_info ct senv penv renv *)                    
+  in let FF := minimal_preempt_and_update_list tmenv cenv          
+  in match (Clus_info_map IM lenv l) with
+  | None => Error _ None
+  | Some ci =>             
+    match (L_budget ci ti) with
+    | None => Ret xenv
+    | Some rb =>
+      if eqb rb 0 
+      then let lenv1 := clup tenv l lenv  
+           in let cs := cluster_cores (L_cluster ci) 
+           in RS_Bind (FF cs) (fun denv => RS_Ret (denv, lenv1))          
+      else Ret xenv end end.                        
+
+
+Definition abs_gen_shift_act_task IM (tenv: Task_envs) 
+           (clup: Task_envs -> clus_id -> Clus_envs -> Clus_envs) 
+           (tm: TimeMod) (renv: Res_envs) (senv: Sched_envs) (penv: CSec_envs)
+           (l: clus_id)
+           (tmenv: Time_envs) (lenv: Clus_envs) (cenv: Core_envs) :
+  RS (Time_envs * Core_envs * Clus_envs) := 
+  fold_rightRS (abs_gen_shift_act_task_one IM tenv clup tm renv senv penv l)
+               (tmenv, cenv, lenv) (present_tasks IM).
+
+
+Definition abs_minimal_shift_act_task IM (tenv: Task_envs) 
+           (clup: Task_envs -> clus_id -> Clus_envs -> Clus_envs) 
+  (*  (tm: TimeMod) (renv: Res_envs) (senv: Sched_envs) (penv: CSec_envs) *)
+           (l: clus_id)
+           (tmenv: Time_envs) (lenv: Clus_envs) (cenv: Core_envs) :
+  RS (Time_envs * Core_envs * Clus_envs) := 
+  fold_rightRS (abs_minimal_shift_act_task_one IM tenv clup l)
+               (tmenv, cenv, lenv) (present_tasks IM).
+
+
 
 (******** TDMA budget manager ***************************************)
 (*
