@@ -225,7 +225,8 @@ Definition base_core_preemptM (c: core_id) (cenv: Core_envs) :
 Definition gen_cond_preempt_and_update (* t: time *) 
            (f: job_id -> option bool)
            (g: (option time) -> time -> job_id -> Time_envs -> Time_envs)
-           (senv: Sched_envs) (c: core_id) (env: Time_envs) (cenv: Core_envs) :
+           (senv: job_id -> option Sched_info)
+           (c: core_id) (env: Time_envs) (cenv: Core_envs) :
   RS (Time_envs * Core_envs) :=
   match (findE (CE_job cenv) c) with
   | None => Error _ None (* Ret (env, cenv) *)  
@@ -234,7 +235,7 @@ Definition gen_cond_preempt_and_update (* t: time *)
                | Some j => match (f j) with
                            | None => Error _ None   
                            | Some b => if b 
-                             then (match (Sched_info_map senv j,
+                             then (match (senv j,
                                         Time_info_map env j) with  
                                 | (Some si, Some ji) =>
                                 let bdg := SJ_budget si
@@ -251,7 +252,8 @@ Definition gen_cond_preempt_and_update (* t: time *)
 Definition gen_cond_preempt_and_update_all IM (* t: time *)
            (f: job_id -> option bool)
            (g: (option time) -> time -> job_id -> Time_envs -> Time_envs)  
-           (senv: Sched_envs) (env: Time_envs) (cenv: Core_envs) :
+           (senv: job_id -> option Sched_info)
+           (env: Time_envs) (cenv: Core_envs) :
   RS (Time_envs * Core_envs) :=
   let cs := present_cores IM
   in let h := (fun y x => gen_cond_preempt_and_update f g senv y
@@ -261,7 +263,8 @@ Definition gen_cond_preempt_and_update_all IM (* t: time *)
 (* map preempts *)
 Definition gen_preempt_and_update_list (* t: time *)
            (g: (option time) -> time -> job_id -> Time_envs -> Time_envs)  
-           (senv: Sched_envs) (env: Time_envs) (cenv: Core_envs)
+           (senv: job_id -> option Sched_info)
+           (env: Time_envs) (cenv: Core_envs)
            (cs: list core_id) :
   RS (Time_envs * Core_envs) :=
   let h := (fun y x => gen_cond_preempt_and_update (fun _ => Some true)
@@ -353,7 +356,8 @@ Definition TJEnvs_minimal_preempt_update
 
 Definition full_preempt_and_update_list (t: time)
            (g: (option time) -> time -> job_id -> Time_envs -> Time_envs)  
-           (senv: Sched_envs) (env: Time_envs) (cenv: Core_envs)
+           (senv: job_id -> option Sched_info)
+           (env: Time_envs) (cenv: Core_envs)
            (cs: list core_id) :
   RS (Time_envs * Core_envs) :=
     gen_preempt_and_update_list 
@@ -361,7 +365,8 @@ Definition full_preempt_and_update_list (t: time)
 
 Definition minimal_preempt_and_update_list 
            (g: (option time) -> time -> job_id -> Time_envs -> Time_envs)  
-           (senv: Sched_envs) (env: Time_envs) (cenv: Core_envs)
+           (senv: job_id -> option Sched_info)
+           (env: Time_envs) (cenv: Core_envs)
            (cs: list core_id) :
   RS (Time_envs * Core_envs) :=
     gen_preempt_and_update_list 
@@ -369,14 +374,16 @@ Definition minimal_preempt_and_update_list
 
 Definition cond_full_preempt_and_update (t: time) 
            (f: job_id -> option bool)
-           (senv: Sched_envs) (c: core_id) 
+           (senv: job_id -> option Sched_info)
+           (c: core_id) 
            (env: Time_envs) (cenv: Core_envs) : RS (Time_envs * Core_envs) :=
   gen_cond_preempt_and_update f
      (TJEnvs_full_preempt_update (Some t)) senv c env cenv.                 
 
 Definition cond_minimal_preempt_and_update 
            (f: job_id -> option bool)
-           (senv: Sched_envs) (c: core_id) 
+           (senv: job_id -> option Sched_info)
+           (c: core_id) 
            (env: Time_envs) (cenv: Core_envs) : RS (Time_envs * Core_envs) :=
   gen_cond_preempt_and_update f
      (fun _ => TJEnvs_minimal_preempt_update) senv c env cenv.                 
@@ -384,7 +391,7 @@ Definition cond_minimal_preempt_and_update
 (* RR style preemption, with enqueing time update and budget resetting *)
 Definition cond_full_preempt_and_update_all IM (t: time) 
            (f: job_id -> option bool)
-           (senv: Sched_envs) 
+           (senv: job_id -> option Sched_info)
            (env: Time_envs) (cenv: Core_envs) : RS (Time_envs * Core_envs) :=
   gen_cond_preempt_and_update_all IM f
      (TJEnvs_full_preempt_update (Some t)) senv env cenv.                 
@@ -392,20 +399,23 @@ Definition cond_full_preempt_and_update_all IM (t: time)
 (* basic preemption, only service is updated *)
 Definition cond_minimal_preempt_and_update_all IM (* t: time *) 
            (f: job_id -> option bool)
-           (senv: Sched_envs)  
+           (senv: job_id -> option Sched_info) 
            (env: Time_envs) (cenv: Core_envs) : RS (Time_envs * Core_envs) :=
   gen_cond_preempt_and_update_all IM f
      (fun _ => TJEnvs_minimal_preempt_update) senv env cenv.                 
 
 Definition JEnv_gen_preempt_and_update_list (* tm: TimeMod *)
            (gg: (option time) -> time -> job_id -> Time_envs -> Time_envs)  
+           (tm: TimeMod) (renv: Res_envs)  
            (cs: list core_id) (env: Job_envs) (cenv: Core_envs) :
   RS (Job_envs * Core_envs) :=
-(*  let ct := TM_time tm *)
-  let tenv := JE_time env
-  in let senv := JE_sched env                       
+  let ct := TM_time tm
+  in let tenv := JE_time env
+  in let senv := JE_sched env
+  in let penv := JE_csec env
+  in let ps := base_sched_info ct senv penv renv                        
   in let benv := TJE_budget tenv                
-  in let ww := gen_preempt_and_update_list gg senv tenv cenv cs
+  in let ww := gen_preempt_and_update_list gg ps tenv cenv cs
   in match ww with
      | OK _ (tenv1, cenv1) => Ret (JE_time_UD (fun _ => tenv1) env, cenv1)
      | _ => Error _ None end.                           
@@ -413,13 +423,16 @@ Definition JEnv_gen_preempt_and_update_list (* tm: TimeMod *)
 Definition JEnv_gen_cond_preempt_and_update_all IM (* tm: TimeMod *)
            (ff: Job_envs -> job_id -> option bool)
            (gg: (option time) -> time -> job_id -> Time_envs -> Time_envs)  
+           (tm: TimeMod) (renv: Res_envs) 
            (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
-(*  let ct := TM_time tm *)
-  let tenv := JE_time env
+  let ct := TM_time tm 
+  in let tenv := JE_time env
   in let senv := JE_sched env                       
+  in let penv := JE_csec env
+  in let ps := base_sched_info ct senv penv renv                        
   in let benv := TJE_budget tenv                
   in let ww := gen_cond_preempt_and_update_all IM (ff env) gg 
-                                                senv tenv cenv
+                                                ps tenv cenv
   in match ww with
      | OK _ (tenv1, cenv1) => Ret (JE_time_UD (fun _ => tenv1) env, cenv1)
      | _ => Error _ None end.                           
@@ -434,11 +447,11 @@ Definition RR_preempt_cond (env: Job_envs) (j: job_id) : option bool :=
    preemption is forced, and the enqueing time/budget is updated
    correspondingly (NOTICE: here service is not updated, which means
    it need to have been already updated) *)
-Definition RR_preempt_and_update_all IM (tm: TimeMod) 
+Definition RR_preempt_and_update_all IM (tm: TimeMod) (renv: Res_envs) 
            (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
   let t := TM_time tm
   in JEnv_gen_cond_preempt_and_update_all IM RR_preempt_cond 
-          (TJEnvs_full_preempt_update (Some t)) env cenv.
+          (TJEnvs_full_preempt_update (Some t)) tm renv env cenv.
 
 
 (*

@@ -138,6 +138,28 @@ Record Task_info : Type := T_info {
   T_budget : clus_id -> option duration ;   
   }.
 
+(* resource extended with mutable data. ri_locked: says whether the
+   resource is locked and in case, by which job and from which time
+   (lock request granting time). history (for trace consistency
+   checking): list of relase notifications annotated with received
+   service of the releasing job at release time. *)
+Record Res_envs : Type := R_envs {
+   RE_reqs : list ReqInfo ;
+                              
+   RE_locks : list LockInfo ;
+
+(*   RE_hist : REnv (list (NotMs * duration)) ; *)
+ }.                             
+
+(*
+Record Res_info : Type := R_info {
+   R_res : Resource ;
+                              
+   R_locked : LockedInfos ;
+
+(*   R_hist : list (NotMs * duration) ; *)
+ }.                             
+*)
 
 (* JOB-RELATED DATA *)
 
@@ -257,14 +279,19 @@ Record FixedJobInfo : Type := FJ { F_arrival : time ;
 (* job, sync arrival time, absolute deadline *) 
 Definition TJob : Type := (Job * FixedJobInfo).
 
-
+(*
 Variant TimerP := PT | NPT.
 
 Variant SectionP := PSec | NPSec | PSBoost | PSInherit | PSMigr.
+*)
+
+Definition LocalPol : Type := Sched_envs -> Res_envs -> option Sched_info.
+
+Definition GLocalPol : Type := job_id -> LocalPol.
 
 (* Critical section priority, used in locking protocols *)
-Variant LPPS := TMR (tm: TimerP) (d: duration)
-                | SCT (sc: SectionP) (s: Sched_info) (t: time).
+Variant LPPS := TMR (* tm: TimerP *) (P: LocalPol) (d: duration) (t: time)
+                | SCT (* sc: SectionP *) (P: LocalPol) (t: time).
 
 (* Job extended with scheduling info *)
 Record Job_envs : Type := J_envs {
@@ -303,30 +330,6 @@ Record Job_info : Type := J_info {
   (* 4: SCHEDULING AND LOCK MANAGER *)
   J_csec : LKEnv LPPS
 }.                     
-
-
-(* resource extended with mutable data. ri_locked: says whether the
-   resource is locked and in case, by which job and from which time
-   (lock request granting time). history (for trace consistency
-   checking): list of relase notifications annotated with received
-   service of the releasing job at release time. *)
-Record Res_envs : Type := R_envs {
-   RE_reqs : list ReqInfo ;
-                              
-   RE_locks : list LockInfo ;
-
-(*   RE_hist : REnv (list (NotMs * duration)) ; *)
- }.                             
-
-(*
-Record Res_info : Type := R_info {
-   R_res : Resource ;
-                              
-   R_locked : LockedInfos ;
-
-(*   R_hist : list (NotMs * duration) ; *)
- }.                             
-*)
 
 
 Record TimeMod : Type := TM {
@@ -1460,16 +1463,71 @@ Definition ST_tm_MUD {M: Type -> Type} (K: Monad M) IM
 (********************************************************************)
 (* Auxiliary functions *)
 
-Fixpoint current_sched_info_A (u: Sched_info) (vs: LKEnv LPPS) :
+Definition comp_CSched_info (P: LocalPol)
+           (senv: Sched_envs) (renv: Res_envs) : option Sched_info :=
+  P senv renv. 
+
+Fixpoint last_sched_info_A (senv: Sched_envs) (renv: Res_envs)
+         (u: Sched_info) (vs: LKEnv LPPS) : Sched_info :=
+  match vs with
+  | nil => u
+  | w :: ws => let F := fun P =>
+                          match P senv renv with
+                          | Some x => x
+                          | _ => last_sched_info_A senv renv u ws end
+               in match w with
+                  | (_, TMR P _ _) => F P
+                  | (_, SCT P _) => F P end end.
+
+
+Definition prec_sched_info_A (senv: Sched_envs) (renv: Res_envs)
+         (u: Sched_info) (vs: LKEnv LPPS) : Sched_info :=
+  match vs with
+  | nil => u
+  | _ :: ws => last_sched_info_A senv renv u ws end. 
+
+Fixpoint base_sched_info_A (senv: Sched_envs) (renv: Res_envs)
+         (t: time) (u: Sched_info) (vs: LKEnv LPPS) :
   Sched_info :=
   match vs with
   | nil => u
-  | w :: ws => match w with
-               | (_, TMR _ _) => current_sched_info_A u ws
-               | (_, SCT _ _ _) => current_sched_info_A u ws              
-  end end.
+  | w :: ws => let F := fun P t0 =>
+                          let y := last_sched_info_A senv renv u ws
+                          in match P senv renv with
+                             | Some x => if T_eqb t t0 then y else x 
+                             | _ => y end
+               in match w with
+                  | (_, TMR P _ t0) => F P t0
+                  | (_, SCT P t0) => F P t0 end end.
 
-Fixpoint base_sched_info_A (t: time) (u: Sched_info) (vs: LKEnv LPPS) :
+
+Definition last_sched_info (senv: Sched_envs) (penv: JEnv (LKEnv LPPS))
+                  (renv: Res_envs) 
+                  (j: job_id) : option Sched_info :=
+  let sf := Sched_info_map senv
+  in match (sf j, findE penv j) with
+     | (Some x, Some y) => Some (last_sched_info_A senv renv x y)
+     | _ => None end.                              
+  
+Definition prec_sched_info (senv: Sched_envs) (penv: JEnv (LKEnv LPPS))
+                  (renv: Res_envs) 
+                  (j: job_id) : option Sched_info :=
+  let sf := Sched_info_map senv
+  in match (sf j, findE penv j) with
+     | (Some x, Some y) => Some (prec_sched_info_A senv renv x y)
+     | _ => None end.                              
+
+Definition base_sched_info (t: time)
+           (senv: Sched_envs) (penv: JEnv (LKEnv LPPS)) (renv: Res_envs) 
+                  (j: job_id) : option Sched_info :=
+  let sf := Sched_info_map senv
+  in match (sf j, findE penv j) with
+     | (Some x, Some y) => Some (base_sched_info_A senv renv t x y)
+     | _ => None end.                              
+
+
+(*
+Fixpoint prec_sched_info_A (t: time) (u: Sched_info) (vs: LKEnv LPPS) :
   Sched_info :=
   match vs with
   | nil => u
@@ -1477,7 +1535,7 @@ Fixpoint base_sched_info_A (t: time) (u: Sched_info) (vs: LKEnv LPPS) :
     in match w with
                | (_, TMR _ _) => y 
                | (_, SCT _ x t0) => if T_eqb t t0 then y else x end end.
-
+*)
 
 (*
 Fixpoint has_prior_switched (t: time) (vs: SEnv LPPS) : bool :=
@@ -1518,7 +1576,7 @@ Definition switch_on_last (vs: SEnv LPPS) : SEnv LPPS :=
 (************* Derived from Job_info ********************************)
 
   (* scheduling manager *)
-
+(*
 Definition current_sched_info (x: Job_info) : Sched_info :=
   current_sched_info_A (J_sched x) (J_csec x).
 
@@ -1558,6 +1616,9 @@ Definition job_base_priority (t: time) (x: Job_info) : option nat :=
 
 Definition job_base_budget (t: time) (x: Job_info) : option duration :=
   SJ_budget (base_sched_info t x).
+
+*)
+
 
   (* time manager *)
 Definition last_ready (x: Job_info) : option instant :=
