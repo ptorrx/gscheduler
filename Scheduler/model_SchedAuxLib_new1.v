@@ -77,7 +77,7 @@ Definition update_jenv_with_new_jobs (P: JPSpec) (tenv: TEnv Task)
 
 Definition JEnv_complete_Old (env: Job_envs) (j: job_id) : option bool :=
 (*  let fenv := Full_info_map (ST_tenv sst) (ST_jenv sst) *)
-  option_Bind (Job_info_map env j) (fun x => Ret (completed_Old x)).
+  option_Bind (Job_info_map env j) (fun x => Ret (supp_completed x)).
 
 (*
 Definition LJEnv_blocked (env: JEnv Lock_info) (j: job_id) : option bool :=
@@ -124,14 +124,14 @@ Definition complete_jobs (ls: compl_type) (env: Job_envs) : list job_id :=
   filter (completed ls) (map fst (JE_job env)).
 
 (* should be: waiting jobs, or requesting jobs *)
-Definition blocked_jobs (jrenv: list ReqInfo) (env: Job_envs) :
+Definition requesting_jobs (jrenv: list ReqInfo) (env: Job_envs) :
   list job_id :=
-  filter (blocked jrenv) (map fst (JE_job env)).
+  filter (requesting jrenv) (map fst (JE_job env)).
 
-Definition strongly_blocked_jobs (jrenv1: list ReqInfo)
+Definition weakly_blocked_jobs (jrenv1: list ReqInfo)
            (jrenv2: list LockInfo) (env: Job_envs) :
   list job_id :=
-  filter (strongly_blocked jrenv1 jrenv2) (map fst (JE_job env)).
+  filter (weakly_blocked jrenv1 jrenv2) (map fst (JE_job env)).
 
 (*
   option_Bind (findE renv j) (fun x => match (LJ_reqs x) with
@@ -179,12 +179,12 @@ Definition SST_strongly_blocked (sst: State) (j: job_id) : option bool :=
 Definition filter_complete (ls: compl_type) (env: Job_envs) : Job_envs :=
   JE_filter0 (fun _ => completed ls) env.
 
-Definition filter_blocked (jrenv: list ReqInfo) (env: Job_envs) :
-  Job_envs := JE_filter0 (fun _ => blocked jrenv) env.
+Definition filter_requesting (jrenv: list ReqInfo) (env: Job_envs) :
+  Job_envs := JE_filter0 (fun _ => requesting jrenv) env.
 
-Definition filter_strongly_blocked (jrenv1: list ReqInfo)
+Definition filter_weakly_blocked (jrenv1: list ReqInfo)
            (jrenv2: list LockInfo) (je: Job_envs) : Job_envs :=
-  JE_filter0 (fun _ => strongly_blocked jrenv1 jrenv2) je.
+  JE_filter0 (fun _ => weakly_blocked jrenv1 jrenv2) je.
 
 Definition filter_in_cluster (l: clus_id) (env: Job_envs) : Job_envs :=
   J_filterFP (JEnv_in_cluster l) env.
@@ -868,8 +868,10 @@ Definition abs_cluster_switch_update IM (tenv: Task_envs)
            (l: clus_id) (lenv: Clus_envs) : Clus_envs :=
   match (Clus_info_map IM lenv l) with
   | None => lenv
-  | Some ci =>             
-    let acts1 := newacts ci 
+  | Some ci =>
+    (* new active tasks in the cluster *)
+    let acts1 := newacts ci
+    (* the (resetted) remaining budgets for the new active tasks *)  
     in let tbg1 := flbdg tenv acts1 l
     in match lenv with
     | L_envs x2 x3        
