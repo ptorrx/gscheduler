@@ -307,7 +307,7 @@ Definition task_blocked_in_cluster (ci: Clus_info)
 Definition affinity_ok_for_task (ti: Task_info) (a: aff_id) : bool :=
   InList (T_affinities ti) a.
 
-Definition runnable_on_core IM
+Definition abs_runnable_on_core IM
            (jaff: Job_info -> aff_id)
            (jclus: Job_info -> clus_id)
            (caff: core_id -> list aff_id)
@@ -329,6 +329,14 @@ Definition runnable_on_core IM
                             (andb (T_eqb l l1)
                                   (InList (caff c) a)))))). 
                                              
+
+Definition runnable_on_core IM (tm: TimeMod) (res: Res_envs)
+           (caff: core_id -> list aff_id)
+           (cclus: core_id -> clus_id)
+           (lenv: Clus_envs)
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) (c: core_id) : option bool :=
+ abs_runnable_on_core IM (baseSchedInfo tm jenv res)
 
 
 (*

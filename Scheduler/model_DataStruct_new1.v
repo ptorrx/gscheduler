@@ -1545,6 +1545,11 @@ Definition baseSchedInfo (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
                   (j: job_id) : option Sched_info :=
    base_sched_info tm (JE_sched jenv) (JE_csec jenv) renv j.        
 
+Definition baseSchedInfoB (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+                  (ji: Job_info) : Sched_info :=
+   base_sched_info_B (JE_sched jenv) renv tm ji.        
+
+
 (************************************************************************)
 
 (*
