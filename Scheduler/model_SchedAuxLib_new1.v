@@ -133,6 +133,13 @@ Definition weakly_blocked_jobs (jrenv1: list ReqInfo)
   list job_id :=
   filter (weakly_blocked jrenv1 jrenv2) (map fst (JE_job env)).
 
+Definition strongly_blocked_jobs (tm: TimeMod)
+           (renv: Res_envs) (env: Job_envs) :
+  list job_id :=
+  filter (strongly_blocked tm env renv) (map fst (JE_job env)).
+
+
+
 (*
   option_Bind (findE renv j) (fun x => match (LJ_reqs x) with
                                           | None => Ret false      

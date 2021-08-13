@@ -1481,7 +1481,6 @@ Fixpoint last_sched_info_A (senv: Sched_envs) (renv: Res_envs)
                   | (_, TMR P _ _) => F P
                   | (_, SCT P _) => F P end end.
 
-
 Definition prec_sched_info_A (senv: Sched_envs) (renv: Res_envs)
          (u: Sched_info) (vs: LKEnv LPPS) : Sched_info :=
   match vs with
@@ -1489,8 +1488,8 @@ Definition prec_sched_info_A (senv: Sched_envs) (renv: Res_envs)
   | _ :: ws => last_sched_info_A senv renv u ws end. 
 
 Fixpoint base_sched_info_A (senv: Sched_envs) (renv: Res_envs)
-         (t: time) (u: Sched_info) (vs: LKEnv LPPS) :
-  Sched_info :=
+         (tm: TimeMod) (u: Sched_info) (vs: LKEnv LPPS) :
+  Sched_info := let t := TM_time tm in 
   match vs with
   | nil => u
   | w :: ws => let F := fun P t0 =>
@@ -1502,6 +1501,21 @@ Fixpoint base_sched_info_A (senv: Sched_envs) (renv: Res_envs)
                   | (_, TMR P _ t0) => F P t0
                   | (_, SCT P t0) => F P t0 end end.
 
+
+Definition last_sched_info_B (senv: Sched_envs) (renv: Res_envs)
+         (u: Job_info) : Sched_info := 
+  last_sched_info_A senv renv (J_sched u) (J_csec u). 
+
+Definition prec_sched_info_B (senv: Sched_envs) (renv: Res_envs)
+         (u: Job_info) : Sched_info := 
+  prec_sched_info_A senv renv (J_sched u) (J_csec u). 
+
+Definition base_sched_info_B (senv: Sched_envs) (renv: Res_envs) 
+        (tm: TimeMod) (u: Job_info) : Sched_info := 
+  base_sched_info_A senv renv tm (J_sched u) (J_csec u). 
+
+
+(*********************************************************************)
 
 Definition last_sched_info (senv: Sched_envs) (penv: JEnv (LKEnv LPPS))
                   (renv: Res_envs) 
@@ -1519,17 +1533,34 @@ Definition prec_sched_info (senv: Sched_envs) (penv: JEnv (LKEnv LPPS))
      | (Some x, Some y) => Some (prec_sched_info_A senv renv x y)
      | _ => None end.                              
 
-Definition base_sched_info (t: time)
+Definition base_sched_info (tm: TimeMod)
            (senv: Sched_envs) (penv: JEnv (LKEnv LPPS)) (renv: Res_envs) 
                   (j: job_id) : option Sched_info :=
   let sf := Sched_info_map senv
   in match (sf j, findE penv j) with
-     | (Some x, Some y) => Some (base_sched_info_A senv renv t x y)
+     | (Some x, Some y) => Some (base_sched_info_A senv renv tm x y)
      | _ => None end.                              
 
 Definition baseSchedInfo (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
                   (j: job_id) : option Sched_info :=
-   base_sched_info (TM_time tm) (JE_sched jenv) (JE_csec jenv) renv j.        
+   base_sched_info tm (JE_sched jenv) (JE_csec jenv) renv j.        
+
+(************************************************************************)
+
+(*
+Definition base_affinity (t: time) (x: Job_info) : aff_id :=
+  SJ_affinity (base_sched_info t x).
+
+Definition base_cluster (t: time) (x: Job_info) : clus_id :=
+  SJ_cluster (base_sched_info t x).
+  
+Definition job_base_priority (t: time) (x: Job_info) : option nat :=
+  SJ_priority (base_sched_info t x).
+
+Definition job_base_budget (t: time) (x: Job_info) : option duration :=
+  SJ_budget (base_sched_info t x).
+
+*)
 
 (*
 Fixpoint prec_sched_info_A (t: time) (u: Sched_info) (vs: LKEnv LPPS) :

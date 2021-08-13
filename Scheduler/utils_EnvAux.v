@@ -23,6 +23,9 @@ Definition unoptL {V: Type} (ls: list (option V)) : list V :=
 (* generic environment as association list *)
 Definition Env (K V: Type) : Type := list (K * V).
 
+Definition Keys {K V: Type} {X: BDT K} (env: Env K V) : list K :=
+  nodupL X (map fst env).
+
 (* make env from a function on a list *)
 Definition mkEnv {K V: Type} (f: K -> V) (ls: list K) : Env K V :=
   map (fun x => (x, f x)) ls.
@@ -392,6 +395,10 @@ Definition v_delete_entry {K A} {X: BDT K} (ls: list (A * K)) (j: K) :
 Definition Map_ct_image {A B} {X: BDT B}
            (f: A -> B) (ls: list A) (v: B) : list A :=
   fold_right (fun x ys => if T_eqb (f x) v then x :: ys else ys) nil ls.
+
+Definition Map_list_ct_image {A B} {X: BDT B}
+           (f: A -> list B) (ls: list A) (v: B) : list A :=
+  fold_right (fun x ys => if InList (f x) v then x :: ys else ys) nil ls.
 
 
 (*******************************************************************)

@@ -100,9 +100,38 @@ Record BaseJob : Type := BJ {
    affinities, and the set of the cluster cores is defined so to
    ensure this.  *)
 Record Cluster : Type := {
-  cluster_affinities : list aff_id ;
+  (*  cluster_affinities : list aff_id ;  (* NOT needed *) *)
+  cluster_cores : list core_id ;
+  cluster_affinity_map : core_id -> list aff_id ;
+(*  cluster_affinity_tasks : aff_id -> list task_id ; (* NOT needed *) *)
+
+  (* ensures in the cluster each core has (at most) a single affinity
+   *)
+(*
+  (* Alternatively, store affinity information with the cores. *)
+  cluster_affinity_map : core_id -> list aff_id :=
+    findEL cluster_affinity_env ;
+*)
+  (* DOUBLE CHECK! returns the cores in each affinity *)
+(*  cluster_affinity_cores : aff_id -> list core_id := 
+    v_filter_ks cluster_affinity_env ;
+*)
+
+  (* ensures that each core in the cluster is in one and only one
+     affinity *)
+(*  cluster_cores : list core_id := (* WRONG *)
+    concat (map cluster_affinity_cores cluster_affinities) ;
+*)
+(*
+  cluster_tasks : list task_id :=  (* WRONG *)
+    concat (map cluster_affinity_tasks cluster_affinities) ; *)
+}.                            
+
+(*
+Record Cluster : Type := {
+  cluster_affinities : list aff_id ;  (* NOT needed *)
   cluster_affinity_env : list (core_id * aff_id) ;
-  cluster_affinity_tasks : aff_id -> list task_id ;
+  cluster_affinity_tasks : aff_id -> list task_id ; (* NOT needed *)
 
   (* ensures in the cluster each core has (at most) a single affinity
    *)
@@ -111,17 +140,18 @@ Record Cluster : Type := {
     findEL cluster_affinity_env ;
 
   (* DOUBLE CHECK! returns the cores in each affinity *)
-  cluster_affinity_cores : aff_id -> list core_id :=
+  cluster_affinity_cores : aff_id -> list core_id := 
     v_filter_ks cluster_affinity_env ;
 
   (* ensures that each core in the cluster is in one and only one
      affinity *)
-  cluster_cores : list core_id :=
+  cluster_cores : list core_id := (* WRONG *)
     concat (map cluster_affinity_cores cluster_affinities) ;
 
-  cluster_tasks : list task_id :=
+  cluster_tasks : list task_id :=  (* WRONG *)
     concat (map cluster_affinity_tasks cluster_affinities) ;
 }.                            
+*)
 
 Record Core : Type := {
   core_cluster : clus_id ;
