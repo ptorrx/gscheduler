@@ -4,7 +4,7 @@ Require Import List.
 Require Import utils_EnvAux.
 Require Import utils_BaseAux.
 Require Import input_ArrivalData_new1.
-Require Import model_DataStruct_new1.
+Require Import model_DataStruct_new1_legacy1.
 (*
 Require Import model_TRecs.
 Require Import model_DerDataStruct. 
@@ -25,7 +25,7 @@ Record Arch : Type := AA {
   (* 1: core list *)
   A_base_core_list : list core_id ;  
   (* 2: maps cores to affinities *)
-  A_core2affinity : core_id -> list aff_id ;
+  A_core2affinity : core_id -> aff_id ;
   (* 3: maps affinities to clusters *)
   A_core2cluster : core_id -> clus_id ;
 
@@ -38,16 +38,14 @@ Record Arch : Type := AA {
 *)
   
   A_affinity_list_map (cs: list core_id) : list aff_id :=
-    concat (Map_image A_core2affinity cs) ;
+    Map_image A_core2affinity cs ;
 
-  (* affinity list *)
   A_affinity_list : list aff_id :=
     A_affinity_list_map A_core_list ;
   
   A_cluster_list_map (bs: list core_id) : list clus_id :=
     Map_image A_core2cluster bs ; 
 
-  (* cluster list *)
   A_cluster_list : list clus_id :=
     A_cluster_list_map A_core_list ;
 
@@ -55,7 +53,7 @@ Record Arch : Type := AA {
     Map_ct_image A_core2cluster A_core_list l ;
   
   A_affinity2cores (a: aff_id) : list core_id :=
-    Map_list_ct_image A_core2affinity A_core_list a ;
+    Map_ct_image A_core2affinity A_core_list a ;
 
 (*  A_cluster2cores (l: clus_id) : list core_id :=
     concat (map A_affinity2cores (A_cluster2affinity l)) ; *)
@@ -304,11 +302,6 @@ Record Model : Type := MM {
   model_task_pol : TPSpec := task_pol model_scheduling_pol ;
   model_job_pol : JPSpec := job_pol model_scheduling_pol ;  
   model_core_list := A_core_list model_arch ;
-  model_affinity_list := A_affinity_list model_arch ;
-  model_cluster_list := A_cluster_list model_arch ;
-
-  model_task_list := Keys model_task_env ; 
-  
   model_core2affinity := A_core2affinity model_arch ;
   model_core2cluster := A_core2cluster model_arch ;
  
@@ -319,11 +312,12 @@ Record Model : Type := MM {
 (*  model_clusters : list clus_id := nodupN (map fst model_cluster_env) ; *)
 (*  model_tasks : list task_id := nodupN (map fst model_task_env) ; *)
 (*  model_resources : list res_id := nodupN (map fst model_resource_env) ; *)
-
-(*  model_affinities := nodupL _ (concat
-              (map snd (mapE cluster_affinities model_cluster_env))) ;
-*)
+(*
   
+  model_affinities := nodupL _ (concat
+              (map snd (mapE cluster_affinities model_cluster_env))) ;
+*)  
+
   tasks : task_id -> option Task := findE model_task_env ;
 (*  resources : res_id -> option Resource := findE model_resource_env ; *)
 

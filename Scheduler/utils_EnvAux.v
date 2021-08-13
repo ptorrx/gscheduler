@@ -23,7 +23,7 @@ Definition unoptL {V: Type} (ls: list (option V)) : list V :=
 (* generic environment as association list *)
 Definition Env (K V: Type) : Type := list (K * V).
 
-Definition Keys {K V: Type} {X: BDT K} (env: Env K V) : list K :=
+Definition Keys {K V: Type} (X: BDT K) (env: Env K V) : list K :=
   nodupL X (map fst env).
 
 (* make env from a function on a list *)

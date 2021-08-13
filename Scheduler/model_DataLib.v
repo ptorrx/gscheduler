@@ -268,77 +268,17 @@ Definition Locked_resources (renv: REnv (option (job_id * time))) :
   map fst (filter (fun x => is_some (snd x)) renv).
 *)
 
-(* was: blocked *)
-Definition requesting (jrenv1: list ReqInfo) (j: job_id) : bool :=
+Definition blocked (jrenv1: list ReqInfo) (j: job_id) : bool :=
   let xs := findEE1to2 jrenv1 j   
   in match xs with nil => false | _ => true end.                 
-
-(* was: strongly blocked; these jobs are actualy blocked, but may not
-be preempted *)
-Definition weakly_blocked (jrenv1: list ReqInfo)
+  
+Definition strongly_blocked (jrenv1: list ReqInfo)
            (jrenv2: list LockInfo) (j: job_id) : bool :=
   let ls := locked_resources jrenv2
   in let xs := findEE1to2 jrenv1 j
   in let ks := filter (InList ls) xs                        
   in match ks with nil => false | _ => true end.                 
-
-(* blocked and can be preempted *)
-Definition strongly_blocked (tm: TimeMod) (jenv: Job_envs) (res: Res_envs)
-           (j: job_id) : bool :=
-  let jrenv1 := RE_reqs res
-  in let jrenv2 := RE_locks res                           
-  in match (baseSchedInfo tm jenv res j) with         
-     | Some x => match (SJ_nptag x) with
-                 | Some b => weakly_blocked jrenv1 jrenv2 j
-                 | _ => true
-                 end
-     | _ => true end.              
-       
-(* the given task is not task-blocked in the given cluster *)
-Definition task_not_blocked_in_cluster (ci: Clus_info)
-           (t: task_id) : bool :=
-  andb (InList (L_active ci) t) (match (L_budget ci t) with
-                                 | Some 0 => false | _ => true end).
-
-Definition task_blocked_in_cluster (ci: Clus_info)
-           (t: task_id) : bool :=
-  negb (task_not_blocked_in_cluster ci t).
-
-Definition affinity_ok_for_task (ti: Task_info) (a: aff_id) : bool :=
-  InList (T_affinities ti) a.
-
-Definition abs_runnable_on_core IM
-           (jaff: Job_info -> aff_id)
-           (jclus: Job_info -> clus_id)
-           (caff: core_id -> list aff_id)
-           (cclus: core_id -> clus_id)
-           (lenv: Clus_envs)
-           (tenv: Task_envs) (jenv: Job_envs)
-           (j: job_id) (c: core_id) : option bool :=
-  let cf := Clus_info_map IM lenv
-  in let l := cclus c                        
-  in option_Bind (Job_info_map jenv j)
-         (fun ji => let t := ji_task_id ji
-                    in let a := jaff ji
-                    in let l1 := jclus ji                        
-                    in option_Bind (Task_info_map IM tenv t)
-                          (fun ti => option_Bind (cf l)
-                             (fun li => option_Ret       
-                           (andb (andb (affinity_ok_for_task ti a)
-                                  (task_not_blocked_in_cluster li t))
-                            (andb (T_eqb l l1)
-                                  (InList (caff c) a)))))). 
-                                             
-
-Definition runnable_on_core IM (tm: TimeMod) (res: Res_envs)
-           (caff: core_id -> list aff_id)
-           (cclus: core_id -> clus_id)
-           (lenv: Clus_envs)
-           (tenv: Task_envs) (jenv: Job_envs)
-           (j: job_id) (c: core_id) : option bool :=
- abs_runnable_on_core IM (baseSchedInfo tm jenv res)
-
-
+  
 (*
 Definition strongly_blocked_base (renv: REnv (option (job_id * time)))
            (x: Lock_info) (tsk: Task) : bool := 
