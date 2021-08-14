@@ -9,6 +9,15 @@ Require Import input_ArrivalData_new1.
 Import ListNotations.
 Import Nat.
 
+(* NOTE: 
+1 - move cluster out of Sched_envs.  
+2 - add blocked suspension tag.  
+3 - check service computation, wrt suspension tag and speed 
+4 - in ImmS, replace Core and Cluster with functions from Arch 
+5 - make sure parametrisation from locking protocols dooes not get into
+the way when there is none (carry on with the abs- approach). 
+*)
+
 (* BASE STRUCTURES *)
 
 (*
