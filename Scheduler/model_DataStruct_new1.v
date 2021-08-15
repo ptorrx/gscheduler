@@ -52,7 +52,7 @@ Record ImmS : Type := IMM {
   (* 1 *)                                
   IArch: Arch ;
 
-  ATasks: Tasks ; 
+  ITasks: Tasks ; 
   (*
                           LE_cluster : LEnv Cluster ;
   (* 2 *)                            
@@ -1786,7 +1786,7 @@ Definition resource_reqs_ji (jenv1: JEnv TJob) (jenv3: JEnv Lock_info)
  *)
 
 Definition entry_locks IM (ti: task_id) :
-  sec_id -> list res_id := csec_to_locks (task_crt_secs (ATasks IM) ti).
+  sec_id -> list res_id := csec_to_locks (task_crt_secs (ITasks IM) ti).
 
 (*  lock_request_list : list res_id := let mxs := lock_reqs  
   in match mxs with
@@ -1847,14 +1847,14 @@ Definition exact_arrival (j: TJob) : time := arrival_time (fst j).
 Definition sync_arrival (j: TJob) : time := snd j. 
 
 Definition job_deadline IM (j: job_id) : time :=
-  let AT := ATasks IM
-  in let ti := job_task AT j
-  in task_deadline AT ti.
+  let IT := ITasks IM
+  in let ti := job_task IT j
+  in task_deadline IT ti.
 
 Definition job_cost IM (j: job_id) : time :=
-  let AT := ATasks IM
-  in let ti := job_task AT j
-  in task_cost AT ti.
+  let IT := ITasks IM
+  in let ti := job_task IT j
+  in task_cost IT ti.
   
 Definition abs_deadline IM (j: job_id) (tj: TJob) : time :=
   sync_arrival tj + job_deadline IM j.

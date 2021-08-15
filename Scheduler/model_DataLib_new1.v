@@ -59,19 +59,30 @@ Definition XFEnv : Type :=
 
 (* job id list, without duplicates *)
 Definition present_jobs IM (sst: @State IM) : list job_id :=
-  nodupL _ (map fst (JE_job (ST_jenv sst))).
+  Keys _ (JE_job (ST_jenv sst)).
+(*
+  nodupL _ (map fst (JE_job (ST_jenv sst))). *)
 
 Definition present_tasks (IM: ImmS) : list task_id :=
-  nodupL _ (map fst (TE_task IM)).
+  task_list (ITasks IM).
+  
+(*  nodupL _ (map fst (TE_task IM)). *)
 
 Definition present_res (IM: ImmS) : list res_id :=
-  nodupL _ (map fst (RE_res IM)).
+  A_res_list (IArch IM).
+  
+(*  nodupL _ (map fst (RE_res IM)). *)
 
 Definition present_cores (IM: ImmS) : list core_id :=
-  nodupL _ (map fst (CE_core IM)).
+  A_core_list (IArch IM).
+
+(*  nodupL _ (map fst (CE_core IM)). *)
 
 Definition present_clusters (IM: ImmS) : list clus_id :=
-  nodupL _ (map fst (LE_cluster IM)).
+  A_cluster_list (IArch IM).
+
+(*
+  nodupL _ (map fst (LE_cluster IM)). *)
 
 
 (*
