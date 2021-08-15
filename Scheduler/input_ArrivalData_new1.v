@@ -25,18 +25,93 @@ Import ListNotations.
 
 (*******************************************************************)
 
+(*** ARCHITECTURE *****************************************************)
+
+(** Multicore and scheduling architecture: cores, partitioned by
+   affinities, partitioned by clusters. Clusters induce partitioned
+   scheduling, affinities do not. NOTE: an affinity should be mapped
+   to a list of clusters *)
+Record Arch : Type := AA {
+  (* 1: core list *)
+  A_base_core_list : list core_id ;  
+  (* 2: maps cores to affinities *)
+  A_core2affinity : core_id -> list aff_id ;
+  (* 3: maps affinities to clusters *)
+  A_core2cluster : core_id -> clus_id ;
+
+  (* derived *)
+  A_core_list : list core_id :=
+    nodupL _ A_base_core_list ;
+  
+(*  A_core2cluster (c: core_id) : clus_id :=
+    A_affinity2cluster (A_core2affinity c) ;
+*)
+  
+  A_affinity_list_map (cs: list core_id) : list aff_id :=
+    get_flat_image A_core2affinity cs ;
+(*    concat (Map_image A_core2affinity cs) ; *)
+
+  (* affinity list (without duplicates) *)
+  A_affinity_list : list aff_id :=
+    A_affinity_list_map A_core_list ;
+  
+  A_cluster_list_map (bs: list core_id) : list clus_id :=
+    get_image A_core2cluster bs ; 
+
+  (* cluster list (without duplicates) *)
+  A_cluster_list : list clus_id :=
+    A_cluster_list_map A_core_list ;
+
+  A_cluster2cores (l: clus_id) : list core_id :=
+    get_ct_image A_core2cluster A_core_list l ;
+  
+  A_affinity2cores (a: aff_id) : list core_id :=
+    get_flat_ct_image A_core2affinity A_core_list a ;
+
+  A_location2cores (l: clus_id) (a: aff_id) : list core_id :=
+    intersect (A_cluster2cores l) (A_affinity2cores a) ;
+                               
+(*  A_cluster2cores (l: clus_id) : list core_id :=
+    concat (map A_affinity2cores (A_cluster2affinity l)) ; *)
+
+  A_core_speed (c: core_id) : nat ;
+
+  A_affinity2ress (a: aff_id) : list res_id ;
+
+  A_res_list : list res_id :=
+    get_flat_image A_affinity2ress A_affinity_list ;
+    
+  A_res2affinities (r: res_id) : list aff_id :=
+    get_flat_ct_image A_affinity2ress A_affinity_list r ;
+
+  A_res_mutex (r: res_id) : option nat ;
+
+  A_res_direct (r: res_id) : bool ;
+  
+(*  
+  A_base_res_list : list res_id ;  
+
+  A_res_list : list res_id :=
+    nodupL _ A_base_res_list ;
+
+  A_res2affinity (r: res_id) : list aff_id ;
+*)  
+}. 
+
+
 (*** BASIC MODEL COMPONENTS *)
 
 (* Definition of resource. the fields are not currently used; 'local'
    is meant to be checked for consistency; we only consider mutual
    exclusion (mutex true); we do not allow for spinning (direct_access
    false) *)
+(*
 Record Resource : Type := {
   local : option (list core_id) ; (* if none, global *)
   mutex : bool ;          (* mutual exclusion: true by default *)
   direct_acccess : bool ;  (* preempt-resume: false by default *)
   }.
-
+*)
 
 Variant CSTag := MutEx | NPreempt | Preempt | Reentrant (n: nat).
 
@@ -63,6 +138,35 @@ Record CSec : Type := {
 (* immutable task data; includes period, deadline, cost;
    non-preemptive sections; critical sections; a basic notion of
    critical section workflow *)
+Record Tasks : Type := TK {
+
+  task_base_list : list task_id ;
+
+  task_list : list task_id := nodupL _ task_base_list ;
+                           
+  period : task_id -> duration ;         (* minimum inter-arrival time *) 
+  
+  task_deadline : task_id -> duration ; (* relative deadline *)
+  task_cost : task_id -> duration ;   (* worst case execution time *)
+
+(*  task_np_slices : list (duration * duration) ; (* non-preemptive slices;
+                                  durations are relative to cost;  
+                                  duration 1: from job start to slice start; 
+                                  duration 2: slice duration *)
+*)
+  task_NP_bias : task_id -> bool ;
+  task_suspend_bias : task_id -> bool ;
+  
+  task_crt_secs : task_id -> list (sec_id * CSec) ;
+  task_csec_flow : task_id -> bunch sec_id ;
+
+  job_task : job_id -> task_id ;
+  }.
+
+(*
+(* immutable task data; includes period, deadline, cost;
+   non-preemptive sections; critical sections; a basic notion of
+   critical section workflow *)
 Record Task : Type := TK {
   period : duration ;         (* minimum inter-arrival time *) 
   
@@ -79,6 +183,8 @@ Record Task : Type := TK {
   task_csec_flow : bunch sec_id ;
   }.
 
+*)
+(*
 (* basic, immutable job data given to the scheduler; optional info can 
     override the corresponding task-related one *)
 Record BaseJob : Type := BJ {
@@ -92,7 +198,8 @@ Record BaseJob : Type := BJ {
   job_crt_secs : option (list (sec_id * CSec)) ;
   job_csec_flow : option (bunch sec_id) ;
   }.
-
+ *)
+(*
 (* NOTE: REDUNDANCIES. 
    a cluster of cores, and the tasks that are allowed to run on those
    cores. Clusters are meant to partition the cores exhaustively (each
@@ -126,6 +233,7 @@ Record Cluster : Type := {
   cluster_tasks : list task_id :=  (* WRONG *)
     concat (map cluster_affinity_tasks cluster_affinities) ; *)
 }.                            
+*)
 
 (*
 Record Cluster : Type := {
@@ -153,10 +261,12 @@ Record Cluster : Type := {
 }.                            
 *)
 
+(*
 Record Core : Type := {
   core_cluster : clus_id ;
   core_speed : nat ;
 }.
+*)
 
 (********************************************************************)
 (*** ARRIVAL SEQUENCE COMPONENTS *)
@@ -230,25 +340,25 @@ lock events: LR- lock request (or access requests): a job requests
    SE- section events 
 *)
 Variant Event : Type :=  ACT : forall (t: instant), Event 
-  | JA : forall (t: instant) (c: core_id) (i: job_id) (j: BaseJob), Event
+  | JA : forall (t: instant) (c: core_id) (i: job_id), Event
   | JC : forall (t: instant) (c: core_id) (j: job_id), Event
   | TE : forall (t: instant) (e: TEvent), Event 
   | EN : forall (t: instant) (le: SEntry), Event
   | EX : forall (t: instant) (le: SExit), Event.  
  
-(* job including arrival info (time and core, but not the id) *)
-Record Job : Type := J3 {
+(* job including arrival info (unsync time and core, but not the id) *)
+Record AJob : Type := J2 {
   arrival_time : instant ;
   arrival_core : core_id ;
-  base_job : BaseJob ;
+(*  base_job : BaseJob ;
 
-  j_task_id : task_id := job_task base_job ;
+  j_task_id : task_id := job_task base_job ; *)
 }.
 
 (*** Type abbreviations ************************************************)
 
 (* job arrivals at a given time (sync time), with ids *)
-Definition arv_type : Type := (time * list (job_id * Job)).
+Definition arv_type : Type := (time * list (job_id * AJob)).
 
 (* incoming lock events at a given time *)
 Definition entry_type : Type := (time * list SEntry).

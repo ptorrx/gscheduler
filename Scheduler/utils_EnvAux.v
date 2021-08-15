@@ -120,7 +120,20 @@ Fixpoint seq1_map {K1 K2 V1 V2 V3: Type} {X: BDT K2} (f: V1 -> K2)
   | (x, v1) :: ws => match (findE m2 (f v1)) with
                      | None => nil
                      | Some v2 => (x, g v2) :: seq1_map f g ws m2 end end.            
-      
+
+(*********************************************************************)
+
+Definition get_image {A B} {X: BDT B} (f: A -> B) (ls: list A) : list B :=
+  nodupL X (Map_image f ls).
+
+Definition get_flat_image {A B} {X: BDT B}
+           (f: A -> list B) (ls: list A) : list B :=
+  nodupL X (LMap_flatten f ls).
+
+Definition intersect {A} {X: BDT A} (ls1 ls2 : list A) : list A :=
+  filter (InList ls1) ls2.
+
+
 (**********************************************************************)
 
 (* k is defined in env *)
@@ -392,13 +405,21 @@ Definition v_delete_entry {K A} {X: BDT K} (ls: list (A * K)) (j: K) :
 
 (*******************************************************************)
 
-Definition Map_ct_image {A B} {X: BDT B}
+Definition Map_ct_image {A B} {X: BDT B} 
            (f: A -> B) (ls: list A) (v: B) : list A :=
   fold_right (fun x ys => if T_eqb (f x) v then x :: ys else ys) nil ls.
 
 Definition Map_list_ct_image {A B} {X: BDT B}
            (f: A -> list B) (ls: list A) (v: B) : list A :=
   fold_right (fun x ys => if InList (f x) v then x :: ys else ys) nil ls.
+
+Definition get_ct_image {A B} {X1: BDT A} {X2: BDT B}
+           (f: A -> B) (ls: list A) (v: B) : list A :=
+  nodupL _ (Map_ct_image f ls v).
+
+Definition get_flat_ct_image {A B} {X1: BDT A} {X2: BDT B}
+           (f: A -> list B) (ls: list A) (v: B) : list A :=
+  nodupL _ (Map_list_ct_image f ls v).
 
 
 (*******************************************************************)

@@ -15,57 +15,12 @@ Import Nat.
 
 (***** MODEL POLICIES *************************************************)
 
+(*
 Definition Map_list_ct_image {A B} {X: BDT B}
            (f: A -> list B) (ls: list A) (v: B) : list A :=
   fold_right (fun x ys => if InList (f x) v then x :: ys else ys) nil ls.
-
-
-
-(*** ARCHITECTURE *****************************************************)
-
-(** Multicore and scheduling architecture: cores, partitioned by
-   affinities, partitioned by clusters. Clusters induce partitioned
-   scheduling, affinities do not. NOTE: an affinity should be mapped
-   to a list of clusters *)
-Record Arch : Type := AA {
-  (* 1: core list *)
-  A_base_core_list : list core_id ;  
-  (* 2: maps cores to affinities *)
-  A_core2affinity : core_id -> list aff_id ;
-  (* 3: maps affinities to clusters *)
-  A_core2cluster : core_id -> clus_id ;
-
-  (* derived *)
-  A_core_list : list core_id :=
-    nodupL _ A_base_core_list ;
-  
-(*  A_core2cluster (c: core_id) : clus_id :=
-    A_affinity2cluster (A_core2affinity c) ;
 *)
-  
-  A_affinity_list_map (cs: list core_id) : list aff_id :=
-    concat (Map_image A_core2affinity cs) ;
 
-  (* affinity list *)
-  A_affinity_list : list aff_id :=
-    A_affinity_list_map A_core_list ;
-  
-  A_cluster_list_map (bs: list core_id) : list clus_id :=
-    Map_image A_core2cluster bs ; 
-
-  (* cluster list *)
-  A_cluster_list : list clus_id :=
-    A_cluster_list_map A_core_list ;
-
-  A_cluster2cores (l: clus_id) : list core_id :=
-    Map_ct_image A_core2cluster A_core_list l ;
-  
-  A_affinity2cores (a: aff_id) : list core_id :=
-    Map_list_ct_image A_core2affinity A_core_list a ;
-
-(*  A_cluster2cores (l: clus_id) : list core_id :=
-    concat (map A_affinity2cores (A_cluster2affinity l)) ; *)
-}. 
 
 (* NOTE: we consider two variants of partitioning with respect to
   global resources. One, based on clusters, gives cluster
@@ -289,21 +244,24 @@ Variant Algo : Type := V1 | V2 | V3 | V4 | V5.
    enforce no duplicates). *)
 Record Model : Type := MM {
   (* 1 - 4 *)
-  model_cluster_env : LEnv Cluster ;
+(*  model_cluster_env : LEnv Cluster ;
   model_core_env : CEnv Core ;
   model_task_env : TEnv Task ;
   model_resource_env : REnv Resource ;
-  (* 5 *)                           
+ *)
+  (* 1 *)                           
   model_arch : Arch ;
-  (* 6 *)
+  (* 2 *)
+  model_tasks : Tasks ;                           
+  (* 3 *)
   model_activation_pol : ActPol ;
-  (* 7 *)
+  (* 4 *)
   model_scheduling_pol : SchedPol ;
-  (* 8 *)
+  (* 5 *)
   model_lock_protocol : LockProtocol ;
-  (* 9 *)
+  (* 6 *)
   model_load_balancing_pol : LoadBalPol ;
-  (* 10 *)
+  (* 7 *)
   model_algorithm : Algo ;
   
   (* derived *) 
@@ -313,7 +271,7 @@ Record Model : Type := MM {
   model_affinity_list := A_affinity_list model_arch ;
   model_cluster_list := A_cluster_list model_arch ;
 
-  model_task_list := Keys _ model_task_env ; 
+(*  model_task_list := Keys _ model_task_env ; *)
   
   model_core2affinity := A_core2affinity model_arch ;
   model_core2cluster := A_core2cluster model_arch ;
@@ -330,7 +288,7 @@ Record Model : Type := MM {
               (map snd (mapE cluster_affinities model_cluster_env))) ;
 *)
   
-  tasks : task_id -> option Task := findE model_task_env ;
+(*  tasks : task_id -> option Task := findE model_task_env ; *)
 (*  resources : res_id -> option Resource := findE model_resource_env ; *)
 
   LockPPre := lp_protocol_pre model_lock_protocol ;

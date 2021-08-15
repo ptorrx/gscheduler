@@ -147,11 +147,13 @@ Lemma SchedSpec (arr_seq: time -> list job_id) (K: arr_seq_OK arr_seq) :
   assert (inList (arr_seq t) j \/ inList (arrived_before arr_seq t) j) as A0.
   admit.
 
+(*  
   remember ([seq x <- arr_seq t ++ present st0
             | pending (update_serv (service st0) (scheduled st0)) x]) as ls0.
   destruct ls0.
   admit.
   
+
   assert (exists j1, edf_max (j0 :: ls0) = Some j1) as A1.
   admit.
   destruct A1 as [j1 A1].
@@ -163,7 +165,8 @@ Lemma SchedSpec (arr_seq: time -> list job_id) (K: arr_seq_OK arr_seq) :
   admit.
   admit.
 Admitted.
-
+ *)
+Admitted.  
 
 (********************************************************************)
 
@@ -177,6 +180,8 @@ Record CJob : Type := CJ {
   cid : job_id ;
   cjob : Job ;                            
   }.
+
+(* REINTEGRATE: 
 
 (* FIXME: fantasy cast function from Type to eqType (ssreflect). In
 fact, we need to define a cast for TIjob, first defining decidable
@@ -292,6 +297,8 @@ Definition ProsaInter (arr_seq: arrival_sequence Job) : Prop :=
        forall t: time,
          match_schedule M arr_seq_T sched (Sched arr_seq) t /\
          EDF_at arr_seq_T sched t.     
+*)
+
 *)
 
 End ProsaTr.
