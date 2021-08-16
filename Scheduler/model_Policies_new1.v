@@ -273,7 +273,7 @@ Record Model : Type := MM {
 
 (*  model_task_list := Keys _ model_task_env ; *)
   
-  model_core2affinity := A_core2affinity model_arch ;
+  model_core2affinities := A_core2affinities model_arch ;
   model_core2cluster := A_core2cluster model_arch ;
  
 (*  model_core2cluster : core_id -> clus_id :=

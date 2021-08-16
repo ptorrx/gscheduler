@@ -98,9 +98,9 @@ Record Core_envs : Type := C_envs {
  }.
 
 Record Core_info : Type := C_info {
-   CM_task : option task_id ;       (* 2 *)
-   CM_job : option job_id ;        (* 3 *)
-   CM_service : duration ;          (* 4 *)                    
+   C_task : option task_id ;       (* 2 *)
+   C_job : option job_id ;        (* 3 *)
+   C_service : duration ;          (* 4 *)                    
  }.
 
 (*

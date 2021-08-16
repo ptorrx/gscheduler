@@ -35,7 +35,7 @@ Record Arch : Type := AA {
   (* 1: core list *)
   A_base_core_list : list core_id ;  
   (* 2: maps cores to affinities *)
-  A_core2affinity : core_id -> list aff_id ;
+  A_core2affinities : core_id -> list aff_id ;
   (* 3: maps affinities to clusters *)
   A_core2cluster : core_id -> clus_id ;
 
@@ -48,7 +48,7 @@ Record Arch : Type := AA {
 *)
   
   A_affinity_list_map (cs: list core_id) : list aff_id :=
-    get_flat_image A_core2affinity cs ;
+    get_flat_image A_core2affinities cs ;
 (*    concat (Map_image A_core2affinity cs) ; *)
 
   (* affinity list (without duplicates) *)
@@ -66,7 +66,7 @@ Record Arch : Type := AA {
     get_ct_image A_core2cluster A_core_list l ;
   
   A_affinity2cores (a: aff_id) : list core_id :=
-    get_flat_ct_image A_core2affinity A_core_list a ;
+    get_flat_ct_image A_core2affinities A_core_list a ;
 
   A_location2cores (l: clus_id) (a: aff_id) : list core_id :=
     intersect (A_cluster2cores l) (A_affinity2cores a) ;

@@ -165,18 +165,19 @@ Definition TaskCores (ff: affinity_id -> cluster_id)
 Definition Full_info_map IM (tr: Task_envs) (jr: Job_envs) (i: job_id) :
   option FInfo :=
   let jenv := Job_info_map jr
-  in let tenv := Task_info_map IM tr                         
+  in let tenv := Task_info_map tr
+  in let ti := job_task (ITasks IM) i                             
   in option_Bind (jenv i) (fun x =>
-     option_Bind (job_task_id jr i) (fun y =>
-     option_Bind (tenv y) (fun w =>
-     Ret (FI w x)))).      
+     option_Bind (tenv ti) (fun w =>
+     Ret (FI w x))).      
   
 Definition Proc_info_map IM (tr: Clus_envs) (jr: Core_envs) (i: core_id) :
   option PInfo :=
-  let jenv := Core_info_map IM jr
-  in let tenv := Clus_info_map IM tr                         
+  let jenv := Core_info_map jr
+  in let lenv := Clus_info_map tr
+  in let li := A_core2cluster (IArch IM) i                            
   in option_Bind (jenv i) (fun x =>
-     option_Bind (tenv (C_cluster x)) (fun w =>
+     option_Bind (lenv li) (fun w =>
      Ret (PI w x))).      
 
 (* for each core id, combines core info and full info *)
@@ -184,7 +185,7 @@ Definition XF_info_map IM (tenv: Task_envs) (jenv: Job_envs)
                         (cenv: Core_envs) (c: core_id) :
   option (Core_info * option (job_id * FInfo)) :=
   let fimp := Full_info_map IM tenv jenv
-  in let cimp := Core_info_map IM cenv
+  in let cimp := Core_info_map cenv
   in match (cimp c) with
      | Some ci => Some (ci, match (C_job ci) with
                             | Some j => mk_prt_graph fimp j
@@ -321,35 +322,32 @@ Definition affinity_ok_for_task (ti: Task_info) (a: aff_id) : bool :=
 Definition abs_runnable_on_core IM
            (jaff: Job_info -> aff_id)
            (jclus: Job_info -> clus_id)
-           (caff: core_id -> list aff_id)
-           (cclus: core_id -> clus_id)
            (lenv: Clus_envs)
            (tenv: Task_envs) (jenv: Job_envs)
            (j: job_id) (c: core_id) : option bool :=
-  let cf := Clus_info_map IM lenv
-  in let l := cclus c                        
+  let cf := Clus_info_map lenv
+  in let A := IArch IM
+  in let l := A_core2cluster A c                                  
   in option_Bind (Job_info_map jenv j)
-         (fun ji => let t := ji_task_id ji
+         (fun ji => let t := job_task (ITasks IM) j   (* ji_task_id ji *)
                     in let a := jaff ji
                     in let l1 := jclus ji                        
-                    in option_Bind (Task_info_map IM tenv t)
+                    in option_Bind (Task_info_map tenv t)
                           (fun ti => option_Bind (cf l)
                              (fun li => option_Ret       
                            (andb (andb (affinity_ok_for_task ti a)
                                   (task_not_blocked_in_cluster li t))
                             (andb (T_eqb l l1)
-                                  (InList (caff c) a)))))). 
+                                  (InList (A_core2affinities A c) a)))))). 
                                              
 
 Definition runnable_on_core IM (tm: TimeMod) (res: Res_envs)
-           (caff: core_id -> list aff_id)
-           (cclus: core_id -> clus_id)
            (lenv: Clus_envs)
            (tenv: Task_envs) (jenv: Job_envs)
            (j: job_id) (c: core_id) : option bool :=
   abs_runnable_on_core IM (fun x => SJ_affinity (baseSchedInfoB tm jenv res x))
-                       (fun x => SJ_cluster (baseSchedInfoB tm jenv res x))
-                       caff cclus lenv tenv jenv j c.
+                       (fun x => J_cluster x)
+                       lenv tenv jenv j c.
 
 
 (*
