@@ -47,6 +47,133 @@ Record ActPol : Type := {
 
 (*** SCHEDULING POLICIES *********************************************)
 
+Definition TaskPriority : Type := task_id -> clus_id -> aff_id -> option nat. 
+
+Definition TaskBudget : Type := task_id -> clus_id -> aff_id -> option nat.
+
+Definition JobPriority : Type := TJob -> task_id -> clus_id ->
+                               Sched_info -> Time_info -> option nat. 
+
+Definition JobBudget : Type := TJob -> task_id -> clus_id ->
+                               aff_id -> Time_info -> option nat. 
+
+Definition AffInit : Type := TJob -> task_id -> clus_id -> aff_id.
+
+Definition ServicePolicy : Type := task_id -> clus_id -> aff_id -> 
+                    list (res_id * sec_id) -> option bool. 
+
+(* protocol post- *)
+Definition SectionPolicy : Type := job_id -> clus_id -> 
+                    list (res_id * sec_id) -> LocalPol.
+
+(* protocol pre- *)
+Definition RequestPriority : Type := Clus_envs -> Core_envs ->
+                     Res_envs -> Job_envs -> job_id -> job_id -> bool.
+
+(* order on clusters; explicitly needed only in locking protocols *)
+Definition ClusterPriority : Type := Clus_envs -> clus_id -> nat.
+
+Definition TaskMigrate : Type := Core_envs -> Res_envs -> Job_envs ->
+                                      clus_id ->
+                                      (task_id -> list aff_id) ->
+                                            (task_id -> list aff_id).
+
+Definition JobAffinityMigrate : Type := Core_envs -> Res_envs -> Job_envs ->
+                                       job_id -> aff_id.
+
+Definition JobClusterMigrate : Type := Core_envs -> Res_envs -> Job_envs ->
+                                       job_id -> clus_id.
+
+
+Record SchedPolicies := SP {
+   task_priority : TaskPriority ;
+   task_budget : TaskBudget ;
+   job_priority : JobPriority ;
+   job_budget : JobBudget ;
+   aff_init : AffInit ;
+}.
+
+Record LockingProtocol := LP {
+   req_priority : RequestPriority ;
+   section_policy : SectionPolicy ;
+   cluster_priority : ClusterPriority;
+   service_policy : ServicePolicy ;
+}.
+
+Record LoadBalancing := LB {
+   task_migrate : TaskMigrate ;
+   job_aff_migrate : JobAffinityMigrate ;
+   job_clus_migrate : JobClusterMigrate ;
+}.
+
+Variant Algo : Type := V1 | V2 | V3 | V4 | V5.
+
+
+Record Model : Type := MM {
+  (* 1 - 4 *)
+(*  model_cluster_env : LEnv Cluster ;
+  model_core_env : CEnv Core ;
+  model_task_env : TEnv Task ;
+  model_resource_env : REnv Resource ;
+ *)
+  (* 1 *)                           
+  model_arch : Arch ;
+  (* 2 *)
+  model_tasks : Tasks ;                           
+  (* 3 *)
+  model_activation_pol : ActPol ;
+  (* 4 *)
+  model_scheduling_pol : SchedPolicies ;
+  (* 5 *)
+  model_lock_protocol : LockingProtocol ;
+  (* 6 *)
+  model_load_balancing_pol : LoadBalancing ;
+  (* 7 *)
+  model_algorithm : Algo ;
+  
+  (* derived *) 
+  model_task_prior := task_priority model_scheduling_pol ;
+  model_job_prior := job_priority model_scheduling_pol ;  
+  model_task_budget := task_budget model_scheduling_pol ;
+  model_job_budget := job_budget model_scheduling_pol ;  
+
+  model_core_list := A_core_list model_arch ;
+  model_affinity_list := A_affinity_list model_arch ;
+  model_cluster_list := A_cluster_list model_arch ;
+
+(*  model_task_list := Keys _ model_task_env ; *)
+  
+  model_core2affinities := A_core2affinities model_arch ;
+  model_core2cluster := A_core2cluster model_arch ;
+}.
+  
+(*  model_core2cluster : core_id -> clus_id :=
+    fun x => model_affinity2cluster (model_core2affinity x) ;
+*)  
+(*  model_cores : list core_id := nodupN model_core_list ; *)
+(*  model_clusters : list clus_id := nodupN (map fst model_cluster_env) ; *)
+(*  model_tasks : list task_id := nodupN (map fst model_task_env) ; *)
+(*  model_resources : list res_id := nodupN (map fst model_resource_env) ; *)
+
+(*  model_affinities := nodupL _ (concat
+              (map snd (mapE cluster_affinities model_cluster_env))) ;
+*)
+  
+(*  tasks : task_id -> option Task := findE model_task_env ; *)
+(*  resources : res_id -> option Resource := findE model_resource_env ; *)
+
+(*
+  LockPPre := lp_protocol_pre model_lock_protocol ;
+  LockPPost := lp_protocol_post model_lock_protocol ;
+  model_cluster_pol := lp_cluster_pol model_lock_protocol ;
+}. 
+*)
+
+(*
+
+(*
+(************ OLD ************************************************)
+
 (* task scheduling policies; TDMA requires clusters *)
 Variant TPSpec := TDMA (bdg: task_id -> clus_id -> option duration)
                  | FP (prt: task_id -> clus_id -> option nat)
@@ -91,7 +218,7 @@ Definition mk_state_task_priority (TP: TPSpec) :
     | TDMA _ => fun _ _ => Some 1   (* check whether neeeded *)
     | FP prt => prt
     | NoTP => No2Map end.
-
+*)
 
 (*** LOCKING PROTOCOL ***********************************************)
 
@@ -296,5 +423,6 @@ Record Model : Type := MM {
   model_cluster_pol := lp_cluster_pol model_lock_protocol ;
 }. 
 
+*)
 
 (*********************************************************************)

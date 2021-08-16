@@ -24,61 +24,63 @@ Import ListNotations.
 
 Open Scope nat_scope.
 
-Definition init_job_entry_base (P: JPSpec) (tenv: TEnv Task)
-           (g: core_id -> aff_id)
-           (h: core_id -> clus_id)                   
+Definition init_job_entry_base IM (P: SchedPolicies) (*tenv: TEnv Task *)
            (t: time) 
-           (x: job_id) (j: Job) : RS (job_id * Job_info) :=
-  let tid := j_task_id j in
+           (x: job_id) (j: AJob) : (job_id * Job_info) :=
+  let TS := ITasks IM in
+  let A := IArch IM in
+  let ti := job_task TS x in
   let c := arrival_core j in
-  let fbf := match P with
+  let tj := (j, t) in
+  let l := A_core2cluster A c in
+(*  let fbf := match P with
              | RR bdg => bdg
              | _ => fun _ _ => None end in              
-  let fb := fbf tid (h c)   
-  in match (findE tenv tid) with
+  let fb := fbf ti (h c) in  
+*)
+(*  in match (findE tenv tid) with
      | None => Error _ None  
      | Some tsk => OK _
-                (x, J_info (j, FJ t (t + task_deadline tsk) (task_cost tsk))
-                (SJ_info (g c) (h c) None fb (Some (task_NP_bias tsk)))
+*)
+                (x, J_info tj (*FJ t (t + task_deadline tsk) (task_cost tsk)) *)
+                l
+                (SJ_info (aff_init P tj ti l) None None
+                         (Some (task_NP_bias TS ti, task_suspend_bias TS ti)))
  (*               (LJ_info None nil nil nil) *)
-                (TJ_info (Some t) fb 0)
-                 nil) end.
+                (TJ_info (Some t) None 0)
+                 nil).
 
-Definition init_job_entry (P: JPSpec) (tenv: TEnv Task)
-           (g: core_id -> aff_id)
-           (h: core_id -> clus_id)                     
+Definition init_job_entry IM (P: SchedPolicies)       
            (t: time) 
-           (x: job_id * Job) : RS (job_id * Job_info) :=
-  init_job_entry_base P tenv g h t (fst x) (snd x).
+           (x: job_id * AJob) : (job_id * Job_info) :=
+  init_job_entry_base IM P t (fst x) (snd x).
 
 (* Updates the job environment, adding the new arrivals *)
-Definition update_jenv_with_new_job (P: JPSpec) (tenv: TEnv Task)
-           (g: core_id -> aff_id)
-           (h: core_id -> clus_id)           
+Definition update_jenv_with_new_job IM (P: SchedPolicies)      
            (t: time)
-           (x: job_id * Job) (jenv: Job_envs) : RS Job_envs :=
-  RS_Bind (init_job_entry P tenv g h t x)
-          (fun w => JE_add_new (fst w) (snd w) jenv).                        
+           (x: job_id * AJob) (jenv: Job_envs) : RS Job_envs :=
+  let w := init_job_entry IM P t x
+  in let j := fst w
+  in if InList (present_jobs jenv) j then Error _ None else                 
+     JE_add_new (fst w) (snd w) jenv.                        
 
 (* Updates the job environment, adding the new arrivals *)
-Definition update_jenv_with_new_jobs (P: JPSpec) (tenv: TEnv Task)
-           (g: core_id -> aff_id)
-           (h: core_id -> clus_id)                  
+Definition update_jenv_with_new_jobs IM (P: SchedPolicies) 
            (tm: TimeMod) 
            (arvs: arvs_type) (jenv: Job_envs) : RS Job_envs :=
   let arvs1 := concat (map snd arvs)
-  in fold_rightRS (update_jenv_with_new_job P tenv g h (TM_time tm))
+  in fold_rightRS (update_jenv_with_new_job IM P (TM_time tm))
                   jenv arvs1. 
 
 
 (**********************************************************************)
 
 (*** GENERIC SCHEDULING OPERATIONS *)
-
+(*
 Definition JEnv_complete_Old (env: Job_envs) (j: job_id) : option bool :=
 (*  let fenv := Full_info_map (ST_tenv sst) (ST_jenv sst) *)
   option_Bind (Job_info_map env j) (fun x => Ret (supp_completed x)).
-
+*)
 (*
 Definition LJEnv_blocked (env: JEnv Lock_info) (j: job_id) : option bool :=
   option_Bind (findE env j) (fun x => match (LJ_reqs x) with
@@ -94,7 +96,7 @@ Definition JEnv_blocked (env: Job_envs) (j: job_id) : option bool :=
 (* job j is assigned to cluster l (either executing or not) *)
 Definition JEnv_in_cluster (l: clus_id) (env: Job_envs) (j: job_id) :
   option bool :=
-  let senv := SJE_cluster (JE_sched env) in
+  let senv := JE_cluster env in
   option_Bind (findE senv j) (fun x => if T_eqb x l then Ret true else None).                  
 (* the job is on the core, nominally executing. It may be either
    receiving service, requesting (includes np-blocked) or
@@ -118,27 +120,32 @@ Fixpoint which_core (cenv: CEnv (option job_id)) (j: job_id) :
        end end.         
 
 Definition in_cluster_jobs (l: clus_id) (env: Job_envs) : list job_id :=
-  filterP (JEnv_in_cluster l env) (map fst (JE_job env)).
+  filterP (JEnv_in_cluster l env) (present_jobs env).
 
 Definition complete_jobs (ls: compl_type) (env: Job_envs) : list job_id :=
-  filter (completed ls) (map fst (JE_job env)).
+  filter (completed ls) (present_jobs env).
 
 (* should be: waiting jobs, or requesting jobs *)
 Definition requesting_jobs (jrenv: list ReqInfo) (env: Job_envs) :
   list job_id :=
-  filter (requesting jrenv) (map fst (JE_job env)).
+  filter (requesting jrenv) (present_jobs env).
 
 Definition weakly_blocked_jobs (jrenv1: list ReqInfo)
            (jrenv2: list LockInfo) (env: Job_envs) :
   list job_id :=
-  filter (weakly_blocked jrenv1 jrenv2) (map fst (JE_job env)).
+  filter (weakly_blocked jrenv1 jrenv2) (present_jobs env).
 
 Definition strongly_blocked_jobs (tm: TimeMod)
            (renv: Res_envs) (env: Job_envs) :
   list job_id :=
-  filter (strongly_blocked tm env renv) (map fst (JE_job env)).
+  filter (strongly_blocked tm env renv) (present_jobs env).
 
-
+Definition runnable_on_core_jobs IM (tm: TimeMod) (res: Res_envs)
+           (lenv: Clus_envs)
+           (jenv: Job_envs)
+           (c: core_id) : list job_id :=
+  filterP (runnable_on_core IM tm res lenv jenv c) (present_jobs jenv).
+  
 
 (*
   option_Bind (findE renv j) (fun x => match (LJ_reqs x) with
@@ -216,7 +223,7 @@ Definition cumul_service (jenv: JEnv duration)
 
 (**********************************************************************)
 
-Definition idle_core : Core_mut_info := CM_info None None 0. 
+Definition idle_core : Core_info := C_info None None 0. 
 
 Definition base_core_preempt (c: core_id) (cenv: Core_envs) : 
                                  Core_envs * option time :=
@@ -465,11 +472,10 @@ Definition JEnv_gen_preempt_and_update_list (* tm: TimeMod *)
            (tm: TimeMod) (renv: Res_envs)  
            (cs: list core_id) (env: Job_envs) (cenv: Core_envs) :
   RS (Job_envs * Core_envs) :=
-  let ct := TM_time tm
-  in let tenv := JE_time env
+  let tenv := JE_time env
   in let senv := JE_sched env
   in let penv := JE_csec env
-  in let ps := base_sched_info ct senv penv renv                        
+  in let ps := base_sched_info tm senv penv renv                        
 (*  in let benv := TJE_budget tenv           *)     
   in let ww := gen_preempt_and_update_list gg ps tenv cenv cs
   in match ww with
@@ -481,11 +487,10 @@ Definition JEnv_gen_cond_preempt_and_update_all IM (* tm: TimeMod *)
            (gg: (option time) -> time -> job_id -> Time_envs -> Time_envs)  
            (tm: TimeMod) (renv: Res_envs) 
            (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
-  let ct := TM_time tm 
-  in let tenv := JE_time env
+  let tenv := JE_time env
   in let senv := JE_sched env                       
   in let penv := JE_csec env
-  in let ps := base_sched_info ct senv penv renv                        
+  in let ps := base_sched_info tm senv penv renv                        
 (*  in let benv := TJE_budget tenv *)               
   in let ww := gen_cond_preempt_and_update_all IM (ff env) gg 
                                                 ps tenv cenv
