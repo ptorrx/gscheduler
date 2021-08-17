@@ -4,7 +4,7 @@ Require Import List.
 Require Import utils_BaseAux.
 Require Import utils_DecEqAux.
 Require Import utils_EnvAux.
-Require Import input_ArrivalData_new1.
+Require Import input_ArrivalData_new1_legacy1.
 
 Import ListNotations.
 Import Nat.
@@ -13,7 +13,7 @@ Import Nat.
 
 (*
 Definition JEnv : Type -> Type := Env job_id.
-1Definition TEnv : Type -> Type := Env task_id.
+Definition TEnv : Type -> Type := Env task_id.
 Definition CEnv : Type -> Type := Env core_id.
 Definition LEnv : Type -> Type := Env clus_id.
 Definition AEnv : Type -> Type := Env aff_id.
@@ -32,9 +32,9 @@ Definition HeldInfo : Type := REnv (sec_id * time).
 
 Definition LockedInfo : Type := JEnv (sec_id * time).
 
-Definition input_Reqs : duration -> entries_type -> list ReqInfo.
+Definition input_Reqs := duration -> entries_type -> list ReqInfo.
 
-Definition input_Nots : exits_type -> list HeldInfo.
+Definition input_Nots := exits_type -> list HeldInfo.
   
 Definition Nots_convert : list HeldInfo -> list LockedInfo.
 *)

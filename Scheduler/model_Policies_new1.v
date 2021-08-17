@@ -51,24 +51,55 @@ Definition TaskPriority : Type := task_id -> clus_id -> aff_id -> option nat.
 
 Definition TaskBudget : Type := task_id -> clus_id -> aff_id -> option nat.
 
-Definition JobPriority : Type := TJob -> task_id -> clus_id ->
-                               Sched_info -> Time_info -> option nat. 
+Definition JobPriority : Type := TJob -> Time_info -> task_id -> clus_id ->
+                               aff_id -> option nat. 
 
 Definition JobBudget : Type := TJob -> task_id -> clus_id ->
-                               aff_id -> Time_info -> option nat. 
+                               aff_id -> option nat. 
 
-Definition AffInit : Type := TJob -> task_id -> clus_id -> aff_id.
+Definition InitAffinity : Type := TJob -> task_id -> clus_id -> aff_id.
 
-Definition ServicePolicy : Type := task_id -> clus_id -> aff_id -> 
-                    list (res_id * sec_id) -> option bool. 
+(*****)
+Definition JobAffinity : Type := TJob -> Time_info -> task_id ->
+                                 clus_id -> aff_id -> aff_id.
 
-(* protocol post- *)
+Definition PreemptPolicy : Type := TJob -> Time_info -> task_id ->
+                                 clus_id -> aff_id -> bool. 
+
+Variant BlockTag : Type := Spins | Suspends | Preempts.
+
+(* either spins, suspends (no enqueing-budget update), or preempts *)  
+Definition SuspendPolicy : Type := TJob -> Time_info -> task_id ->
+                                 clus_id -> aff_id -> BlockTag. 
+
+(*****)
+
+(* computes the core service from the first request to the current
+time (the scheduler activation). 1st duration - difference between the
+two times; 2nd duration - core service already received *)
+Definition ServicePolicy : Type := TJob -> Time_info ->
+                                   task_id -> core_id -> 
+                    list (res_id * sec_id) -> duration -> duration -> duration. 
+
+
+(* Definition LocalPol : Type := Sched_envs -> Res_envs -> 
+option Sched_info. *)
+
+(* protocol post- : parameters need to allow for the recomputation of
+the basic priority and budget; notice that we need to store the result
+with LPPS, because release notification are going to modify the stack
+and so recomputation is unsafe *)
+Definition SectionPolicy : Type := JEnv TJob -> Time_envs ->
+                        JEnv clus_id -> JEnv aff_id ->
+                        Res_envs -> job_id -> LKEnv LPPS -> Sched_info.
+(*
 Definition SectionPolicy : Type := job_id -> clus_id -> 
                     list (res_id * sec_id) -> LocalPol.
+*)
 
-(* protocol pre- *)
+(* protocol pre-: here anything goes, really *)
 Definition RequestPriority : Type := Clus_envs -> Core_envs ->
-                     Res_envs -> Job_envs -> job_id -> job_id -> bool.
+                     Res_envs -> Job_envs -> job_id -> nat.
 
 (* order on clusters; explicitly needed only in locking protocols *)
 Definition ClusterPriority : Type := Clus_envs -> clus_id -> nat.
@@ -90,13 +121,16 @@ Record SchedPolicies := SP {
    task_budget : TaskBudget ;
    job_priority : JobPriority ;
    job_budget : JobBudget ;
-   aff_init : AffInit ;
+   preempt_policy : PreemptPolicy ;
+   init_affinity : InitAffinity ;
+   job_affinity : JobAffinity ;
 }.
 
 Record LockingProtocol := LP {
    req_priority : RequestPriority ;
    section_policy : SectionPolicy ;
    cluster_priority : ClusterPriority;
+   suspend_policy : SuspendPolicy ;
    service_policy : ServicePolicy ;
 }.
 

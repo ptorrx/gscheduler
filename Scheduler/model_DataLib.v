@@ -4,8 +4,8 @@ Require Import ListSet.
 
 Require Import utils_BaseAux.
 Require Import utils_EnvAux.
-Require Import input_ArrivalData_new1.
-Require Import model_DataStruct_new1.
+Require Import input_ArrivalData.
+Require Import model_DataStruct.
 Require Import model_Policies.
 (* Require Import model_TRecs. *)
 
@@ -20,10 +20,8 @@ Definition TIEnv : Type := TEnv Task_info.
 (* job environment *)
 Definition JIEnv : Type := JEnv Job_info.
 
-(*
 (* resource environment *)
 Definition RIEnv : Type := REnv Res_info.
-*)
 
 (* core environment *)
 Definition CIEnv : Type := CEnv Core_info.
@@ -58,20 +56,14 @@ Definition XFEnv : Type :=
 (*** Auxiliary basic functions for environments *)
 
 (* job id list, without duplicates *)
-Definition present_jobs IM (sst: @State IM) : list job_id :=
+Definition present_jobs (sst: State) : list job_id :=
   nodupL _ (map fst (JE_job (ST_jenv sst))).
 
-Definition present_tasks (IM: ImmS) : list task_id :=
-  nodupL _ (map fst (TE_task IM)).
+Definition present_tasks (sst: State) : list task_id :=
+  nodupL _ (map fst (TE_task (ST_tenv sst))).
 
-Definition present_res (IM: ImmS) : list res_id :=
-  nodupL _ (map fst (RE_res IM)).
-
-Definition present_cores (IM: ImmS) : list core_id :=
-  nodupL _ (map fst (CE_core IM)).
-
-Definition present_clusters (IM: ImmS) : list clus_id :=
-  nodupL _ (map fst (LE_cluster IM)).
+Definition present_res (sst: State) : list res_id :=
+  nodupL _ (map fst (RE_res (ST_renv sst))).
 
 
 (*
@@ -151,29 +143,29 @@ Definition TaskCores (ff: affinity_id -> cluster_id)
 
 (***********************************************************************)
 
-Definition Full_info_map IM (tr: Task_envs) (jr: Job_envs) (i: job_id) :
+Definition Full_info_map (tr: Task_envs) (jr: Job_envs) (i: job_id) :
   option FInfo :=
   let jenv := Job_info_map jr
-  in let tenv := Task_info_map IM tr                         
+  in let tenv := Task_info_map tr                         
   in option_Bind (jenv i) (fun x =>
      option_Bind (job_task_id jr i) (fun y =>
      option_Bind (tenv y) (fun w =>
      Ret (FI w x)))).      
   
-Definition Proc_info_map IM (tr: Clus_envs) (jr: Core_envs) (i: core_id) :
+Definition Proc_info_map (tr: Clus_envs) (jr: Core_envs) (i: core_id) :
   option PInfo :=
-  let jenv := Core_info_map IM jr
-  in let tenv := Clus_info_map IM tr                         
+  let jenv := Core_info_map jr
+  in let tenv := Clus_info_map tr                         
   in option_Bind (jenv i) (fun x =>
      option_Bind (tenv (C_cluster x)) (fun w =>
      Ret (PI w x))).      
 
 (* for each core id, combines core info and full info *)
-Definition XF_info_map IM (tenv: Task_envs) (jenv: Job_envs) 
+Definition XF_info_map (tenv: Task_envs) (jenv: Job_envs) 
                         (cenv: Core_envs) (c: core_id) :
   option (Core_info * option (job_id * FInfo)) :=
-  let fimp := Full_info_map IM tenv jenv
-  in let cimp := Core_info_map IM cenv
+  let fimp := Full_info_map tenv jenv
+  in let cimp := Core_info_map cenv
   in match (cimp c) with
      | Some ci => Some (ci, match (C_job ci) with
                             | Some j => mk_prt_graph fimp j
@@ -182,15 +174,17 @@ Definition XF_info_map IM (tenv: Task_envs) (jenv: Job_envs)
      | _ => None (* no core info *)                       
      end.
 
-Definition mk_FEnv IM (tr: Task_envs) (jr: Job_envs) : FEnv := 
-  PMapToEnv (Full_info_map IM tr jr) (map fst (JE_job jr)). 
+Definition mk_FEnv (tr: Task_envs) (jr: Job_envs) : FEnv := 
+  PMapToEnv (Full_info_map tr jr) (map fst (JE_job jr)). 
 
-Definition mk_PEnv IM (tr: Clus_envs) (jr: Core_envs) : PEnv := 
-  PMapToEnv (Proc_info_map IM tr jr) (present_cores IM). 
+Definition mk_PEnv (tr: Clus_envs) (jr: Core_envs) : PEnv := 
+  PMapToEnv (Proc_info_map tr jr) (map fst (CE_cluster jr)). 
 
-Definition mk_XFEnv IM (tenv: Task_envs) (jenv: Job_envs) 
+Definition mk_XFEnv (tenv: Task_envs) (jenv: Job_envs) 
                     (cenv: Core_envs) : XFEnv := 
-  PMapToEnv (XF_info_map IM tenv jenv cenv) (present_cores IM). 
+  PMapToEnv (XF_info_map tenv jenv cenv) (map fst (CE_cluster cenv)). 
+
+
 
 
 (*
@@ -202,50 +196,27 @@ Definition mkXFEnv (tenv: TEnv) (env: JEnv) (cenv: CEnv) : XFEnv :=
 (** LOCKING PROTOCOL RELATED auxiliary functions ************************)
 
 (* maps resources to requesting jobs *)
-Definition mk_lock_req_queue (jrenv: list ReqInfo) (r: res_id) :
-  list job_id := findEE2to1 jrenv r.
-
-(*
-Definition mk_lock_req_queue (jenv1: JEnv TJob) (jenv3: JREnv ReqInfo)
+Definition mk_lock_req_queue (jenv1: JEnv TJob) (jenv3: JEnv Lock_info)
            (tenv: TEnv Task) : res_id -> list job_id :=
   fun res =>
     let ls := filter (fun x => InList
           (resource_reqs_ji jenv1 jenv3 tenv (fst x)) res) jenv3
     in map fst ls.                 
-*)
 
-(* maps jobs to locked resources, with granting time *)
-Definition mk_held_locks (jrenv: list LockInfo)
-           (j: job_id) : list (res_id * list (sec_id * time)) := 
-  findEE1L jrenv j.
-
-(*
 (* maps jobs to locked resources, with granting time *)
 Definition mk_held_locks (renv2: REnv (option (job_id * time)))
            (j: job_id) : list (res_id * time) :=
   let ls := unoptE renv2
   in let hs := filter (fun x => let y := snd x in T_eqb j (fst y)) ls
   in map (fun x => (fst x, snd (snd x))) hs.                    
-*)
-
 
 (* maps jobs to the list of other jobs they are blocking *)
-Definition mk_concur_jobs (jrenv1: list ReqInfo) (jrenv2: list LockInfo)
-           (j: job_id) : list job_id :=
-  let hldlcks := map fst (mk_held_locks jrenv2 j)
-  in let rqs := EEnvK1 jrenv1
-  in nodupL _ (concat (map (v_filter_ks rqs) hldlcks)).
-                
-(*  let ls := interfK1 jrenv j in nodupL _ (remove T_eq_dec j ls). *)
-
-(*
-           (jenv1: JEnv TJob) (jenv3: JEnv Lock_info)
+Definition mk_concur_jobs (jenv1: JEnv TJob) (jenv3: JEnv Lock_info)
            (tenv: TEnv Task) (renv2: REnv (option (job_id * time)))
            (j: job_id) : list job_id :=
   let rs := map fst (mk_held_locks renv2 j)
   in filter (fun x => negb (T_eqb x j))
             (nodupL _ (concat (map (mk_lock_req_queue jenv1 jenv3 tenv) rs))).
-*)
 
 (*
 (* maps resources to requesting jobs, with request time *)
@@ -256,44 +227,6 @@ Definition mk_timed_lock_req_queue (jenv: JEnv) : lrqq_type :=
                    (fun x => let ls := snd x in inList (map fst ls) res) ls
     in map (fun x => (fst x, hd 0 (map snd (snd x)))) ws.               
 *)
-
-(** strongly blocked ********************************************)
-
-Definition locked_resources (jrenv: list LockInfo) : list res_id :=
-  nodupL _ (map fst (EEnvK2 jrenv)).                             
-
-(*
-Definition Locked_resources (renv: REnv (option (job_id * time))) :
-  list res_id :=
-  map fst (filter (fun x => is_some (snd x)) renv).
-*)
-
-Definition blocked (jrenv1: list ReqInfo) (j: job_id) : bool :=
-  let xs := findEE1to2 jrenv1 j   
-  in match xs with nil => false | _ => true end.                 
-  
-Definition strongly_blocked (jrenv1: list ReqInfo)
-           (jrenv2: list LockInfo) (j: job_id) : bool :=
-  let ls := locked_resources jrenv2
-  in let xs := findEE1to2 jrenv1 j
-  in let ks := filter (InList ls) xs                        
-  in match ks with nil => false | _ => true end.                 
-  
-(*
-Definition strongly_blocked_base (renv: REnv (option (job_id * time)))
-           (x: Lock_info) (tsk: Task) : bool := 
-(*           (renv: Res_envs) (ji: Job_info) : bool :=  *)
-  let ls := resource_reqs x tsk
-  in let ks := filter (fun x => InList (Locked_resources renv) x) ls
-  in match ks with nil => false | _ => true end.                 
-*)
-(*
-Definition strongly_blocked (renv: Res_envs) 
-           (x: FInfo) : bool :=
-  strongly_blocked_base (RE_locked renv) (J_lock (JInf x)) (T_task (TInf x)).
-*)
-
-
 
 (******************************************************************)
 (***************** REINTEGRATE 
@@ -749,6 +682,23 @@ Definition reorder_cores (cenv: CEnv) : CEnv :=
   fst pcs ++ snd pcs.     
 
 *)
+
+(** strongly blocked ********************************************)
+
+Definition Locked_resources (renv: REnv (option (job_id * time))) :
+  list res_id :=
+  map fst (filter (fun x => is_some (snd x)) renv).
+
+Definition strongly_blocked_base (renv: REnv (option (job_id * time)))
+           (x: Lock_info) (tsk: Task) : bool := 
+(*           (renv: Res_envs) (ji: Job_info) : bool :=  *)
+  let ls := resource_reqs x tsk
+  in let ks := filter (fun x => InList (Locked_resources renv) x) ls
+  in match ks with nil => false | _ => true end.                 
+
+Definition strongly_blocked (renv: Res_envs) 
+           (x: FInfo) : bool :=
+  strongly_blocked_base (RE_locked renv) (J_lock (JInf x)) (T_task (TInf x)).
 
 
 

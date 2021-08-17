@@ -33,6 +33,10 @@ Definition init_job_entry_base IM (P: SchedPolicies) (*tenv: TEnv Task *)
   let c := arrival_core j in
   let tj := (j, t) in
   let l := A_core2cluster A c in
+  let a := init_affinity P tj ti l in
+  let B := job_budget P tj ti l a in
+  let tm := TJ_info (Some t) B 0 in
+  let N := Some (task_NP_bias TS ti, task_suspend_bias TS ti) in
 (*  let fbf := match P with
              | RR bdg => bdg
              | _ => fun _ _ => None end in              
@@ -44,11 +48,10 @@ Definition init_job_entry_base IM (P: SchedPolicies) (*tenv: TEnv Task *)
 *)
                 (x, J_info tj (*FJ t (t + task_deadline tsk) (task_cost tsk)) *)
                 l
-                (SJ_info (aff_init P tj ti l) None None
-                         (Some (task_NP_bias TS ti, task_suspend_bias TS ti)))
+                (SJ_info a None B N)
  (*               (LJ_info None nil nil nil) *)
-                (TJ_info (Some t) None 0)
-                 nil).
+                tm
+                nil).
 
 Definition init_job_entry IM (P: SchedPolicies)       
            (t: time) 

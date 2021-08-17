@@ -2,7 +2,7 @@
 
 # options passed to `find` for locating relevant source files
 FIND_OPTS=( . -name '*.v' ! -name '*#*' ! -path './.git/*' ! -path './with-proof-state/*' ! -path './clocks/*' ! -path './ASchedMod/*' ! -path './classic/*'
-	  ! -path './results/*' ! -path './Scheduler/*_old*' ! -path './analysis/*' ! -path './behavior/*' ! -path './model/*' ! -path './util/*' ! -path './EDF_sched/*' )
+	  ! -path './results/*' ! -path './Scheduler/*_old*' ! -path './analysis/*' ! -path './behavior/*' ! -path './model/*' ! -path './util/*' ! -path './EDF_sched/*' ! -path './clocksLocal/*' )
 
 while ! [ -z "$1" ]
 do
