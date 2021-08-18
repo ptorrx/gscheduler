@@ -33,7 +33,7 @@ Definition init_job_entry_base IM (P: SchedPolicies) (*tenv: TEnv Task *)
   let c := arrival_core j in
   let tj := (j, t) in
   let l := A_core2cluster A c in
-  let a := init_affinity P tj ti l in
+  let a := job_affinity P tj ti l None in
   let B := job_budget P tj ti l a in
   let tm := TJ_info (Some t) B 0 in
   let N := Some (task_NP_bias TS ti, task_suspend_bias TS ti) in
@@ -48,7 +48,7 @@ Definition init_job_entry_base IM (P: SchedPolicies) (*tenv: TEnv Task *)
 *)
                 (x, J_info tj (*FJ t (t + task_deadline tsk) (task_cost tsk)) *)
                 l
-                (SJ_info a None B N)
+                a 
  (*               (LJ_info None nil nil nil) *)
                 tm
                 nil).
@@ -138,16 +138,17 @@ Definition weakly_blocked_jobs (jrenv1: list ReqInfo)
   list job_id :=
   filter (weakly_blocked jrenv1 jrenv2) (present_jobs env).
 
-Definition strongly_blocked_jobs (tm: TimeMod)
+Definition strongly_blocked_jobs (T: Tasks) (P: SchedPolicies) (tm: TimeMod)
            (renv: Res_envs) (env: Job_envs) :
   list job_id :=
-  filter (strongly_blocked tm env renv) (present_jobs env).
+  filter (strongly_blocked T P tm env renv) (present_jobs env).
 
-Definition runnable_on_core_jobs IM (tm: TimeMod) (res: Res_envs)
+Definition runnable_on_core_jobs IM (P: SchedPolicies)
+           (tm: TimeMod) (res: Res_envs)
            (lenv: Clus_envs)
            (jenv: Job_envs)
            (c: core_id) : list job_id :=
-  filterP (runnable_on_core IM tm res lenv jenv c) (present_jobs jenv).
+  filterP (runnable_on_core IM P tm res lenv jenv c) (present_jobs jenv).
   
 
 (*

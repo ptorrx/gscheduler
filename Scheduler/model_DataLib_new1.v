@@ -317,14 +317,15 @@ Definition weakly_blocked (jrenv1: list ReqInfo)
   in match ks with nil => false | _ => true end.                 
 
 (* blocked and can be preempted *)
-Definition strongly_blocked (tm: TimeMod) (jenv: Job_envs) (res: Res_envs)
+Definition strongly_blocked (T: Tasks) (P: SchedPolicies)
+           (tm: TimeMod) (jenv: Job_envs) (res: Res_envs)
            (j: job_id) : bool :=
   let jrenv1 := RE_reqs res
   in let jrenv2 := RE_locks res                           
-  in match (baseSchedInfo tm jenv res j) with         
-     | Some x => match (SJ_nptag x) with
-                 | Some (_, true) => weakly_blocked jrenv1 jrenv2 j
-                 | _ => false
+  in match (current_sched_info_A T P tm jenv res j) with         
+     | OK _ x => match (BSJ_blockbeh x) with
+                 | Spin => false 
+                 | _  => weakly_blocked jrenv1 jrenv2 j
                  end
      | _ => false end.              
        
@@ -357,7 +358,7 @@ Definition abs_runnable_in_location_cores IM
            (j: job_id) (ji: Job_info) : list core_id :=
   let cf := Clus_info_map lenv
   in let l := J_cluster ji
-  in let a := SJ_affinity (J_sched ji)
+  in let a := J_affinity ji
   in let t := job_task (ITasks IM) j                            
   in match (cf l) with
      | None => nil
@@ -372,7 +373,7 @@ Definition abs_runnable_in_location IM
            (j: job_id) (ji: Job_info) : option bool :=
   let cf := Clus_info_map lenv
   in let l := J_cluster ji
-  in let a := SJ_affinity (J_sched ji)
+  in let a := J_affinity ji
   in let t := job_task (ITasks IM) j                            
   in option_Bind (cf l) (fun x =>                             
           Ret (task_not_blocked_in_location x t a)).
@@ -393,12 +394,14 @@ Definition JEnv_abs_runnable_on_core IM
   option_Bind (Job_info_map jenv j)
          (fun ji => Ret (abs_runnable_on_core IM jaff jclus lenv j ji c)).     
   
-Definition runnable_on_core IM (tm: TimeMod) (res: Res_envs)
+Definition runnable_on_core IM (P: SchedPolicies) (tm: TimeMod)
+           (res: Res_envs)
            (lenv: Clus_envs)
            (jenv: Job_envs)
            (c: core_id) (j: job_id) : option bool :=
-  JEnv_abs_runnable_on_core IM (fun x => SJ_affinity
-                                           (baseSchedInfoB tm jenv res x))
+  JEnv_abs_runnable_on_core IM (fun x => BSJ_affinity
+                                           (new_sched_info_B (ITasks IM) P
+                                                             jenv res j x))
                        (fun x => J_cluster x)
                        lenv jenv c j.
 
