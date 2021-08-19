@@ -138,17 +138,16 @@ Definition weakly_blocked_jobs (jrenv1: list ReqInfo)
   list job_id :=
   filter (weakly_blocked jrenv1 jrenv2) (present_jobs env).
 
-Definition strongly_blocked_jobs (tm: TimeMod)
+Definition strongly_blocked_jobs 
            (renv: Res_envs) (env: Job_envs) :
   list job_id :=
-  filter (strongly_blocked tm env renv) (present_jobs env).
+  filterP (strongly_blocked renv env) (present_jobs env).
 
-Definition runnable_on_core_jobs IM (P: SchedPolicies)
-           (tm: TimeMod) (res: Res_envs)
+Definition runnable_on_core_jobs IM
            (lenv: Clus_envs)
            (jenv: Job_envs)
            (c: core_id) : list job_id :=
-  filterP (runnable_on_core IM P tm res lenv jenv c) (present_jobs jenv).
+  filterP (runnable_on_core IM lenv jenv c) (present_jobs jenv).
   
 
 (*
@@ -455,7 +454,7 @@ Definition cond_minimal_preempt_and_update1
      (fun _ => TJEnvs_minimal_preempt_update) senv c env cenv.                 
 
 (* FULL: RR style preemption, with enqueing time update and budget
-resetting *)
+resetting. BACK TO THE READY QUEUE *)
 Definition cond_full_preempt_and_update_all IM (t: time) 
            (f: job_id -> option bool)
            (senv: job_id -> option Sched_info)
@@ -464,7 +463,7 @@ Definition cond_full_preempt_and_update_all IM (t: time)
      (TJEnvs_full_preempt_update (Some t)) senv env cenv.                 
 
 (* MINIMAL: basic preemption, only service is updated; works with
-   budgetless, non-reenqueing policies *)
+   budgetless, non-reenqueing policies. BACK TO THE BLOCKED QUEUE *)
 Definition cond_minimal_preempt_and_update_all IM (* t: time *) 
            (f: job_id -> option bool) 
            (env: Time_envs) (cenv: Core_envs) : RS (Time_envs * Core_envs) :=
@@ -473,7 +472,6 @@ Definition cond_minimal_preempt_and_update_all IM (* t: time *)
 
 Definition JEnv_gen_preempt_and_update_list (* tm: TimeMod *)
            (gg: (option time) -> time -> job_id -> Time_envs -> Time_envs)  
-           (tm: TimeMod) (renv: Res_envs)  
            (cs: list core_id) (env: Job_envs) (cenv: Core_envs) :
   RS (Job_envs * Core_envs) :=
   let tenv := JE_time env
@@ -489,7 +487,6 @@ Definition JEnv_gen_preempt_and_update_list (* tm: TimeMod *)
 Definition JEnv_gen_cond_preempt_and_update_all IM (* tm: TimeMod *)
            (ff: Job_envs -> job_id -> option bool)
            (gg: (option time) -> time -> job_id -> Time_envs -> Time_envs)  
-           (tm: TimeMod) (renv: Res_envs) 
            (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
   let tenv := JE_time env
   in let senv := JE_sched env                       
@@ -529,21 +526,31 @@ Definition JEnv_minimal_cond_preempt_and_update_all IM (* tm: TimeMod *)
      | _ => Error _ None end.                           
 
 
+(* RR preempting condition (null remaining budget) *)
 Definition RR_preempt_cond (env: Job_envs) (j: job_id) : option bool :=
   let tenv := JE_time env
   in let benv := TJE_budget tenv
   in option_Bind (findE benv j)
                  (fun y => strict_lift_eqb y (Some 0)).
 
-(* instantiation of the abstract function to match Round Robin:
+(* Out-of-budget preemption: BACK TO THE READY QUEUE.
+   instantiation of the abstract function to match Round Robin:
    preemption is forced, and the enqueing time/budget is updated
    correspondingly (NOTICE: here service is not updated, which means
    it need to have been already updated) *)
-Definition RR_preempt_and_update_all IM (tm: TimeMod) (renv: Res_envs) 
+Definition RR_preempt_and_update_all IM (tm: TimeMod) 
            (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
   let t := TM_time tm
   in JEnv_gen_cond_preempt_and_update_all IM RR_preempt_cond 
-          (TJEnvs_full_preempt_update (Some t)) tm renv env cenv.
+          (TJEnvs_full_preempt_update (Some t)) env cenv.
+
+
+Definition preempt_strongly_blocked IM (tm: TimeMod) (renv: Res_envs) 
+           (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
+  let t := TM_time tm
+  in JEnv_gen_cond_preempt_and_update_all IM (strongly_blocked renv)
+          (fun _ => TJEnvs_minimal_preempt_update) env cenv.
+
 
 
 (*
@@ -783,6 +790,7 @@ Definition preempt_and_update_enq_all IM (t: time)
 
 (**** preempt strongly blocked *****************************************)
 
+(* minimal preemption (back to the blocked queue) *)
 Definition preempt_strongly_blocked IM 
            (cenv: Core_envs)
             (jrenv1: list ReqInfo)
