@@ -15,7 +15,7 @@ Import ListNotations.
 (** TYPE ABBREVIATIONS for environments *)
 
 (* task environment *)
-(* Definition TIEnv : Type := TEnv Task_info. *)
+Definition TIEnv : Type := TEnv Task_info.
 
 (* job environment *)
 Definition JIEnv : Type := JEnv Job_info.
@@ -31,13 +31,11 @@ Definition CIEnv : Type := CEnv Core_info.
 (* cluster environment *)
 Definition LIEnv : Type := LEnv Clus_info.
 
-(*
 (* pairing of job and task info *)
 Record FInfo : Type := FI {
                             TInf : Task_info ;
                             JInf : Job_info ;
                          }.
-*)
 
 Record PInfo : Type := PI {
                            LInf : Clus_info ;
@@ -45,14 +43,14 @@ Record PInfo : Type := PI {
                            }.
 
 (* full job environment, combining job and task info *)
-(* Definition FEnv : Type := JEnv FInfo. *)
+Definition FEnv : Type := JEnv FInfo.
 
 (* processor state environment, combining core and cluster info *)
 Definition PEnv : Type := CEnv PInfo.
 
 (* executing full info *)
 Definition XFEnv : Type :=
-  CEnv (Core_info * option (job_id * Job_info)).
+  CEnv (Core_info * option (job_id * FInfo)).
 
 
 (******************************************************************)
@@ -60,8 +58,12 @@ Definition XFEnv : Type :=
 (*** Auxiliary basic functions for environments *)
 
 (* job id list, without duplicates *)
-Definition present_jobs (env: Job_envs) : list job_id :=
-  Keys _ (JE_job env).
+Definition ST_present_jobs IM (sst: @State IM) : list job_id :=
+  Keys _ (JE_job (ST_jenv sst)).
+
+(* job id list, without duplicates *)
+Definition present_jobs (jenv: Job_envs) : list job_id :=
+  Keys _ (JE_job jenv).
 (*
   nodupL _ (map fst (JE_job (ST_jenv sst))). *)
 
@@ -107,20 +109,6 @@ Definition affinity2cores (lenv: LEnv Cluster) (l: clus_id)
   | Some x => cluster_affinity_cores x a | _ => nil end.
 *)
 
-(*
-Definition task2affinities (tenv: TEnv (list aff_id))
-           (i: task_id) : list aff_id :=
-  match findE tenv i with
-  | Some bs => bs
-  | _ => nil end.                   
-
-Definition task2cores (A: Arch) (tenv: TEnv (list aff_id))
-           (i: task_id) : list core_id :=
-  match findE tenv i with
-  | Some bs => concat (map (A_affinity2cores A) bs)
-  | _ => nil end.                   
-*)
-
 Definition task2affinities (lenv: LEnv (task_id -> list aff_id))
             (t: task_id) (l: clus_id) : list aff_id :=
   match findE lenv l with
@@ -131,8 +119,17 @@ Definition task2cores (A: Arch) (lenv: LEnv (task_id -> list aff_id))
            (t: task_id) (l: clus_id) : list core_id :=
   concat (map (fun x => A_location2cores A l x) (task2affinities lenv t l)).
 
+
 (*
-  match task2affinities lenv l t with
+Definition task2affinities (tenv: TEnv (list aff_id))
+           (i: task_id) : list aff_id :=
+  match findE tenv i with
+  | Some bs => bs
+  | _ => nil end.                   
+
+Definition task2cores (A: Arch) (tenv: TEnv (list aff_id))
+           (i: task_id) : list core_id :=
+  match findE tenv i with
   | Some bs => concat (map (A_affinity2cores A) bs)
   | _ => nil end.                   
 *)
@@ -149,16 +146,26 @@ Definition TaskAffinities IM (lenv: LEnv (task_id -> list aff_id))
   : TEnv (clus_id -> list aff_id) :=
   MapToEnv (task2affinities lenv) (present_tasks IM).
 
+Definition TaskCores IM (A: Arch) (lenv: LEnv (task_id -> list aff_id)) 
+  : TEnv (clus_id -> list core_id) :=
+  MapToEnv (task2cores A lenv) (present_tasks IM).
+
+
+(*
+Definition TaskAffinities (tenv: TEnv (list aff_id)) 
+  : TEnv (list aff_id) :=
+  MapToEnv (task2affinities tenv) (map fst tenv).
+
 (*
 Definition TaskClusters (A: Arch) (tenv: TEnv (list aff_id)) 
   : TEnv (list clus_id) :=
   MapToEnv (task2clusters A tenv) (map fst tenv).
 *)
 
-Definition TaskCores IM (A: Arch) (lenv: LEnv (task_id -> list aff_id)) 
-  : TEnv (clus_id -> list core_id) :=
-  MapToEnv (task2cores A lenv) (present_tasks IM).
-
+Definition TaskCores (A: Arch) (tenv: TEnv (list aff_id)) 
+  : TEnv (list core_id) :=
+  MapToEnv (task2cores A tenv) (map fst tenv).
+*)
 (*
 Definition task_cores (ff: affinity_id -> cluster_id)
            (lenv: LEnv) (ti: Task_info) : list core_id :=
@@ -181,7 +188,7 @@ Definition TaskCores (ff: affinity_id -> cluster_id)
 *)
 
 (***********************************************************************)
-(*
+
 Definition Full_info_map IM (tr: Task_envs) (jr: Job_envs) (i: job_id) :
   option FInfo :=
   let jenv := Job_info_map jr
@@ -190,8 +197,7 @@ Definition Full_info_map IM (tr: Task_envs) (jr: Job_envs) (i: job_id) :
   in option_Bind (jenv i) (fun x =>
      option_Bind (tenv ti) (fun w =>
      Ret (FI w x))).      
-*)  
-
+  
 Definition Proc_info_map IM (tr: Clus_envs) (jr: Core_envs) (i: core_id) :
   option PInfo :=
   let jenv := Core_info_map jr
@@ -202,10 +208,10 @@ Definition Proc_info_map IM (tr: Clus_envs) (jr: Core_envs) (i: core_id) :
      Ret (PI w x))).      
 
 (* for each core id, combines core info and full info *)
-Definition XF_info_map (jenv: Job_envs) 
+Definition XF_info_map IM (tenv: Task_envs) (jenv: Job_envs) 
                         (cenv: Core_envs) (c: core_id) :
-  option (Core_info * option (job_id * Job_info)) :=
-  let fimp := Job_info_map jenv
+  option (Core_info * option (job_id * FInfo)) :=
+  let fimp := Full_info_map IM tenv jenv
   in let cimp := Core_info_map cenv
   in match (cimp c) with
      | Some ci => Some (ci, match (C_job ci) with
@@ -214,17 +220,16 @@ Definition XF_info_map (jenv: Job_envs)
                             end)         
      | _ => None (* no core info *)                       
      end.
-(*
+
 Definition mk_FEnv IM (tr: Task_envs) (jr: Job_envs) : FEnv := 
   PMapToEnv (Full_info_map IM tr jr) (map fst (JE_job jr)). 
-*)
 
 Definition mk_PEnv IM (tr: Clus_envs) (jr: Core_envs) : PEnv := 
   PMapToEnv (Proc_info_map IM tr jr) (present_cores IM). 
 
-Definition mk_XFEnv IM (jenv: Job_envs) 
+Definition mk_XFEnv IM (tenv: Task_envs) (jenv: Job_envs) 
                     (cenv: Core_envs) : XFEnv := 
-  PMapToEnv (XF_info_map jenv cenv) (present_cores IM). 
+  PMapToEnv (XF_info_map IM tenv jenv cenv) (present_cores IM). 
 
 
 (*
@@ -317,35 +322,32 @@ Definition weakly_blocked (jrenv1: list ReqInfo)
   in match ks with nil => false | _ => true end.                 
 
 (* blocked and can be preempted *)
-Definition strongly_blocked (T: Tasks) (P: SchedPolicies)
-           (tm: TimeMod) (jenv: Job_envs) (res: Res_envs)
+Definition strongly_blocked (tm: TimeMod) (jenv: Job_envs) (res: Res_envs)
            (j: job_id) : bool :=
   let jrenv1 := RE_reqs res
   in let jrenv2 := RE_locks res                           
-  in match (current_sched_info_A T P tm jenv res j) with         
-     | OK _ x => match (BSJ_blockbeh x) with
-                 | Spin => false 
-                 | _  => weakly_blocked jrenv1 jrenv2 j
+  in match (lastSchedInfo jenv j) with         
+     | Some x => match (SJ_blockbeh x) with
+                 | Some Spin => false   (* remove option? *) 
+                 | _ => weakly_blocked jrenv1 jrenv2 j
                  end
-     | _ => false end.              
+     | _ => false end.     (* error *)         
        
 (* the given task is not task-blocked in the given cluster *)
 Definition task_not_blocked_in_location (ci: Clus_info)
            (t: task_id) (a: aff_id) : bool :=
-  andb (InList (L_active ci t) a) (match (L_budget ci t a) with
+  andb (InList (L_active ci t) a) (match (L_budget ci t) with
                                  | Some 0 => false | _ => true end).
-
-(*
-           (ci: Clus_info)
-           (t: task_id) : bool :=
-  andb (InList (L_active ci) t) (match (L_budget ci t) with
-                                 | Some 0 => false | _ => true end).
-*)
 
 Definition task_blocked_in_location (ci: Clus_info)
            (t: task_id) (a: aff_id) : bool :=
   negb (task_not_blocked_in_location ci t a).
 
+(*
+Definition task_blocked_in_cluster (ci: Clus_info)
+           (t: task_id) : bool :=
+  negb (task_not_blocked_in_cluster ci t).
+*)
 (*
 Definition affinity_ok_for_task (ti: Task_info) (a: aff_id) : bool :=
   InList (T_affinities ti) a.
@@ -358,7 +360,7 @@ Definition abs_runnable_in_location_cores IM
            (j: job_id) (ji: Job_info) : list core_id :=
   let cf := Clus_info_map lenv
   in let l := J_cluster ji
-  in let a := J_affinity ji
+  in let a := SJ_affinity (J_sched ji)
   in let t := job_task (ITasks IM) j                            
   in match (cf l) with
      | None => nil
@@ -373,7 +375,7 @@ Definition abs_runnable_in_location IM
            (j: job_id) (ji: Job_info) : option bool :=
   let cf := Clus_info_map lenv
   in let l := J_cluster ji
-  in let a := J_affinity ji
+  in let a := SJ_affinity (J_sched ji)
   in let t := job_task (ITasks IM) j                            
   in option_Bind (cf l) (fun x =>                             
           Ret (task_not_blocked_in_location x t a)).
@@ -399,15 +401,16 @@ Definition runnable_on_core IM (P: SchedPolicies) (tm: TimeMod)
            (lenv: Clus_envs)
            (jenv: Job_envs)
            (c: core_id) (j: job_id) : option bool :=
-  JEnv_abs_runnable_on_core IM (fun x => BSJ_affinity
-                                           (new_sched_info_B (ITasks IM) P
-                                                             jenv res j x))
+  JEnv_abs_runnable_on_core IM (fun x => SJ_affinity
+                                           (active_sched_info_B tm x))
                        (fun x => J_cluster x)
                        lenv jenv c j.
 
-                                            
+
+
+
 (*
-Definition abs_runnable_in_location IM
+Definition abs_runnable_on_core IM
            (jaff: Job_info -> aff_id)
            (jclus: Job_info -> clus_id)
            (lenv: Clus_envs)
@@ -436,7 +439,7 @@ Definition runnable_on_core IM (tm: TimeMod) (res: Res_envs)
   abs_runnable_on_core IM (fun x => SJ_affinity (baseSchedInfoB tm jenv res x))
                        (fun x => J_cluster x)
                        lenv tenv jenv j c.
-*)
+
 
 (*
 Definition strongly_blocked_base (renv: REnv (option (job_id * time)))
@@ -452,7 +455,7 @@ Definition strongly_blocked (renv: Res_envs)
   strongly_blocked_base (RE_locked renv) (J_lock (JInf x)) (T_task (TInf x)).
 *)
 
-
+*)
 
 (******************************************************************)
 (***************** REINTEGRATE 

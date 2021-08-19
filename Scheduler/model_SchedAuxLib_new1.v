@@ -34,7 +34,7 @@ Definition init_job_entry_base IM (P: SchedPolicies) (*tenv: TEnv Task *)
   let tj := (j, t) in
   let l := A_core2cluster A c in
   let a := job_affinity P tj ti l None in
-  let B := job_budget P tj ti l a in
+  let B := job_budget P tj ti l in
   let tm := TJ_info (Some t) B 0 in
   let N := Some (task_NP_bias TS ti, task_suspend_bias TS ti) in
 (*  let fbf := match P with
@@ -48,7 +48,7 @@ Definition init_job_entry_base IM (P: SchedPolicies) (*tenv: TEnv Task *)
 *)
                 (x, J_info tj (*FJ t (t + task_deadline tsk) (task_cost tsk)) *)
                 l
-                a 
+                (SJ_info a None None None None)
  (*               (LJ_info None nil nil nil) *)
                 tm
                 nil).
@@ -138,10 +138,10 @@ Definition weakly_blocked_jobs (jrenv1: list ReqInfo)
   list job_id :=
   filter (weakly_blocked jrenv1 jrenv2) (present_jobs env).
 
-Definition strongly_blocked_jobs (T: Tasks) (P: SchedPolicies) (tm: TimeMod)
+Definition strongly_blocked_jobs (tm: TimeMod)
            (renv: Res_envs) (env: Job_envs) :
   list job_id :=
-  filter (strongly_blocked T P tm env renv) (present_jobs env).
+  filter (strongly_blocked tm env renv) (present_jobs env).
 
 Definition runnable_on_core_jobs IM (P: SchedPolicies)
            (tm: TimeMod) (res: Res_envs)
@@ -479,7 +479,7 @@ Definition JEnv_gen_preempt_and_update_list (* tm: TimeMod *)
   let tenv := JE_time env
   in let senv := JE_sched env
   in let penv := JE_csec env
-  in let ps := base_sched_info tm senv penv renv                        
+  in let ps := lastSchedInfo env                         
 (*  in let benv := TJE_budget tenv           *)     
   in let ww := gen_preempt_and_update_list gg ps tenv cenv cs
   in match ww with
@@ -494,7 +494,7 @@ Definition JEnv_gen_cond_preempt_and_update_all IM (* tm: TimeMod *)
   let tenv := JE_time env
   in let senv := JE_sched env                       
   in let penv := JE_csec env
-  in let ps := base_sched_info tm senv penv renv                        
+  in let ps := lastSchedInfo env                        
 (*  in let benv := TJE_budget tenv *)               
   in let ww := gen_cond_preempt_and_update_all IM (ff env) gg 
                                                 ps tenv cenv

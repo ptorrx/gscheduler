@@ -54,15 +54,28 @@ Definition TaskBudget : Type := task_id -> clus_id -> aff_id -> option nat.
 Definition JobPriority : Type := TJob -> Time_info -> task_id -> clus_id ->
                                nat. 
 
+Definition JobBudget : Type := TJob -> task_id -> clus_id -> option nat. 
+
+(*
 Definition JobBudget : Type := TJob -> task_id -> clus_id ->
                                aff_id -> option nat. 
+*)
 
-Definition InitAffinity : Type := TJob -> task_id -> clus_id -> aff_id.
+(* Definition InitAffinity : Type := TJob -> task_id -> clus_id -> aff_id. *)
 
 (*****)
 Definition JobAffinity : Type := TJob -> task_id ->
                                  clus_id -> option aff_id -> aff_id.
 
+Definition PreemptPolicy : Type := TJob -> Time_info -> task_id ->
+                                 clus_id -> bool. 
+
+
+(* either spins, suspends (no enqueing-budget update), or preempts *)  
+Definition SuspendPolicy : Type := TJob -> Time_info -> task_id ->
+                                 clus_id -> BlockBeh. 
+
+(*
 Definition PreemptPolicy : Type := TJob -> Time_info -> task_id ->
                                  clus_id -> aff_id -> bool. 
 
@@ -70,7 +83,7 @@ Definition PreemptPolicy : Type := TJob -> Time_info -> task_id ->
 (* either spins, suspends (no enqueing-budget update), or preempts *)  
 Definition SuspendPolicy : Type := TJob -> Time_info -> task_id ->
                                  clus_id -> aff_id -> BlockBeh. 
-
+*)
 (*****)
 
 (* computes the core service from the first request to the current
@@ -471,6 +484,8 @@ Definition comp_CSched_info (P: LocalPol)
 Definition option_default {T} (x: T) (y: option T) : T :=
   match y with Some x0 => x0 | _ => x end.
 
+
+(*
 Fixpoint mk_sched_info_R (C: time -> bool)
          (jobs: JEnv TJob) (cuss: JEnv clus_id)
          (affs: JEnv aff_id) (temps: Time_envs)
@@ -1113,5 +1128,5 @@ Definition SST_lenv_cenv_UD IM (tr: State -> (Clus_envs * Core_envs))
     let ys := tr rd
     in SST IM x1 (snd ys) (fst ys) x4 x5 end.  
 
-
+*)
 
