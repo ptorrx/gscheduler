@@ -281,7 +281,7 @@ Definition base_core_preemptM (c: core_id) (cenv: Core_envs) :
 Definition gen_cond_preempt_and_update (* t: time *) 
            (f: job_id -> option bool)
            (g: (option time) -> time -> job_id -> Time_envs -> Time_envs)
-           (senv: job_id -> option Sched_info)
+           (senv: job_id -> option Sched_info) (* only needed for the budget *)
            (c: core_id) (env: Time_envs) (cenv: Core_envs) :
   RS (Time_envs * Core_envs) :=
   match (findE (CE_job cenv) c) with
@@ -957,14 +957,99 @@ Definition delete_completed_jobs (env: JEnv) : JEnv :=
 
 
 (************************************************************************)
-(* updates Cluster_info, based on 1) active task shift and 2) budget
+
+Definition map_fun_env {K1 K2 V} {X1: BDT K1} (env: Env K1 (K2 -> option V)) :
+  K2 -> K1 -> option V :=
+  fun k2 k1 => match findE env k1 with
+               | None => None
+               | Some f => f k2 end.                           
+
+Definition cluster_task_exchange {V} 
+           (env: TEnv (clus_id -> option V)) :
+  clus_id -> task_id -> option V := map_fun_env env.
+
+Definition env_map_upd {K1 K2 V} (f: K1 -> K2 -> V -> V)
+           (env: Env K1 (K2 -> V)) :
+  Env K1 (K2 -> V) := mapEf2 (fun k1 v k2 => f k1 k2 (v k2)) env.
+
+Definition cluster_task_switch {V} (F: clus_id -> task_id -> V -> V)
+           (env: LEnv (task_id -> V)) : LEnv (task_id -> V) :=
+  env_map_upd F env.
+
+Definition update_fun {A B} {X: BDT A} (f: A -> B) (a: A) (b: B) : A -> B :=
+  fun x => if T_eqb x a then b else f x.
+
+Definition env_map_upd_one {K1 K2 V} (f: K1 -> K2 -> V -> V)
+           (k1: K1) (k2: K2) (env: Env K1 (K2 -> V)) :
+  Env K1 (K2 -> V) :=
+  let g := f k1 k2
+  in updateE k1 (update_fun (f k1) k2 g) env.
+
+
+          (update_fun (f k1) k2 (f k1 k2)) env. 
+  
+  mapEf2 (fun k1 v k2 => f k1 k2 (v k2)) env.
+                        
+
+
+
+(*  
+  MapToEnv (map_fun_env env) (present_tasks IM).
+*)
+
+(* DOES NOT REALLY WORK!!
+updates Cluster_info, based on 1) active task shift and 2) budget
    update *)
+Definition abs_cluster_switch_update' (tenv: Task_envs) 
+          (newacts: clus_id -> task_id -> list aff_id -> list aff_id) 
+(*          (newacts: Clus_info -> task_id -> list aff_id) *)
+(*           (flbdg: Task_envs -> list task_id ->
+                   clus_id -> task_id -> option time) *)
+           (l: clus_id) (lenv: Clus_envs) : Clus_envs :=
+  let tenv2 := TE_budget tenv 
+(*  match (Clus_info_map lenv l) with
+  | None => lenv
+  | Some ci => *)
+    (* new active tasks in the cluster *)
+    in let acts1 := cluster_task_switch newacts (LE_active lenv)
+    (* the (resetted) remaining budgets for the new active tasks *)  
+    in let tbg1 := cluster_task_exchange tenv2 l
+    in match lenv with
+    | L_envs x2 x3        
+      => L_envs acts1 (updateE l tbg1 x3) end.
+
+
+(* IN PROGRESS -
+updates Cluster_info, based on 1) active task shift and 2) budget
+   update *)
+Definition abs_cluster_switch_update (tenv: Task_envs) 
+          (newacts: clus_id -> task_id -> list aff_id -> list aff_id) 
+(*          (newacts: Clus_info -> task_id -> list aff_id) *)
+(*           (flbdg: Task_envs -> list task_id ->
+                   clus_id -> task_id -> option time) *)
+           (t: task_id) (l: clus_id) (lenv: Clus_envs) : Clus_envs :=
+  let tenv2 := TE_budget tenv 
+(*  match (Clus_info_map lenv l) with
+  | None => lenv
+  | Some ci => *)
+    (* new active tasks in the cluster *)
+    in let acts1 := cluster_task_switch newacts (LE_active lenv)
+    (* the (resetted) remaining budgets for the new active tasks *)  
+    in let tbg1 := cluster_task_exchange tenv2 l
+    in match lenv with
+    | L_envs x2 x3        
+      => L_envs acts1 (updateE l tbg1 x3) end.
+
+
+
+(*
 Definition abs_cluster_switch_update IM (tenv: Task_envs) 
            (newacts: Clus_info -> list task_id)
-           (flbdg: Task_envs -> list task_id ->
-                   clus_id -> task_id -> option time)
+(*           (flbdg: Task_envs -> list task_id ->
+                   clus_id -> task_id -> option time) *)
            (l: clus_id) (lenv: Clus_envs) : Clus_envs :=
-  match (Clus_info_map IM lenv l) with
+  let tenv2 := TE_budget tenv in
+  match (Clus_info_map lenv l) with
   | None => lenv
   | Some ci =>
     (* new active tasks in the cluster *)
@@ -974,7 +1059,7 @@ Definition abs_cluster_switch_update IM (tenv: Task_envs)
     in match lenv with
     | L_envs x2 x3        
       => L_envs (updateE l acts1 x2) (updateE l tbg1 x3) end end.
-
+*)
 (*
 (* updates Cluster_info, based on 1) active task shift and 2) budget
    update *)
@@ -988,12 +1073,85 @@ Definition abs_cluster_switch_update (tenv: Task_envs)
     | CLS x1 _ _ => CLS x1 acts1 tbg1 end.
 *)
 
-(* abstractly: switch task to the next in the cluster list, if the
+(* NOT GOOD -
+abstractly: switch task to the next in the cluster list, if the
+   remaining budget is zero; then reset the remaining budget to the
+   full one for the new task, and preempts the job *)
+Definition abs_gen_shift_act_task_one' IM (tenv: Task_envs) 
+           (clup: Task_envs -> clus_id -> Clus_envs -> Clus_envs)
+           (PrAUp: Time_envs -> Core_envs -> list core_id ->
+              RS (Time_envs * Core_envs))
+(*           (tm: TimeMod) (senv: Sched_envs) (penv: CSec_envs) *)
+           (l: clus_id) (ti: task_id)
+           (xenv: Time_envs * Core_envs * Clus_envs) :
+  RS (Time_envs * Core_envs * Clus_envs) :=
+(*  let ct := TM_time tm in *)
+  let lenv := snd xenv                
+  in let cenv := snd (fst xenv)
+  in let tmenv := fst (fst xenv)
+(*  in let ps := last_sched_info senv penv *)                     
+  in let FF := PrAUp tmenv cenv 
+(*            full_preempt_and_update_list ct ps tmenv cenv *)         
+  in match (Clus_info_map lenv l) with
+  | None => Error _ None
+  | Some ci =>             
+    match (L_budget ci ti) with
+    | None => Ret xenv
+    | Some rb =>
+      if eqb rb 0
+            (* update wrt task *) 
+      then let lenv1 := clup tenv l lenv
+            (* preempt wrt to task *)                 
+           in let cs := A_cluster2cores IM l
+           in RS_Bind (FF cs) (fun denv => RS_Ret (denv, lenv1))          
+      else Ret xenv end end.                        
+
+
+(* IN PROGRESS - 
+abstractly: switch task to the next in the cluster list, if the
+   remaining budget is zero; then reset the remaining budget to the
+   full one for the new task, and preempts the job *)
+Definition abs_gen_shift_act_task_one IM (tenv: Task_envs) 
+           (clup: task_id -> clus_id -> Clus_envs -> Clus_envs)
+           (PrAUp: Time_envs -> Core_envs -> list core_id ->
+              RS (Time_envs * Core_envs))
+(*           (tm: TimeMod) (senv: Sched_envs) (penv: CSec_envs) *)
+           (l: clus_id) (ti: task_id)
+           (xenv: Time_envs * Core_envs * Clus_envs) :
+  RS (Time_envs * Core_envs * Clus_envs) :=
+(*  let ct := TM_time tm in *)
+  let lenv := snd xenv                
+  in let cenv := snd (fst xenv)
+  in let tmenv := fst (fst xenv)
+(*  in let ps := last_sched_info senv penv *)                     
+  in let FF := PrAUp tmenv cenv 
+(*            full_preempt_and_update_list ct ps tmenv cenv *)         
+  in match (Clus_info_map lenv l) with
+  | None => Error _ None
+  | Some ci =>             
+    match (L_budget ci ti) with
+    | None => Ret xenv
+    | Some rb =>
+      if eqb rb 0
+            (* update wrt task *) 
+      then let lenv1 := clup ti l lenv
+            (* preempt wrt to task. better cut this out, 
+               and apply preempt_task_blocked afterwards *)                 
+           in let cs := A_cluster2cores IM l
+           in RS_Bind (FF cs) (fun denv => RS_Ret (denv, lenv1))          
+      else Ret xenv end end.                        
+
+
+
+
+
+(* OLD -
+abstractly: switch task to the next in the cluster list, if the
    remaining budget is zero; then reset the remaining budget to the
    full one for the new task, and preempts the job *)
 Definition abs_gen_shift_act_task_one IM (tenv: Task_envs) 
            (clup: Task_envs -> clus_id -> Clus_envs -> Clus_envs)
-           (tm: TimeMod) (renv: Res_envs) (senv: Sched_envs) (penv: CSec_envs)
+           (tm: TimeMod) (senv: Sched_envs) (penv: CSec_envs)
            (l: clus_id) (ti: task_id)
            (xenv: Time_envs * Core_envs * Clus_envs) :
   RS (Time_envs * Core_envs * Clus_envs) :=
@@ -1001,7 +1159,7 @@ Definition abs_gen_shift_act_task_one IM (tenv: Task_envs)
   in let lenv := snd xenv                
   in let cenv := snd (fst xenv)
   in let tmenv := fst (fst xenv)
-  in let ps := base_sched_info ct senv penv renv                     
+  in let ps := last_sched_info senv penv                      
   in let FF := full_preempt_and_update_list ct ps tmenv cenv          
   in match (Clus_info_map IM lenv l) with
   | None => Error _ None
@@ -1015,7 +1173,7 @@ Definition abs_gen_shift_act_task_one IM (tenv: Task_envs)
            in RS_Bind (FF cs) (fun denv => RS_Ret (denv, lenv1))          
       else Ret xenv end end.                        
 
-
+(* OLD. NEEDED? *)
 Definition abs_minimal_shift_act_task_one IM (tenv: Task_envs) 
            (clup: Task_envs -> clus_id -> Clus_envs -> Clus_envs)
      (* (tm: TimeMod) (renv: Res_envs) (senv: Sched_envs) (penv: CSec_envs) *)

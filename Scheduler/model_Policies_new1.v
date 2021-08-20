@@ -117,9 +117,7 @@ Definition RequestPriority : Type := Clus_envs -> Core_envs ->
 Definition ClusterPriority : Type := Clus_envs -> clus_id -> nat.
 
 Definition TaskMigrate : Type := Core_envs -> Res_envs -> Job_envs ->
-                                      clus_id ->
-                                      (task_id -> list aff_id) ->
-                                            (task_id -> list aff_id).
+                   clus_id -> task_id -> list aff_id -> list aff_id.
 
 Definition JobAffinityMigrate : Type := Core_envs -> Res_envs -> Job_envs ->
                                        job_id -> aff_id.
