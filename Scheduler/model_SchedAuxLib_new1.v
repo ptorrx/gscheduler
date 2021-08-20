@@ -112,21 +112,28 @@ Definition on_core_jobs (cenv: CEnv (option job_id)) : list job_id :=
 Definition on_core (cenv: CEnv (option job_id)) (j: job_id) : bool :=
   InList (on_core_jobs cenv) j.
 
-Fixpoint which_core (cenv: CEnv (option job_id)) (j: job_id) :
+Fixpoint job_which_core (cenv: CEnv (option job_id)) (j: job_id) :
   option core_id :=
   match cenv with
   | nil => None
-  | c :: cs => let k := which_core cs j
+  | c :: cs => let k := job_which_core cs j
     in match (snd c) with
        | Some x => if (T_eqb x j) then Some (fst c) else k
        | _ => k
        end end.         
 
+Fixpoint task_which_cores (cenv: CEnv (option task_id)) (j: task_id) :
+  list core_id :=
+  match cenv with
+  | nil => nil
+  | c :: cs => let k := task_which_cores cs j
+    in match (snd c) with
+       | Some x => if (T_eqb x j) then (fst c) :: k else k
+       | _ => k 
+       end end.         
+
 Definition in_cluster_jobs (l: clus_id) (env: Job_envs) : list job_id :=
   filterP (JEnv_in_cluster l env) (present_jobs env).
-
-Definition complete_jobs (ls: compl_type) (env: Job_envs) : list job_id :=
-  filter (completed ls) (present_jobs env).
 
 (* should be: waiting jobs, or requesting jobs *)
 Definition requesting_jobs (jrenv: list ReqInfo) (env: Job_envs) :
@@ -193,8 +200,55 @@ Definition SST_strongly_blocked (sst: State) (j: job_id) : option bool :=
      in option_Bind (fenv j) (fun x => Ret (strongly_blocked re x)).
 *)
 
+
+(*********************************************************************)
+
+Definition cumul_service (jenv: JEnv duration)
+           (cenv2: CEnv (option job_id)) (cenv3: CEnv duration)
+           (j: job_id) : duration :=
+  let old_srv := findE jenv j
+  in match old_srv with
+     | None => 0  (* error *)
+     | Some x => let wc := job_which_core cenv2 j
+                 in match wc with
+                    | None => x  
+                    | Some c => match (findE cenv3 c) with
+                                | None => x  (* error *)
+                                | Some ns => ns + x end end end.   
+
+Definition core_service (cenv: Core_envs) (j: job_id) : option duration :=
+  match job_which_core (CE_job cenv) j with
+  | Some c => findE (CE_service cenv) c | _ => None end.
+
+Definition full_supp_pendingA IM (cenv: Core_envs)
+           (j: job_id) (x: Job_info) : bool :=
+  match core_service cenv j with
+  | Some s => Nat.ltb (rec_service x + s) (job_cost IM j)
+  | _ => supp_pending IM j x end.
+
+Definition full_supp_pending IM (cenv: Core_envs) (jenv: Job_envs)
+           (j: job_id) : bool :=
+  let cml := cumul_service (TJE_service (JE_time jenv))
+                           (CE_job cenv) (CE_service cenv) j 
+  in Nat.ltb cml (job_cost IM j). 
+                         
+Definition complete_jobs (ls: compl_type) (env: Job_envs) : list job_id :=
+  filter (completed ls) (present_jobs env).
+
+Definition dyn_weakly_completed IM (ls: compl_type)
+           (cenv: Core_envs) (env: Job_envs)
+           (x: job_id) : bool :=
+  orb (completed ls x) (negb (full_supp_pending IM cenv env x)).   
+
+
+(*********************************************************************)
+
 Definition filter_complete (ls: compl_type) (env: Job_envs) : Job_envs :=
   JE_filter0 (fun _ => completed ls) env.
+
+Definition filter_weakly_complete IM (ls: compl_type) (env: Job_envs) :
+  Job_envs :=
+  JE_filter0 (fun _ => weakly_completed IM ls env) env.
 
 Definition filter_requesting (jrenv: list ReqInfo) (env: Job_envs) :
   Job_envs := JE_filter0 (fun _ => requesting jrenv) env.
@@ -205,24 +259,6 @@ Definition filter_weakly_blocked (jrenv1: list ReqInfo)
 
 Definition filter_in_cluster (l: clus_id) (env: Job_envs) : Job_envs :=
   J_filterFP (JEnv_in_cluster l) env.
-
-
-(*********************************************************************)
-
-Definition cumul_service (jenv: JEnv duration)
-           (cenv2: CEnv (option job_id)) (cenv3: CEnv duration)
-           (j: job_id) : duration :=
-  let old_srv := findE jenv j
-  in match old_srv with
-     | None => 0  (* error *)
-     | Some x => let wc := which_core cenv2 j
-                 in match wc with
-                    | None => x  
-                    | Some c => match (findE cenv3 c) with
-                                | None => x  (* error *)
-                                | Some ns => ns + x end end end.   
-
-
 
 (**********************************************************************)
 
@@ -405,11 +441,11 @@ Definition update_enq_time_info (JP: JPSpec) (t: time)
 *)
 
 Definition TJEnvs_full_preempt_update
-           (ent bdg: option time) (srv: time) (j: job_id)
+           (enqt bdg: option time) (srv: time) (j: job_id)
            (env: Time_envs) : Time_envs :=
   match env with 
   | TJ_envs x1 x2 x3 =>
-    TJ_envs (updateE j ent x1) (updateE j bdg x2) (updateE j srv x3)
+    TJ_envs (updateE j enqt x1) (updateE j bdg x2) (updateE j srv x3)
   end.                              
 
 Definition TJEnvs_minimal_preempt_update
@@ -419,6 +455,16 @@ Definition TJEnvs_minimal_preempt_update
   | TJ_envs x1 x2 x3 => TJ_envs x1 x2 (updateE j srv x3)
   end.                              
 
+(* alternative: to be used separately from service update *)
+Definition TJEnvs_enq_and_budget_preempt_update
+           (ent bdg: option time) (j: job_id)
+           (env: Time_envs) : Time_envs :=
+  match env with 
+  | TJ_envs x1 x2 x3 =>
+    TJ_envs (updateE j ent x1) (updateE j bdg x2) x3
+  end.                              
+
+(******************************************************************)
 
 Definition full_preempt_and_update_list (t: time)
  (*          (g: (option time) -> time -> job_id -> Time_envs -> Time_envs) *) 
@@ -526,7 +572,8 @@ Definition JEnv_minimal_cond_preempt_and_update_all IM (* tm: TimeMod *)
      | _ => Error _ None end.                           
 
 
-(* RR preempting condition (null remaining budget) *)
+(* RR preempting condition (null remaining budget); strong preemption
+-> back to the ready queue *)
 Definition RR_preempt_cond (env: Job_envs) (j: job_id) : option bool :=
   let tenv := JE_time env
   in let benv := TJE_budget tenv
@@ -543,14 +590,6 @@ Definition RR_preempt_and_update_all IM (tm: TimeMod)
   let t := TM_time tm
   in JEnv_gen_cond_preempt_and_update_all IM RR_preempt_cond 
           (TJEnvs_full_preempt_update (Some t)) env cenv.
-
-
-Definition preempt_strongly_blocked IM (tm: TimeMod) (renv: Res_envs) 
-           (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
-  let t := TM_time tm
-  in JEnv_gen_cond_preempt_and_update_all IM (strongly_blocked renv)
-          (fun _ => TJEnvs_minimal_preempt_update) env cenv.
-
 
 
 (*
@@ -787,9 +826,15 @@ Definition preempt_and_update_enq_all IM (t: time)
 *)
 
 
-
 (**** preempt strongly blocked *****************************************)
 
+(* weak preemption -> back to the blocked queue *)
+Definition preempt_strongly_blocked IM (renv: Res_envs) 
+           (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
+  JEnv_gen_cond_preempt_and_update_all IM (strongly_blocked renv)
+          (fun _ => TJEnvs_minimal_preempt_update) env cenv.
+
+(*
 (* minimal preemption (back to the blocked queue) *)
 Definition preempt_strongly_blocked IM 
            (cenv: Core_envs)
@@ -798,10 +843,10 @@ Definition preempt_strongly_blocked IM
   (* cs: list core_id *) : RS Core_envs :=
 (*  let cs := map fst (CE_cluster cenv) *)
   cond_preempt_allI IM (strongly_blocked jrenv1 jrenv2) cenv.
-
+*)
 
 (***** Preempt blocked *******************************************)
-
+(*
 Definition preempt_blocked IM (* jenv: Job_envs *)
            (jrenv1: list ReqInfo)
            (cenv: Core_envs) :
@@ -809,6 +854,7 @@ Definition preempt_blocked IM (* jenv: Job_envs *)
 (*           (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv := *)
 (*  let f := InList (map fst (JE_job (filter_blocked jrenv1))) in *)
   cond_preempt_allI IM (blocked jrenv1) cenv.
+*)
 
 (***** Preempt and delete completed ******************************)
 
@@ -817,6 +863,33 @@ Definition preempt_blocked IM (* jenv: Job_envs *)
    2. remove them from the environment
 *)
 
+Definition preempt_weakly_complete IM (ls: compl_type) (*jenv: Job_envs*)
+           (env: Job_envs) (cenv: Core_envs) :
+   RS (Job_envs * Core_envs) := 
+(*           (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv := *)
+(*  let f := InList (map fst (JE_job (filter_complete jenv))) in *)
+  JEnv_gen_cond_preempt_and_update_all IM
+          (fun x y => Ret (dyn_weakly_completed IM ls cenv x y))
+          (fun _ => TJEnvs_minimal_preempt_update) env cenv.
+
+Definition preempt_complete IM (ls: compl_type) (*jenv: Job_envs*)
+           (env: Job_envs) (cenv: Core_envs) :
+   RS (Job_envs * Core_envs) := 
+(*           (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv := *)
+(*  let f := InList (map fst (JE_job (filter_complete jenv))) in *)
+  JEnv_gen_cond_preempt_and_update_all IM
+          (fun _ y => Ret (completed ls y))
+          (fun _ => TJEnvs_minimal_preempt_update) env cenv.
+
+Definition delete_complete (ls: compl_type) (jenv: Job_envs) : Job_envs :=
+  filter_complete ls jenv.
+
+Definition delete_weakly_complete IM (ls: compl_type) (jenv: Job_envs)
+   : Job_envs :=
+  filter_weakly_complete IM ls jenv.
+
+
+(*
 Definition preempt_complete IM (ls: compl_type) (*jenv: Job_envs*)
            (cenv: Core_envs) :
   RS Core_envs := 
@@ -826,6 +899,7 @@ Definition preempt_complete IM (ls: compl_type) (*jenv: Job_envs*)
 
 Definition delete_complete (ls: compl_type) (jenv: Job_envs) : Job_envs :=
   filter_complete ls jenv.
+*)
 
 (*
   let ls := map fst (filter_completed env) in
