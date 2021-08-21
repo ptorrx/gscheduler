@@ -92,14 +92,20 @@ Definition is_some {T} (ls: option T) : bool :=
   end.         
 
 (* min_list *)
-Fixpoint list_min (ls: list nat) : option nat :=
+Fixpoint list_minP (ls: list nat) : option nat :=
   match ls with
   | nil => None
   | [x] => Some x
-  | x :: xs => let m := list_min xs
+  | x :: xs => let m := list_minP xs
                in match m with
                   | Some y => Some (min x y)
                   | None => None end end.           
+
+Fixpoint list_min (ls: list nat) : nat :=
+  match ls with
+  | nil => 0
+  | [x] => x
+  | x :: xs => let y := list_min xs in (min x y) end.           
 
 
 Fixpoint list_maxP (ls: list nat) : option nat :=

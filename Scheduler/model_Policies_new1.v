@@ -85,13 +85,18 @@ Definition SuspendPolicy : Type := TJob -> Time_info -> task_id ->
                                  clus_id -> aff_id -> BlockBeh. 
 *)
 (*****)
-
+(*
 (* computes the core service from the first request to the current
 time (the scheduler activation). 1st duration - difference between the
 two times; 2nd duration - core service already received *)
-Definition ServicePolicy : Type := TJob -> Time_info ->
-                                   task_id -> core_id -> 
-                    list (res_id * sec_id) -> duration -> duration -> duration. 
+*)
+
+(* computes the core service from the first request to the current
+time (the scheduler activation). 1st time - preceeding activation; 2nd
+time - current time *)
+Definition ServicePolicy : Type := (* TJob -> Time_info ->
+                                   task_id -> *)
+   core_id -> list (time * (res_id * sec_id)) -> time -> time -> duration. 
 
 
 (* Definition LocalPol : Type := Sched_envs -> Res_envs -> 
@@ -116,8 +121,9 @@ Definition RequestPriority : Type := Clus_envs -> Core_envs ->
 (* order on clusters; explicitly needed only in locking protocols *)
 Definition ClusterPriority : Type := Clus_envs -> clus_id -> nat.
 
-Definition TaskMigrate : Type := Core_envs -> Res_envs -> Job_envs ->
-                   clus_id -> task_id -> list aff_id -> list aff_id.
+Definition TaskMigrate : Type := (* Core_envs -> Res_envs -> Job_envs -> *)
+                LEnv (task_id -> list aff_id) ->
+                          list task_id -> clus_id -> task_id -> list aff_id.
 
 Definition JobAffinityMigrate : Type := Core_envs -> Res_envs -> Job_envs ->
                                        job_id -> aff_id.

@@ -74,7 +74,7 @@ Record Arch : Type := AA {
 (*  A_cluster2cores (l: clus_id) : list core_id :=
     concat (map A_affinity2cores (A_cluster2affinity l)) ; *)
 
-  A_core_speed (c: core_id) : nat ;
+  A_core_speed (c: clus_id) : nat ;
 
   A_affinity2ress (a: aff_id) : list res_id ;
 

@@ -1223,6 +1223,9 @@ Definition abs_cluster_switch_update (tenv: Task_envs)
     | CLS x1 _ _ => CLS x1 acts1 tbg1 end.
 *)
 
+
+(* NOT USED  *****************************************)
+
 (* NOT GOOD -
 abstractly: switch task to the next in the cluster list, if the
    remaining budget is zero; then reset the remaining budget to the
@@ -1291,10 +1294,10 @@ Definition abs_gen_shift_act_task_one IM (tenv: Task_envs)
            in RS_Bind (FF cs) (fun denv => RS_Ret (denv, lenv1))          
       else Ret xenv end end.                        
 
+(********************************************************************)
 
 
-
-
+(*
 (* OLD -
 abstractly: switch task to the next in the cluster list, if the
    remaining budget is zero; then reset the remaining budget to the
@@ -1322,6 +1325,7 @@ Definition abs_gen_shift_act_task_one IM (tenv: Task_envs)
            in let cs := cluster_cores (L_cluster ci) 
            in RS_Bind (FF cs) (fun denv => RS_Ret (denv, lenv1))          
       else Ret xenv end end.                        
+
 
 (* OLD. NEEDED? *)
 Definition abs_minimal_shift_act_task_one IM (tenv: Task_envs) 
@@ -1368,46 +1372,28 @@ Definition abs_minimal_shift_act_task IM (tenv: Task_envs)
   fold_rightRS (abs_minimal_shift_act_task_one IM tenv clup l)
                (tmenv, cenv, lenv) (present_tasks IM).
 
-
-
-(******** TDMA budget manager ***************************************)
-(*
-  updares the TDMA task budgets. 
-  This involves three sequential actions.
-  1. update remaining task budgets
-  2. switch active tasks, if needed (for empty budgets)
-  3. reset empty budgets
 *)
 
-(* for 1: update the remaining budget for running tasks in
-   Cluster_info (the full budget is determined by the head of the
-   active task list *)
-Definition update_task_rem_budget 
-           (d: duration) (c: task_id -> option duration) :
-  task_id -> option duration :=
-  fun tsk => 
-  match c tsk with
-  | Some z => Some (z - d)
-  | _ => None end.
-
-(* for 1: map update *)
-Definition map_update_task_rem_budget
-           (d: duration) (cenv: LEnv (task_id -> option duration)) :
-  LEnv (task_id -> option duration) :=
-  mapE (update_task_rem_budget d) cenv.
-
-Definition TDMA_update_task_rem_budget
-           (tm: TimeMod) (cenv: Clus_envs) : Clus_envs :=
-  LE_budget_UD (map_update_task_rem_budget (TM_last tm)) cenv.
 
 (**********************************************************************)
-
+(*
+(* retrieve full task budget *)
+Definition default_full_active_task_budget IM 
+           (tenv: Task_envs)
+           (acts: list task_id) (c: clus_id) (ti: task_id) : option time := 
+   let ww := Task_info_map IM tenv  
+   in match (InList acts ti) with
+   | false => None      
+   | true => match ww ti with 
+               | Some v => T_budget v c
+               | _ => None end end.
 (** for 2: shift active task (for TDMA) *)
 Definition TDMA_shift (cl: Clus_info) : list task_id :=
   match cl with L_info cl acts _ =>
     match acts with          
     | k :: ks => (nextL (cluster_tasks cl) k) ++ ks 
     | _ => nil end end.
+*)
 
 (*
 Definition update_task_rem_budget 
@@ -1432,16 +1418,6 @@ Definition TDMA_shift (cl: Cluster_info) : list task_id :=
     | _ => nil end end.
 *)
 
-(* retrieve full task budget *)
-Definition default_full_active_task_budget IM 
-           (tenv: Task_envs)
-           (acts: list task_id) (c: clus_id) (ti: task_id) : option time := 
-   let ww := Task_info_map IM tenv  
-   in match (InList acts ti) with
-   | false => None      
-   | true => match ww ti with 
-               | Some v => T_budget v c
-               | _ => None end end.
 
 (*
 Definition default_full_active_task_budget
@@ -1462,7 +1438,7 @@ Definition default_full_active_task_budget (tenv: Task_envs)
    | Some v => task_budget v c
    | _ => None end.
 *)
-
+(*
 Definition cluster_switch_update IM (tenv: Task_envs) 
             (ci: clus_id) (lenv: Clus_envs) : Clus_envs :=
   abs_cluster_switch_update IM tenv TDMA_shift
@@ -1478,7 +1454,7 @@ Definition TDMA_switch_act_tasks IM (tenv: Task_envs) (lenv: Clus_envs)
   in let f := fun x y => shift_act_task IM tenv x (fst y) (snd y) 
   in fold_right f (lenv, cenv) ls.
 
-
+*)
 (*** Adding lock requests *********************************************)
 
 Definition RReqInfo : Type :=
@@ -1513,15 +1489,44 @@ Variable suspending_policy : task_id -> core_id ->
 
 (* Variable list_max : list nat -> nat. *)
 
+Definition compute_new_core_service A
+           (F : core_id -> list (time * (res_id * sec_id)) ->
+                time -> time -> duration) 
+           (es: list (time * (res_id * sec_id))) (curr_t prec_t: time)
+           (* cenv1: CEnv (option task_id) *) (cenv: Core_envs)
+                                                 (* CEnv duration) *)
+            (c: core_id) : time :=
+  let spd := A_core_speed A (A_core2cluster A c)
+  in match (Core_info_map cenv c) with
+     | None => 0  
+     | Some ci =>
+       match C_job ci with
+       | None => 0
+       | Some _ =>
+         let srv0 := C_service ci in
+         match (list_minP (map fst es)) with
+         | Some t =>   
+           let d1 := t - prec_t
+           in let srv1 := d1 * spd 
+(*         in let d2 := curr_t - max t prec_t
+         in let ls := map snd es                   *)
+           in let srv2 := F c es prec_t curr_t
+           in srv0 + srv1 + srv2                            
+(*       if suspending_policy t c ls then (s + d1) else (s + d2) *)
+         | _ => srv0 + (curr_t - prec_t) * spd             
+   end end end.                     
+
+
+(*
 (* not needed *)
-Definition compute_new_core_serviceM IM (cenv: Core_envs)
+Definition compute_new_core_serviceM (cenv: Core_envs)
            (es: list (time * (res_id * sec_id)))
            (curr_t prec_t: time) (c: core_id) (j: job_id) : RS time :=
   let t := list_max (map fst es)
   in let d1 := t - prec_t
   in let d2 := curr_t - prec_t                    
   in let ls := map snd es                   
-  in match (Core_info_map IM cenv c) with
+  in match (Core_info_map cenv c) with
      | None => Error _ None
      | Some ci => let s := C_service ci
        in match (C_task ci, C_job ci) with
@@ -1545,38 +1550,43 @@ Definition compute_new_core_service
        if suspending_policy t c ls then (s + d1) else (s + d2)
      | _ => 0  
      end.                     
+*)
 
-Definition update_core_service
+Definition update_core_service A
+           (F : core_id -> list (time * (res_id * sec_id)) ->
+                time -> time -> duration) 
            (es: list RReqInfo) (tm: TimeMod)  (*curr_t prec_t: time*)
-           (cenv1: CEnv (option task_id))
            (c: core_id)
-           (cenv3: CEnv duration) : CEnv duration :=  
+           (cenv: Core_envs) : Core_envs :=  
   let ls := k_filter_vs es c
-  in let d1 := compute_new_core_service (map snd ls)
+  in let d1 := compute_new_core_service A F (map snd ls)
                                         (TM_time tm) (TM_previous tm)
-                                        cenv1 cenv3 c
-  in updateE c d1 cenv3.         
+                                        cenv c
+  in CE_service_UD (fun _ => updateE c d1 (CE_service cenv)) cenv.         
 
 Definition fold_update_core_service IM
+           (F : core_id -> list (time * (res_id * sec_id)) ->
+                time -> time -> duration) 
            (es: list RReqInfo) (tm: TimeMod)  (*curr_t prec_t: time*)
-           (cenv1: CEnv (option task_id))
-           (cenv3: CEnv duration) : CEnv duration :=  
-  fold_right (update_core_service es tm cenv1) cenv3 (present_cores IM).   
+           (cenv: Core_envs) : Core_envs :=  
+  fold_right (update_core_service (IArch IM) F es tm) cenv (present_cores IM).   
 
+(*
 Definition Envs_update_core_service IM
            (es: list RReqInfo) (tm: TimeMod)
            (cenv: Core_envs) : Core_envs :=
   CE_service_UD (fold_update_core_service IM es tm (CE_task cenv)) cenv.
-  
+*)  
+
 (*************************************************************************)
 
 (* adding new lock reqs, updating the core service *)
-Definition TL_add_lock_reqs IM (larvs: entries_type) (tm: TimeMod)
-           (sst: State) : State :=
+Definition TL_add_lock_reqs IM (P: SchedPolicies)
+           (larvs: entries_type) (tm: TimeMod) (sst: State) : State :=
   let ls := input_SEntries larvs
   in let xs := reformat_ReqInfos ls
   in let ff := RE_reqs_UD (fun ys => ls ++ ys)
-  in let gg := Envs_update_core_service IM xs tm                            
+  in let gg := fold_update_core_service IM (service_policy P) xs tm      
   in ST_renv_UD IM ff (ST_cenv_UD IM gg sst).                                 
 
 (*                 
@@ -1774,6 +1784,10 @@ Definition fold_update_job_rec_service (cenv: CEnv Core_info)
   fold_right update_job_rec_service env (map snd cenv).
 *)
 
+
+(********************************************************************)
+(** WRONG, NOT NEEDED, service update managed together with preemption *)
+
 (* IMPORTANT NOTE: we update job service ONLY when we preempt;
    cumulative service for running jobs should be defined by referring
    to core info *)
@@ -1800,14 +1814,15 @@ Definition TM_update_job_rec_service
            (env: Time_envs) : RS (Time_envs) :=
   let cenv3 := CE_job cenv
   in let cenv4 := CE_service cenv
-  in TJE_service_MUD _ (fold_update_job_rec_service cenv3 cenv4) env.                          
+  in TJE_service_MUD _ (fold_update_job_rec_service cenv3 cenv4) env.
+
+(*************************************************************************)
+
 (*
 Definition fold_update_job_rec_service (env: JEnv) (cenv: CEnv) 
            (cs: list core_id) : JEnv :=
   fold_right (update_job_rec_service cenv) env cs.
 *)
-
-(*********************************************************************)
 
 (******* Delete resource lockings ***************************************)
 
