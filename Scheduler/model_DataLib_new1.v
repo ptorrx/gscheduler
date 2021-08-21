@@ -353,6 +353,8 @@ Definition affinity_ok_for_task (ti: Task_info) (a: aff_id) : bool :=
   InList (T_affinities ti) a.
 *)
 
+(* OK: returns the cores in the affinity ONLY IF the affinity is not
+blocked *)
 Definition abs_runnable_in_location_cores IM
            (jaff: Job_info -> aff_id)
            (jclus: Job_info -> clus_id)

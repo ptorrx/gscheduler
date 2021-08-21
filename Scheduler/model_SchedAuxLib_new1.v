@@ -839,6 +839,27 @@ Definition preempt_and_update_enq_all IM (t: time)
   in fold_rightRS h (env, cenv) cs.
 *)
 
+Definition no_more_runnable_on_core IM (* tm: TimeMod *)
+           (lenv: Clus_envs)
+           (cenv: Core_envs) (jenv: Job_envs) 
+           (j: job_id) : option bool :=
+  let cenv2 := CE_job cenv
+  in match job_which_core cenv2 j with
+     | Some c => not_runnable_on_core IM lenv jenv c j
+     | _ => None end.                                 
+
+
+
+(**** preempt task-blocked *****************************************)
+
+(* weak preemption -> back to the blocked queue *)
+Definition preempt_task_blocked IM 
+           (lenv: Clus_envs)
+           (jenv: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
+  JEnv_gen_cond_preempt_and_update_all IM
+          (no_more_runnable_on_core IM lenv cenv)
+          (fun _ => TJEnvs_minimal_preempt_update) jenv cenv.
+
 
 (**** preempt strongly blocked *****************************************)
 
