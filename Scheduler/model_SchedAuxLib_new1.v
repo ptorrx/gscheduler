@@ -96,6 +96,15 @@ Definition JEnv_blocked (env: Job_envs) (j: job_id) : option bool :=
   in LJEnv_blocked renv j.
 *)
 
+Fixpoint task_zero_budget (lenv: LEnv (task_id -> option duration))
+        (l: clus_id) (j: task_id) : bool :=
+  match findE lenv l with
+  | None => false
+  | Some f => match (f j) with
+              | None => false
+              | Some x => T_eqb x 0 end end.           
+
+
 (* job j is assigned to cluster l (either executing or not) *)
 Definition JEnv_in_cluster (l: clus_id) (env: Job_envs) (j: job_id) :
   option bool :=
@@ -132,6 +141,11 @@ Fixpoint task_which_cores (cenv: CEnv (option task_id)) (j: task_id) :
        | _ => k 
        end end.         
 
+
+Definition zero_budget_tasks IM (lenv: LEnv (task_id -> option duration))
+           (l: clus_id) : list task_id :=
+  filter (task_zero_budget lenv l) (present_tasks IM).
+           
 Definition in_cluster_jobs (l: clus_id) (env: Job_envs) : list job_id :=
   filterP (JEnv_in_cluster l env) (present_jobs env).
 
@@ -979,19 +993,39 @@ Definition cluster_task_switch {V} (F: clus_id -> task_id -> V -> V)
 Definition update_fun {A B} {X: BDT A} (f: A -> B) (a: A) (b: B) : A -> B :=
   fun x => if T_eqb x a then b else f x.
 
-Definition env_map_upd_one {K1 K2 V} (f: K1 -> K2 -> V -> V)
+
+Definition env_map_upd_one_local {K1 K2 V} {X1: BDT K1} {X2: BDT K2}
+           (f: K1 -> K2 -> V -> V)
            (k1: K1) (k2: K2) (env: Env K1 (K2 -> V)) :
   Env K1 (K2 -> V) :=
-  let g := f k1 k2
-  in updateE k1 (update_fun (f k1) k2 g) env.
+  let pf := findE env k1
+  in match pf with
+     | None => env
+     | Some f1 => let v1 := f1 k2 in                  
+                  let nv := update_fun f1 k2 (f k1 k2 v1)
+                  in updateE k1 nv env end.
 
+Definition env_map_upd_one {K1 K2 V} {X1: BDT K1} {X2: BDT K2}
+           (f: K1 -> K2 -> V)
+           (k1: K1) (k2: K2) (env: Env K1 (K2 -> V)) :
+  Env K1 (K2 -> V) :=
+  match (findE env k1) with
+  | None =>  env  
+  | Some f1 => let nv := update_fun f1 k2 (f k1 k2)
+   in updateE k1 nv env end.
 
-          (update_fun (f k1) k2 (f k1 k2)) env. 
-  
-  mapEf2 (fun k1 v k2 => f k1 k2 (v k2)) env.
-                        
+Definition env_map_upd_list {K1 K2 V} {X1: BDT K1} {X2: BDT K2}
+           (f: K1 -> K2 -> V)
+           (k1: K1) (ks: list K2) (env: Env K1 (K2 -> V)) :
+  Env K1 (K2 -> V) :=  
+  fold_right (env_map_upd_one f k1) env ks.
 
-
+Definition cluster_task_list_switch (F: LEnv (task_id -> list aff_id) ->
+                          list task_id -> clus_id -> task_id -> list aff_id)
+           (l: clus_id) (ts: list task_id)
+           (env: LEnv (task_id -> list aff_id))
+           : LEnv (task_id -> list aff_id) :=
+  env_map_upd_list (F env ts) l ts env.
 
 (*  
   MapToEnv (map_fun_env env) (present_tasks IM).
@@ -1022,12 +1056,20 @@ Definition abs_cluster_switch_update' (tenv: Task_envs)
 (* IN PROGRESS -
 updates Cluster_info, based on 1) active task shift and 2) budget
    update *)
-Definition abs_cluster_switch_update (tenv: Task_envs) 
-          (newacts: clus_id -> task_id -> list aff_id -> list aff_id) 
+Definition abs_cluster_switch_update IM 
+            (F: LEnv (task_id -> list aff_id) ->
+                          list task_id -> clus_id -> task_id -> list aff_id)
+(*          (newacts: clus_id -> task_id -> list aff_id -> list aff_id) *)
 (*          (newacts: Clus_info -> task_id -> list aff_id) *)
 (*           (flbdg: Task_envs -> list task_id ->
                    clus_id -> task_id -> option time) *)
-           (t: task_id) (l: clus_id) (lenv: Clus_envs) : Clus_envs :=
+           (l: clus_id) (lenv: Clus_envs) : Clus_envs :=
+  let lenv2 := LE_budget lenv                       
+  in let ts := zero_budget_tasks IM lenv2 l                       
+  in let ff := cluster_task_list_switch F l ts
+  in LE_active_UD ff lenv.                                         
+
+(*                                 
   let tenv2 := TE_budget tenv 
 (*  match (Clus_info_map lenv l) with
   | None => lenv
@@ -1039,8 +1081,7 @@ Definition abs_cluster_switch_update (tenv: Task_envs)
     in match lenv with
     | L_envs x2 x3        
       => L_envs acts1 (updateE l tbg1 x3) end.
-
-
+*)
 
 (*
 Definition abs_cluster_switch_update IM (tenv: Task_envs) 
