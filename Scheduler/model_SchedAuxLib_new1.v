@@ -1014,6 +1014,25 @@ Definition env_map_upd_one {K1 K2 V} {X1: BDT K1} {X2: BDT K2}
   | Some f1 => let nv := update_fun f1 k2 (f k1 k2)
    in updateE k1 nv env end.
 
+Definition env_map_upd_one1 {K1 K2 V} {X1: BDT K1} {X2: BDT K2}
+           (f: K1 -> V)
+           (k1: K1) (k2: K2) (env: Env K1 (K2 -> V)) :
+  Env K1 (K2 -> V) :=
+  match (findE env k1) with
+  | None =>  env  
+  | Some f1 => let nv := update_fun f1 k2 (f k1)
+   in updateE k1 nv env end.
+
+Definition env_map_upd_one2 {K1 K2 V} {X1: BDT K1} {X2: BDT K2}
+           (f: K2 -> V)
+           (k1: K1) (k2: K2) (env: Env K1 (K2 -> V)) :
+  Env K1 (K2 -> V) :=
+  match (findE env k1) with
+  | None =>  env  
+  | Some f1 => let nv := update_fun f1 k2 (f k2)
+   in updateE k1 nv env end.
+
+
 Definition env_map_upd_list {K1 K2 V} {X1: BDT K1} {X2: BDT K2}
            (f: K1 -> K2 -> V)
            (k1: K1) (ks: list K2) (env: Env K1 (K2 -> V)) :
@@ -1034,6 +1053,7 @@ Definition cluster_task_list_switch (F: LEnv (task_id -> list aff_id) ->
 (* DOES NOT REALLY WORK!!
 updates Cluster_info, based on 1) active task shift and 2) budget
    update *)
+(*
 Definition abs_cluster_switch_update' (tenv: Task_envs) 
           (newacts: clus_id -> task_id -> list aff_id -> list aff_id) 
 (*          (newacts: Clus_info -> task_id -> list aff_id) *)
@@ -1051,10 +1071,10 @@ Definition abs_cluster_switch_update' (tenv: Task_envs)
     in match lenv with
     | L_envs x2 x3        
       => L_envs acts1 (updateE l tbg1 x3) end.
-
+*)
 
 (* IN PROGRESS -
-updates Cluster_info, based on 1) active task shift and 2) budget
+updates Cluster_info, based on 1) active task shift and 2) NO budget
    update *)
 Definition abs_cluster_switch_update IM 
             (F: LEnv (task_id -> list aff_id) ->
@@ -1068,6 +1088,74 @@ Definition abs_cluster_switch_update IM
   in let ts := zero_budget_tasks IM lenv2 l                       
   in let ff := cluster_task_list_switch F l ts
   in LE_active_UD ff lenv.                                         
+
+Definition replenish_task_budget (tenv: Task_envs)
+(*          (newacts: clus_id -> task_id -> list aff_id -> list aff_id) *)
+(*          (newacts: Clus_info -> task_id -> list aff_id) *)
+(*           (flbdg: Task_envs -> list task_id ->
+                   clus_id -> task_id -> option time) *)
+           (l: clus_id) (* tp: task_id * (clus_id -> option duration) *)
+           (lenv: Clus_envs) : Clus_envs :=
+  let lenv2 := LE_budget lenv
+(*  in let t := fst tp
+  in let tf := snd tp  *)
+  in let nf := fun t0 =>
+     match (findE lenv2 l, findE (TE_budget tenv) t0) with 
+     | (Some lf, Some tf) => match lf t0 with
+                 | Some x => if T_eqb x 0
+                          then tf l
+                          else Some x
+                 | _ => None end
+     | _ => None
+     end                   
+  in let ff := updateE l nf  
+  in LE_budget_UD ff lenv.                                         
+
+(* updates the active tasks *)
+Definition fold_abs_cluster_switch_update IM 
+            (F: LEnv (task_id -> list aff_id) ->
+                list task_id -> clus_id -> task_id -> list aff_id)
+            (lenv: Clus_envs) : Clus_envs :=
+  fold_right (abs_cluster_switch_update IM F) lenv (present_clusters IM).
+
+(* reset the task zero-budgets *)
+Definition fold_replenish_task_budget IM (tenv: Task_envs) 
+            (lenv: Clus_envs) : Clus_envs :=
+  fold_right (replenish_task_budget tenv) lenv (present_clusters IM).
+
+
+(******** TDMA budget manager ***************************************)
+(*
+  updares the TDMA task budgets. 
+  This involves three sequential actions.
+  1. update remaining task budgets
+  2. switch active tasks, if needed (for empty budgets)
+  3. reset empty budgets
+*)
+
+(* for 1: update the remaining budget for running tasks in
+   Cluster_info *)
+Definition update_task_rem_budget 
+           (d: duration) (c: task_id -> option duration) :
+  task_id -> option duration :=
+  fun tsk => 
+  match c tsk with
+  | Some z => Some (z - d)
+  | _ => None end.
+
+(* for 1: map update *)
+Definition map_update_task_rem_budget
+           (d: duration) (cenv: LEnv (task_id -> option duration)) :
+  LEnv (task_id -> option duration) :=
+  mapE (update_task_rem_budget d) cenv.
+
+Definition TDMA_update_task_rem_budget
+           (tm: TimeMod) (cenv: Clus_envs) : Clus_envs :=
+  LE_budget_UD (map_update_task_rem_budget (TM_last tm)) cenv.
+
+(**********************************************************************)
+
+
 
 (*                                 
   let tenv2 := TE_budget tenv 
@@ -1151,7 +1239,7 @@ Definition abs_gen_shift_act_task_one' IM (tenv: Task_envs)
 (* IN PROGRESS - 
 abstractly: switch task to the next in the cluster list, if the
    remaining budget is zero; then reset the remaining budget to the
-   full one for the new task, and preempts the job *)
+   full one for the new task *)
 Definition abs_gen_shift_act_task_one IM (tenv: Task_envs) 
            (clup: task_id -> clus_id -> Clus_envs -> Clus_envs)
            (PrAUp: Time_envs -> Core_envs -> list core_id ->
