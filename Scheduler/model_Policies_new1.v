@@ -96,7 +96,7 @@ time (the scheduler activation). 1st time - preceeding activation; 2nd
 time - current time *)
 Definition ServicePolicy : Type := (* TJob -> Time_info ->
                                    task_id -> *)
-   core_id -> list (time * (res_id * sec_id)) -> time -> time -> duration. 
+   core_id -> list ReqContent -> time -> time -> duration. 
 
 
 (* Definition LocalPol : Type := Sched_envs -> Res_envs -> 

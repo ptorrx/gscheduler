@@ -396,8 +396,9 @@ Definition JREnv : Type -> Type := Env (job_id * res_id).
    granting time) *) 
 (* Definition ReqInfo : Type := (list ReqMs * (time * duration)). *)
 
+(* 1st time: system time; 2nd time: scheduler time *)
 Definition ReqInfo : Type := ((job_id * res_id) *
-                                      (core_id * sec_id * time)).
+                                      (core_id * sec_id * (time * time))).
 
 (* Definition HeldInfos : Type := REnv (sec_id * time). *)
 
@@ -422,11 +423,11 @@ Definition flatten_entry {A: Type} (a: A) (e: SEntry) :
 
 (* the time tag is the time at which the request has been delivered
 (system time, not scheduler time) *)
-Definition input_Reqs (e: (time * list SEntry)) :
-  list ReqInfo := concat (map (flatten_entry (fst e)) (snd e)).
+Definition input_Reqs (t: time) (e: (time * list SEntry)) :
+  list ReqInfo := concat (map (flatten_entry (fst e, t)) (snd e)).
 
-Definition input_SEntries (es: entries_type) :
-  list ReqInfo := concat (map input_Reqs es).
+Definition input_SEntries (t: time) (es: entries_type) :
+  list ReqInfo := concat (map (input_Reqs t) es).
 
 
 (*
@@ -467,6 +468,20 @@ Definition Held_convert (ns: job_id * HeldInfos) :
   in let ls := snd ns              
   in map (fun x => (fst x, (j, snd x))) ls.
 *)
+
+
+Definition ReqContent : Type := (time * (time * (res_id * sec_id))).
+
+Definition RReqInfo : Type :=
+  (core_id * (job_id * ReqContent)).
+
+Definition reformat_ReqInfo (x: ReqInfo) : RReqInfo :=
+  match x with | ((j, r), (c, s, (t1, t2))) =>
+                 (c, (j, (t1, (t2, (r, s))))) end.
+
+Definition reformat_ReqInfos (xs : list ReqInfo) : list RReqInfo :=
+  map reformat_ReqInfo xs.
+
 
 
 (* SUPERSEDED: 

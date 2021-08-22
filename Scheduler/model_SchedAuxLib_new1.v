@@ -1457,15 +1457,6 @@ Definition TDMA_switch_act_tasks IM (tenv: Task_envs) (lenv: Clus_envs)
 *)
 (*** Adding lock requests *********************************************)
 
-Definition RReqInfo : Type :=
-  (core_id * (job_id * (time * (res_id * sec_id)))).
-
-Definition reformat_ReqInfo (x: ReqInfo) : RReqInfo :=
-  match x with | ((j, r), (c, s, t)) => (c, (j, (t, (r, s)))) end.
-
-Definition reformat_ReqInfos (xs : list ReqInfo) : list RReqInfo :=
-  map reformat_ReqInfo xs.
-
 (*
 Definition format_ReqMs (rm: ReqMs) : list (res_id * sec_id) :=
   match rm with LReq rs z => map (fun x => (x, z)) rs end.
@@ -1483,16 +1474,17 @@ Definition format_SEntries (es: entries_type) :
   concat (concat (map (fun x => let ls := format_SEntry_list (fst x) (snd x)
                 in map format_SEntry ls) es)). 
 *)
-
+(*
 Variable suspending_policy : task_id -> core_id ->
                              list (res_id * sec_id) -> bool. 
+*)
 
 (* Variable list_max : list nat -> nat. *)
 
 Definition compute_new_core_service A
-           (F : core_id -> list (time * (res_id * sec_id)) ->
+           (F : core_id -> list ReqContent ->
                 time -> time -> duration) 
-           (es: list (time * (res_id * sec_id))) (curr_t prec_t: time)
+           (es: list ReqContent) (curr_t prec_t: time)
            (* cenv1: CEnv (option task_id) *) (cenv: Core_envs)
                                                  (* CEnv duration) *)
             (c: core_id) : time :=
@@ -1553,7 +1545,7 @@ Definition compute_new_core_service
 *)
 
 Definition update_core_service A
-           (F : core_id -> list (time * (res_id * sec_id)) ->
+           (F : core_id -> list ReqContent ->
                 time -> time -> duration) 
            (es: list RReqInfo) (tm: TimeMod)  (*curr_t prec_t: time*)
            (c: core_id)
@@ -1565,7 +1557,7 @@ Definition update_core_service A
   in CE_service_UD (fun _ => updateE c d1 (CE_service cenv)) cenv.         
 
 Definition fold_update_core_service IM
-           (F : core_id -> list (time * (res_id * sec_id)) ->
+           (F : core_id -> list ReqContent ->
                 time -> time -> duration) 
            (es: list RReqInfo) (tm: TimeMod)  (*curr_t prec_t: time*)
            (cenv: Core_envs) : Core_envs :=  
@@ -1580,14 +1572,89 @@ Definition Envs_update_core_service IM
 
 (*************************************************************************)
 
-(* adding new lock reqs, updating the core service *)
-Definition TL_add_lock_reqs IM (P: SchedPolicies)
+(* simply adding new lock reqs *)
+Definition TL_add_lock_reqs IM 
+           (larvs: entries_type) (sst: State) : State :=
+  let t := TM_time (ST_tm sst)
+  in let ls := input_SEntries t larvs
+  in let ff := RE_reqs_UD (fun ys => ls ++ ys)   
+  in ST_renv_UD IM ff sst.                                 
+
+(* NOT NEEDED: adding new lock reqs, updating the core service *)
+Definition TL_add_lock_reqs_with_serv_upd IM (P: SchedPolicies)
            (larvs: entries_type) (tm: TimeMod) (sst: State) : State :=
-  let ls := input_SEntries larvs
+  let t := TM_time (ST_tm sst)
+  in let ls := input_SEntries t larvs
   in let xs := reformat_ReqInfos ls
   in let ff := RE_reqs_UD (fun ys => ls ++ ys)
   in let gg := fold_update_core_service IM (service_policy P) xs tm      
   in ST_renv_UD IM ff (ST_cenv_UD IM gg sst).                                 
+
+
+Definition delete_lock (l: LockInfo) (renv: list LockInfo) :
+  list LockInfo :=
+  filter (fun x => T_eqb x l) renv.
+
+Definition delete_locks (ls: list LockInfo) (renv: list LockInfo) :
+  list LockInfo :=
+  fold_right delete_lock renv ls.
+
+Definition delete_req (l: ReqInfo) (renv: list ReqInfo) :
+  list ReqInfo :=
+  filter (fun x => T_eqb x l) renv.
+
+Definition delete_reqs (ls: list ReqInfo) (renv: list ReqInfo) :
+  list ReqInfo :=
+  fold_right delete_req renv ls.
+
+(* process release notifications *)
+Definition TL_release_locks IM
+           (exts: exits_type) (sst: State) : State :=
+  let ls := input_Nots exts
+  in let ff := RE_locks_UD (delete_locks ls)     
+  in ST_renv_UD IM ff sst.
+
+
+Definition req2lockInfo (t: time) (r: ReqInfo) : LockInfo :=
+  match r with
+  | (k, (_, s, _)) => (k, (s, t)) end.  
+
+(* granting requests, turning them into locks *)
+Definition grant_reqs (t: time) (rs: list ReqInfo)
+           (renv: Res_envs) : Res_envs :=
+  let ls := map (req2lockInfo t) rs
+  in let renv1 := RE_reqs_UD (delete_reqs rs) renv
+  in RE_locks_UD (fun ys => ls ++ ys) renv1.                            
+                          
+
+(*           
+           (w: res_id * (NotMs * duration))
+           (renv: REnv (option (job_id * time))) :
+             REnv (option (job_id * time)) :=
+  updateF (fst w) (fun _ => None) renv.  
+
+Definition full_delete_reling 
+           (w: res_id * (NotMs * duration))
+           (renv: Res_envs) : Res_envs :=
+  RE_locked_UD (delete_reling w)
+  (RE_hist_UD (update_reling_hist w) renv).             
+  
+Definition delete_reling_update (serv: JEnv time) (t: time)
+           (x: res_id * option (time * NotMs)) (renv: Res_envs) : Res_envs :=   
+  let w := rel_notif_info serv t x
+  in match w with
+     | Some z => full_delete_reling z renv
+     | _ => renv end.                          
+
+
+(* adding new lock reqs, updating the core service *)
+Definition TL_release_locks IM (P: SchedPolicies)
+           (exts: exits_type) (tm: TimeMod) (sst: State) : State :=
+  let ls := input_Nots exts
+  in let ff := RE_reqs_UD (fun ys => ls ++ ys)
+  in let gg := fold_update_core_service IM (service_policy P) xs tm      
+  in ST_renv_UD IM ff (ST_cenv_UD IM gg sst).                                 
+*)
 
 (*                 
            (cenv: Core_envs) : Core_envs :=
@@ -1763,6 +1830,107 @@ Definition update_core_rec_service (larvs: larvs_type)
 
 *)
 
+(*********** Computation of budgets and priorities *****)
+
+(******* update job remaining budget ************************************)
+
+(* the remaining budget is decreased by the last slice duration *)
+Definition update_job_rem_budget (d: duration) (mi: option job_id)
+           (env: JEnv (option time)) : JEnv (option time) := 
+     match mi with 
+     | None => env 
+     | Some j => updateF j (fun x => Bind x (fun y => Some (y - d))) env end.
+
+(* the update is made only in the executing jobs. Applied only to the
+running jobs. *)
+Definition map_update_job_rem_budget 
+           (tm: TimeMod) (cenv: CEnv (option job_id))
+           (bdgE: JEnv (option duration)) : JEnv (option duration) :=
+  let lastSl := TM_last tm 
+  in fold_right (update_job_rem_budget lastSl) bdgE (map snd cenv).
+
+Definition Sched_update_job_rem_budget (tm: TimeMod)
+           (cenv: Core_envs) (jenv: Sched_envs) : Sched_envs :=
+  SJE_budget_UD (map_update_job_rem_budget tm (CE_job cenv)) jenv.
+
+
+(***** Job priority update *********************************************)
+
+
+(* defines a generic job policy based on Job_info information *)
+(*
+Definition compute_job_priority (env: Job_envs)
+           (ff: Job_info -> option nat) :
+  job_id -> option nat :=
+     fun j: job_id => match Job_info_map env j with
+                      | Some ji => ff ji
+                      | None => None
+                      end.                            
+
+Definition Job_policy (JP: JPSpec) (tm: TimeMod) (env: Job_envs) :
+  job_id -> option nat :=
+  let infoE := Job_info_map env 
+  in match JP with
+     | FCFS => compute_job_priority env
+                        (fun x => Some (sync_arrival x))
+     | EDF => compute_job_priority env (fun x => Some (abs_deadline x))
+     | LLF => compute_job_priority env (fun x => Some (laxity x t))
+     | RR _ => compute_job_priority env last_ready
+     end.                             
+ *)
+
+Definition compute_job_priority (PF: TimeMod -> Job_info -> option nat)
+           (tm: TimeMod) 
+           (env: Job_envs) : JEnv (option nat) :=
+  map (fun x => (x, option_Bind (Job_info_map env x)
+                            (fun w => PF tm w)))
+      (map fst (JE_job env)).
+(*
+map (fun x => (fst x, option_Bind (Job_info_map env (fst x))
+                            (fun w => job_priority JP tm w)))
+      (JE_job env).
+*)
+
+Definition SJ_update_job_priority (PF: TimeMod -> Job_info -> option nat)
+           (tm: TimeMod) 
+  (env: Job_envs) : Sched_envs := 
+  SJE_priority_UD (fun _ => compute_job_priority PF tm env) (JE_sched env).
+
+Definition J_update_job_priority (PF: TimeMod -> Job_info -> option nat)
+           (tm: TimeMod) 
+  (env: Job_envs) : Job_envs := 
+  JE_sched_UD (fun _ => SJ_update_job_priority PF tm env) env.
+
+Definition ST_update_job_priority (PF: TimeMod -> Job_info -> option nat)
+           (sst: State) : State := 
+  ST_jenv_UD (J_update_job_priority PF (ST_tm sst)) sst.
+
+
+(*************************************************************************)
+(***** Task prioriry update ***********************************)
+(* not used *)
+
+Definition compute_task_priority (PF: TimeMod -> Task_info ->
+                                      (clus_id -> option nat))
+           (tm: TimeMod) 
+           (env: Task_envs) : TEnv (clus_id -> option nat) :=
+  map (fun x => (x, fun l => option_Bind (Task_info_map env x)
+                            (fun w => PF tm w l)))
+      (map fst (TE_task env)).
+
+Definition T_update_task_priority (PF: TimeMod -> Task_info ->
+                                       (clus_id -> option nat))
+           (tm: TimeMod) 
+  (env: Task_envs) : Task_envs := 
+  TE_priority_UD (fun _ => compute_task_priority PF tm env) env.
+
+Definition ST_update_task_priority (PF: TimeMod -> Task_info ->
+                                        (clus_id -> option nat))
+           (sst: State) : State := 
+  ST_tenv_UD (T_update_task_priority PF (ST_tm sst)) sst.
+
+
+
 
 (****** Update service ********************************************)
 (*
@@ -1785,38 +1953,6 @@ Definition fold_update_job_rec_service (cenv: CEnv Core_info)
 *)
 
 
-(********************************************************************)
-(** WRONG, NOT NEEDED, service update managed together with preemption *)
-
-(* IMPORTANT NOTE: we update job service ONLY when we preempt;
-   cumulative service for running jobs should be defined by referring
-   to core info *)
-
-Definition update_job_rec_service (* cenv: CEnv *)
-           (cenv3: CEnv (option job_id)) (cenv4: CEnv duration)
-           (c: core_id) (env: JEnv time) : RS (JEnv time) := 
-(*  let t := C_service ci 
-  in let mi := C_job ci in *)
-  match (findE cenv3 c, findE cenv4 c) with
-  | (Some mi, Some serv) =>   
-     Ret match mi with 
-         | None => env 
-         | Some j => updateF j (fun x => x + serv) env end
-  | _ => Error _ None end.
-
-Definition fold_update_job_rec_service 
-           (cenv3: CEnv (option job_id)) (cenv4: CEnv duration)
-           (env: JEnv time) : RS (JEnv time) :=
-  fold_rightRS (update_job_rec_service cenv3 cenv4) env (map fst cenv3).
-
-Definition TM_update_job_rec_service 
-           (cenv: Core_envs)
-           (env: Time_envs) : RS (Time_envs) :=
-  let cenv3 := CE_job cenv
-  in let cenv4 := CE_service cenv
-  in TJE_service_MUD _ (fold_update_job_rec_service cenv3 cenv4) env.
-
-(*************************************************************************)
 
 (*
 Definition fold_update_job_rec_service (env: JEnv) (cenv: CEnv) 
@@ -1826,6 +1962,7 @@ Definition fold_update_job_rec_service (env: JEnv) (cenv: CEnv)
 
 (******* Delete resource lockings ***************************************)
 
+(*
 (* add service info to a release notification *)
 Definition rel_notif_info (serv: JEnv time) (t: time)
            (x: res_id * option (time * NotMs)) :
@@ -1889,7 +2026,7 @@ Definition fold_delete_reling_update (* rs: list res_id *)
               in fold_right
                    (delete_reling_update (TJE_service env) (TM_time tm))
                    renv ws.
-
+*)
 
 (***** LOCKING PROTOCOL RELATED UPDATES ******************************)
 
@@ -1944,6 +2081,41 @@ Definition LMI_update_lock_info (M: Model)
 Definition LMI_update_csec_prior (LP: LockProtocol) (jenv: JEnv) : JEnv :=
   unoptionE (map (fun x => (fst x, lp_protocol_post LP jenv (fst x))) jenv).
 *)
+
+
+(********************************************************************)
+(** WRONG, NOT NEEDED, service update managed together with preemption *)
+
+(* IMPORTANT NOTE: we update job service ONLY when we preempt;
+   cumulative service for running jobs should be defined by referring
+   to core info *)
+
+Definition update_job_rec_service (* cenv: CEnv *)
+           (cenv3: CEnv (option job_id)) (cenv4: CEnv duration)
+           (c: core_id) (env: JEnv time) : RS (JEnv time) := 
+(*  let t := C_service ci 
+  in let mi := C_job ci in *)
+  match (findE cenv3 c, findE cenv4 c) with
+  | (Some mi, Some serv) =>   
+     Ret match mi with 
+         | None => env 
+         | Some j => updateF j (fun x => x + serv) env end
+  | _ => Error _ None end.
+
+Definition fold_update_job_rec_service 
+           (cenv3: CEnv (option job_id)) (cenv4: CEnv duration)
+           (env: JEnv time) : RS (JEnv time) :=
+  fold_rightRS (update_job_rec_service cenv3 cenv4) env (map fst cenv3).
+
+Definition TM_update_job_rec_service 
+           (cenv: Core_envs)
+           (env: Time_envs) : RS (Time_envs) :=
+  let cenv3 := CE_job cenv
+  in let cenv4 := CE_service cenv
+  in TJE_service_MUD _ (fold_update_job_rec_service cenv3 cenv4) env.
+
+(*************************************************************************)
+
 
 (*********** Computation of budgets and priorities *****)
 
