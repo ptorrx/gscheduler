@@ -1879,23 +1879,84 @@ Definition Job_policy (JP: JPSpec) (tm: TimeMod) (env: Job_envs) :
      end.                             
  *)
 
-Definition compute_job_priority (PF: TimeMod -> Job_info -> option nat)
-           (tm: TimeMod) 
-           (env: Job_envs) : JEnv (option nat) :=
-  map (fun x => (x, option_Bind (Job_info_map env x)
-                            (fun w => PF tm w)))
-      (map fst (JE_job env)).
+Definition compute_job_priority IM (PF: JobPriority) (tm: TimeMod)
+           (j: job_id) (ji: Job_info) : nat :=
+  PF IM tm (J_job ji) (J_time ji) (job_task (ITasks IM) j) (J_cluster ji).
+
+Definition compute_job_full_budget (T: Tasks) (PF: JobBudget)
+           (j: job_id) (ji: Job_info) : option nat :=
+  PF (J_job ji) (job_task T j) (J_cluster ji).
+
+Definition compute_task_priority (PF: TaskPriority)
+           (t: task_id) : clus_id -> option nat := PF t.
+
+Definition compute_task_full_budget (PF: TaskBudget)
+           (t: task_id) : clus_id -> option nat := PF t.
+
 (*
 map (fun x => (fst x, option_Bind (Job_info_map env (fst x))
                             (fun w => job_priority JP tm w)))
       (JE_job env).
 *)
 
-Definition SJ_update_job_priority (PF: TimeMod -> Job_info -> option nat)
-           (tm: TimeMod) 
-  (env: Job_envs) : Sched_envs := 
-  SJE_priority_UD (fun _ => compute_job_priority PF tm env) (JE_sched env).
+Definition SJ_update_job_priority IM (PF: JobPriority) (tm: TimeMod) 
+           (env: Job_envs) : JEnv (option nat) :=
+  let jf := Job_info_map env
+  in let jenvP := SJE_priority (JE_sched env)                   
+  in map_updateE (present_jobs env)
+                 (fun x => match jf x with
+                           | Some xi =>
+                               Some (compute_job_priority IM PF tm x xi)
+                           | _ => None end) jenvP.                 
 
+Definition SJ_update_job_full_budget IM (PF: JobBudget)
+           (env: Job_envs) : JEnv (option nat) :=
+  let jf := Job_info_map env
+  in let jenvP := SJE_budget (JE_sched env)                   
+  in map_updateE (present_jobs env)
+                 (fun x => match jf x with
+                           | Some xi =>
+                               compute_job_full_budget (ITasks IM) PF x xi
+                           | _ => None end) jenvP.                 
+
+Definition SJ_update_task_priority IM (PF: TaskPriority)  
+           (env: Task_envs) : TEnv (clus_id -> option nat) :=
+  let jf := Task_info_map env
+  in let jenvP := TE_priority env                   
+  in map_updateE (present_tasks IM)
+                 (fun x => match jf x with
+                           | Some xi => PF x
+                           | _ => fun _ => None end) jenvP.                 
+
+Definition SJ_update_task_full_budget IM (PF: TaskBudget)  
+           (env: Task_envs) : TEnv (clus_id -> option nat) :=
+  let jf := Task_info_map env
+  in let jenvP := TE_budget env                   
+  in map_updateE (present_tasks IM)
+                 (fun x => match jf x with
+                           | Some xi => PF x
+                           | _ => fun _ => None end) jenvP.                 
+
+
+Definition J_update_job_priority IM (PF: JobPriority) (tm: TimeMod) 
+           (env: Job_envs) : Job_envs :=
+  let ff := SJE_priority_UD (fun _ => SJ_update_job_priority IM PF tm env)
+  in JE_sched_UD ff env.                          
+  
+Definition J_update_job_full_budget IM (PF: JobBudget) 
+           (env: Job_envs) : Job_envs :=
+  let ff := SJE_budget_UD (fun _ => SJ_update_job_full_budget IM PF env)
+  in JE_sched_UD ff env.                          
+  
+Definition J_update_task_priority IM (PF: TaskPriority)  
+           (env: Task_envs) : Task_envs :=
+  TE_priority_UD (fun _ => SJ_update_task_priority IM PF env) env.                          
+Definition J_update_task_full_budget IM (PF: TaskBudget)  
+           (env: Task_envs) : Task_envs :=
+  TE_budget_UD (fun _ => SJ_update_task_full_budget IM PF env) env.                          
+
+
+(*
 Definition J_update_job_priority (PF: TimeMod -> Job_info -> option nat)
            (tm: TimeMod) 
   (env: Job_envs) : Job_envs := 
@@ -1930,7 +1991,7 @@ Definition ST_update_task_priority (PF: TimeMod -> Task_info ->
   ST_tenv_UD (T_update_task_priority PF (ST_tm sst)) sst.
 
 
-
+*)
 
 (****** Update service ********************************************)
 (*

@@ -229,7 +229,7 @@ Record Sched_envs : Type := SJ_envs {
   (* 2: cluster to which the job is assigned *)
 (*  SJE_cluster : JEnv clus_id ; *)
     
-  (* 3: job priority, as used with job-based policies *)
+  (* 3: job priority, as used with job-based policies; could drop the option *)
   SJE_priority : JEnv (option nat) ;
   
   (* 4: full job budget, as used with RR; initialised by task (or policy) *)

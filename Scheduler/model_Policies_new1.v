@@ -49,10 +49,10 @@ Record ActPol : Type := {
 
 Definition TaskPriority : Type := task_id -> clus_id -> option nat. 
 
-Definition TaskBudget : Type := task_id -> clus_id -> aff_id -> option nat.
+Definition TaskBudget : Type := task_id -> clus_id -> option nat.
 
-Definition JobPriority : Type := TJob -> Time_info -> task_id -> clus_id ->
-                               nat. 
+Definition JobPriority : Type := ImmS -> TimeMod ->
+                           TJob -> Time_info -> task_id -> clus_id -> nat. 
 
 Definition JobBudget : Type := TJob -> task_id -> clus_id -> option nat. 
 
