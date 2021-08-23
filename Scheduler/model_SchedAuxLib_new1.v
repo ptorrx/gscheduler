@@ -2021,6 +2021,9 @@ Definition J_update_task_priority IM (PF: TaskPriority)
 Definition J_update_task_full_budget IM (PF: TaskBudget)  
            (env: Task_envs) : Task_envs :=
   TE_budget_UD (fun _ => SJ_update_task_full_budget IM PF env) env.                          
+(*************************************************************************)
+
+Definition update_LPPS (lenv: LKEnv LPPS) : LKEnv LPPS.
 
 
 (*
