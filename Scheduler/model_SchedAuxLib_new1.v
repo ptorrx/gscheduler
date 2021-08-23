@@ -105,6 +105,15 @@ Fixpoint task_zero_budget (lenv: LEnv (task_id -> option duration))
               | None => false
               | Some x => T_eqb x 0 end end.           
 
+Fixpoint job_zero_budget (env: JEnv (option duration))
+        (j: job_id) : bool :=
+  match findE env j with
+  | None => false
+  | Some x => match x with
+              | None => false
+              | Some x => T_eqb x 0 end end.           
+
+
 
 (* job j is assigned to cluster l (either executing or not) *)
 Definition JEnv_in_cluster (l: clus_id) (env: Job_envs) (j: job_id) :
@@ -146,7 +155,10 @@ Fixpoint task_which_cores (cenv: CEnv (option task_id)) (j: task_id) :
 Definition zero_budget_tasks IM (lenv: LEnv (task_id -> option duration))
            (l: clus_id) : list task_id :=
   filter (task_zero_budget lenv l) (present_tasks IM).
-           
+
+Definition zero_budget_jobs (env: Job_envs) : list job_id :=
+  filter (job_zero_budget (TJE_budget (JE_time env))) (present_jobs env).
+
 Definition in_cluster_jobs (l: clus_id) (env: Job_envs) : list job_id :=
   filterP (JEnv_in_cluster l env) (present_jobs env).
 
@@ -478,6 +490,60 @@ Definition TJEnvs_enq_and_budget_preempt_update
   | TJ_envs x1 x2 x3 =>
     TJ_envs (updateE j ent x1) (updateE j bdg x2) x3
   end.                              
+
+(******************************************************************)
+
+Definition F_enq_and_budget_preempt_update
+           (ent: time) (bdg: job_id -> option (option time)) (j: job_id)
+           (env: Time_envs) : RS Time_envs :=
+  match (bdg j) with
+  | Some x => OK _ (TJEnvs_enq_and_budget_preempt_update (Some ent) x j env)
+  | _ => Error _ None end.               
+
+Definition fold_enq_and_budget_preempt_update
+           (ent: time) (bdg: job_id -> option (option time))
+           (ls: list job_id)
+           (env: Time_envs) : RS Time_envs :=
+  fold_rightRS (F_enq_and_budget_preempt_update ent bdg) env ls.
+
+(* updates enqueing time and resets budget for zero-budget jobs;
+  this allows for using only minimal preempt *)
+Definition enq_and_budget_preempt_update
+           (tm: TimeMod) 
+           (env: Job_envs) : RS Time_envs :=
+  fold_enq_and_budget_preempt_update (TM_time tm)
+           (fun x => option_Bind (activeSchedInfo tm env x)
+                     (fun y => Some (SJ_budget y)))
+           (present_jobs env) (JE_time env).
+
+(*
+Definition enq_and_budget_preempt_update_I
+           (ent bdg: option time) 
+           (ti: Time_info) : Time_info :=
+  match ti with 
+  | TJ_info x1 x2 x3 =>
+    if (T_eqb x2 (Some 0)) then TJ_info ent bdg x3 else ti
+  end.                              
+
+Definition enq_and_budget_preempt_update_J
+           (ent: time)
+           (bdg: job_id -> option time)
+           (j: job_id) (ti: Time_info)
+           (env: Time_envs) : Time_envs :=
+  let nti := enq_and_budget_preempt_update_I (Some ent) (bdg j) ti
+  in TJE_update j nti env.                                                                 
+Definition fold_enq_and_budget_preempt_update
+           (ent: time)
+           (bdg: job_id -> option time) (js: list job_id)
+           (env: Time_envs) : Time_envs :=
+  fold_right (fun x => enq_and_budget_preempt_update_J ent bdg (fst x) (snd x))
+             env (map (fun x => (x, Time_info_map env x)) js). 
+
+Definition enq_and_budget_preempt_update (t: time)
+           (f: job_id -> Sched_info) (j: job_id)
+           (env: Time_envs) : Time_envs :=
+    TJEnvs_enq_and_budget_preempt_update (Some t) (SJ_budget (f j)) j env.
+*)
 
 (******************************************************************)
 

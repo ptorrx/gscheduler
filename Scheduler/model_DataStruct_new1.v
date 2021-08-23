@@ -995,6 +995,21 @@ Definition Time_info_map (rd: Time_envs) (i: job_id) : option Time_info :=
                             Some (TJ_info y1 y2 y3)
                          | _ => None end end.          
 
+
+Definition TJE_gen_update
+           (F: forall K V, BDT K -> K -> V -> Env K V -> Env K V)
+           (j: job_id) (li: Time_info) 
+           (rd: Time_envs) : Time_envs :=
+  match li with
+  | TJ_info c1 c2 c3 =>
+    match rd with
+    | TJ_envs x1 x2 x3 => 
+      TJ_envs (F _ _ _ j c1 x1)
+              (F _ _ _ j c2 x2)
+              (F _ _ _ j c3 x3)
+    end
+  end.  
+
 Definition TJE_gen_updateM M (X: Monad M)
            (F: forall K V, BDT K -> K -> V -> Env K V -> M (Env K V))
            (j: job_id) (li: Time_info) 
@@ -1012,6 +1027,9 @@ Definition TJE_gen_updateM M (X: Monad M)
 Definition TJE_add_new :=
    TJE_gen_updateM RS _ (@env_add_new).
   
+Definition TJE_update :=
+   TJE_gen_update (@updateE).
+
 
 (************************************************************************)
 
