@@ -362,7 +362,7 @@ Definition abs_runnable_in_location_cores IM
            (j: job_id) (ji: Job_info) : list core_id :=
   let cf := Clus_info_map lenv
   in let l := J_cluster ji
-  in let a := SJ_affinity (J_sched ji)
+  in let a := J_affinity ji
   in let t := job_task (ITasks IM) j                            
   in match (cf l) with
      | None => nil
@@ -377,7 +377,7 @@ Definition abs_runnable_in_location IM
            (j: job_id) (ji: Job_info) : option bool :=
   let cf := Clus_info_map lenv
   in let l := J_cluster ji
-  in let a := SJ_affinity (J_sched ji)
+  in let a := J_affinity ji
   in let t := job_task (ITasks IM) j                            
   in option_Bind (cf l) (fun x =>                             
           Ret (task_not_blocked_in_location x t a)).
@@ -402,8 +402,7 @@ Definition runnable_on_core IM (* tm: TimeMod *)
            (lenv: Clus_envs)
            (jenv: Job_envs)
            (c: core_id) (j: job_id) : option bool :=
-  JEnv_abs_runnable_on_core IM (fun x => SJ_affinity
-                                           (last_sched_info_B x))
+  JEnv_abs_runnable_on_core IM (fun x => current_affinity_B x)
                        (fun x => J_cluster x)
                        lenv jenv c j.
 

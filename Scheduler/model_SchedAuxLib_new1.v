@@ -47,11 +47,12 @@ Definition init_job_entry_base IM (P: SchedPolicies) (*tenv: TEnv Task *)
      | Some tsk => OK _
 *)
                 (x, J_info tj (*FJ t (t + task_deadline tsk) (task_cost tsk)) *)
-                l
-                (SJ_info a None None None None)
+                           l
+                           a
+                           (SJ_info None None None None)
  (*               (LJ_info None nil nil nil) *)
-                tm
-                nil).
+                           tm
+                           nil).
 
 Definition init_job_entry IM (P: SchedPolicies)       
            (t: time) 

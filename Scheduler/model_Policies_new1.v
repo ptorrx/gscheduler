@@ -106,9 +106,12 @@ option Sched_info. *)
 the basic priority and budget; notice that we need to store the result
 with LPPS, because release notification are going to modify the stack
 and so recomputation is unsafe *)
-Definition SectionPolicy : Type := JEnv TJob -> Time_envs ->
-                        JEnv clus_id -> JEnv aff_id ->
-                        Res_envs -> job_id -> LKEnv LPPS -> Sched_info.
+Definition SectionPolicy : Type :=
+                      TimeMod -> Res_envs ->    
+                      entries_type -> exits_type -> tevents_type ->             
+                      JEnv TJob -> Time_envs -> Sched_envs ->
+                      JEnv clus_id -> JEnv aff_id ->
+                      job_id -> LKEnv LPPS -> LKEnv LPPS.
 (*
 Definition SectionPolicy : Type := job_id -> clus_id -> 
                     list (res_id * sec_id) -> LocalPol.

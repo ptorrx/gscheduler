@@ -224,7 +224,7 @@ Record Sched_envs : Type := SJ_envs {
          be unique and exclusive; given two jobs, either they can run
          on the same set of cores, or the sets they can run on are
          disjoint) *)
-  SJE_affinity : JEnv aff_id ;
+(*  SJE_affinity : JEnv aff_id ; *)
 
   (* 2: cluster to which the job is assigned *)
 (*  SJE_cluster : JEnv clus_id ; *)
@@ -251,7 +251,7 @@ Record Sched_info : Type := SJ_info {
          be unique and exclusive; given two jobs, either they can run
          on the same set of cores, or the sets they can run on are
          disjoint) *)
-  SJ_affinity : aff_id ;
+(*  SJ_affinity : aff_id ; *)
 
   (* 2: cluster to which the job is assigned *)
 (*  SJ_cluster : clus_id ; *)
@@ -327,8 +327,8 @@ Variant LPPS := TMR (* tm: TimerP *) (P: LocalPol) (d: duration) (t: time)
 (* Critical section priority, used in locking protocols *)
 Variant LPPS := TMR (P: option LocalPol) (S: Sched_info)
                     (d: duration) (t: time)
-              | SCT (P: option LocalPol) (S: Sched_info)
-                    (t: time).
+              | SCT (P: option LocalPol) (a: option aff_id)
+                    (S: Sched_info) (t: time).
 
 Definition CSec_envs := JEnv (LKEnv LPPS).
 
@@ -339,6 +339,8 @@ Record Job_envs : Type := J_envs {
 
   JE_cluster : JEnv clus_id ;                            
 
+  JE_affinity : JEnv aff_id ;
+  
   (* MUTABLE *)
   (* 1: SCHEDULING MANAGER *)
   JE_sched : Sched_envs ;                            
@@ -357,10 +359,12 @@ Record Job_envs : Type := J_envs {
 Record Job_info : Type := J_info {
   (* 1: immutable job data *)
   J_job : TJob ;
-
+  
+  (* MUTABLE *)
   J_cluster : clus_id ;                            
 
-  (* MUTABLE *)
+  J_affinity : aff_id ;
+
   (* 2: SCHEDULING MANAGER *)
   J_sched : Sched_info ;                            
 
@@ -690,11 +694,13 @@ Definition TE_add_new :=
   | SJ_envs x1 x2 x3 x4 x5 => SJ_envs (tr x1) x2 x3 x4 x5 end.  
 *)
 
+(*
 Definition SJE_affinity_UD
       (tr: JEnv aff_id -> JEnv aff_id)
       (rd: Sched_envs) : Sched_envs :=
   match rd with
   | SJ_envs x1 x2 x3 x4 x5 => SJ_envs (tr x1) x2 x3 x4 x5 end.  
+*)
 
 (*
 Definition SJE_cluster_UD
@@ -708,25 +714,25 @@ Definition SJE_priority_UD
   (tr: JEnv (option nat) -> JEnv (option nat))
   (rd: Sched_envs) : Sched_envs :=
   match rd with
-  | SJ_envs x1 x2 x3 x4 x5 => SJ_envs x1 (tr x2) x3 x4 x5 end.  
+  | SJ_envs x1 x2 x3 x4 => SJ_envs (tr x1) x2 x3 x4 end.  
 
 Definition SJE_budget_UD
   (tr: JEnv (option duration) -> JEnv (option duration))
   (rd: Sched_envs) : Sched_envs :=
   match rd with
-  | SJ_envs x1 x2 x3 x4 x5 => SJ_envs x1 x2 (tr x3) x4 x5 end.  
+  | SJ_envs x1 x2 x3 x4 => SJ_envs x1 (tr x2) x3 x4 end.  
 
 Definition SJE_nptag_UD (tr: JEnv (option bool) ->
                              JEnv (option bool))
            (rd: Sched_envs) : Sched_envs :=
   match rd with
-  | SJ_envs x1 x2 x3 x4 x5 => SJ_envs x1 x2 x3 (tr x4) x5 end.  
+  | SJ_envs x1 x2 x3 x4 => SJ_envs x1 x2 (tr x3) x4 end.  
 
 Definition SJE_blockbeh_UD (tr: JEnv (option BlockBeh) ->
                              JEnv (option BlockBeh))
            (rd: Sched_envs) : Sched_envs :=
   match rd with
-  | SJ_envs x1 x2 x3 x4 x5 => SJ_envs x1 x2 x3 x4 (tr x5) end.  
+  | SJ_envs x1 x2 x3 x4 => SJ_envs x1 x2 x3 (tr x4) end.  
 
 
 (*
@@ -738,12 +744,14 @@ Definition SJE_core_MUD {M: Type -> Type} (K: Monad M)
     Bind (tr x1) (fun y => Ret (SJ_envs y x2 x3 x4 x5)) end.  
 *)
 
+(*
 Definition SJE_affinity_MUD {M: Type -> Type} (K: Monad M)
       (tr: JEnv aff_id -> M (JEnv aff_id))
       (rd: Sched_envs) : M Sched_envs :=
   match rd with
   | SJ_envs x1 x2 x3 x4 x5 =>
     Bind (tr x1) (fun y => Ret (SJ_envs y x2 x3 x4 x5)) end.  
+*)
 
 (*
 Definition SJE_cluster_MUD {M: Type -> Type} (K: Monad M)
@@ -758,40 +766,40 @@ Definition SJE_priority_MUD {M: Type -> Type} (K: Monad M)
   (tr: JEnv (option nat) -> M (JEnv (option nat)))
   (rd: Sched_envs) : M Sched_envs :=
   match rd with
-  | SJ_envs x1 x2 x3 x4 x5 =>
-    Bind (tr x2) (fun y => Ret (SJ_envs x1 y x3 x4 x5)) end.  
+  | SJ_envs x1 x2 x3 x4 =>
+    Bind (tr x1) (fun y => Ret (SJ_envs y x2 x3 x4)) end.  
 
 Definition SJE_budget_MUD {M: Type -> Type} (K: Monad M)
   (tr: JEnv (option duration) -> M (JEnv (option duration)))
   (rd: Sched_envs) : M Sched_envs :=
   match rd with
-  | SJ_envs x1 x2 x3 x4 x5 =>
-    Bind (tr x3) (fun y => Ret (SJ_envs x1 x2 y x4 x5)) end.  
+  | SJ_envs x1 x2 x3 x4 =>
+    Bind (tr x2) (fun y => Ret (SJ_envs x1 y x3 x4)) end.  
 
 Definition SJE_nptag_MUD {M: Type -> Type} (K: Monad M)
            (tr: JEnv (option bool) ->
                 M (JEnv (option bool)))
            (rd: Sched_envs) : M Sched_envs :=
   match rd with
-  | SJ_envs x1 x2 x3 x4 x5 =>
-    Bind (tr x4) (fun y => Ret (SJ_envs x1 x2 x3 y x5)) end.  
+  | SJ_envs x1 x2 x3 x4 =>
+    Bind (tr x3) (fun y => Ret (SJ_envs x1 x2 y x4)) end.  
 
 Definition SJE_blockbeh_MUD {M: Type -> Type} (K: Monad M)
            (tr: JEnv (option BlockBeh) ->
                 M (JEnv (option BlockBeh)))
            (rd: Sched_envs) : M Sched_envs :=
   match rd with
-  | SJ_envs x1 x2 x3 x4 x5 =>
-    Bind (tr x5) (fun y => Ret (SJ_envs x1 x2 x3 x4 y)) end.  
+  | SJ_envs x1 x2 x3 x4 =>
+    Bind (tr x4) (fun y => Ret (SJ_envs x1 x2 x3 y)) end.  
 
 
 
 Definition Sched_info_map (rd: Sched_envs) (i: job_id) : option Sched_info :=
     match rd with
-    | SJ_envs x1 x2 x3 x4 x5 =>
-      match (findE x1 i, findE x2 i, findE x3 i, findE x4 i, findE x5 i) with
-                         | (Some y1, Some y2, Some y3, Some y4, Some y5) =>
-                            Some (SJ_info y1 y2 y3 y4 y5)
+    | SJ_envs x1 x2 x3 x4 =>
+      match (findE x1 i, findE x2 i, findE x3 i, findE x4 i) with
+                         | (Some y1, Some y2, Some y3, Some y4) =>
+                            Some (SJ_info y1 y2 y3 y4)
                          | _ => None end end.          
 
 
@@ -800,14 +808,13 @@ Definition SJE_gen_updateM M (X: Monad M)
            (j: job_id) (li: Sched_info) 
            (rd: Sched_envs) : M Sched_envs :=
   match li with
-  | SJ_info c1 c2 c3 c4 c5 =>
+  | SJ_info c1 c2 c3 c4 =>
     match rd with
-    | SJ_envs x1 x2 x3 x4 x5 => 
-      Bind5 X SJ_envs (F _ _ _ j c1 x1)
+    | SJ_envs x1 x2 x3 x4 => 
+      Bind4 X SJ_envs (F _ _ _ j c1 x1)
                     (F _ _ _ j c2 x2)
                     (F _ _ _ j c3 x3)
                     (F _ _ _ j c4 x4)
-                    (F _ _ _ j c5 x5)
     end
   end.  
 
@@ -841,11 +848,13 @@ Definition SJ_core_UD (tr: option core_id -> option core_id)
            (rd: Sched_info) : Sched_info :=
   match rd with
   | SJ_info x1 x2 x3 x4 x5 => SJ_info (tr x1) x2 x3 x4 x5 end.  
-*)
+ *)
+(*
 Definition SJ_affinity_UD (tr: aff_id -> aff_id)
       (rd: Sched_info) : Sched_info :=
   match rd with
-  | SJ_info x1 x2 x3 x4 x5 => SJ_info (tr x1) x2 x3 x4 x5 end.  
+  | SJ_info x1 x2 x3 x4 => SJ_info (tr x1) x2 x3 x4 end.  
+*)
 
 (*
 Definition SJ_cluster_UD (tr: clus_id -> clus_id)
@@ -857,25 +866,25 @@ Definition SJ_cluster_UD (tr: clus_id -> clus_id)
 Definition SJ_priority_UD (tr: option nat -> option nat)
   (rd: Sched_info) : Sched_info :=
   match rd with
-  | SJ_info x1 x2 x3 x4 x5 => SJ_info x1 (tr x2) x3 x4 x5 end.  
+  | SJ_info x1 x2 x3 x4 => SJ_info (tr x1) x2 x3 x4 end.  
 
 Definition SJ_budget_UD
   (tr: option duration -> option duration)
   (rd: Sched_info) : Sched_info :=
   match rd with
-  | SJ_info x1 x2 x3 x4 x5 => SJ_info x1 x2 (tr x3) x4 x5 end.  
+  | SJ_info x1 x2 x3 x4 => SJ_info x1 (tr x2) x3 x4 end.  
 
 Definition SJ_nptag_UD
   (tr: option bool -> option bool)
   (rd: Sched_info) : Sched_info :=
   match rd with
-  | SJ_info x1 x2 x3 x4 x5 => SJ_info x1 x2 x3 (tr x4) x5 end.  
+  | SJ_info x1 x2 x3 x4 => SJ_info x1 x2 (tr x3) x4 end.  
 
 Definition SJ_blockbeh_UD
   (tr: option BlockBeh -> option BlockBeh)
   (rd: Sched_info) : Sched_info :=
   match rd with
-  | SJ_info x1 x2 x3 x4 x5 => SJ_info x1 x2 x3 x4 (tr x5) end.  
+  | SJ_info x1 x2 x3 x4 => SJ_info x1 x2 x3 (tr x4) end.  
 
 
 (*
@@ -887,12 +896,14 @@ Definition SJ_core_MUD {M: Type -> Type} (K: Monad M)
     Bind (tr x1) (fun y => Ret (SJ_info y x2 x3 x4 x5)) end.  
 *)
 
+(*
 Definition SJ_affinity_MUD {M: Type -> Type} (K: Monad M)
       (tr: aff_id -> M aff_id)
       (rd: Sched_info) : M Sched_info :=
   match rd with
-  | SJ_info x1 x2 x3 x4 x5 =>
+  | SJ_info x1 x2 x3 x4 =>
     Bind (tr x1) (fun y => Ret (SJ_info y x2 x3 x4 x5)) end.  
+*)
 
 (*
 Definition SJ_cluster_MUD {M: Type -> Type} (K: Monad M)
@@ -907,29 +918,29 @@ Definition SJ_priority_MUD {M: Type -> Type} (K: Monad M)
   (tr: option nat -> M (option nat))
   (rd: Sched_info) : M Sched_info :=
   match rd with
-  | SJ_info x1 x2 x3 x4 x5 =>
-    Bind (tr x2) (fun y => Ret (SJ_info x1 y x3 x4 x5)) end.  
+  | SJ_info x1 x2 x3 x4 =>
+    Bind (tr x1) (fun y => Ret (SJ_info y x2 x3 x4)) end.  
 
 Definition SJ_budget_MUD {M: Type -> Type} (K: Monad M)
   (tr: option duration -> M (option duration))
   (rd: Sched_info) : M Sched_info :=
   match rd with
-  | SJ_info x1 x2 x3 x4 x5 =>
-    Bind (tr x3) (fun y => Ret (SJ_info x1 x2 y x4 x5)) end.  
+  | SJ_info x1 x2 x3 x4 =>
+    Bind (tr x2) (fun y => Ret (SJ_info x1 y x3 x4)) end.  
 
 Definition SJ_nptag_MUD {M: Type -> Type} (K: Monad M)
   (tr: option bool -> M (option bool))
   (rd: Sched_info) : M Sched_info :=
   match rd with
-  | SJ_info x1 x2 x3 x4 x5 =>
-    Bind (tr x4) (fun y => Ret (SJ_info x1 x2 x3 y x5)) end.  
+  | SJ_info x1 x2 x3 x4 =>
+    Bind (tr x3) (fun y => Ret (SJ_info x1 x2 y x4)) end.  
 
 Definition SJ_blockbeh_MUD {M: Type -> Type} (K: Monad M)
   (tr: option BlockBeh -> M (option BlockBeh))
   (rd: Sched_info) : M Sched_info :=
   match rd with
-  | SJ_info x1 x2 x3 x4 x5 =>
-    Bind (tr x5) (fun y => Ret (SJ_info x1 x2 x3 x4 y)) end.  
+  | SJ_info x1 x2 x3 x4 =>
+    Bind (tr x4) (fun y => Ret (SJ_info x1 x2 x3 y)) end.  
 
 
 (************************************************************************)
@@ -1009,17 +1020,22 @@ Definition TJE_add_new :=
 Definition JE_job_UD (tr: JEnv TJob -> JEnv TJob)
            (rd: Job_envs) : Job_envs :=
   match rd with
-  | J_envs x1 x2 x3 x4 x5 => J_envs (tr x1) x2 x3 x4 x5 end.  
+  | J_envs x1 x2 x3 x4 x5 x6 => J_envs (tr x1) x2 x3 x4 x5 x6 end.  
 
 Definition JE_cluster_UD (tr: JEnv clus_id -> JEnv clus_id)
       (rd: Job_envs) : Job_envs :=
   match rd with
-  | J_envs x1 x2 x3 x4 x5 => J_envs x1 (tr x2) x3 x4 x5 end.  
+  | J_envs x1 x2 x3 x4 x5 x6 => J_envs x1 (tr x2) x3 x4 x5 x6 end.
+
+Definition JE_aff_UD (tr: JEnv aff_id -> JEnv aff_id)
+      (rd: Job_envs) : Job_envs :=
+  match rd with
+  | J_envs x1 x2 x3 x4 x5 x6 => J_envs x1 x2 (tr x3) x4 x5 x6 end.  
 
 Definition JE_sched_UD (tr: Sched_envs -> Sched_envs)
       (rd: Job_envs) : Job_envs :=
   match rd with
-  | J_envs x1 x2 x3 x4 x5 => J_envs x1 x2 (tr x3) x4 x5 end.  
+  | J_envs x1 x2 x3 x4 x5 x6 => J_envs x1 x2 x3 (tr x4) x5 x6 end.  
 
 (*
 Definition JE_lock_UD (tr: JEnv Lock_info -> JEnv Lock_info)
@@ -1031,34 +1047,41 @@ Definition JE_lock_UD (tr: JEnv Lock_info -> JEnv Lock_info)
 Definition JE_time_UD (tr: Time_envs -> Time_envs)
   (rd: Job_envs) : Job_envs :=
   match rd with
-  | J_envs x1 x2 x3 x4 x5 => J_envs x1 x2 x3 (tr x4) x5 end.  
+  | J_envs x1 x2 x3 x4 x5 x6 => J_envs x1 x2 x3 x4 (tr x5) x6 end.  
 
 Definition JE_csec_UD (tr: JEnv (LKEnv LPPS) -> JEnv (LKEnv LPPS))
   (rd: Job_envs) : Job_envs :=
   match rd with
-  | J_envs x1 x2 x3 x4 x5 => J_envs x1 x2 x3 x4 (tr x5) end.  
+  | J_envs x1 x2 x3 x4 x5 x6 => J_envs x1 x2 x3 x4 x5 (tr x6) end.  
 
 
 Definition JE_job_MUD {M: Type -> Type} (K: Monad M)
            (tr: JEnv TJob -> M (JEnv TJob))
            (rd: Job_envs) : M Job_envs :=
   match rd with
-  | J_envs x1 x2 x3 x4 x5 =>
-    Bind (tr x1) (fun y => Ret (J_envs y x2 x3 x4 x5)) end.  
+  | J_envs x1 x2 x3 x4 x5 x6 =>
+    Bind (tr x1) (fun y => Ret (J_envs y x2 x3 x4 x5 x6)) end.  
 
 Definition JE_cluster_MUD {M: Type -> Type} (K: Monad M)
       (tr: JEnv clus_id -> M (JEnv clus_id))
       (rd: Job_envs) : M Job_envs :=
   match rd with
-  | J_envs x1 x2 x3 x4 x5 =>
-    Bind (tr x2) (fun y => Ret (J_envs x1 y x3 x4 x5)) end.  
+  | J_envs x1 x2 x3 x4 x5 x6 =>
+    Bind (tr x2) (fun y => Ret (J_envs x1 y x3 x4 x5 x6)) end.  
+
+Definition JE_affinity_MUD {M: Type -> Type} (K: Monad M)
+      (tr: JEnv aff_id -> M (JEnv aff_id))
+      (rd: Job_envs) : M Job_envs :=
+  match rd with
+  | J_envs x1 x2 x3 x4 x5 x6 =>
+    Bind (tr x3) (fun y => Ret (J_envs x1 x2 y x4 x5 x6)) end.  
 
 Definition JE_sched_MUD {M: Type -> Type} (K: Monad M)
       (tr: Sched_envs -> M Sched_envs)
       (rd: Job_envs) : M Job_envs :=
   match rd with
-  | J_envs x1 x2 x3 x4 x5 =>
-    Bind (tr x3) (fun y => Ret (J_envs x1 x2 y x4 x5)) end.  
+  | J_envs x1 x2 x3 x4 x5 x6 =>
+    Bind (tr x4) (fun y => Ret (J_envs x1 x2 x3 y x5 x6)) end.  
 
 (*
 Definition JE_lock_MUD {M: Type -> Type} (K: Monad M)
@@ -1073,26 +1096,26 @@ Definition JE_time_MUD {M: Type -> Type} (K: Monad M)
      (tr: Time_envs -> M Time_envs)
      (rd: Job_envs) : M Job_envs :=
   match rd with
-  | J_envs x1 x2 x3 x4 x5 =>
-    Bind (tr x4) (fun y => Ret (J_envs x1 x2 x3 y x5)) end.  
+  | J_envs x1 x2 x3 x4 x5 x6 =>
+    Bind (tr x5) (fun y => Ret (J_envs x1 x2 x3 x4 y x6)) end.  
 
 Definition JE_csec_MUD {M: Type -> Type} (K: Monad M)
            (tr: JEnv (LKEnv LPPS) -> M (JEnv (LKEnv LPPS)))
            (rd: Job_envs) : M Job_envs :=
   match rd with
-  | J_envs x1 x2 x3 x4 x5 =>
-    Bind (tr x5) (fun y => Ret (J_envs x1 x2 x3 x4 y)) end.  
+  | J_envs x1 x2 x3 x4 x5 x6 =>
+    Bind (tr x6) (fun y => Ret (J_envs x1 x2 x3 x4 x5 y)) end.  
 
 
 Definition Job_info_map (rd: Job_envs) (i: job_id) : option Job_info :=
     match rd with
-    | J_envs x1 x2 x3 x4 x5 =>
-      let sj := Sched_info_map x3 i
+    | J_envs x1 x2 x3 x4 x5 x6 =>
+      let sj := Sched_info_map x4 i
 (*      in let lj := Lock_info_map x3 i *)
-      in let tj := Time_info_map x4 i                           
-      in match (findE x1 i, findE x2 i, sj, tj, findE x5 i) with
-                         | (Some y1, Some y2, Some y3, Some y4, Some y5) =>
-                            Some (J_info y1 y2 y3 y4 y5)
+      in let tj := Time_info_map x5 i                           
+      in match (findE x1 i, findE x2 i, findE x3 i, sj, tj, findE x6 i) with
+         | (Some y1, Some y2, Some y3, Some y4, Some y5, Some y6) =>
+                            Some (J_info y1 y2 y3 y4 y5 y6)
                          | _ => None end end.          
 
 
@@ -1112,28 +1135,29 @@ Definition JE_job_update (j: job_id) (ji: Job_info)
 Definition JE_add_new (j: job_id) (ji: Job_info) 
            (rd: Job_envs) : RS Job_envs :=
   match ji with
-  | J_info tj cl sch tm cs =>
+  | J_info tj cl af sch tm cs =>
     match rd with
-    | J_envs x1 x2 x3 x4 x5 => 
-      Bind5 RS_Monad J_envs (env_add_new j tj x1)
-                    (env_add_new j cl x2)
-                    (SJE_add_new j sch x3)
-                    (TJE_add_new j tm x4)
-                    (env_add_new j cs x5)
+    | J_envs x1 x2 x3 x4 x5 x6 => 
+      Bind6 RS_Monad J_envs (env_add_new j tj x1)
+            (env_add_new j cl x2)
+            (env_add_new j af x3)
+            (SJE_add_new j sch x4)
+            (TJE_add_new j tm x5)
+            (env_add_new j cs x6)
     end
   end.  
 
 Definition JE_delete_one (j: job_id) (rd: Job_envs) : Job_envs :=
     match rd with
-    | J_envs x1 x2 x3 x4 x5 =>
-      match (x3, x4) with
-      | (SJ_envs v1 v2 v3 v4 v5, TJ_envs w1 w2 w3) =>   
-      J_envs (deleteE x1 j) (deleteE x2 j)
+    | J_envs x1 x2 x3 x4 x5 x6 =>
+      match (x4, x5) with
+      | (SJ_envs v1 v2 v3 v4, TJ_envs w1 w2 w3) =>   
+      J_envs (deleteE x1 j) (deleteE x2 j) (deleteE x3 j)
              (SJ_envs (deleteE v1 j) (deleteE v2 j)
-                      (deleteE v3 j) (deleteE v4 j) (deleteE v5 j))
+                      (deleteE v3 j) (deleteE v4 j))
              (TJ_envs (deleteE w1 j) (deleteE w2 j)
                       (deleteE w3 j))
-             (deleteE x5 j) end end.
+             (deleteE x6 j) end end.
 
 Definition JE_delete (js: list job_id) (rd: Job_envs) : Job_envs := 
   fold_right JE_delete_one rd js.
@@ -1141,41 +1165,41 @@ Definition JE_delete (js: list job_id) (rd: Job_envs) : Job_envs :=
 Definition JE_filter0 (f: Job_envs -> job_id -> bool) (jenv: Job_envs) :
   Job_envs :=
   match jenv with
-  | J_envs x1 x2 (SJ_envs y1 y2 y3 y4 y5)
+  | J_envs x1 x2 x3 (SJ_envs y1 y2 y3 y4)
            (TJ_envs v1 v2 v3)
-           x5 =>
+           x6 =>
     let g := filterE1 (f jenv)
-    in J_envs (g _ x1) (g _ x2)
-              (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4) (g _ y5))
+    in J_envs (g _ x1) (g _ x2) (g _ x3)
+              (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4))
               (TJ_envs (g _ v1) (g _ v2) (g _ v3))
-              (g _ x5) end.                
+              (g _ x6) end.                
 
 Definition JE_filter IM (f: @State IM -> job_id -> bool) (sst: State) :
   Job_envs :=
   match (ST_jenv sst) with
-  | J_envs x1 x2
-           (SJ_envs y1 y2 y3 y4 y5)
+  | J_envs x1 x2 x3
+           (SJ_envs y1 y2 y3 y4)
            (TJ_envs v1 v2 v3)
-           x5 =>
+           x6 =>
     let g := filterE1 (f sst)
-    in J_envs (g _ x1) (g _ x2)
-              (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4) (g _ y5))
+    in J_envs (g _ x1) (g _ x2) (g _ x3)
+              (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4))
               (TJ_envs (g _ v1) (g _ v2) (g _ v3))
-              (g _ x5) end.                
+              (g _ x6) end.                
 
 Definition AJE_filterFP {X: Type} (G: X -> Job_envs)
            (f: X -> job_id -> option bool) (sst: X) :
   Job_envs :=
   match (G sst) with
-  | J_envs x1 x2
-           (SJ_envs y1 y2 y3 y4 y5)
+  | J_envs x1 x2 x3
+           (SJ_envs y1 y2 y3 y4)
            (TJ_envs v1 v2 v3)
-           x5 =>
+           x6 =>
     let g := filterFPE1 (f sst)
-    in J_envs (g _ x1) (g _ x2)
-              (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4) (g _ y5))
+    in J_envs (g _ x1) (g _ x2) (g _ x3)
+              (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4))
               (TJ_envs (g _ v1) (g _ v2) (g _ v3))
-              (g _ x5) end.                
+              (g _ x6) end.                
 
 Definition JE_filterFP IM (f: State -> job_id -> option bool)
            (sst: @State IM) :
@@ -1189,15 +1213,15 @@ Definition JE_filterP (IM: ImmS)
            (f: @State IM -> job_id -> option bool) (sst: State) :
   RS Job_envs :=
   match (ST_jenv sst) with
-  | J_envs x1 x2 
-           (SJ_envs y1 y2 y3 y4 y5)
+  | J_envs x1 x2 x3 
+           (SJ_envs y1 y2 y3 y4)
            (TJ_envs v1 v2 v3)
-           x5 =>
+           x6 =>
     let g := filterPE1 (f sst)
-    in Bind5 _ J_envs (g _ x1) (g _ x2)
-              (Bind5 _ SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4) (g _ y5))
+    in Bind6 _ J_envs (g _ x1) (g _ x2) (g _ x3)
+              (Bind4 _ SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4))
               (Bind3 _ TJ_envs (g _ v1) (g _ v2) (g _ v3))
-              (g _ x5) end.                
+              (g _ x6) end.                
 
 Definition SST_filter IM (f: @State IM -> job_id -> bool) (sst: State) :
   State :=
@@ -1585,7 +1609,7 @@ Definition last_sched_info_A (* (senv: Sched_envs) (renv: Res_envs) *)
   | nil => u
   | w :: ws => match w with
                | (_, TMR _ s _ _) => s
-               | (_, SCT _ s _) => s end end.
+               | (_, SCT _ _ s _) => s end end.
 
 Fixpoint active_sched_info_A (* (senv: Sched_envs) (renv: Res_envs) *)
          (t: time)
@@ -1597,7 +1621,20 @@ Fixpoint active_sched_info_A (* (senv: Sched_envs) (renv: Res_envs) *)
                                      else s1                       
     in match w with
                | (_, TMR _ s0 _ t0) => F s0 t0
-               | (_, SCT _ s0 t0) => F s0 t0 end end.
+               | (_, SCT _ _ s0 t0) => F s0 t0 end end.
+
+Fixpoint current_affinity_A (a: aff_id) (vs: LKEnv LPPS) : aff_id :=
+  match vs with
+  | nil => a
+  | w :: ws => let F := current_affinity_A a ws                   
+    in match w with
+               | (_, TMR _ s0 _ t0) => F 
+               | (_, SCT _ x s0 t0) => match x with
+                                       | Some y => y
+                                       | _ => F end end end.
+
+Definition current_affinity_B (u: Job_info) : aff_id := 
+  current_affinity_A (J_affinity u) (J_csec u). 
 
 Definition last_sched_info_B 
          (u: Job_info) : Sched_info := 
@@ -1672,6 +1709,12 @@ Definition active_sched_info (tm: TimeMod)
      | (Some x, Some y) => Some (active_sched_info_A (TM_time tm) x y)
      | _ => None end.                              
 
+Definition current_affinity (env: JEnv aff_id) (penv: JEnv (LKEnv LPPS))
+                  (j: job_id) : option aff_id :=
+     match (findE env j, findE penv j) with
+     | (Some x, Some y) => Some (current_affinity_A x y)
+     | _ => None end.                              
+
 Definition activeSchedInfo (tm: TimeMod) (jenv: Job_envs)
                   (j: job_id) : option Sched_info :=
    active_sched_info tm (JE_sched jenv) (JE_csec jenv) j.        
@@ -1679,6 +1722,10 @@ Definition activeSchedInfo (tm: TimeMod) (jenv: Job_envs)
 Definition lastSchedInfo (jenv: Job_envs)
                   (j: job_id) : option Sched_info :=
    last_sched_info (JE_sched jenv) (JE_csec jenv) j.        
+
+Definition currentAffinity (jenv: Job_envs)
+                  (j: job_id) : option aff_id :=
+   current_affinity (JE_affinity jenv) (JE_csec jenv) j.        
 
 
 (*
