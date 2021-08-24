@@ -597,6 +597,7 @@ Definition cond_minimal_preempt_and_update_all IM (* t: time *)
   gminimal_cond_preempt_and_update_all IM f
      TJEnvs_minimal_preempt_update env cenv.                 
 
+(* NOTE: last -> active *)
 Definition JEnv_gen_preempt_and_update_list (* tm: TimeMod *)
            (gg: (option time) -> time -> job_id -> Time_envs -> Time_envs)  
            (cs: list core_id) (env: Job_envs) (cenv: Core_envs) :
@@ -611,6 +612,7 @@ Definition JEnv_gen_preempt_and_update_list (* tm: TimeMod *)
      | OK _ (tenv1, cenv1) => Ret (JE_time_UD (fun _ => tenv1) env, cenv1)
      | _ => Error _ None end.                           
 
+(* NOTE: last -> active *)
 Definition JEnv_gen_cond_preempt_and_update_all IM (* tm: TimeMod *)
            (ff: Job_envs -> job_id -> option bool)
            (gg: (option time) -> time -> job_id -> Time_envs -> Time_envs)  

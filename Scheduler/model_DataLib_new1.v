@@ -321,7 +321,8 @@ Definition weakly_blocked (jrenv1: list ReqInfo)
   in let ks := filter (InList ls) xs                        
   in match ks with nil => false | _ => true end.                 
 
-(* XXX blocked and can be preempted: TO THE BLOCK QUEUE *)
+(* XXX blocked and can be preempted: TO THE BLOCK QUEUE
+  NOTE: last -> active *)
 Definition strongly_blocked (res: Res_envs) (jenv: Job_envs) 
            (j: job_id) : option bool :=
   let jrenv1 := RE_reqs res

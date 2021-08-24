@@ -153,18 +153,6 @@ Record Task_info : Type := T_info {
   T_budget : clus_id -> option duration ;   
   }.
 
-(* resource extended with mutable data. ri_locked: says whether the
-   resource is locked and in case, by which job and from which time
-   (lock request granting time). history (for trace consistency
-   checking): list of relase notifications annotated with received
-   service of the releasing job at release time. *)
-Record Res_envs : Type := R_envs {
-   RE_reqs : list ReqInfo ;
-                              
-   RE_locks : list LockInfo ;
-
-(*   RE_hist : REnv (list (NotMs * duration)) ; *)
- }.                             
 
 (*
 Record Res_info : Type := R_info {
@@ -309,9 +297,6 @@ Variant TimerP := PT | NPT.
 Variant SectionP := PSec | NPSec | PSBoost | PSInherit | PSMigr.
 *)
 
-Definition LocalPol : Type :=
-  JEnv TJob -> JEnv clus_id -> Sched_envs -> Time_envs -> Res_envs ->
-   Sched_info -> Sched_info.
 
 (*
 Definition LocalPol : Type := Sched_envs -> Res_envs -> option Sched_info.
@@ -323,7 +308,7 @@ Definition LocalPol : Type := Sched_envs -> Res_envs -> option Sched_info.
 Variant LPPS := TMR (* tm: TimerP *) (P: LocalPol) (d: duration) (t: time)
                 | SCT (* sc: SectionP *) (P: LocalPol) (t: time).
 *)
-
+(*
 (* Critical section priority, used in locking protocols *)
 Variant LPPS := TMR (P: option LocalPol) (S: Sched_info)
                     (d: duration) (t: time)
@@ -331,6 +316,7 @@ Variant LPPS := TMR (P: option LocalPol) (S: Sched_info)
                     (S: Sched_info) (t: time).
 
 Definition CSec_envs := JEnv (LKEnv LPPS).
+*)
 
 (* Job extended with scheduling info *)
 Record Job_envs : Type := J_envs {
@@ -352,7 +338,7 @@ Record Job_envs : Type := J_envs {
   JE_time : Time_envs ; 
   
   (* 3: SCHEDULING AND LOCK MANAGER *)
-  JE_csec : JEnv (LKEnv LPPS)
+  JE_csec : JEnv (aff_id * Sched_info)
 }.                     
 
 (* Job extended with scheduling info *)
@@ -375,7 +361,7 @@ Record Job_info : Type := J_info {
   J_time : Time_info ; 
   
   (* 4: SCHEDULING AND LOCK MANAGER *)
-  J_csec : LKEnv LPPS
+  J_csec : aff_id * Sched_info
 }.                     
 
 
@@ -393,6 +379,104 @@ Record TimeMod : Type := TM {
   TM_previous : instant := TM_time - TM_last ;
 }.                             
 
+
+(*************************************************************************)
+
+Definition LocalPol : Type := Job_envs -> Sched_info.
+
+(* 1st time: system time; 2nd time: scheduler time / timeout *)
+Definition LockInfo : Type := (bool *
+                               ((job_id * option res_id) *
+                                (sec_id * time)) * 
+                                (time * option clus_id *
+                                 option aff_id * LocalPol)).
+
+(* 2nd time: scheduler time *)
+Definition SecResLock (r: LockInfo) : bool :=
+  match r with
+  | (true, ((_, Some _), _), _) => true | _ => false end.
+
+Definition SecLock (r: LockInfo) : bool :=
+  match r with
+  | (true, ((_, None), _), _) => true | _ => false end.
+
+(* 2nd time: timeout *)
+Definition TimedResLock (r: LockInfo) : bool :=
+  match r with
+  | (false, ((_, Some _), _), _) => true | _ => false end.
+                              
+Definition TimedLock (r: LockInfo) : bool :=
+  match r with
+  | (false, ((_, None), _), _) => true | _ => false end.
+
+
+(* resource extended with mutable data. ri_locked: says whether the
+   resource is locked and in case, by which job and from which time
+   (lock request granting time). history (for trace consistency
+   checking): list of relase notifications annotated with received
+   service of the releasing job at release time. *)
+Record Res_envs : Type := R_envs {
+   RE_reqs : list ReqInfo ;
+                              
+   RE_locks : list LockInfo ;
+
+(*   RE_hist : REnv (list (NotMs * duration)) ; *)
+ }.                             
+
+
+(*************************************************************************)
+(*
+Definition JRSEnv1 : Type -> Type :=
+  Env (job_id * option res_id * sec_id).
+*)
+
+Definition flatten_NotMs (rm: NotMs) : list (option res_id * sec_id * time) :=
+  match rm with | RNot rs => rs end.
+
+(* the time tag is the scheduler time at which the resource became
+locked (needed to identify the lock) *)
+Definition flatten_exit (e: SExit) : list (bool *
+                               ((job_id * option res_id) *
+                                (sec_id * time))) := 
+  match e with
+  | EXT _ j rns =>
+    let ls := flatten_NotMs rns
+    in map (fun x => (true, ((j, fst (fst x), (snd (fst x), snd x))))) ls
+  end.
+
+(*
+Definition input_Not {A: Type} (e: A * list SExit) : JEnv HeldInfos :=
+  map flatten_exit (snd e).
+*)  
+ 
+Definition input_Nots (es: exits_type) : list (bool *
+                               ((job_id * option res_id) *
+                                (sec_id * time))) :=
+  concat (map flatten_exit (concat (map snd es))).
+  
+(*
+Definition Held_convert (ns: job_id * HeldInfos) :
+  REnv LockedInfos :=
+  let j := fst ns
+  in let ls := snd ns              
+  in map (fun x => (fst x, (j, snd x))) ls.
+*)
+
+
+Definition ReqContent : Type := (time * (time * (res_id * sec_id))).
+
+Definition RReqInfo : Type :=
+  (core_id * (job_id * ReqContent)).
+
+Definition reformat_ReqInfo (x: ReqInfo) : RReqInfo :=
+  match x with | ((j, r), (c, s, (t1, t2))) =>
+                 (c, (j, (t1, (t2, (r, s))))) end.
+
+Definition reformat_ReqInfos (xs : list ReqInfo) : list RReqInfo :=
+  map reformat_ReqInfo xs.
+
+
+(**************************************************************************)
 
 Record State {IM: ImmS} := SST {
   ST_tenv   : Task_envs ;  
