@@ -318,6 +318,8 @@ Variant LPPS := TMR (P: option LocalPol) (S: Sched_info)
 Definition CSec_envs := JEnv (LKEnv LPPS).
 *)
 
+Definition LPPS : Type := (option aff_id * option Sched_info).
+
 (* Job extended with scheduling info *)
 Record Job_envs : Type := J_envs {
   (* 1: immutable job data *)
@@ -338,7 +340,7 @@ Record Job_envs : Type := J_envs {
   JE_time : Time_envs ; 
   
   (* 3: SCHEDULING AND LOCK MANAGER *)
-  JE_csec : JEnv (aff_id * Sched_info)
+  JE_csec : JEnv LPPS
 }.                     
 
 (* Job extended with scheduling info *)
@@ -361,7 +363,7 @@ Record Job_info : Type := J_info {
   J_time : Time_info ; 
   
   (* 4: SCHEDULING AND LOCK MANAGER *)
-  J_csec : aff_id * Sched_info
+  J_csec : LPPS
 }.                     
 
 
@@ -382,14 +384,14 @@ Record TimeMod : Type := TM {
 
 (*************************************************************************)
 
-Definition LocalPol : Type := Job_envs -> Sched_info.
+Definition LocalPol : Type := TimeMod -> Job_envs -> option Sched_info.
 
-(* 1st time: system time; 2nd time: scheduler time / timeout *)
+(* 1st time: granting time; 2nd time: scheduler time / timeout *)
 Definition LockInfo : Type := (bool *
                                ((job_id * option res_id) *
                                 (sec_id * time)) * 
-                                (time * option clus_id *
-                                 option aff_id * LocalPol)).
+                                (time *
+                                 option aff_id * option LocalPol)).
 
 (* 2nd time: scheduler time *)
 Definition SecResLock (r: LockInfo) : bool :=
@@ -400,6 +402,11 @@ Definition SecLock (r: LockInfo) : bool :=
   match r with
   | (true, ((_, None), _), _) => true | _ => false end.
 
+Definition SecAccess (r: LockInfo) : bool :=
+  match r with
+  | (true, ((_, None), _), (_, None, _)) => true | _ => false end.
+
+
 (* 2nd time: timeout *)
 Definition TimedResLock (r: LockInfo) : bool :=
   match r with
@@ -408,6 +415,10 @@ Definition TimedResLock (r: LockInfo) : bool :=
 Definition TimedLock (r: LockInfo) : bool :=
   match r with
   | (false, ((_, None), _), _) => true | _ => false end.
+
+Definition TimedAccess (r: LockInfo) : bool :=
+  match r with
+  | (false, ((_, None), _), (_, None, _)) => true | _ => false end.
 
 
 (* resource extended with mutable data. ri_locked: says whether the
@@ -463,14 +474,15 @@ Definition Held_convert (ns: job_id * HeldInfos) :
 *)
 
 
-Definition ReqContent : Type := (time * (time * (res_id * sec_id))).
+Definition ReqContent : Type :=
+  (time * (time * (option res_id * sec_id * bool))).
 
 Definition RReqInfo : Type :=
   (core_id * (job_id * ReqContent)).
 
 Definition reformat_ReqInfo (x: ReqInfo) : RReqInfo :=
-  match x with | ((j, r), (c, s, (t1, t2))) =>
-                 (c, (j, (t1, (t2, (r, s))))) end.
+  match x with | (b, (j, r, (s, t1)), (t2, c)) =>
+                 (c, (j, (t1, (t2, (r, s, b))))) end.
 
 Definition reformat_ReqInfos (xs : list ReqInfo) : list RReqInfo :=
   map reformat_ReqInfo xs.
@@ -1151,7 +1163,7 @@ Definition JE_time_UD (tr: Time_envs -> Time_envs)
   match rd with
   | J_envs x1 x2 x3 x4 x5 x6 => J_envs x1 x2 x3 x4 (tr x5) x6 end.  
 
-Definition JE_csec_UD (tr: JEnv (LKEnv LPPS) -> JEnv (LKEnv LPPS))
+Definition JE_csec_UD (tr: JEnv LPPS -> JEnv LPPS)
   (rd: Job_envs) : Job_envs :=
   match rd with
   | J_envs x1 x2 x3 x4 x5 x6 => J_envs x1 x2 x3 x4 x5 (tr x6) end.  
@@ -1202,7 +1214,7 @@ Definition JE_time_MUD {M: Type -> Type} (K: Monad M)
     Bind (tr x5) (fun y => Ret (J_envs x1 x2 x3 x4 y x6)) end.  
 
 Definition JE_csec_MUD {M: Type -> Type} (K: Monad M)
-           (tr: JEnv (LKEnv LPPS) -> M (JEnv (LKEnv LPPS)))
+           (tr: JEnv LPPS -> M (JEnv LPPS))
            (rd: Job_envs) : M Job_envs :=
   match rd with
   | J_envs x1 x2 x3 x4 x5 x6 =>
@@ -1705,13 +1717,71 @@ Definition comp_CSched_info (P: LocalPol)
            (senv: Sched_envs) (renv: Res_envs) : option Sched_info :=
   P senv renv. 
 *)
-Definition last_sched_info_A (* (senv: Sched_envs) (renv: Res_envs) *)
-         (u: Sched_info) (vs: LKEnv LPPS) : Sched_info :=
+Definition current_sched_info_A (* (senv: Sched_envs) (renv: Res_envs) *)
+         (u: Sched_info) (vs: LPPS) : Sched_info :=
   match vs with
-  | nil => u
-  | w :: ws => match w with
-               | (_, TMR _ s _ _) => s
-               | (_, SCT _ _ s _) => s end end.
+  | (_, Some s) => s
+  | _ => u end.
+
+Definition current_affinity_A (* (senv: Sched_envs) (renv: Res_envs) *)
+         (x: aff_id) (vs: LPPS) : aff_id :=
+  match vs with
+  | (Some a, _) => a
+  | _ => x end.
+
+Definition current_sched_info_B 
+         (u: Job_info) : Sched_info := 
+  current_sched_info_A (J_sched u) (J_csec u). 
+
+Definition current_affinity_B (u: Job_info) : aff_id := 
+  current_affinity_A (J_affinity u) (J_csec u). 
+
+Definition current_sched_info (senv: Sched_envs) (penv: JEnv LPPS)
+                  (j: job_id) : option Sched_info :=
+  let sf := Sched_info_map senv
+  in match (sf j, findE penv j) with
+     | (Some x, Some y) => Some (current_sched_info_A x y)
+     | _ => None end.                              
+
+Definition current_affinity (env: JEnv aff_id) (penv: JEnv LPPS)
+                  (j: job_id) : option aff_id :=
+     match (findE env j, findE penv j) with
+     | (Some x, Some y) => Some (current_affinity_A x y)
+     | _ => None end.
+
+Definition currentSchedInfo (jenv: Job_envs)
+                  (j: job_id) : option Sched_info :=
+   current_sched_info (JE_sched jenv) (JE_csec jenv) j.        
+
+Definition currentAffinity (jenv: Job_envs)
+                  (j: job_id) : option aff_id :=
+   current_affinity (JE_affinity jenv) (JE_csec jenv) j.        
+
+
+(********************************************************************)
+
+Fixpoint compute_new_sched_info (* (senv: Sched_envs) (renv: Res_envs) *)
+    (tm: TimeMod) (env: Job_envs) (vs: list LockInfo) : option Sched_info :=
+  match vs with
+  | nil => None
+  | w :: ws => match w  with
+               | (_, _, (_, _, P)) =>
+                 match P with
+                 | Some F => F tm env
+                 | _ => compute_new_sched_info tm env ws end end end.
+
+Fixpoint retrieve_new_affinity (* (senv: Sched_envs) (renv: Res_envs) *)
+    (vs: list LockInfo) : option aff_id :=
+  match vs with
+  | nil => None
+  | w :: ws => match w  with
+               | (_, _, (_, x, _)) => match x with
+                                      | Some a => Some a
+                                      | _ =>
+                                        retrieve_new_affinity ws end end end.
+
+
+(*
 
 Fixpoint active_sched_info_A (* (senv: Sched_envs) (renv: Res_envs) *)
          (t: time)
@@ -1745,6 +1815,7 @@ Definition last_sched_info_B
 Definition active_sched_info_B (tm: TimeMod)
            (u: Job_info) : Sched_info :=
   active_sched_info_A (TM_time tm) (J_sched u) (J_csec u). 
+
 
 
 (*
@@ -1811,6 +1882,13 @@ Definition active_sched_info (tm: TimeMod)
      | (Some x, Some y) => Some (active_sched_info_A (TM_time tm) x y)
      | _ => None end.                              
 
+Definition last_sched_info (senv: Sched_envs) (penv: JEnv (LKEnv LPPS))
+                  (j: job_id) : option Sched_info :=
+  let sf := Sched_info_map senv
+  in match (sf j, findE penv j) with
+     | (Some x, Some y) => Some (last_sched_info_A x y)
+     | _ => None end.                              
+
 Definition current_affinity (env: JEnv aff_id) (penv: JEnv (LKEnv LPPS))
                   (j: job_id) : option aff_id :=
      match (findE env j, findE penv j) with
@@ -1829,6 +1907,7 @@ Definition currentAffinity (jenv: Job_envs)
                   (j: job_id) : option aff_id :=
    current_affinity (JE_affinity jenv) (JE_csec jenv) j.        
 
+*)
 
 (*
 Definition currentSchedInfoB (tm: TimeMod) (jenv: Job_envs)

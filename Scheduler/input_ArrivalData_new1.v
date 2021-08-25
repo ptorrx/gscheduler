@@ -391,6 +391,103 @@ Definition AEnv : Type -> Type := Env aff_id.
 Definition SEnv : Type -> Type := Env sec_id.
 Definition REnv : Type -> Type := Env res_id.
 
+Definition LKEnv : Type -> Type := Env (option (sec_id * res_id)). 
+Definition BJRSEnv : Type -> Type :=
+  Env (bool * ((job_id * option res_id) * (sec_id * time))).
+
+(* the type of the lock request info of a job: that is, the request,
+   the request time, and received service at request time (unvaried at
+   granting time) *) 
+(* Definition ReqInfo : Type := (list ReqMs * (time * duration)). *)
+
+(* 1st time: system time; 2nd time: scheduler time / timeout *)
+Definition ReqInfo : Type := (bool *
+                              (job_id * option res_id *
+                               (sec_id * time)) *
+                              (time * core_id)).
+
+(* 2nd time: scheduler time *)
+Definition SecResReq (r: ReqInfo) : bool :=
+  match r with
+  | (true, ((_, Some _), _), _) => true | _ => false end.
+
+Definition SecReq (r: ReqInfo) : bool :=
+  match r with
+  | (true, ((_, None), _), _) => true | _ => false end.
+
+(* 2nd time: timeout *)
+Definition TimedResReq (r: ReqInfo) : bool :=
+  match r with
+  | (false, ((_, Some _), _), _) => true | _ => false end.
+                              
+Definition TimedReq (r: ReqInfo) : bool :=
+  match r with
+  | (false, ((_, None), _), _) => true | _ => false end.
+
+(*
+(* 1st time: system time; 2nd time: scheduler time *)
+Definition ReqInfo : Type := ((job_id * res_id) *
+                                      (core_id * sec_id * (time * time))).
+
+(* Definition HeldInfos : Type := REnv (sec_id * time). *)
+
+Definition LockInfo : Type := ((job_id * res_id) * (sec_id * time)).
+*)
+(*
+Definition input_Reqs' : duration -> entries_type -> JEnv ReqInfos.
+Admitted.
+*)
+
+(* t is the interrupt arrival system time *)
+Definition flatten_ReqMs {A: Type} (t: time) (a: A)
+           (c: core_id) (j: job_id) (rm: ReqMs) :
+  BJRSEnv (A * core_id) :=
+  match rm with
+  | LReq rs z =>
+    fold_right (fun x ys => (true, ((j, Some x), (z, t)), (a, c)) :: ys)
+               [(true, ((j, None), (z, t)), (a, c))] rs
+  end.  
+
+Definition flatten_entry {A: Type} (t: time) (a: A) (e: SEntry) :
+  BJRSEnv (A * core_id) :=
+  match e with
+  | ENT c j rqs => flatten_ReqMs t a c j rqs end.
+
+(* t is the scheduler time;  
+  (fst e) is the time at which the request has been delivered
+(system time, not scheduler time) *)
+Definition input_Reqs (t: time) (e: (time * list SEntry)) :
+  list ReqInfo := concat (map (flatten_entry (fst e) t) (snd e)).
+
+Definition input_SEntries (t: time) (es: entries_type) :
+  list ReqInfo := concat (map (input_Reqs t) es).
+
+
+Definition flatten_tevent (t: time)
+           (tev: TEvent) :
+  (bool * (job_id * option res_id * (sec_id * time)) * (time * core_id)) :=
+ (*  ((job_id * option res_id * sec_id * bool) * (A * time * core_id)) := *)
+  match tev with
+  | Timer c j d r z => (false, ((j, r), (z, t)), (d, c))
+  end.  
+
+(* (fst e) is the time at which the request has been delivered
+(system time, not scheduler time) *)
+Definition input_TEvs (e: (time * list TEvent)) :
+  list ReqInfo := map (flatten_tevent (fst e)) (snd e).
+
+Definition input_TEvents (es: tevents_type) :
+  list ReqInfo := concat (map input_TEvs es).
+
+
+
+(***************************************************************************)
+
+
+(*
+
+(****************************************************************************)
+
 Definition LKEnv : Type -> Type := Env (option (sec_id * res_id)).
 Definition BJRSEnv : Type -> Type :=
   Env (bool * ((job_id * option res_id) * (sec_id * time))).
@@ -478,6 +575,11 @@ Definition input_TEvs (e: (time * list TEvent)) :
 
 Definition input_TEvents (es: tevents_type) :
   list ReqInfo := concat (map input_TEvs es).
+
+
+
+(***************************************************************************)
+*)
 
 (*
 

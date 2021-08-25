@@ -242,7 +242,10 @@ Definition mkXFEnv (tenv: TEnv) (env: JEnv) (cenv: CEnv) : XFEnv :=
 
 (* maps resources to requesting jobs *)
 Definition mk_lock_req_queue (jrenv: list ReqInfo) (r: res_id) :
-  list job_id := findEE2to1 jrenv r.
+  list job_id :=
+  let ls1 := map fst jrenv
+  in let ls2 := map snd ls1              
+  in findEE2to1 ls2 (Some r).
 
 (*
 Definition mk_lock_req_queue (jenv1: JEnv TJob) (jenv3: JREnv ReqInfo)
@@ -255,8 +258,10 @@ Definition mk_lock_req_queue (jenv1: JEnv TJob) (jenv3: JREnv ReqInfo)
 
 (* maps jobs to locked resources, with granting time *)
 Definition mk_held_locks (jrenv: list LockInfo)
-           (j: job_id) : list (res_id * list (sec_id * time)) := 
-  findEE1L jrenv j.
+           (j: job_id) : list (res_id * list (sec_id * time)) :=
+  let ls1 := map fst jrenv
+  in let ls2 := map snd ls1              
+  in unoptKeyE (findEE1L ls2 j).
 
 (*
 (* maps jobs to locked resources, with granting time *)
@@ -272,7 +277,9 @@ Definition mk_held_locks (renv2: REnv (option (job_id * time)))
 Definition mk_concur_jobs (jrenv1: list ReqInfo) (jrenv2: list LockInfo)
            (j: job_id) : list job_id :=
   let hldlcks := map fst (mk_held_locks jrenv2 j)
-  in let rqs := EEnvK1 jrenv1
+  in let ls1 := map fst jrenv1
+  in let ls2 := map snd ls1                                 
+  in let rqs := unoptE (EEnvK1 ls2)
   in nodupL _ (concat (map (v_filter_ks rqs) hldlcks)).
                 
 (*  let ls := interfK1 jrenv j in nodupL _ (remove T_eq_dec j ls). *)
@@ -299,7 +306,9 @@ Definition mk_timed_lock_req_queue (jenv: JEnv) : lrqq_type :=
 (** strongly blocked ********************************************)
 
 Definition locked_resources (jrenv: list LockInfo) : list res_id :=
-  nodupL _ (map fst (EEnvK2 jrenv)).                             
+  let ls1 := map fst jrenv
+  in let ls2 := map snd ls1                                   
+  in nodupL _ (unoptL (map fst (EEnvK2 ls2))).                             
 
 (*
 Definition Locked_resources (renv: REnv (option (job_id * time))) :
@@ -308,8 +317,10 @@ Definition Locked_resources (renv: REnv (option (job_id * time))) :
 *)
 
 (* was: blocked *)
-Definition requesting (jrenv1: list ReqInfo) (j: job_id) : bool :=
-  let xs := findEE1to2 jrenv1 j   
+Definition requesting (jrenv: list ReqInfo) (j: job_id) : bool :=
+  let ls1 := map fst jrenv
+  in let ls2 := map snd ls1                                   
+  in let xs := unoptL (findEE1to2 ls2 j)   
   in match xs with nil => false | _ => true end.                 
 
 (* was: strongly blocked; these jobs are actualy blocked, but may not
@@ -317,7 +328,10 @@ be preempted *)
 Definition weakly_blocked (jrenv1: list ReqInfo)
            (jrenv2: list LockInfo) (j: job_id) : bool :=
   let ls := locked_resources jrenv2
-  in let xs := findEE1to2 jrenv1 j
+  in let ls1 := map fst jrenv1
+  in let ls2 := map snd ls1                                   
+  in let xs := unoptL (findEE1to2 ls2 j)   
+(*  in let xs := findEE1to2 jrenv1 j *)
   in let ks := filter (InList ls) xs                        
   in match ks with nil => false | _ => true end.                 
 
@@ -327,7 +341,7 @@ Definition strongly_blocked (res: Res_envs) (jenv: Job_envs)
            (j: job_id) : option bool :=
   let jrenv1 := RE_reqs res
   in let jrenv2 := RE_locks res                           
-  in match (lastSchedInfo jenv j) with         
+  in match (currentSchedInfo jenv j) with         
      | Some x => match (SJ_blockbeh x) with
                  | Some Spin => Some false   (* remove input option? *) 
                  | _ => Some (weakly_blocked jrenv1 jrenv2 j)
