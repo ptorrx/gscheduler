@@ -100,7 +100,10 @@ Definition ServicePolicy : Type := (* TJob -> Time_info ->
 
 
 (* Definition LocalPol : Type := Sched_envs -> Res_envs -> 
-option Sched_info. *)
+option Sched_info. 
+
+Definition LocalPol : Type := TimeMod -> Job_envs -> option Sched_info.
+*)
 
 (* protocol post- : parameters need to allow for the recomputation of
 the basic priority and budget; notice that we need to store the result

@@ -386,10 +386,11 @@ Record TimeMod : Type := TM {
 
 Definition LocalPol : Type := TimeMod -> Job_envs -> option Sched_info.
 
+Definition Lock :Type := (bool * ((job_id * option res_id) *
+                                (sec_id * time))).
+
 (* 1st time: granting time; 2nd time: scheduler time / timeout *)
-Definition LockInfo : Type := (bool *
-                               ((job_id * option res_id) *
-                                (sec_id * time)) * 
+Definition LockInfo : Type := (Lock * 
                                 (time *
                                  option aff_id * option LocalPol)).
 
@@ -446,9 +447,7 @@ Definition flatten_NotMs (rm: NotMs) : list (option res_id * sec_id * time) :=
 
 (* the time tag is the scheduler time at which the resource became
 locked (needed to identify the lock) *)
-Definition flatten_exit (e: SExit) : list (bool *
-                               ((job_id * option res_id) *
-                                (sec_id * time))) := 
+Definition flatten_exit (e: SExit) : list Lock := 
   match e with
   | EXT _ j rns =>
     let ls := flatten_NotMs rns
@@ -460,9 +459,9 @@ Definition input_Not {A: Type} (e: A * list SExit) : JEnv HeldInfos :=
   map flatten_exit (snd e).
 *)  
  
-Definition input_Nots (es: exits_type) : list (bool *
+Definition input_Nots (es: exits_type) : list Lock (* bool *
                                ((job_id * option res_id) *
-                                (sec_id * time))) :=
+                                (sec_id * time)) *) :=
   concat (map flatten_exit (concat (map snd es))).
   
 (*
@@ -1266,12 +1265,12 @@ Definition JE_delete_one (j: job_id) (rd: Job_envs) : Job_envs :=
     | J_envs x1 x2 x3 x4 x5 x6 =>
       match (x4, x5) with
       | (SJ_envs v1 v2 v3 v4, TJ_envs w1 w2 w3) =>   
-      J_envs (deleteE x1 j) (deleteE x2 j) (deleteE x3 j)
-             (SJ_envs (deleteE v1 j) (deleteE v2 j)
-                      (deleteE v3 j) (deleteE v4 j))
-             (TJ_envs (deleteE w1 j) (deleteE w2 j)
-                      (deleteE w3 j))
-             (deleteE x6 j) end end.
+      J_envs (deleteE j x1) (deleteE j x2) (deleteE j x3)
+             (SJ_envs (deleteE j v1) (deleteE j v2)
+                      (deleteE j v3) (deleteE j v4))
+             (TJ_envs (deleteE j w1) (deleteE j w2)
+                      (deleteE j w3))
+             (deleteE j x6) end end.
 
 Definition JE_delete (js: list job_id) (rd: Job_envs) : Job_envs := 
   fold_right JE_delete_one rd js.

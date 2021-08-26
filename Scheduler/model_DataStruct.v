@@ -1068,13 +1068,13 @@ Definition JE_delete_one (j: job_id) (rd: Job_envs) : Job_envs :=
     | J_envs x1 x2 x3 x4 x5 =>
       match (x2, x4) with
       | (SJ_envs v1 v2 v3 v4, TJ_envs w1 w2 w3) =>   
-      J_envs (deleteE x1 j)
-             (SJ_envs (deleteE v1 j) (deleteE v2 j)
-                      (deleteE v3 j) (deleteE v4 j))
-             (deleteE x3 j)
-             (TJ_envs (deleteE w1 j) (deleteE w2 j)
-                      (deleteE w3 j))
-             (deleteE x5 j) end end.
+      J_envs (deleteE j x1)
+             (SJ_envs (deleteE j v1) (deleteE j v2)
+                      (deleteE j v3) (deleteE j v4))
+             (deleteE j x3)
+             (TJ_envs (deleteE j w1) (deleteE j w2)
+                      (deleteE j w3))
+             (deleteE j x5) end end.
 
 Definition JE_delete (js: list job_id) (rd: Job_envs) : Job_envs := 
   fold_right JE_delete_one rd js.

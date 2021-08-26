@@ -595,6 +595,13 @@ Instance nat_BDT : BDT nat.
   eapply Nat.eqb_eq; eauto.
 Qed.  
 
+Instance bool_BDT : BDT bool.
+  econstructor.
+  eapply Bool.bool_dec.
+  eapply Bool.eqb_true_iff; eauto.
+Qed.  
+
+
 (*****************************************************************)
 
 (*

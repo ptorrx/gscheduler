@@ -391,9 +391,12 @@ Definition AEnv : Type -> Type := Env aff_id.
 Definition SEnv : Type -> Type := Env sec_id.
 Definition REnv : Type -> Type := Env res_id.
 
+Definition Req : Type := (bool *
+                              (job_id * option res_id *
+                               (sec_id * time))).
+
 Definition LKEnv : Type -> Type := Env (option (sec_id * res_id)). 
-Definition BJRSEnv : Type -> Type :=
-  Env (bool * ((job_id * option res_id) * (sec_id * time))).
+Definition BJRSEnv : Type -> Type := Env Req.
 
 (* the type of the lock request info of a job: that is, the request,
    the request time, and received service at request time (unvaried at
@@ -401,10 +404,7 @@ Definition BJRSEnv : Type -> Type :=
 (* Definition ReqInfo : Type := (list ReqMs * (time * duration)). *)
 
 (* 1st time: system time; 2nd time: scheduler time / timeout *)
-Definition ReqInfo : Type := (bool *
-                              (job_id * option res_id *
-                               (sec_id * time)) *
-                              (time * core_id)).
+Definition ReqInfo : Type := (Req * (time * core_id)).
 
 (* 2nd time: scheduler time *)
 Definition SecResReq (r: ReqInfo) : bool :=
@@ -423,6 +423,11 @@ Definition TimedResReq (r: ReqInfo) : bool :=
 Definition TimedReq (r: ReqInfo) : bool :=
   match r with
   | (false, ((_, None), _), _) => true | _ => false end.
+
+Definition UncondReq (r: ReqInfo) : bool :=
+  match r with
+  | (_, ((_, None), _), _) => true | _ => false end.
+
 
 (*
 (* 1st time: system time; 2nd time: scheduler time *)

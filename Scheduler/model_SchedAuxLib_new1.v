@@ -985,14 +985,47 @@ Definition preempt_complete IM (ls: compl_type) (*jenv: Job_envs*)
           (fun _ y => Ret (completed ls y))
           (fun _ => TJEnvs_minimal_preempt_update) env cenv.
 
-Definition delete_complete (ls: compl_type) (jenv: Job_envs) : Job_envs :=
-  filter_complete ls jenv.
+Definition jenv_delete_complete (ls: compl_type) (jenv: Job_envs) :
+  Job_envs := filter_complete ls jenv.
 
-Definition delete_weakly_complete IM (ls: compl_type) (jenv: Job_envs)
-   : Job_envs :=
-  filter_weakly_complete IM ls jenv.
+Definition jenv_delete_weakly_complete IM (ls: compl_type)
+           (jenv: Job_envs) : Job_envs := filter_weakly_complete IM ls jenv.
+
+Definition req_info_delete (f: job_id -> bool) (rs: list ReqInfo) :
+  list ReqInfo := filter (fun x => match x with
+                         | (_, (j, _, _), _) => negb (f j) end) rs.
+
+Definition lock_info_delete (f: job_id -> bool) (rs: list LockInfo) :
+  list LockInfo := filter (fun x => match x with
+                         | (_, (j, _, _), _) => negb (f j) end) rs.
 
 
+Definition timer_lock_info_delete (t: time) (rs: list LockInfo) :
+  list LockInfo := filter (fun x =>
+                             match x with
+                             | (_, (_, _, (_, t0)), ((d, _), _)) =>
+                                      leb (t0 + d) t end) rs.
+
+
+Definition req_info_delete_complete (ls: compl_type) (res: Res_envs) :
+  Res_envs := RE_reqs_UD (req_info_delete (completed ls)) res.
+
+Definition req_info_delete_weakly_complete IM (ls: compl_type)
+           (jenv: Job_envs) (res: Res_envs) :
+  Res_envs := RE_reqs_UD (req_info_delete (weakly_completed IM ls jenv)) res.
+
+Definition lock_info_delete_complete (ls: compl_type) (res: Res_envs) :
+  Res_envs := RE_locks_UD (lock_info_delete (completed ls)) res.
+
+Definition lock_info_delete_weakly_complete IM (ls: compl_type)
+           (jenv: Job_envs) (res: Res_envs) :
+  Res_envs := RE_locks_UD (lock_info_delete (weakly_completed IM ls jenv)) res.
+
+(*
+Definition req_delete (j: job_id) (rs: list ReqInfo) :
+  list ReqInfo := filter (fun x => match x with
+                         | (_, (j0, _, _), _) => negb (T_eqb j0 j) end) rs.
+*)
 (*
 Definition preempt_complete IM (ls: compl_type) (*jenv: Job_envs*)
            (cenv: Core_envs) :
@@ -1659,12 +1692,27 @@ Definition TL_add_lock_reqs_with_serv_upd IM (P: SchedPolicies)
   in let gg := fold_update_core_service IM (service_policy P) xs tm      
   in ST_renv_UD IM ff (ST_cenv_UD IM gg sst).                                 
 
+(*
+Definition LockInfo' : Type :=
+                         ((clus_id *
+                                 option aff_id) * nat).      
 
-Definition delete_lock (l: LockInfo) (renv: list LockInfo) :
+  (((job_id * option res_id) *
+                                (sec_id * time)) * 
+                                (time *
+                                 option aff_id * option LocalPol)).
+*)
+
+Definition delete_locks (ls: list Lock) (renv: list LockInfo) :
   list LockInfo :=
-  filter (fun x => T_eqb x l) renv.
+  filterE (fun x => negb (InList ls x)) renv.
 
-Definition delete_locks (ls: list LockInfo) (renv: list LockInfo) :
+Definition delete_reqs (ls: list Req) (renv: list ReqInfo) :
+  list ReqInfo :=
+  filterE (fun x => negb (InList ls x)) renv.
+
+(*
+Definition delete_locks (ls: list Lock) (renv: list LockInfo) :
   list LockInfo :=
   fold_right delete_lock renv ls.
 
@@ -1675,6 +1723,7 @@ Definition delete_req (l: ReqInfo) (renv: list ReqInfo) :
 Definition delete_reqs (ls: list ReqInfo) (renv: list ReqInfo) :
   list ReqInfo :=
   fold_right delete_req renv ls.
+*)
 
 (* process release notifications *)
 Definition TL_release_locks IM
@@ -1684,6 +1733,58 @@ Definition TL_release_locks IM
   in ST_renv_UD IM ff sst.
 
 
+(* remove timers *)
+Definition TL_delete_timers IM
+            (sst: State) : State :=
+  let t := TM_time (ST_tm sst) 
+  in let ff := RE_locks_UD (timer_lock_info_delete t)     
+  in ST_renv_UD IM ff sst.
+
+(************************************************************************)
+(* processing requests *)
+
+Definition req2lockInfo IM (A: ImmS -> ReqInfo -> option aff_id)
+           (P: ImmS -> ReqInfo -> option LocalPol)
+           (t: time) (ri: ReqInfo) : LockInfo :=
+  match ri with
+  | (b, (j, r, (s, t0)), (d, c)) =>
+                 (b, (j, r, (s, t)), (d, A IM ri, P IM ri)) end.
+    
+Definition map_req2lockInfo IM (A: ImmS -> ReqInfo -> option aff_id)
+           (P: ImmS -> ReqInfo -> option LocalPol)
+           (t: time) (ri: list ReqInfo) : list LockInfo :=
+  map (req2lockInfo IM A P t) ri.
+
+Definition process_unconditional_reqs IM
+           (A: ImmS -> ReqInfo -> option aff_id)
+           (P: ImmS -> ReqInfo -> option LocalPol)
+           (t: time) (renv: Res_envs) : Res_envs :=
+  let rs := filter UncondReq (RE_reqs renv)
+  in let ls := map_req2lockInfo IM A P t rs
+  in let renv1 := RE_reqs_UD (delete_reqs (map fst rs)) renv
+  in RE_locks_UD (fun ys => ls ++ ys) renv1.                               
+
+
+(* IMPORTANT *)
+Definition compute_conditional_reqs IM
+           (A: ImmS -> ReqInfo -> option aff_id)
+           (P: ImmS -> ReqInfo -> option LocalPol)
+           (t: time) (renv: Res_envs) (j: job_id) :
+  (list ReqInfo * list LockInfo) :=
+  let rs := job_requests (RE_reqs renv) j
+  in let ls := map_req2lockInfo IM A P t rs
+  in (rs, ls).                               
+
+(* for post-processing *)
+Definition process_conditional_reqs IM
+           (A: ImmS -> ReqInfo -> option aff_id)
+           (P: ImmS -> ReqInfo -> option LocalPol)
+           (t: time) (j: job_id) (renv: Res_envs) : Res_envs :=
+  let rs := compute_conditional_reqs IM A P t renv j
+  in let renv1 := RE_reqs_UD (delete_reqs (map fst (fst rs))) renv
+  in RE_locks_UD (fun ys => (snd rs) ++ ys) renv1.          
+                                    
+(*
 Definition req2lockInfo (t: time) (r: ReqInfo) : LockInfo :=
   match r with
   | (k, (_, s, _)) => (k, (s, t)) end.  
@@ -1694,7 +1795,7 @@ Definition grant_reqs (t: time) (rs: list ReqInfo)
   let ls := map (req2lockInfo t) rs
   in let renv1 := RE_reqs_UD (delete_reqs rs) renv
   in RE_locks_UD (fun ys => ls ++ ys) renv1.                            
-                          
+*)                          
 
 (*           
            (w: res_id * (NotMs * duration))
@@ -2025,8 +2126,6 @@ Definition J_update_task_full_budget IM (PF: TaskBudget)
   TE_budget_UD (fun _ => SJ_update_task_full_budget IM PF env) env.                          
 (*************************************************************************)
 
-Definition update_LPPS (lenv: LKEnv LPPS) : LKEnv LPPS.
-
 
 (*
 Definition J_update_job_priority (PF: TimeMod -> Job_info -> option nat)
@@ -2163,6 +2262,8 @@ Definition fold_delete_reling_update (* rs: list res_id *)
 
 (***** LOCKING PROTOCOL RELATED UPDATES ******************************)
 
+(*
+
 (* updates held locks in Lock_info *)
 Definition update_held_lock_info (renv2: REnv (option (job_id * time)))
            (j: job_id) (li: Lock_info) : Lock_info :=
@@ -2249,9 +2350,11 @@ Definition TM_update_job_rec_service
 
 (*************************************************************************)
 
+*)
 
 (*********** Computation of budgets and priorities *****)
 
+(*
 (******* update job remaining budget ************************************)
 
 (* the remaining budget is decreased by the last slice duration *)
@@ -2344,11 +2447,13 @@ Definition ST_update_job_priority (PF: TimeMod -> Job_info -> option nat)
            (sst: State) : State := 
   ST_jenv_UD (J_update_job_priority PF (ST_tm sst)) sst.
 
+*)
 
 (*************************************************************************)
 (***** Task prioriry update ***********************************)
 (* not used *)
 
+(*
 Definition compute_task_priority (PF: TimeMod -> Task_info ->
                                       (clus_id -> option nat))
            (tm: TimeMod) 
@@ -2368,6 +2473,7 @@ Definition ST_update_task_priority (PF: TimeMod -> Task_info ->
            (sst: State) : State := 
   ST_tenv_UD (T_update_task_priority PF (ST_tm sst)) sst.
 
+*)
 
 (*
 Definition SJE_priority_UD_X
@@ -2453,7 +2559,7 @@ Definition update_job_rec_serviceA (cenv: CEnv)
   | None => ji end.                                
 *)
 
-
+(*
 (***** TIME-0 SCHEDULER INITIALISATION **********************************)
 
 (** Initialize the scheduler (at time 0) *)
@@ -2587,3 +2693,4 @@ Definition map_init_cluster_info
   mapE2 (init_cluster_info P) env.
 *)
 
+*)

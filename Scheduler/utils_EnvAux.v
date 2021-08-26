@@ -40,10 +40,10 @@ Fixpoint findE {K V: Type} {X: BDT K} (m: Env K V) (k: K) : option V :=
                             end               
     end.
 
-Fixpoint deleteE {K V: Type} {X: BDT K} (m: Env K V) (k: K) : Env K V :=
+Fixpoint deleteE {K V: Type} {X: BDT K} (k: K) (m: Env K V) : Env K V :=
   match m with
   | nil => nil
-  | cons (k', x) ls => let ws := deleteE ls k 
+  | cons (k', x) ls => let ws := deleteE k ls 
                        in match (T_eqb k k') with
                           | true => ws
                           | false => cons (k', x) ws end end.                   
@@ -398,7 +398,7 @@ Definition v_filter_ks {K A} {X: BDT K} (ws: list (A * K))
 (*  map fst (filter (fun x => T_eqb j (snd x)) ws). *)
 
 (* delates all the entries with value j from the list *) 
-Definition v_delete_entry {K A} {X: BDT K} (ls: list (A * K)) (j: K) :
+Definition v_delete_entry {K A} {X: BDT K} (j: K) (ls: list (A * K))  :
   list (A * K) :=
   filterE2 (fun x => negb (T_eqb j x)) ls.
 

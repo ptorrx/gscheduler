@@ -316,12 +316,22 @@ Definition Locked_resources (renv: REnv (option (job_id * time))) :
   map fst (filter (fun x => is_some (snd x)) renv).
 *)
 
+Definition is_job_request (j: job_id) (r: ReqInfo) : bool :=
+  match r with
+  | (_, ((j0, _), _), _) => T_eqb j j0 end.
+
+Definition job_requests (jrenv: list ReqInfo) (j: job_id) : list ReqInfo :=
+  filter (is_job_request j) jrenv.
+
 (* was: blocked *)
 Definition requesting (jrenv: list ReqInfo) (j: job_id) : bool :=
-  let ls1 := map fst jrenv
+  match (job_requests jrenv j) with nil => false | _ => true end.   
+          
+(*  let ls1 := map fst jrenv
   in let ls2 := map snd ls1                                   
   in let xs := unoptL (findEE1to2 ls2 j)   
   in match xs with nil => false | _ => true end.                 
+*)
 
 (* was: strongly blocked; these jobs are actualy blocked, but may not
 be preempted *)
