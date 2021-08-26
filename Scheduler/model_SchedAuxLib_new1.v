@@ -52,7 +52,7 @@ Definition init_job_entry_base IM (P: SchedPolicies) (*tenv: TEnv Task *)
                            (SJ_info None None None None)
  (*               (LJ_info None nil nil nil) *)
                            tm
-                           nil).
+                           (None, None)).
 
 Definition init_job_entry IM (P: SchedPolicies)       
            (t: time) 
@@ -512,7 +512,7 @@ Definition enq_and_budget_preempt_update
            (tm: TimeMod) 
            (env: Job_envs) : RS Time_envs :=
   fold_enq_and_budget_preempt_update (TM_time tm)
-           (fun x => option_Bind (activeSchedInfo tm env x)
+           (fun x => option_Bind (currentSchedInfo env x)
                      (fun y => Some (SJ_budget y)))
            (present_jobs env) (JE_time env).
 
@@ -605,7 +605,7 @@ Definition JEnv_gen_preempt_and_update_list (* tm: TimeMod *)
   let tenv := JE_time env
   in let senv := JE_sched env
   in let penv := JE_csec env
-  in let ps := lastSchedInfo env                         
+  in let ps := currentSchedInfo env                         
 (*  in let benv := TJE_budget tenv           *)     
   in let ww := gen_preempt_and_update_list gg ps tenv cenv cs
   in match ww with
@@ -620,7 +620,7 @@ Definition JEnv_gen_cond_preempt_and_update_all IM (* tm: TimeMod *)
   let tenv := JE_time env
   in let senv := JE_sched env                       
   in let penv := JE_csec env
-  in let ps := lastSchedInfo env                        
+  in let ps := currentSchedInfo env                        
 (*  in let benv := TJE_budget tenv *)               
   in let ww := gen_cond_preempt_and_update_all IM (ff env) gg 
                                                 ps tenv cenv
