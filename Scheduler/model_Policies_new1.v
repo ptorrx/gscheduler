@@ -34,8 +34,8 @@ Definition Map_list_ct_image {A B} {X: BDT B}
 
 Definition activs_type := list (job_id * list (time * time)).
 
-Definition ActBoundPol : Type := CEnv Job_info -> 
-                                 activs_type -> time -> duration.
+Definition ActBoundPol : Type :=
+  forall IM, ModelData -> @State IM -> duration.
 
 Definition EventActPol : Type := time -> tevents_type -> bool.
 
@@ -98,7 +98,6 @@ Definition ServicePolicy : Type := (* TJob -> Time_info ->
                                    task_id -> *)
    core_id -> list ReqContent -> time -> time -> duration. 
 
-
 (* Definition LocalPol : Type := Sched_envs -> Res_envs -> 
 option Sched_info. 
 
@@ -109,12 +108,22 @@ Definition LocalPol : Type := TimeMod -> Job_envs -> option Sched_info.
 the basic priority and budget; notice that we need to store the result
 with LPPS, because release notification are going to modify the stack
 and so recomputation is unsafe *)
+(* NOT NEEDED *)
 Definition SectionPolicy : Type :=
                       TimeMod -> Res_envs ->    
                       entries_type -> exits_type -> tevents_type ->             
                       JEnv TJob -> Time_envs -> Sched_envs ->
                       JEnv clus_id -> JEnv aff_id ->
                       job_id -> LKEnv LPPS -> LKEnv LPPS.
+
+Definition SectionSchedPolicy : Type :=
+                      Res_envs ->            
+                      job_id -> ImmS -> ReqInfo -> option LocalPol.
+                                                          
+Definition SectionAffinityPolicy : Type :=
+                      TimeMod -> Job_envs -> Res_envs ->         
+                      job_id -> ImmS -> ReqInfo -> option aff_id.
+
 (*
 Definition SectionPolicy : Type := job_id -> clus_id -> 
                     list (res_id * sec_id) -> LocalPol.
@@ -152,7 +161,8 @@ Record SchedPolicies := SP {
 
 Record LockingProtocol := LP {
    req_priority : RequestPriority ;
-   section_policy : SectionPolicy ;
+   section_sched_policy : SectionSchedPolicy ;
+   section_affinity_policy : SectionAffinityPolicy ;
    cluster_priority : ClusterPriority;
 }.
 
@@ -173,9 +183,8 @@ Record Model : Type := MM {
   model_resource_env : REnv Resource ;
  *)
   (* 1 *)                           
-  model_arch : Arch ;
-  (* 2 *)
-  model_tasks : Tasks ;                           
+  model_imms : ImmS ;
+  (* 2 *)  
   (* 3 *)
   model_activation_pol : ActPol ;
   (* 4 *)
@@ -187,7 +196,12 @@ Record Model : Type := MM {
   (* 7 *)
   model_algorithm : Algo ;
   
-  (* derived *) 
+  (* derived *)
+  model_arch := IArch model_imms ;
+  (* 2 *)
+  model_tasks := ITasks model_imms ;                           
+
+  
   model_task_prior := task_priority model_scheduling_pol ;
   model_job_prior := job_priority model_scheduling_pol ;  
   model_task_budget := task_budget model_scheduling_pol ;

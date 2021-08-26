@@ -1787,7 +1787,15 @@ Definition process_conditional_reqs IM
   let rs := compute_conditional_reqs IM A P t renv j
   in let renv1 := RE_reqs_UD (delete_reqs (map fst (fst rs))) renv
   in RE_locks_UD (fun ys => (snd rs) ++ ys) renv1.          
-                                    
+
+Definition JEnv_process_conditional_reqs IM
+           (A: ImmS -> ReqInfo -> option aff_id)
+           (P: ImmS -> ReqInfo -> option LocalPol)
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) : Res_envs :=
+  fold_right (process_conditional_reqs IM A P (TM_time tm)) renv
+             (present_jobs jenv).
+
+
 (*
 Definition req2lockInfo (t: time) (r: ReqInfo) : LockInfo :=
   match r with
