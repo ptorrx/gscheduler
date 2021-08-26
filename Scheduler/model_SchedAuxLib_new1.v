@@ -52,7 +52,8 @@ Definition init_job_entry_base IM (P: SchedPolicies) (*tenv: TEnv Task *)
                            (SJ_info None None None None)
  (*               (LJ_info None nil nil nil) *)
                            tm
-                           (None, None)).
+                           None).
+                         (*  (None, None)). *)
 
 Definition init_job_entry IM (P: SchedPolicies)       
            (t: time) 
@@ -178,10 +179,11 @@ Definition strongly_blocked_jobs
   filterP (strongly_blocked renv env) (present_jobs env).
 
 Definition runnable_on_core_jobs IM
+           (jaff: Job_info -> aff_id)
            (lenv: Clus_envs)
            (jenv: Job_envs)
            (c: core_id) : list job_id :=
-  filterP (runnable_on_core IM lenv jenv c) (present_jobs jenv).
+  filterP (runnable_on_core IM jaff lenv jenv c) (present_jobs jenv).
   
 
 (*
@@ -909,12 +911,13 @@ Definition preempt_and_update_enq_all IM (t: time)
 *)
 
 Definition no_more_runnable_on_core IM (* tm: TimeMod *)
+           (jaff: Job_info -> aff_id)
            (lenv: Clus_envs)
            (cenv: Core_envs) (jenv: Job_envs) 
            (j: job_id) : option bool :=
   let cenv2 := CE_job cenv
   in match job_which_core cenv2 j with
-     | Some c => not_runnable_on_core IM lenv jenv c j
+     | Some c => not_runnable_on_core IM jaff lenv jenv c j
      | _ => None end.                                 
 
 
@@ -923,10 +926,11 @@ Definition no_more_runnable_on_core IM (* tm: TimeMod *)
 
 (* weak preemption -> back to the blocked queue *)
 Definition preempt_task_blocked IM 
+           (jaff: Job_info -> aff_id)
            (lenv: Clus_envs)
            (jenv: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
   JEnv_gen_cond_preempt_and_update_all IM
-          (no_more_runnable_on_core IM lenv cenv)
+          (no_more_runnable_on_core IM jaff lenv cenv)
           (fun _ => TJEnvs_minimal_preempt_update) jenv cenv.
 
 

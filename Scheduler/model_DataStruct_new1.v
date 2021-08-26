@@ -318,7 +318,10 @@ Variant LPPS := TMR (P: option LocalPol) (S: Sched_info)
 Definition CSec_envs := JEnv (LKEnv LPPS).
 *)
 
-Definition LPPS : Type := (option aff_id * option Sched_info).
+(* Definition LPPS : Type := (option aff_id * option Sched_info). *)
+
+Definition LPPS : Type := option Sched_info.
+
 
 (* Job extended with scheduling info *)
 Record Job_envs : Type := J_envs {
@@ -1716,24 +1719,25 @@ Definition comp_CSched_info (P: LocalPol)
            (senv: Sched_envs) (renv: Res_envs) : option Sched_info :=
   P senv renv. 
 *)
+
+
+Definition current_sched_info_A (* (senv: Sched_envs) (renv: Res_envs) *)
+         (u: Sched_info) (vs: LPPS) : Sched_info :=
+  match vs with
+  | Some s => s
+  | _ => u end.
+
+(*
 Definition current_sched_info_A (* (senv: Sched_envs) (renv: Res_envs) *)
          (u: Sched_info) (vs: LPPS) : Sched_info :=
   match vs with
   | (_, Some s) => s
   | _ => u end.
-
-Definition current_affinity_A (* (senv: Sched_envs) (renv: Res_envs) *)
-         (x: aff_id) (vs: LPPS) : aff_id :=
-  match vs with
-  | (Some a, _) => a
-  | _ => x end.
+*)
 
 Definition current_sched_info_B 
          (u: Job_info) : Sched_info := 
   current_sched_info_A (J_sched u) (J_csec u). 
-
-Definition current_affinity_B (u: Job_info) : aff_id := 
-  current_affinity_A (J_affinity u) (J_csec u). 
 
 Definition current_sched_info (senv: Sched_envs) (penv: JEnv LPPS)
                   (j: job_id) : option Sched_info :=
@@ -1742,42 +1746,30 @@ Definition current_sched_info (senv: Sched_envs) (penv: JEnv LPPS)
      | (Some x, Some y) => Some (current_sched_info_A x y)
      | _ => None end.                              
 
+Definition currentSchedInfo (jenv: Job_envs)
+                  (j: job_id) : option Sched_info :=
+   current_sched_info (JE_sched jenv) (JE_csec jenv) j.        
+
+(*
+Definition current_affinity_A (* (senv: Sched_envs) (renv: Res_envs) *)
+         (x: aff_id) (vs: LPPS) : aff_id :=
+  match vs with
+  | (Some a, _) => a
+  | _ => x end.
+
+Definition current_affinity_B (u: Job_info) : aff_id := 
+  current_affinity_A (J_affinity u) (J_csec u). 
+
 Definition current_affinity (env: JEnv aff_id) (penv: JEnv LPPS)
                   (j: job_id) : option aff_id :=
      match (findE env j, findE penv j) with
      | (Some x, Some y) => Some (current_affinity_A x y)
      | _ => None end.
 
-Definition currentSchedInfo (jenv: Job_envs)
-                  (j: job_id) : option Sched_info :=
-   current_sched_info (JE_sched jenv) (JE_csec jenv) j.        
-
 Definition currentAffinity (jenv: Job_envs)
                   (j: job_id) : option aff_id :=
    current_affinity (JE_affinity jenv) (JE_csec jenv) j.        
-
-
-(********************************************************************)
-
-Fixpoint compute_new_sched_info (* (senv: Sched_envs) (renv: Res_envs) *)
-    (tm: TimeMod) (env: Job_envs) (vs: list LockInfo) : option Sched_info :=
-  match vs with
-  | nil => None
-  | w :: ws => match w  with
-               | (_, _, (_, _, P)) =>
-                 match P with
-                 | Some F => F tm env
-                 | _ => compute_new_sched_info tm env ws end end end.
-
-Fixpoint retrieve_new_affinity (* (senv: Sched_envs) (renv: Res_envs) *)
-    (vs: list LockInfo) : option aff_id :=
-  match vs with
-  | nil => None
-  | w :: ws => match w  with
-               | (_, _, (_, x, _)) => match x with
-                                      | Some a => Some a
-                                      | _ =>
-                                        retrieve_new_affinity ws end end end.
+*)
 
 
 (*

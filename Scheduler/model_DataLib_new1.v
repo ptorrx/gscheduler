@@ -323,6 +323,54 @@ Definition is_job_request (j: job_id) (r: ReqInfo) : bool :=
 Definition job_requests (jrenv: list ReqInfo) (j: job_id) : list ReqInfo :=
   filter (is_job_request j) jrenv.
 
+
+Definition is_job_lock (j: job_id) (r: LockInfo) : bool :=
+  match r with
+  | (_, ((j0, _), _), _) => T_eqb j j0 end.
+
+Definition job_locks (jrenv: list LockInfo) (j: job_id) : list LockInfo :=
+  filter (is_job_lock j) jrenv.
+
+(********************************************************************)
+
+Fixpoint compute_new_sched_info_R (* (senv: Sched_envs) (renv: Res_envs) *)
+         (tm: TimeMod) (env: Job_envs) (vs: list LockInfo) (j: job_id) :
+  option Sched_info :=
+  match vs with
+  | nil => None
+  | w :: ws => match w  with
+               | (_, _, (_, _, P)) =>
+                 match P with
+                 | Some F => F tm env
+                 | _ => compute_new_sched_info_R tm env ws j end end end.
+
+Definition compute_new_sched_info (* (senv: Sched_envs) (renv: Res_envs) *)
+         (tm: TimeMod) (env: Job_envs) (lks: list LockInfo) (j: job_id) :
+  option Sched_info :=
+  let vs := job_locks lks j
+  in compute_new_sched_info_R tm env vs j.
+    
+
+Fixpoint retrieve_new_affinity_R (* (senv: Sched_envs) (renv: Res_envs) *)
+    (vs: list LockInfo) (j: job_id) : option aff_id :=
+  match vs with
+  | nil => None
+  | w :: ws => match w  with
+               | (_, _, (_, x, _)) => match x with
+                                      | Some a => Some a
+                                      | _ =>
+                                        retrieve_new_affinity_R ws j
+                                      end end end.
+
+Definition retrieve_new_affinity (* (senv: Sched_envs) (renv: Res_envs) *)
+           (lks: list LockInfo) (j: job_id) : option aff_id :=
+  let vs := job_locks lks j
+  in retrieve_new_affinity_R vs j.
+
+
+(***********************************************************************)
+
+
 (* was: blocked *)
 Definition requesting (jrenv: list ReqInfo) (j: job_id) : bool :=
   match (job_requests jrenv j) with nil => false | _ => true end.   
@@ -380,7 +428,7 @@ Definition affinity_ok_for_task (ti: Task_info) (a: aff_id) : bool :=
 
 (* OK: returns the cores in the affinity ONLY IF the affinity is not
 blocked *)
-Definition abs_runnable_in_location_cores IM
+Definition abs2_runnable_in_location_cores IM
            (jaff: Job_info -> aff_id)
            (jclus: Job_info -> clus_id)
            (lenv: Clus_envs)
@@ -395,7 +443,7 @@ Definition abs_runnable_in_location_cores IM
           if (task_not_blocked_in_location x t a) then 
              A_location2cores (IArch IM) l a else nil end. 
 
-Definition abs_runnable_in_location IM
+Definition abs2_runnable_in_location IM
            (jaff: Job_info -> aff_id)
            (jclus: Job_info -> clus_id)
            (lenv: Clus_envs)
@@ -407,12 +455,12 @@ Definition abs_runnable_in_location IM
   in option_Bind (cf l) (fun x =>                             
           Ret (task_not_blocked_in_location x t a)).
 
-Definition abs_runnable_on_core IM
+Definition abs2_runnable_on_core IM
            (jaff: Job_info -> aff_id)
            (jclus: Job_info -> clus_id)
            (lenv: Clus_envs)
            (j: job_id) (ji: Job_info) (c: core_id) : bool :=
-  InList (abs_runnable_in_location_cores IM jaff jclus lenv j ji) c. 
+  InList (abs2_runnable_in_location_cores IM jaff jclus lenv j ji) c. 
 
 Definition JEnv_abs_runnable_on_core IM
            (jaff: Job_info -> aff_id)
@@ -421,23 +469,22 @@ Definition JEnv_abs_runnable_on_core IM
            (jenv: Job_envs)
            (c: core_id) (j: job_id) : option bool :=
   option_Bind (Job_info_map jenv j)
-         (fun ji => Ret (abs_runnable_on_core IM jaff jclus lenv j ji c)).     
+         (fun ji => Ret (abs2_runnable_on_core IM jaff jclus lenv j ji c)).     
   
 Definition runnable_on_core IM (* tm: TimeMod *)
+           (jaff: Job_info -> aff_id)
            (lenv: Clus_envs)
            (jenv: Job_envs)
            (c: core_id) (j: job_id) : option bool :=
-  JEnv_abs_runnable_on_core IM (fun x => current_affinity_B x)
-                       (fun x => J_cluster x)
-                       lenv jenv c j.
+  JEnv_abs_runnable_on_core IM jaff J_cluster lenv jenv c j.
 
 (* XXX: task-blocked, back to the READY QUEUE *)
 Definition not_runnable_on_core IM (* tm: TimeMod *)
+           (jaff: Job_info -> aff_id)
            (lenv: Clus_envs)
            (jenv: Job_envs)
            (c: core_id) (j: job_id) : option bool :=
-  option_Bind (runnable_on_core IM lenv jenv c j) (fun x => Ret x).
-
+  option_Bind (runnable_on_core IM jaff lenv jenv c j) (fun x => Ret x).
 
 
 (*
