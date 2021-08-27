@@ -923,13 +923,13 @@ Definition preempt_and_update_enq_all IM (t: time)
 *)
 
 Definition no_more_runnable_on_core IM (* tm: TimeMod *)
-           (jaff: Job_info -> aff_id)
+           (jaff: job_id -> Job_info -> aff_id)
            (lenv: Clus_envs)
            (cenv: Core_envs) (jenv: Job_envs) 
            (j: job_id) : option bool :=
   let cenv2 := CE_job cenv
   in match job_which_core cenv2 j with
-     | Some c => not_runnable_on_core IM jaff lenv jenv c j
+     | Some c => not_runnable_on_core IM (jaff j) lenv jenv c j
      | _ => None end.                                 
 
 
@@ -938,13 +938,25 @@ Definition no_more_runnable_on_core IM (* tm: TimeMod *)
 
 (* weak preemption -> back to the blocked queue *)
 Definition preempt_task_blocked IM 
-           (jaff: Job_info -> aff_id)
+           (jaff: job_id -> Job_info -> aff_id)
            (lenv: Clus_envs)
            (jenv: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
   JEnv_gen_cond_preempt_and_update_all IM
           (no_more_runnable_on_core IM jaff lenv cenv)
           (fun _ => TJEnvs_minimal_preempt_update) jenv cenv.
 
+
+(**** current affinity *****************************************)
+
+Definition current_affinity (ls: list LockInfo)
+           (j: job_id) (ji: Job_info) : aff_id :=
+  option_default (J_affinity ji) (retrieve_new_affinity ls j).
+
+Definition LM_preempt_task_blocked IM
+           (renv: Res_envs) (lenv: Clus_envs)
+           (jenv: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
+  let ls := RE_locks renv
+  in preempt_task_blocked IM (current_affinity ls) lenv jenv cenv.                   
 
 (**** preempt strongly blocked *****************************************)
 
@@ -1767,52 +1779,52 @@ Definition TL_delete_timers IM
 (************************************************************************)
 (* processing requests *)
 
-Definition req2lockInfo IM (A: ImmS -> ReqInfo -> option aff_id)
-           (P: ImmS -> ReqInfo -> option LocalPol)
+Definition req2lockInfo (A: ReqInfo -> option aff_id)
+           (P: ReqInfo -> option LocalPol)
            (t: time) (ri: ReqInfo) : LockInfo :=
   match ri with
   | (b, (j, r, (s, t0)), (d, c)) =>
-                 (b, (j, r, (s, t)), (d, A IM ri, P IM ri)) end.
+                 (b, (j, r, (s, t)), (d, A ri, P ri)) end.
     
-Definition map_req2lockInfo IM (A: ImmS -> ReqInfo -> option aff_id)
-           (P: ImmS -> ReqInfo -> option LocalPol)
+Definition map_req2lockInfo (A: ReqInfo -> option aff_id)
+           (P: ReqInfo -> option LocalPol)
            (t: time) (ri: list ReqInfo) : list LockInfo :=
-  map (req2lockInfo IM A P t) ri.
+  map (req2lockInfo A P t) ri.
 
-Definition process_unconditional_reqs IM
-           (A: ImmS -> ReqInfo -> option aff_id)
-           (P: ImmS -> ReqInfo -> option LocalPol)
+Definition process_unconditional_reqs 
+           (A: ReqInfo -> option aff_id)
+           (P: ReqInfo -> option LocalPol)
            (t: time) (renv: Res_envs) : Res_envs :=
   let rs := filter UncondReq (RE_reqs renv)
-  in let ls := map_req2lockInfo IM A P t rs
+  in let ls := map_req2lockInfo A P t rs
   in let renv1 := RE_reqs_UD (delete_reqs (map fst rs)) renv
   in RE_locks_UD (fun ys => ls ++ ys) renv1.                               
 
 
 (* IMPORTANT *)
-Definition compute_conditional_reqs IM
-           (A: ImmS -> ReqInfo -> option aff_id)
-           (P: ImmS -> ReqInfo -> option LocalPol)
+Definition compute_conditional_reqs 
+           (A: ReqInfo -> option aff_id)
+           (P: ReqInfo -> option LocalPol)
            (t: time) (renv: Res_envs) (j: job_id) :
   (list ReqInfo * list LockInfo) :=
   let rs := job_requests (RE_reqs renv) j
-  in let ls := map_req2lockInfo IM A P t rs
+  in let ls := map_req2lockInfo A P t rs
   in (rs, ls).                               
 
 (* for post-processing *)
-Definition process_conditional_reqs IM
-           (A: ImmS -> ReqInfo -> option aff_id)
-           (P: ImmS -> ReqInfo -> option LocalPol)
+Definition process_conditional_reqs 
+           (A: ReqInfo -> option aff_id)
+           (P: ReqInfo -> option LocalPol)
            (t: time) (j: job_id) (renv: Res_envs) : Res_envs :=
-  let rs := compute_conditional_reqs IM A P t renv j
+  let rs := compute_conditional_reqs A P t renv j
   in let renv1 := RE_reqs_UD (delete_reqs (map fst (fst rs))) renv
   in RE_locks_UD (fun ys => (snd rs) ++ ys) renv1.          
 
-Definition JEnv_process_conditional_reqs IM
-           (A: ImmS -> ReqInfo -> option aff_id)
-           (P: ImmS -> ReqInfo -> option LocalPol)
+Definition JEnv_process_conditional_reqs 
+           (A: ReqInfo -> option aff_id)
+           (P: ReqInfo -> option LocalPol)
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) : Res_envs :=
-  fold_right (process_conditional_reqs IM A P (TM_time tm)) renv
+  fold_right (process_conditional_reqs A P (TM_time tm)) renv
              (present_jobs jenv).
 
 

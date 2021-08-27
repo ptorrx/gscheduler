@@ -117,12 +117,12 @@ Definition SectionPolicy : Type :=
                       job_id -> LKEnv LPPS -> LKEnv LPPS.
 
 Definition SectionSchedPolicy : Type :=
-                      Res_envs ->            
-                      job_id -> ImmS -> ReqInfo -> option LocalPol.
+                      Res_envs -> ImmS ->            
+                      ReqInfo -> option LocalPol.
                                                           
 Definition SectionAffinityPolicy : Type :=
-                      TimeMod -> Job_envs -> Res_envs ->         
-                      job_id -> ImmS -> ReqInfo -> option aff_id.
+                      TimeMod -> Job_envs -> Res_envs -> ImmS ->        
+                      ReqInfo -> option aff_id.
 
 (*
 Definition SectionPolicy : Type := job_id -> clus_id -> 

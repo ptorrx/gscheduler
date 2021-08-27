@@ -462,13 +462,12 @@ Definition QM_preempt_out_of_budget (MM: Model) : SM0 MM :=
 (***** Preempt blocked *******************************************)
 
 (* preempt blocked jobs *)
-Definition QM_preempt_blocked (M: Model) : State -> RS State :=
+Definition QM_preempt_strongly_blocked (M: Model) : State -> RS State :=
   fun sst =>  
     let IM := model_imms M
     in let renv := ST_renv sst
-    in ST_jenv_cenv_MUD _ IM (preempt_strongly_blocked IM renv) sst.                      
+    in ST_jenv_cenv_MUD _ IM (preempt_strongly_blocked IM renv) sst.        
 
-  
 (*  fun sst => ST_cenv_MUD _ (preempt_blocked (ST_jenv sst)) sst.  *)
 
 (*
@@ -480,7 +479,32 @@ Definition QM_preempt_blocked (M: Model) : State -> RS State :=
         in Ret0 M (SST M x1 x2 (IQM_preempt_blocked x2 x3 cs) x4 x5 x6) end. 
 *)
 
+(***** Preempt task-blocked *******************************************)
 
+(* preempt task-blocked jobs *)
+Definition QM_preempt_task_blocked (M: Model) : State -> RS State :=
+  fun sst =>  
+    let IM := model_imms M
+    in let renv := ST_renv sst
+    in let lenv := ST_lenv sst                       
+    in ST_jenv_cenv_MUD _ IM (LM_preempt_task_blocked IM renv lenv) sst.        
+
+
+(***** Process unconditional reqs ***************************************)
+
+Definition QM_process_unconditional_reqs (M: Model) :
+  State -> State :=
+  fun sst =>
+    let IM := model_imms M
+    in let tm := ST_tm sst
+    in let renv := ST_renv sst                                     
+    in let jenv := ST_jenv sst                                     
+    in let F1 := section_sched_policy (model_lock_protocol M)
+    in let F2 := section_affinity_policy (model_lock_protocol M)
+    in let FF1 := F1 renv IM
+    in let FF2 := F2 tm jenv renv IM                  
+    in ST_renv_UD IM (process_unconditional_reqs FF2 FF1 (TM_time tm)) sst.
+       
 
 (***********************************************************************)
 (**** GARBAGE *************************************************************)
