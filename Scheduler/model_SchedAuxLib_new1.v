@@ -518,6 +518,11 @@ Definition enq_and_budget_preempt_update
                      (fun y => Some (SJ_budget y)))
            (present_jobs env) (JE_time env).
 
+Definition PM_enq_and_budget_preempt_update
+           (tm: TimeMod) 
+           (env: Job_envs) : RS Job_envs :=
+   JE_time_MUD _ (fun _ => enq_and_budget_preempt_update tm env) env.
+
 (*
 Definition enq_and_budget_preempt_update_I
            (ent bdg: option time) 
@@ -668,13 +673,20 @@ Definition RR_preempt_cond (env: Job_envs) (j: job_id) : option bool :=
 (* Out-of-budget preemption: BACK TO THE READY QUEUE.
    instantiation of the abstract function to match Round Robin:
    preemption is forced, and the enqueing time/budget is updated
-   correspondingly (NOTICE: here service is not updated, which means
+   correspondingly (NOTICE: here running service is not updated, which means
    it need to have been already updated) *)
-Definition RR_preempt_and_update_all IM (tm: TimeMod) 
+Definition RR_preempt_and_update_all_S IM (tm: TimeMod) 
            (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
   let t := TM_time tm
   in JEnv_gen_cond_preempt_and_update_all IM RR_preempt_cond 
           (TJEnvs_full_preempt_update (Some t)) env cenv.
+
+(* weak version, with minimal preemption; requires budget and enq time
+update *)
+Definition RR_preempt_and_update_all_W IM 
+           (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
+  JEnv_gen_cond_preempt_and_update_all IM RR_preempt_cond 
+          (fun _ => TJEnvs_minimal_preempt_update) env cenv.
 
 
 (*

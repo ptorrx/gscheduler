@@ -104,26 +104,37 @@ Definition ST_TM_update (MM: Model) (M: ModelData) (t: duration) :
   in let A := model_activation_pol MM                     
   in let st1 := ST_TM_base_update IM t st in ST_TM_next_update IM A M st1.                             
 
-(******** Job arrival manager ***************************************)
+(******** JOB ARRIVAL ***************************************************)
 
 (** Add new arrivals to the job environment *)
 
 (* Initial update of the job environment, by adding the freshly
    initialised new arrivals *)
-Definition add_new_jobs (M: Model) (arvs: arvs_type) :
+Definition add_new_jobs (M: Model) (MD: ModelData) :
   State -> RS State :=
-  fun sst => let P := model_job_pol M
+  fun sst =>
+  let P := model_scheduling_pol M
+  in let IM := model_imms M
+  in let tm := ST_tm sst
+  in let arvs := job_arrivals MD
+  in let F := update_jenv_with_new_jobs IM P tm arvs
+  in ST_jenv_MUD _ IM F sst.
+
+(*  
+fun sst => let P := model_sched_pol M
         in let tenv := TE_task (ST_tenv sst)
         in let tm := ST_tm sst                              
         in ST_jenv_MUD _ (update_jenv_with_new_jobs P tenv
                                                   (model_core2affinity M)
                                                   (model_core2cluster M)
-                                                  tm arvs) sst.
+*)                                                
 
+(*
 Definition AM_add_new_jobs (MM: Model) (MD: ModelData)
   : State -> RS State :=
   let arvs := job_arrivals MD  
   in add_new_jobs MM arvs. 
+*)
 
 (*                                    
      in match sst with
@@ -174,10 +185,19 @@ Definition AM_add_preempt_secs (M: Model) (MD: ModelData) : SM0 M :=
 
 (***** Preempt out-of-budget jobs (for RR) ****************************)
 
-Definition QM_preempt_out_of_budget (* MM: Model *) : State -> RS State :=
+Definition QM_preempt_out_of_budget (MM: Model) : State -> RS State :=
+  fun sst =>
+  let IM := model_imms MM  
+  in let tm := ST_tm sst
+  in RS_Bind (ST_jenv_cenv_MUD _ IM (RR_preempt_and_update_all_W IM) sst)
+     (fun sst1 => ST_jenv_MUD _ IM (PM_enq_and_budget_preempt_update tm) sst1).
+
+
+(*
   let F := fun sst => RR_preempt_and_update_enq (ST_tm sst)
                                         (ST_jenv sst) (ST_cenv sst)     
   in SST_jenv_cenv_MUD _ F.                             
+*)
 
 (*
 Definition budget_based_update (M: Model) (cs: list core_id) :
