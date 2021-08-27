@@ -183,6 +183,89 @@ Definition AM_add_preempt_secs (M: Model) (MD: ModelData) : SM0 M :=
   in IAM_add_preempt_secs M acts.                         
 *)
 
+(*** Update core received service ***************************************)
+
+
+(* updates core-received service *)
+Definition QM_update_core_service (M: Model) : State -> State :=
+  fun sst =>
+  let IM := model_imms M
+  in let F := service_policy (SchedPolicies M)                       
+  in ST_cenv_UD (PM_update_core_service IM F
+                  (JE_renv sst) (JE_tm sst) (JE_cenv sst)) sst.
+
+    
+    ST_cenv_UD (Envs_update_core_rec_service
+                  (res_int_arrivals MD) (ST_tm sst)) sst.
+
+
+
+
+Definition QM_update_core_service (MD: ModelData) : State -> State :=
+  fun sst =>
+    ST_cenv_UD (Envs_update_core_rec_service
+                  (res_int_arrivals MD) (ST_tm sst)) sst.
+  
+(*
+Definition SIQM_update_core_rec_service (larvs: larvs_type)
+           (prev_t sl_dur: time) (cenv: CEnv) : CEnv :=
+  map (fun x => (fst x, update_core_rec_service larvs prev_t sl_dur
+                                                            (snd x))) cenv.
+
+Definition IQM_update_core_rec_service (M: Model)
+           (larvs: larvs_type) : SM0 M :=
+  fun sst => match sst with
+             | SST _ x1 x2 x3 x4 x5 x6 =>
+               let t := prev_time M sst 
+           in Ret0 M (SST M x1 x2 
+                (SIQM_update_core_rec_service larvs t (tmm_LastSlice x6) x3)
+                                                 x4 x5 x6) end. 
+
+(* updates the received service, in Core_info *)  
+Definition QM_update_core_service (M: Model) (MD: ModelData) : SM0 M :=
+  let larvs := res_int_arrivals MD
+  in IQM_update_core_rec_service M larvs.                              
+*)                                                          
+(*
+Definition LM_add_lock_reqs (M: Model) (larvs: larvs_type) : SM0 M :=
+  fun sst => match sst with
+             | SST _ x1 x2 x3 x4 x5 x6 =>
+               let t := prev_time M sst 
+           in Ret0 M (SST M x1 (ILM_add_lock_reqs x2 larvs t)
+                (ILM_update_core_rec_service larvs t (tmm_LastSlice x6) x3)
+                                                 x4 x5 x6) end. 
+*)
+
+(****** Update service ********************************************)
+
+(* 2. update received service in Job_info, following the update in
+   Core_info *)
+Definition Envs_update_job_service (* cs: list core_id *) (cenv: Core_envs) 
+  (jenv: Job_envs) : RS Job_envs :=
+  JE_time_MUD _ (TM_update_job_rec_service cenv) jenv.
+
+Definition ST_update_job_service : (* cs: list core_id *) 
+   State -> RS State :=
+  fun sst => ST_jenv_MUD _ (Envs_update_job_service (ST_cenv sst)) sst.
+
+(*
+    match sst with
+             | SST _ x1 env0 cenv x4 x5 x6 =>
+               let cs := map fst cenv 
+               in let env := (fold_update_job_rec_service env0 cenv cs) 
+               in Ret0 M (SST M x1 env cenv x4 x5 x6) end. 
+*)
+(*
+Definition QM_update_service M (* cs: list core_id *) : SM0 M :=
+  fun sst => match sst with
+             | SST _ x1 env0 cenv x4 x5 x6 =>
+               let cs := map fst cenv 
+               in let env := (fold_update_job_rec_service env0 cenv cs) 
+               in Ret0 M (SST M x1 env cenv x4 x5 x6) end. 
+*)
+
+
+
 (***** Preempt out-of-budget jobs (for RR) ****************************)
 
 Definition QM_preempt_out_of_budget (MM: Model) : State -> RS State :=
@@ -291,72 +374,6 @@ Definition LM_add_lock_reqs (M: Model) (MD: ModelData) : SM0 M :=
   in ILM_add_lock_reqs M larvs.                              
 *)
 
-(*** Update core received service ***************************************)
-
-
-(* updates core-received service *)
-Definition QM_update_core_service (MD: ModelData) : State -> State :=
-  fun sst =>
-    ST_cenv_UD (Envs_update_core_rec_service
-                  (res_int_arrivals MD) (ST_tm sst)) sst.
-  
-(*
-Definition SIQM_update_core_rec_service (larvs: larvs_type)
-           (prev_t sl_dur: time) (cenv: CEnv) : CEnv :=
-  map (fun x => (fst x, update_core_rec_service larvs prev_t sl_dur
-                                                            (snd x))) cenv.
-
-Definition IQM_update_core_rec_service (M: Model)
-           (larvs: larvs_type) : SM0 M :=
-  fun sst => match sst with
-             | SST _ x1 x2 x3 x4 x5 x6 =>
-               let t := prev_time M sst 
-           in Ret0 M (SST M x1 x2 
-                (SIQM_update_core_rec_service larvs t (tmm_LastSlice x6) x3)
-                                                 x4 x5 x6) end. 
-
-(* updates the received service, in Core_info *)  
-Definition QM_update_core_service (M: Model) (MD: ModelData) : SM0 M :=
-  let larvs := res_int_arrivals MD
-  in IQM_update_core_rec_service M larvs.                              
-*)                                                          
-(*
-Definition LM_add_lock_reqs (M: Model) (larvs: larvs_type) : SM0 M :=
-  fun sst => match sst with
-             | SST _ x1 x2 x3 x4 x5 x6 =>
-               let t := prev_time M sst 
-           in Ret0 M (SST M x1 (ILM_add_lock_reqs x2 larvs t)
-                (ILM_update_core_rec_service larvs t (tmm_LastSlice x6) x3)
-                                                 x4 x5 x6) end. 
-*)
-
-(****** Update service ********************************************)
-
-(* 2. update received service in Job_info, following the update in
-   Core_info *)
-Definition Envs_update_job_service (* cs: list core_id *) (cenv: Core_envs) 
-  (jenv: Job_envs) : RS Job_envs :=
-  JE_time_MUD _ (TM_update_job_rec_service cenv) jenv.
-
-Definition ST_update_job_service : (* cs: list core_id *) 
-   State -> RS State :=
-  fun sst => ST_jenv_MUD _ (Envs_update_job_service (ST_cenv sst)) sst.
-
-(*
-    match sst with
-             | SST _ x1 env0 cenv x4 x5 x6 =>
-               let cs := map fst cenv 
-               in let env := (fold_update_job_rec_service env0 cenv cs) 
-               in Ret0 M (SST M x1 env cenv x4 x5 x6) end. 
-*)
-(*
-Definition QM_update_service M (* cs: list core_id *) : SM0 M :=
-  fun sst => match sst with
-             | SST _ x1 env0 cenv x4 x5 x6 =>
-               let cs := map fst cenv 
-               in let env := (fold_update_job_rec_service env0 cenv cs) 
-               in Ret0 M (SST M x1 env cenv x4 x5 x6) end. 
-*)
 
 (**** Delete completed jobs ****************************************)
 

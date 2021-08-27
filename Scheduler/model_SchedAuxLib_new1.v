@@ -1681,6 +1681,15 @@ Definition fold_update_core_service IM
            (cenv: Core_envs) : Core_envs :=  
   fold_right (update_core_service (IArch IM) F es tm) cenv (present_cores IM).   
 
+Definition PM_update_core_service IM
+           (F : core_id -> list ReqContent ->
+                time -> time -> duration) 
+           (rs: Res_envs) (tm: TimeMod)  (*curr_t prec_t: time*)
+           (cenv: Core_envs) : Core_envs :=
+  let es := reformat_ReqInfos (RE_reqs rs) 
+  in fold_update_core_service IM F es tm cenv.
+
+
 (*
 Definition Envs_update_core_service IM
            (es: list RReqInfo) (tm: TimeMod)
