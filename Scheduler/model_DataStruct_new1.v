@@ -919,6 +919,15 @@ Definition SJE_gen_updateM M (X: Monad M)
 Definition SJE_add_new :=
    SJE_gen_updateM RS _ (@env_add_new).
 
+
+
+Definition Sched_info_env (rd: Sched_envs) (ls: list job_id) :
+  JEnv Sched_info :=
+   PMapToEnv (Sched_info_map rd) ls.
+
+Definition Sched_info_env0 (rd: Sched_envs) :
+  JEnv Sched_info := Sched_info_env rd (map fst (SJE_priority rd)).
+
 (*
 Definition SJE_gen_updateM M (X: Monad M)
            (F: forall K V, BDT K -> K -> V -> Env K V -> M (Env K V))

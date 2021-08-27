@@ -233,13 +233,22 @@ Definition SST_strongly_blocked (sst: State) (j: job_id) : option bool :=
 (**** current affinity and sched info ********************************)
 
 Definition current_affinity (ls: list LockInfo)
-           (j: job_id) (ji: Job_info) : aff_id :=
-  option_default (J_affinity ji) (retrieve_new_affinity ls j).
+           (j: job_id) (a: aff_id) : aff_id :=
+  option_default a (retrieve_new_affinity ls j).
 
 Definition current_sched_info
            (tm: TimeMod) (env: Job_envs) (ls: list LockInfo)
+           (j: job_id) (ji: Sched_info) : Sched_info :=
+  option_default ji (compute_new_sched_info tm env ls j).
+
+Definition J_current_affinity (ls: list LockInfo)
+           (j: job_id) (ji: Job_info) : aff_id :=
+  current_affinity ls j (J_affinity ji).
+
+Definition J_current_sched_info
+           (tm: TimeMod) (env: Job_envs) (ls: list LockInfo)
            (j: job_id) (ji: Job_info) : Sched_info :=
-  option_default (J_sched ji) (compute_new_sched_info tm env ls j).
+  current_sched_info tm env ls j (J_sched ji).
 
 
 (*********************************************************************)
@@ -961,7 +970,7 @@ Definition LM_preempt_task_blocked IM
            (renv: Res_envs) (lenv: Clus_envs)
            (jenv: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
   let ls := RE_locks renv
-  in preempt_task_blocked IM (current_affinity ls) lenv jenv cenv.                   
+  in preempt_task_blocked IM (J_current_affinity ls) lenv jenv cenv.                   
 
 (**** preempt strongly blocked *****************************************)
 
@@ -2175,6 +2184,40 @@ Definition J_update_task_full_budget IM (PF: TaskBudget)
   TE_budget_UD (fun _ => SJ_update_task_full_budget IM PF env) env.                          
 (*************************************************************************)
 
+(*
+Print map_updateE.
+
+Definition map_updateE1 {K V1 V2: Type} {X: BDT K}
+            (zs: list K) (f: K -> V2) (g: Env K V1) :
+  Env K V2 := fold_right (fun z => updateE z (f z)) g zs.    
+*)
+
+Definition update_LPPS0 (PF: JobPriority) (tm: TimeMod)
+            (ls: list LockInfo) (jenv: Job_envs) : JEnv Sched_info :=
+  let jenvP := JE_sched jenv                   
+  in let jf := Sched_info_env jenvP (present_jobs jenv)
+  in mapEf2 (current_sched_info tm jenv ls) jf.                 
+
+Definition update_LPPS (tm: TimeMod)
+            (ls: list LockInfo) (jenv: Job_envs) : JEnv LPPS :=
+  let jenvP := JE_sched jenv                   
+  in let jf := Sched_info_env jenvP (present_jobs jenv)
+  in mapEf2 (fun x y => Some (current_sched_info tm jenv ls x y)) jf.                 
+(*
+Definition update_LPPS (PF: JobPriority) (tm: TimeMod)
+            (ls: list LockInfo) (jenv: Job_envs) : JEnv LPPS :=
+  let jenvP := Sched_info_map (JE_sched jenv)                   
+  in let jf := map (fun x => (x, jenvP x)) (present_jobs jenv)
+  in mapEf2 (current_sched_info tm jenv ls) jf.                 
+*)
+
+Definition J_update_LPPS (tm: TimeMod) 
+            (ls: list LockInfo) (env: Job_envs) : Job_envs :=
+  let ff := update_LPPS tm ls env
+  in JE_csec_UD (fun _ => ff) env.                          
+
+
+(*************************************************************************)
 
 (*
 Definition J_update_job_priority (PF: TimeMod -> Job_info -> option nat)

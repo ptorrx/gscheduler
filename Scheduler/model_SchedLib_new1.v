@@ -504,7 +504,57 @@ Definition QM_process_unconditional_reqs (M: Model) :
     in let FF1 := F1 renv IM
     in let FF2 := F2 tm jenv renv IM                  
     in ST_renv_UD IM (process_unconditional_reqs FF2 FF1 (TM_time tm)) sst.
-       
+
+Definition QM_update_LPPS (M: Model) :
+  State -> State := fun sst =>
+    let IM := model_imms M
+    in let tm := ST_tm sst
+    in let renv := RE_locks (ST_renv sst)
+    in ST_jenv_UD IM (J_update_LPPS tm renv) sst.                       
+                      
+Definition QM_process_unconditional_reqs_full (M: Model) :
+  State -> State := fun sst =>
+  QM_update_LPPS M (QM_process_unconditional_reqs M sst).
+
+
+(***********************************************************************)
+(*** priority and full budgets **************************************)
+
+Definition J_update_task_priority (M: Model) : State -> State :=
+  fun sst => 
+  let IM := model_imms M
+  in let PF := task_priority (model_scheduling_pol M)
+  in ST_tenv_UD IM (J_update_task_priority IM PF) sst.                                        
+Definition J_update_task_full_budget (M: Model) : State -> State :=
+  fun sst => 
+  let IM := model_imms M
+  in let PF := task_budget (model_scheduling_pol M)
+  in ST_tenv_UD IM (J_update_task_full_budget IM PF) sst.                          
+Definition J_update_job_priority (M: Model) : State -> State :=
+  fun sst => 
+  let IM := model_imms M
+  in let PF := job_priority (model_scheduling_pol M)
+  in let tm := ST_tm sst                          
+  in ST_jenv_UD IM (J_update_job_priority IM PF tm) sst.
+
+Definition J_update_job_full_budget (M: Model) : State -> State :=
+  fun sst => 
+  let IM := model_imms M
+  in let PF := job_budget (model_scheduling_pol M)
+  in ST_jenv_UD IM (J_update_job_full_budget IM PF) sst.                       
+
+
+(*
+Definition J_update_task_full_budget (M: Model) : State -> State :=
+  fun sst => 
+  let IM := model_imms M
+  in let PF := task_budget (model_scheduling_pol M)
+  in ST_tenv_UD IM (J_update_task_full_budget IM PF) sst.                          
+
+           IM (PF: TaskBudget)  
+           (env: Task_envs) : Task_envs :=
+  TE_budget_UD (fun _ => SJ_update_task_full_budget IM PF env) env.             
+*)
 
 (***********************************************************************)
 (**** GARBAGE *************************************************************)
