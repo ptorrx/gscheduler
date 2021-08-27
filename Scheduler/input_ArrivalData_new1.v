@@ -315,7 +315,8 @@ involve requesting locks or releasing them. Reques/release become
 effective at scheduler activation. Each event is associated with a
 single section. There can be more events coming at the same time
 (though this might not be the case if they are requests). *)
-Variant SEntry := ENT (c: core_id) (j: job_id) (rq: ReqMs).
+Variant SEntry := SENT (c: core_id) (j: job_id) (rq: ReqMs)
+                   | TENT (te: TEvent).     
 
 Variant SExit := EXT (c: core_id) (j: job_id) (rn: NotMs).
 
@@ -344,7 +345,7 @@ lock events: LR- lock request (or access requests): a job requests
 Variant Event : Type :=  ACT : forall (t: instant), Event 
   | JA : forall (t: instant) (c: core_id) (i: job_id), Event
   | JC : forall (t: instant) (c: core_id) (j: job_id), Event
-  | TE : forall (t: instant) (e: TEvent), Event 
+(*  | TE : forall (t: instant) (e: TEvent), Event  *)
   | EN : forall (t: instant) (le: SEntry), Event
   | EX : forall (t: instant) (le: SExit), Event.  
  
@@ -379,7 +380,7 @@ Definition entries_type : Type := list entry_type.
 
 Definition exits_type : Type := list exit_type.
 
-Definition tevents_type : Type := list tevent_type.
+(* Definition tevents_type : Type := list tevent_type. *)
 
 (******** Handling Model-Frame Arrival Information ********************)
 
@@ -453,10 +454,21 @@ Definition flatten_ReqMs {A: Type} (t: time) (a: A)
                [(true, ((j, None), (z, t)), (a, c))] rs
   end.  
 
-Definition flatten_entry {A: Type} (t: time) (a: A) (e: SEntry) :
-  BJRSEnv (A * core_id) :=
+Definition flatten_tevent (t: time)
+           (tev: TEvent) :
+  (bool * (job_id * option res_id * (sec_id * time)) * (time * core_id)) :=
+ (*  ((job_id * option res_id * sec_id * bool) * (A * time * core_id)) := *)
+  match tev with
+  | Timer c j d r z => (false, ((j, r), (z, t)), (d, c))
+  end.  
+
+
+Definition flatten_entry (t: time) (a: time) (e: SEntry) :
+  BJRSEnv (time * core_id) :=
   match e with
-  | ENT c j rqs => flatten_ReqMs t a c j rqs end.
+  | SENT c j rqs => flatten_ReqMs t a c j rqs
+  | TENT te => [flatten_tevent t te] 
+  end.
 
 (* t is the scheduler time;  
   (fst e) is the time at which the request has been delivered
@@ -467,15 +479,7 @@ Definition input_Reqs (t: time) (e: (time * list SEntry)) :
 Definition input_SEntries (t: time) (es: entries_type) :
   list ReqInfo := concat (map (input_Reqs t) es).
 
-
-Definition flatten_tevent (t: time)
-           (tev: TEvent) :
-  (bool * (job_id * option res_id * (sec_id * time)) * (time * core_id)) :=
- (*  ((job_id * option res_id * sec_id * bool) * (A * time * core_id)) := *)
-  match tev with
-  | Timer c j d r z => (false, ((j, r), (z, t)), (d, c))
-  end.  
-
+(*
 (* (fst e) is the time at which the request has been delivered
 (system time, not scheduler time) *)
 Definition input_TEvs (e: (time * list TEvent)) :
@@ -483,7 +487,7 @@ Definition input_TEvs (e: (time * list TEvent)) :
 
 Definition input_TEvents (es: tevents_type) :
   list ReqInfo := concat (map input_TEvs es).
-
+*)
 
 
 (***************************************************************************)

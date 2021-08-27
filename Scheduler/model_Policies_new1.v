@@ -37,7 +37,7 @@ Definition activs_type := list (job_id * list (time * time)).
 Definition ActBoundPol : Type :=
   forall IM, ModelData -> @State IM -> duration.
 
-Definition EventActPol : Type := time -> tevents_type -> bool.
+Definition EventActPol : Type := time -> entries_type -> bool.
 
 Record ActPol : Type := {
   act_bound_pol : ActBoundPol ;
@@ -111,7 +111,7 @@ and so recomputation is unsafe *)
 (* NOT NEEDED *)
 Definition SectionPolicy : Type :=
                       TimeMod -> Res_envs ->    
-                      entries_type -> exits_type -> tevents_type ->             
+                      entries_type -> exits_type ->              
                       JEnv TJob -> Time_envs -> Sched_envs ->
                       JEnv clus_id -> JEnv aff_id ->
                       job_id -> LKEnv LPPS -> LKEnv LPPS.
@@ -136,14 +136,16 @@ Definition RequestPriority : Type := Clus_envs -> Core_envs ->
 (* order on clusters; explicitly needed only in locking protocols *)
 Definition ClusterPriority : Type := Clus_envs -> clus_id -> nat.
 
-Definition TaskMigrate : Type := (* Core_envs -> Res_envs -> Job_envs -> *)
+Definition ActiveTaskSwitch : Type := 
                 LEnv (task_id -> list aff_id) ->
                           list task_id -> clus_id -> task_id -> list aff_id.
 
-Definition JobAffinityMigrate : Type := Core_envs -> Res_envs -> Job_envs ->
+Definition JobAffinityMigrate : Type :=
+  Task_envs -> Clus_envs -> Core_envs -> Res_envs -> Job_envs ->
                                        job_id -> aff_id.
 
-Definition JobClusterMigrate : Type := Core_envs -> Res_envs -> Job_envs ->
+Definition JobClusterMigrate : Type :=
+  Task_envs -> Clus_envs -> Core_envs -> Res_envs -> Job_envs ->
                                        job_id -> clus_id.
 
 
@@ -166,8 +168,8 @@ Record LockingProtocol := LP {
    cluster_priority : ClusterPriority;
 }.
 
-Record LoadBalancing := LB {
-   task_migrate : TaskMigrate ;
+Record LoadBalance := LB {
+   active_task_switch : ActiveTaskSwitch ;
    job_aff_migrate : JobAffinityMigrate ;
    job_clus_migrate : JobClusterMigrate ;
 }.
@@ -192,7 +194,7 @@ Record Model : Type := MM {
   (* 5 *)
   model_lock_protocol : LockingProtocol ;
   (* 6 *)
-  model_load_balancing_pol : LoadBalancing ;
+  model_load_balance : LoadBalance ;
   (* 7 *)
   model_algorithm : Algo ;
   

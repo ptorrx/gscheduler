@@ -2226,19 +2226,19 @@ Definition is_NP (x: LPPS) : bool :=
 (* updated at each time unit *)
 Record ModelData : Type := MD {
   (* 1: arriving jobs *)
-  job_arrivals : arvs_type ;
+  md_job_arrivals : arvs_type ;
 
   (* 2: complete jobs *) 
-  complete_jobs : compl_type ;
+  md_complete_jobs : compl_type ;
   
   (* 3: arriving lock requests *)
-  req_int : entries_type ;
+  md_req_int : entries_type ;
 
   (* 4: arriving release notifications *)
-  not_int : exits_type ;
+  md_not_int : exits_type ;
   
   (* 5: timer evens *)
-  timer_int : tevents_type ;
+(*  timer_int : tevents_type ; *)
   }.
 
 (************************************************************************)

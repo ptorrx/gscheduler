@@ -1022,7 +1022,6 @@ Definition timer_lock_info_delete (t: time) (rs: list LockInfo) :
                              | (_, (_, _, (_, t0)), ((d, _), _)) =>
                                       leb (t0 + d) t end) rs.
 
-
 Definition req_info_delete_complete (ls: compl_type) (res: Res_envs) :
   Res_envs := RE_reqs_UD (req_info_delete (completed ls)) res.
 

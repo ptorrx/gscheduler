@@ -116,7 +116,7 @@ Definition add_new_jobs (M: Model) (MD: ModelData) :
   let P := model_scheduling_pol M
   in let IM := model_imms M
   in let tm := ST_tm sst
-  in let arvs := job_arrivals MD
+  in let arvs := md_job_arrivals MD
   in let F := update_jenv_with_new_jobs IM P tm arvs
   in ST_jenv_MUD _ IM F sst.
 
@@ -183,29 +183,152 @@ Definition AM_add_preempt_secs (M: Model) (MD: ModelData) : SM0 M :=
   in IAM_add_preempt_secs M acts.                         
 *)
 
-(*** Update core received service ***************************************)
 
+(******** TDMA budget manager ***************************************)
+(*
+  updares the TDMA task budgets. 
+  This involves three sequential actions.
+  1. update remaining task budgets
+  2. switch active tasks, if needed (for empty budgets)
+  3. reset empty budgets
+*)
+
+(* 1: TDMA-related: updates remaining task budgets, by subtracting the
+  last slice duration.
+ *)
+Definition AM_update_task_rem_budget (M: Model) : State -> State :=
+  SST_lenv_UD (model_imms M) (fun sst => TDMA_update_task_rem_budget
+                                (ST_tm sst) (ST_lenv sst)).
+               
+(*  
+  fun sst => match sst with
+             | SST _ x1 x2 x3 x4 x5 x6 =>
+               Ret0 M (SST M x1 x2 x3 x4
+                         (TDMA_update_task_rem_budget (tmm_LastSlice x6) x5)
+                         x6) end. 
+
+Definition AM_update_task_rem_budget (M: Model) : SM0 M :=
+  fun sst => match sst with
+             | SST _ x1 x2 x3 x4 x5 x6 =>
+               Ret0 M (SST M x1 x2 x3 x4
+                         (TDMA_update_task_rem_budget (tmm_LastSlice x6) x5)
+                         x6) end. 
+*)
+
+(* 2, 3: TDMA-related: switch active task and reset budgets *)
+Definition AM_switch_act_task (M: Model) : State -> State :=
+  fun sst =>
+  let IM := model_imms M
+  in let F := active_task_switch (model_load_balance M)
+  in let tenv := ST_tenv sst                               
+  in let sst1 := ST_lenv_UD IM (fold_abs_cluster_switch_update IM F) sst
+  in ST_lenv_UD IM (fold_replenish_task_budget IM tenv) sst1.             
+
+
+(*
+Definition AM_switch_act_task (* M: Model *) : State -> State :=
+  SST_lenv_cenv_UD (fun sst => TDMA_switch_act_tasks
+                                (ST_tenv sst) (ST_lenv sst) (ST_cenv sst)).
+*)               
+(*
+Definition AM_switch_act_tasks (M: Model) : SM0 M :=
+  fun sst => let ls := mclusters M sst 
+    in match sst with
+             | SST _ x1 x2 x3 x4 x5 x6 =>
+               let pp := map_switch_act_tasks x1 x5 x3 ls
+               in Ret0 M (SST M x1 x2 (snd pp) x4 (fst pp) x6) end. 
+*)
+
+(******* update job remaining budget ************************************)
+
+
+(* updates the job remaining budget in the currently executing jobs)*)
+Definition Envs_update_job_rem_budget (tm: TimeMod)
+           (cenv: Core_envs) (jenv: Job_envs) : Job_envs :=
+  JE_sched_UD (Sched_update_job_rem_budget tm cenv) jenv.
+
+Definition ST_update_job_rem_budget (M: Model) : State -> State :=
+  fun sst => 
+    ST_jenv_UD (model_imms M)
+      (Envs_update_job_rem_budget (ST_tm sst) (ST_cenv sst)) sst.
+
+
+(*
+Definition QM_update_rem_budget (M: Model) (* cs: list core_id *) :
+  SM0 M :=
+  fun sst => match sst with
+             | SST _ x1 x2 x3 x4 x5 x6 =>
+               let cs := map fst x3 
+               in Ret0 M (SST M x1
+                              (IQM_update_rem_budget cs
+                                (tmm_LastSlice x6) x2
+                                (currently_executing M sst))
+                    x3 x4 x5 x6) end. 
+*)
+
+
+(*** Adding lock requests *********************************************)
+
+(* updates the job env by adding all the new lock requests *)
+(* 1. adding new lock requests to the job environment and updating
+      core received service *)
+Definition LM_add_lock_reqs (M: Model) (MD: ModelData) :
+  State -> State :=
+  TL_add_lock_reqs (model_imms M) (md_req_int MD). 
+
+
+(*** Processing release notifications ***********************************)
+
+Definition LM_release_locks (M: Model)
+           (MD: ModelData) (sst: State) : State :=
+  let IM := model_imms M
+  in let exts := md_not_int MD
+  in TL_release_locks IM exts sst.                       
+
+(*** Deleting expired timers *******************************************)
+
+Definition LM_delete_timers (M: Model)
+           (sst: State) : State :=
+  let IM := model_imms M
+  in TL_delete_timers IM sst.                       
+
+(*
+(* updates the job env by adding all the new lock requests *)
+Definition SILM_add_lock_reqs (env: JEnv) (larvs: larvs_type)
+    (prev_t: time) : JEnv := 
+  map (fun x => (fst x, add_lock_reqs larvs prev_t (fst x) (snd x))) env.
+
+(* 1. adding new lock requests to the job environment and updating
+      core received service *)
+Definition ILM_add_lock_reqs (M: Model) (larvs: larvs_type) : SM0 M :=
+  fun sst => match sst with
+             | SST _ x1 x2 x3 x4 x5 x6 =>
+               let t := prev_time M sst 
+           in Ret0 M (SST M x1 (SILM_add_lock_reqs x2 larvs t) 
+                          x3 x4 x5 x6) end.
+
+Definition LM_add_lock_reqs (M: Model) (MD: ModelData) : SM0 M :=
+  let larvs := res_int_arrivals MD
+  in ILM_add_lock_reqs M larvs.                              
+*)
+
+(*** Update core received service ***************************************)
 
 (* updates core-received service *)
 Definition QM_update_core_service (M: Model) : State -> State :=
   fun sst =>
   let IM := model_imms M
-  in let F := service_policy (SchedPolicies M)                       
-  in ST_cenv_UD (PM_update_core_service IM F
-                  (JE_renv sst) (JE_tm sst) (JE_cenv sst)) sst.
+  in let F := service_policy (model_scheduling_pol M)                       
+  in ST_cenv_UD IM (PM_update_core_service IM F
+                  (ST_renv sst) (ST_tm sst)) sst.
 
-    
-    ST_cenv_UD (Envs_update_core_rec_service
-                  (res_int_arrivals MD) (ST_tm sst)) sst.
-
-
-
-
+(*    
 Definition QM_update_core_service (MD: ModelData) : State -> State :=
   fun sst =>
     ST_cenv_UD (Envs_update_core_rec_service
                   (res_int_arrivals MD) (ST_tm sst)) sst.
-  
+*)  
+
 (*
 Definition SIQM_update_core_rec_service (larvs: larvs_type)
            (prev_t sl_dur: time) (cenv: CEnv) : CEnv :=
@@ -236,8 +359,44 @@ Definition LM_add_lock_reqs (M: Model) (larvs: larvs_type) : SM0 M :=
                                                  x4 x5 x6) end. 
 *)
 
-(****** Update service ********************************************)
+(*** Deleting completed jobs *******************************************)
 
+Definition delete_weakly_complete (M: Model) (D: ModelData) :
+  State -> RS State :=
+  fun sst =>  
+  let ls := md_complete_jobs D
+  in let IM := model_imms M
+  in let jenv := ST_jenv sst                        
+  in let F1 := preempt_weakly_complete IM ls
+  in let F2 := lock_info_delete_weakly_complete IM ls jenv 
+  in let F3 := req_info_delete_weakly_complete IM ls jenv
+  in let F4 := jenv_delete_weakly_complete IM ls
+  in let SF1 := ST_jenv_cenv_MUD _ IM F1
+  in let SF2 := ST_renv_UD IM F2
+  in let SF3 := ST_renv_UD IM F3
+  in let SF4 := ST_jenv_UD IM F4
+  in let CF1 := Basics.compose SF2 (Basics.compose SF3 SF4)                     
+  in RS_Bind (SF1 sst) (fun sst1 => OK _ (CF1 sst1)).                                 
+Definition delete_complete (M: Model) (D: ModelData) :
+  State -> RS State :=
+  fun sst =>  
+  let ls := md_complete_jobs D
+  in let IM := model_imms M
+  in let F1 := preempt_complete IM ls
+  in let F2 := lock_info_delete_complete ls  
+  in let F3 := req_info_delete_complete ls 
+  in let F4 := jenv_delete_complete ls
+  in let SF1 := ST_jenv_cenv_MUD _ IM F1
+  in let SF2 := ST_renv_UD IM F2
+  in let SF3 := ST_renv_UD IM F3
+  in let SF4 := ST_jenv_UD IM F4
+  in let CF1 := Basics.compose SF2 (Basics.compose SF3 SF4)                     
+  in RS_Bind (SF1 sst) (fun sst1 => OK _ (CF1 sst1)).             
+
+
+(****** Update service ********************************************)
+(* NOT NEEDED *)
+(*
 (* 2. update received service in Job_info, following the update in
    Core_info *)
 Definition Envs_update_job_service (* cs: list core_id *) (cenv: Core_envs) 
@@ -247,7 +406,7 @@ Definition Envs_update_job_service (* cs: list core_id *) (cenv: Core_envs)
 Definition ST_update_job_service : (* cs: list core_id *) 
    State -> RS State :=
   fun sst => ST_jenv_MUD _ (Envs_update_job_service (ST_cenv sst)) sst.
-
+*)
 (*
     match sst with
              | SST _ x1 env0 cenv x4 x5 x6 =>
@@ -300,80 +459,31 @@ Definition QM_preempt_out_of_budget (MM: Model) : SM0 MM :=
   in IQM_preempt_out_of_budget MM cs.                   
 *)
   
-(******** TDMA budget manager ***************************************)
-(*
-  updares the TDMA task budgets. 
-  This involves three sequential actions.
-  1. update remaining task budgets
-  2. switch active tasks, if needed (for empty budgets)
-  3. reset empty budgets
-*)
+(***** Preempt blocked *******************************************)
 
-(* 1: TDMA-related: updates remaining task budgets, by subtracting the
-  last slice duration.
- *)
-Definition AM_update_task_rem_budget (* M: Model *) : State -> State :=
-  SST_lenv_UD (fun sst => TDMA_update_task_rem_budget
-                                (ST_tm sst) (ST_lenv sst)).
-               
-(*  
-  fun sst => match sst with
-             | SST _ x1 x2 x3 x4 x5 x6 =>
-               Ret0 M (SST M x1 x2 x3 x4
-                         (TDMA_update_task_rem_budget (tmm_LastSlice x6) x5)
-                         x6) end. 
+(* preempt blocked jobs *)
+Definition QM_preempt_blocked (M: Model) : State -> RS State :=
+  fun sst =>  
+    let IM := model_imms M
+    in let renv := ST_renv sst
+    in ST_jenv_cenv_MUD _ IM (preempt_strongly_blocked IM renv) sst.                      
 
-Definition AM_update_task_rem_budget (M: Model) : SM0 M :=
-  fun sst => match sst with
-             | SST _ x1 x2 x3 x4 x5 x6 =>
-               Ret0 M (SST M x1 x2 x3 x4
-                         (TDMA_update_task_rem_budget (tmm_LastSlice x6) x5)
-                         x6) end. 
-*)
-
-(* 2, 3: TDMA-related: switch active task and reset budgets *)
-Definition AM_switch_act_task (* M: Model *) : State -> State :=
-  SST_lenv_cenv_UD (fun sst => TDMA_switch_act_tasks
-                                (ST_tenv sst) (ST_lenv sst) (ST_cenv sst)).
-               
-(*
-Definition AM_switch_act_tasks (M: Model) : SM0 M :=
-  fun sst => let ls := mclusters M sst 
-    in match sst with
-             | SST _ x1 x2 x3 x4 x5 x6 =>
-               let pp := map_switch_act_tasks x1 x5 x3 ls
-               in Ret0 M (SST M x1 x2 (snd pp) x4 (fst pp) x6) end. 
-*)
-
-(*** Adding lock requests *********************************************)
-
-(* updates the job env by adding all the new lock requests *)
-(* 1. adding new lock requests to the job environment and updating
-      core received service *)
-Definition LM_add_lock_reqs (MD: ModelData) : State -> RS State :=
-  fun sst => 
-  ST_jenv_MUD _ (TL1_add_lock_reqs (res_int_arrivals MD) (ST_tm sst)) sst. 
+  
+(*  fun sst => ST_cenv_MUD _ (preempt_blocked (ST_jenv sst)) sst.  *)
 
 (*
-(* updates the job env by adding all the new lock requests *)
-Definition SILM_add_lock_reqs (env: JEnv) (larvs: larvs_type)
-    (prev_t: time) : JEnv := 
-  map (fun x => (fst x, add_lock_reqs larvs prev_t (fst x) (snd x))) env.
-
-(* 1. adding new lock requests to the job environment and updating
-      core received service *)
-Definition ILM_add_lock_reqs (M: Model) (larvs: larvs_type) : SM0 M :=
+           (M: Model) (* cs: list core_id *) :
+  SM0 M :=
   fun sst => match sst with
-             | SST _ x1 x2 x3 x4 x5 x6 =>
-               let t := prev_time M sst 
-           in Ret0 M (SST M x1 (SILM_add_lock_reqs x2 larvs t) 
-                          x3 x4 x5 x6) end.
-
-Definition LM_add_lock_reqs (M: Model) (MD: ModelData) : SM0 M :=
-  let larvs := res_int_arrivals MD
-  in ILM_add_lock_reqs M larvs.                              
+      | SST _ x1 x2 x3 x4 x5 x6 =>
+        let cs := map fst x3         
+        in Ret0 M (SST M x1 x2 (IQM_preempt_blocked x2 x3 cs) x4 x5 x6) end. 
 *)
 
+
+
+(***********************************************************************)
+(**** GARBAGE *************************************************************)
 
 (**** Delete completed jobs ****************************************)
 
@@ -381,7 +491,18 @@ Definition LM_add_lock_reqs (M: Model) (MD: ModelData) : SM0 M :=
    1. remove the completed jobs from the environment
    2. preempt them from the executing jobs 
 *)
-  
+
+
+
+
+
+(* preempt from cenv0 and delete from env0 *)
+Definition QM_delete_complete : State -> State :=
+  fun sst => ST_jenv_UD delete_complete sst.
+
+
+
+
 (* preempt from cenv0 and delete from env0 *)
 Definition QM_delete_complete : State -> State :=
   fun sst => ST_jenv_UD delete_complete sst.
@@ -483,32 +604,6 @@ Definition LM_lock_prot_update (M: Model) : SM0 M :=
   LM_lock_prot_update MM.                             *) 
 
 (*********** Queueing phase (computation of budgets and priorities) *****)
-
-(******* update job remaining budget ************************************)
-
-
-(* updates the job remaining budget in the currently executing jobs)*)
-Definition Envs_update_job_rem_budget (tm: TimeMod)
-           (cenv: Core_envs) (jenv: Job_envs) : Job_envs :=
-  JE_sched_UD (Sched_update_job_rem_budget tm cenv) jenv.
-
-Definition ST_update_job_rem_budget : State -> State :=
-  fun sst => 
-     ST_jenv_UD (Envs_update_job_rem_budget (ST_tm sst) (ST_cenv sst)) sst.
-
-
-(*
-Definition QM_update_rem_budget (M: Model) (* cs: list core_id *) :
-  SM0 M :=
-  fun sst => match sst with
-             | SST _ x1 x2 x3 x4 x5 x6 =>
-               let cs := map fst x3 
-               in Ret0 M (SST M x1
-                              (IQM_update_rem_budget cs
-                                (tmm_LastSlice x6) x2
-                                (currently_executing M sst))
-                    x3 x4 x5 x6) end. 
-*)
 
 (***** Job priority update *********************************************)
 
