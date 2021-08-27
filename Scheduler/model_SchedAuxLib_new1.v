@@ -230,6 +230,18 @@ Definition SST_strongly_blocked (sst: State) (j: job_id) : option bool :=
 *)
 
 
+(**** current affinity and sched info ********************************)
+
+Definition current_affinity (ls: list LockInfo)
+           (j: job_id) (ji: Job_info) : aff_id :=
+  option_default (J_affinity ji) (retrieve_new_affinity ls j).
+
+Definition current_sched_info
+           (tm: TimeMod) (env: Job_envs) (ls: list LockInfo)
+           (j: job_id) (ji: Job_info) : Sched_info :=
+  option_default (J_sched ji) (compute_new_sched_info tm env ls j).
+
+
 (*********************************************************************)
 
 Definition cumul_service (jenv: JEnv duration)
@@ -944,13 +956,6 @@ Definition preempt_task_blocked IM
   JEnv_gen_cond_preempt_and_update_all IM
           (no_more_runnable_on_core IM jaff lenv cenv)
           (fun _ => TJEnvs_minimal_preempt_update) jenv cenv.
-
-
-(**** current affinity *****************************************)
-
-Definition current_affinity (ls: list LockInfo)
-           (j: job_id) (ji: Job_info) : aff_id :=
-  option_default (J_affinity ji) (retrieve_new_affinity ls j).
 
 Definition LM_preempt_task_blocked IM
            (renv: Res_envs) (lenv: Clus_envs)
