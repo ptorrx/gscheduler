@@ -206,5 +206,8 @@ Definition ifdefelse {A} (p: option A) (y: A) : A :=
     | Some x => x
     | None => y end.
 
+Definition option_default {T} (x: T) (y: option T) : T :=
+  match y with Some x0 => x0 | _ => x end.
+
 (**********************************************************************)
 

@@ -109,12 +109,14 @@ the basic priority and budget; notice that we need to store the result
 with LPPS, because release notification are going to modify the stack
 and so recomputation is unsafe *)
 (* NOT NEEDED *)
+(*
 Definition SectionPolicy : Type :=
                       TimeMod -> Res_envs ->    
                       entries_type -> exits_type ->              
                       JEnv TJob -> Time_envs -> Sched_envs ->
                       JEnv clus_id -> JEnv aff_id ->
                       job_id -> LKEnv LPPS -> LKEnv LPPS.
+*)
 
 Definition SectionSchedPolicy : Type :=
                       Res_envs -> ImmS ->            
@@ -506,9 +508,6 @@ Definition comp_CSched_info (P: LocalPol)
            (senv: Sched_envs) (renv: Res_envs) : nat :=
   P senv renv. 
 *)
-
-Definition option_default {T} (x: T) (y: option T) : T :=
-  match y with Some x0 => x0 | _ => x end.
 
 
 (*

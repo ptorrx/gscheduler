@@ -135,6 +135,9 @@ Record CSec : Type := {
   latest_end := cs_latest + max_cost ;
   }.
 
+
+Variant BlockBeh : Type := SpinT | SuspendT | PreemptT.
+
 (* immutable task data; includes period, deadline, cost;
    non-preemptive sections; critical sections; a basic notion of
    critical section workflow *)
@@ -155,7 +158,7 @@ Record Tasks : Type := TK {
                                   duration 2: slice duration *)
 *)
   task_NP_bias : task_id -> bool ;
-  task_suspend_bias : task_id -> bool ;
+  task_suspend_bias : task_id -> BlockBeh ;
   
   task_crt_secs : task_id -> list (sec_id * CSec) ;
   task_csec_flow : task_id -> bunch sec_id ;
@@ -273,9 +276,8 @@ Record Core : Type := {
 
 (* Timed events: timer-based, purely dynamic. Changes job sched state
 for the next d time units, according to tag *)
-Variant TEvent := Timer (c: core_id) (j: job_id) (d: duration)
-                        (r: option res_id)
-                        (s: sec_id).  
+Variant ReqMs := LReq (r: option res_id) 
+                      (s: sec_id) (d: option duration).  
 (*
 (* Timed events: timer-based, purely dynamic. JobNPreempt: make job
 non-preemptible for the next d time units *)
@@ -301,24 +303,23 @@ Variant AEvent := IAR (j: job_id) (d1 d2: duration) (b: bool)
 resources that are still nedded to enter a critical section (they
 should be a subset of the resources which are associated with the
 section) *)
-Variant ReqMs := LReq (rs: list res_id) (z: sec_id).
+(* Variant ReqMs := LReq (rs: list res_id) (z: sec_id). *)
 
 (* Release notification message: exiting some critical sections, it
 releases some of the resources which had been locked in those sections
 (some locks might have been obtained, or may be retained, in
 connection with other sections). Notice that a lock is identied by
 section, resource and granting time. *)
-Variant NotMs := RNot (rs: list (option res_id * sec_id * time)).
+Variant NotMs := RNot (r: option res_id) (z: sec_id) (t: time).
 
 (* Section events: either entering or exiting a section. This may
 involve requesting locks or releasing them. Reques/release become
 effective at scheduler activation. Each event is associated with a
 single section. There can be more events coming at the same time
 (though this might not be the case if they are requests). *)
-Variant SEntry := SENT (c: core_id) (j: job_id) (rq: ReqMs)
-                   | TENT (te: TEvent).     
+Variant SEntry := SENT (c: core_id) (j: job_id) (rqs: list ReqMs).     
 
-Variant SExit := EXT (c: core_id) (j: job_id) (rn: NotMs).
+Variant SExit := EXT (c: core_id) (j: job_id) (rns: list NotMs).
 
 (*
 lock events: LR- lock request (or access requests): a job requests
@@ -369,7 +370,7 @@ Definition entry_type : Type := (time * list SEntry).
 Definition exit_type : Type := (time * list SExit). 
 
 (* activation requests at a given time *)
-Definition tevent_type : Type := (time * list TEvent).
+Definition tevent_type : Type := (time * list SEntry).
 
 (* lists of events *)
 Definition arvs_type : Type := list arv_type.
@@ -392,12 +393,11 @@ Definition AEnv : Type -> Type := Env aff_id.
 Definition SEnv : Type -> Type := Env sec_id.
 Definition REnv : Type -> Type := Env res_id.
 
-Definition Req : Type := (bool *
-                              (job_id * option res_id *
-                               (sec_id * time))).
+Definition Req : Type := (job_id * option res_id *
+                               option duration * (sec_id * time)).
 
-Definition LKEnv : Type -> Type := Env (option (sec_id * res_id)). 
-Definition BJRSEnv : Type -> Type := Env Req.
+(* Definition LKEnv : Type -> Type := Env (option (sec_id * res_id)).  *)
+Definition JRDSTEnv : Type -> Type := Env Req.
 
 (* the type of the lock request info of a job: that is, the request,
    the request time, and received service at request time (unvaried at
@@ -410,25 +410,25 @@ Definition ReqInfo : Type := (Req * (time * core_id)).
 (* 2nd time: scheduler time *)
 Definition SecResReq (r: ReqInfo) : bool :=
   match r with
-  | (true, ((_, Some _), _), _) => true | _ => false end.
+  | (_, Some _, None, _, _) => true | _ => false end.
 
 Definition SecReq (r: ReqInfo) : bool :=
   match r with
-  | (true, ((_, None), _), _) => true | _ => false end.
+  | (_, None, None, _, _) => true | _ => false end.
 
 (* 2nd time: timeout *)
 Definition TimedResReq (r: ReqInfo) : bool :=
   match r with
-  | (false, ((_, Some _), _), _) => true | _ => false end.
+  | (_, Some _, Some _, _, _) => true | _ => false end.
                               
 Definition TimedReq (r: ReqInfo) : bool :=
   match r with
-  | (false, ((_, None), _), _) => true | _ => false end.
+  | (_, None, Some _, _, _) => true | _ => false end.
+
 
 Definition UncondReq (r: ReqInfo) : bool :=
   match r with
-  | (_, ((_, None), _), _) => true | _ => false end.
-
+  | (_, _, None, _, _) => true | _ => false end.
 
 (*
 (* 1st time: system time; 2nd time: scheduler time *)
@@ -444,30 +444,30 @@ Definition input_Reqs' : duration -> entries_type -> JEnv ReqInfos.
 Admitted.
 *)
 
-(* t is the interrupt arrival system time *)
+(* t is the scheduler time *)
 Definition flatten_ReqMs {A: Type} (t: time) (a: A)
-           (c: core_id) (j: job_id) (rm: ReqMs) :
-  BJRSEnv (A * core_id) :=
+           (c: core_id) (j: job_id) (rm: ReqMs) : (Req * (A * core_id)) :=
   match rm with
-  | LReq rs z =>
+  | LReq r z d => (j, r, d, (z, t), (a, c)) end.
+
+(*
     fold_right (fun x ys => (true, ((j, Some x), (z, t)), (a, c)) :: ys)
                [(true, ((j, None), (z, t)), (a, c))] rs
   end.  
-
-Definition flatten_tevent (t: time)
-           (tev: TEvent) :
-  (bool * (job_id * option res_id * (sec_id * time)) * (time * core_id)) :=
+*)
+(*
+Definition flatten_tevent (t: time) (tev: TEvent) :
+  Req * (time * core_id)) :=
  (*  ((job_id * option res_id * sec_id * bool) * (A * time * core_id)) := *)
   match tev with
   | Timer c j d r z => (false, ((j, r), (z, t)), (d, c))
   end.  
-
+*)
 
 Definition flatten_entry (t: time) (a: time) (e: SEntry) :
-  BJRSEnv (time * core_id) :=
+   JRDSTEnv (time * core_id) :=
   match e with
-  | SENT c j rqs => flatten_ReqMs t a c j rqs
-  | TENT te => [flatten_tevent t te] 
+  | SENT c j rqs => map (flatten_ReqMs t a c j) rqs 
   end.
 
 (* t is the scheduler time;  

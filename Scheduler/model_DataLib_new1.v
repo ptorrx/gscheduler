@@ -243,9 +243,8 @@ Definition mkXFEnv (tenv: TEnv) (env: JEnv) (cenv: CEnv) : XFEnv :=
 (* maps resources to requesting jobs *)
 Definition mk_lock_req_queue (jrenv: list ReqInfo) (r: res_id) :
   list job_id :=
-  let ls1 := map fst jrenv
-  in let ls2 := map snd ls1              
-  in findEE2to1 ls2 (Some r).
+  let ls1 := EEnv1 (EEnv1 jrenv) 
+  in findEE2to1 ls1 (Some r).
 
 (*
 Definition mk_lock_req_queue (jenv1: JEnv TJob) (jenv3: JREnv ReqInfo)
@@ -260,8 +259,7 @@ Definition mk_lock_req_queue (jenv1: JEnv TJob) (jenv3: JREnv ReqInfo)
 Definition mk_held_locks (jrenv: list LockInfo)
            (j: job_id) : list (res_id * list (sec_id * time)) :=
   let ls1 := map fst jrenv
-  in let ls2 := map snd ls1              
-  in unoptKeyE (findEE1L ls2 j).
+  in unoptKeyE (findEE1L ls1 j).
 
 (*
 (* maps jobs to locked resources, with granting time *)
@@ -278,7 +276,7 @@ Definition mk_concur_jobs (jrenv1: list ReqInfo) (jrenv2: list LockInfo)
            (j: job_id) : list job_id :=
   let hldlcks := map fst (mk_held_locks jrenv2 j)
   in let ls1 := map fst jrenv1
-  in let ls2 := map snd ls1                                 
+  in let ls2 := map fst ls1                                 
   in let rqs := unoptE (EEnvK1 ls2)
   in nodupL _ (concat (map (v_filter_ks rqs) hldlcks)).
                 
@@ -307,8 +305,8 @@ Definition mk_timed_lock_req_queue (jenv: JEnv) : lrqq_type :=
 
 Definition locked_resources (jrenv: list LockInfo) : list res_id :=
   let ls1 := map fst jrenv
-  in let ls2 := map snd ls1                                   
-  in nodupL _ (unoptL (map fst (EEnvK2 ls2))).                             
+  in let ls2 := map fst ls1                                   
+  in nodupL _ (unoptL (map snd ls2)).
 
 (*
 Definition Locked_resources (renv: REnv (option (job_id * time))) :
@@ -318,7 +316,7 @@ Definition Locked_resources (renv: REnv (option (job_id * time))) :
 
 Definition is_job_request (j: job_id) (r: ReqInfo) : bool :=
   match r with
-  | (_, ((j0, _), _), _) => T_eqb j j0 end.
+  | (j0, _, _, _, _) => T_eqb j j0 end.
 
 Definition job_requests (jrenv: list ReqInfo) (j: job_id) : list ReqInfo :=
   filter (is_job_request j) jrenv.
@@ -326,27 +324,30 @@ Definition job_requests (jrenv: list ReqInfo) (j: job_id) : list ReqInfo :=
 
 Definition is_job_lock (j: job_id) (r: LockInfo) : bool :=
   match r with
-  | (_, ((j0, _), _), _) => T_eqb j j0 end.
+  | (j0, _, _, _) => T_eqb j j0 end.
 
 Definition job_locks (jrenv: list LockInfo) (j: job_id) : list LockInfo :=
   filter (is_job_lock j) jrenv.
 
+
 (********************************************************************)
+
+Definition LPPS_none : LPPS := CS_info None None None None.
 
 Fixpoint compute_new_sched_info_R (* (senv: Sched_envs) (renv: Res_envs) *)
          (tm: TimeMod) (env: Job_envs) (vs: list LockInfo) (j: job_id) :
-  option Sched_info :=
+  LPPS :=
   match vs with
-  | nil => None
+  | nil => LPPS_none
   | w :: ws => match w  with
-               | (_, _, (_, _, P)) =>
+               | (_, _, (_, _, P)) => 
                  match P with
                  | Some F => F tm env
                  | _ => compute_new_sched_info_R tm env ws j end end end.
 
 Definition compute_new_sched_info (* (senv: Sched_envs) (renv: Res_envs) *)
          (tm: TimeMod) (env: Job_envs) (lks: list LockInfo) (j: job_id) :
-  option Sched_info :=
+  LPPS :=
   let vs := job_locks lks j
   in compute_new_sched_info_R tm env vs j.
     
@@ -387,7 +388,7 @@ Definition weakly_blocked (jrenv1: list ReqInfo)
            (jrenv2: list LockInfo) (j: job_id) : bool :=
   let ls := locked_resources jrenv2
   in let ls1 := map fst jrenv1
-  in let ls2 := map snd ls1                                   
+  in let ls2 := map fst ls1                                   
   in let xs := unoptL (findEE1to2 ls2 j)   
 (*  in let xs := findEE1to2 jrenv1 j *)
   in let ks := filter (InList ls) xs                        
@@ -401,7 +402,7 @@ Definition strongly_blocked (res: Res_envs) (jenv: Job_envs)
   in let jrenv2 := RE_locks res                           
   in match (currentSchedInfo jenv j) with         
      | Some x => match (SJ_blockbeh x) with
-                 | Some Spin => Some false   (* remove input option? *) 
+                 | SpinT => Some false   (* remove input option? *) 
                  | _ => Some (weakly_blocked jrenv1 jrenv2 j)
                  end
      | _ => None end.     (* error *)         

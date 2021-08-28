@@ -129,7 +129,7 @@ Record Task_envs : Type := T_envs {
 
   (* 3: used for task-based policies; defined for the task clusters,
     to allow for partitioned TDMA *)
-  TE_priority : TEnv (clus_id -> option nat) ; 
+  TE_priority : TEnv (clus_id -> nat) ; 
 
   (* 4: full budget (used in TDMA); defined for all and only the
      task clusters *)
@@ -146,7 +146,7 @@ Record Task_info : Type := T_info {
 
   (* 3: used for task-based policies; defined for the task clusters,
     to allow for partitioned TDMA *)
-  T_priority : clus_id -> option nat ; 
+  T_priority : clus_id -> nat ; 
 
   (* 4: full budget (used in TDMA); defined for all and only the
      task clusters *)
@@ -200,8 +200,6 @@ Record Lock_info : Type := LJ_info {
   }.                               
 *)
 
-Variant BlockBeh : Type := Spin | Suspend | Preempt.
-
 (* scheduling manager info *)
 Record Sched_envs : Type := SJ_envs {
   (* 1: core on which the job is either arrived, or on which it needs
@@ -218,16 +216,16 @@ Record Sched_envs : Type := SJ_envs {
 (*  SJE_cluster : JEnv clus_id ; *)
     
   (* 3: job priority, as used with job-based policies; could drop the option *)
-  SJE_priority : JEnv (option nat) ;
+  SJE_priority : JEnv nat ;
   
   (* 4: full job budget, as used with RR; initialised by task (or policy) *)
   SJE_budget : JEnv (option duration) ;
 
   (* 5: NP tag *)
-  SJE_nptag : JEnv (option bool) ;
+  SJE_nptag : JEnv bool ;
 
   (* 6: suspend tag *)
-  SJE_blockbeh : JEnv (option BlockBeh) ;
+  SJE_blockbeh : JEnv BlockBeh ;
   }.                              
 
 Record Sched_info : Type := SJ_info {
@@ -245,26 +243,26 @@ Record Sched_info : Type := SJ_info {
 (*  SJ_cluster : clus_id ; *)
 
   (* 3: job priority, as used with job-based policies *)
-  SJ_priority : option nat ;
+  SJ_priority : nat ;
   
   (* 4: full job budget, as used with RR *)
   SJ_budget : option duration ;
 
   (* 5: NP tag *)
-  SJ_nptag : option bool ;
+  SJ_nptag : bool ;
 
   (* 6: suspend tag *)
-  SJ_blockbeh : option BlockBeh ;
+  SJ_blockbeh : BlockBeh ;
   }.                              
 
 
 (* time manager info *)
 Record Time_envs : Type := TJ_envs {
   (* 1: last enqueing time (to define priority in RR) *)
-  TJE_last : JEnv (option instant) ;
+  TJE_last : JEnv instant ;
 
   (* 2: remaining budget (used in RR) *)
-  TJE_budget : JEnv (option duration) ;  
+  TJE_budget : JEnv duration ;  
   
   (* 3: received service (used to define priority in LLF) *)
   TJE_service : JEnv duration ;
@@ -272,10 +270,10 @@ Record Time_envs : Type := TJ_envs {
 
 Record Time_info : Type := TJ_info {
   (* 1: last enqueing time (to define priority in RR) *)
-  TJ_last : option instant ;
+  TJ_last : instant ;
 
   (* 2: remaining budget (used in RR) *)
-  TJ_budget : option duration ;  
+  TJ_budget : duration ;  
   
   (* 3: received service (used to define priority in LLF) *)
   TJ_service : duration ;
@@ -320,7 +318,36 @@ Definition CSec_envs := JEnv (LKEnv LPPS).
 
 (* Definition LPPS : Type := (option aff_id * option Sched_info). *)
 
-Definition LPPS : Type := option Sched_info.
+
+Record LPPS : Type := CS_info {
+  (* 1: core on which the job is either arrived, or on which it needs
+        to start execution; only used to forbid job-level migration *)
+(*  SJ_core : option core_id ;  *)
+
+  (* 1 : affinity to which the job is assigned (notice: this needs to
+         be unique and exclusive; given two jobs, either they can run
+         on the same set of cores, or the sets they can run on are
+         disjoint) *)
+(*  SJ_affinity : aff_id ; *)
+
+  (* 2: cluster to which the job is assigned *)
+(*  SJ_cluster : clus_id ; *)
+
+  (* 3: job priority, as used with job-based policies *)
+  CS_priority : option nat ;
+  
+  (* 4: full job budget, as used with RR *)
+  CS_budget : option (option duration) ;
+
+  (* 5: NP tag *)
+  CS_nptag : option bool ;
+
+  (* 6: suspend tag *)
+  CS_blockbeh : option BlockBeh ;
+  }.                              
+
+
+(* Definition LPPS : Type := option Sched_info. *)
 
 
 (* Job extended with scheduling info *)
@@ -387,43 +414,45 @@ Record TimeMod : Type := TM {
 
 (*************************************************************************)
 
-Definition LocalPol : Type := TimeMod -> Job_envs -> option Sched_info.
+Definition LocalPol : Type := TimeMod -> Job_envs -> LPPS.
 
-Definition Lock :Type := (bool * ((job_id * option res_id) *
-                                (sec_id * time))).
+Definition Lock :Type := (job_id * option res_id * (sec_id * time)).
 
 (* 1st time: granting time; 2nd time: scheduler time / timeout *)
 Definition LockInfo : Type := (Lock * 
-                                (time *
+                                (option time *
                                  option aff_id * option LocalPol)).
 
 (* 2nd time: scheduler time *)
 Definition SecResLock (r: LockInfo) : bool :=
   match r with
-  | (true, ((_, Some _), _), _) => true | _ => false end.
+  | (_, Some _, _, (None, _, _)) => true | _ => false end.
 
 Definition SecLock (r: LockInfo) : bool :=
   match r with
-  | (true, ((_, None), _), _) => true | _ => false end.
+  | (_, None, _, (None, _, _)) => true | _ => false end.
 
+(*
 Definition SecAccess (r: LockInfo) : bool :=
   match r with
   | (true, ((_, None), _), (_, None, _)) => true | _ => false end.
+*)
 
 
 (* 2nd time: timeout *)
 Definition TimedResLock (r: LockInfo) : bool :=
   match r with
-  | (false, ((_, Some _), _), _) => true | _ => false end.
+  | (_, Some _, _, (Some _, _, _)) => true | _ => false end.
                               
 Definition TimedLock (r: LockInfo) : bool :=
   match r with
-  | (false, ((_, None), _), _) => true | _ => false end.
+  | (_, None, _, (Some _, _, _)) => true | _ => false end.
 
+(*
 Definition TimedAccess (r: LockInfo) : bool :=
   match r with
   | (false, ((_, None), _), (_, None, _)) => true | _ => false end.
-
+*)
 
 (* resource extended with mutable data. ri_locked: says whether the
    resource is locked and in case, by which job and from which time
@@ -445,16 +474,16 @@ Definition JRSEnv1 : Type -> Type :=
   Env (job_id * option res_id * sec_id).
 *)
 
-Definition flatten_NotMs (rm: NotMs) : list (option res_id * sec_id * time) :=
-  match rm with | RNot rs => rs end.
+Definition flatten_NotMs (rm: NotMs) : (option res_id * sec_id * time) :=
+  match rm with | RNot x y z => (x, y, z) end.
 
 (* the time tag is the scheduler time at which the resource became
 locked (needed to identify the lock) *)
 Definition flatten_exit (e: SExit) : list Lock := 
   match e with
   | EXT _ j rns =>
-    let ls := flatten_NotMs rns
-    in map (fun x => (true, ((j, fst (fst x), (snd (fst x), snd x))))) ls
+    let ls := map flatten_NotMs rns
+    in map (fun x => (j, fst (fst x), (snd (fst x), snd x))) ls
   end.
 
 (*
@@ -477,14 +506,14 @@ Definition Held_convert (ns: job_id * HeldInfos) :
 
 
 Definition ReqContent : Type :=
-  (time * (time * (option res_id * sec_id * bool))).
+  (time * (time * (option res_id * sec_id * option duration))).
 
 Definition RReqInfo : Type :=
   (core_id * (job_id * ReqContent)).
 
 Definition reformat_ReqInfo (x: ReqInfo) : RReqInfo :=
-  match x with | (b, (j, r, (s, t1)), (t2, c)) =>
-                 (c, (j, (t1, (t2, (r, s, b))))) end.
+  match x with | (j, r, d, (s, t1), (t2, c)) =>
+                 (c, (j, (t1, (t2, (r, s, d))))) end.
 
 Definition reformat_ReqInfos (xs : list ReqInfo) : list RReqInfo :=
   map reformat_ReqInfo xs.
@@ -689,7 +718,7 @@ Definition TE_affinities_UD
   | T_envs x1 x2 x3 => T_envs (tr x1) x2 x3 end.  
 *)
 Definition TE_priority_UD
-      (tr: TEnv (clus_id -> option nat) -> TEnv (clus_id -> option nat))
+      (tr: TEnv (clus_id -> nat) -> TEnv (clus_id -> nat))
       (rd: Task_envs) : Task_envs :=
   match rd with
   | T_envs x1 x2 => T_envs (tr x1) x2 end.  
@@ -718,7 +747,7 @@ Definition TE_affinities_MUD {M: Type -> Type} (K: Monad M)
 *)
 
 Definition TE_priority_MUD {M: Type -> Type} (K: Monad M)
-  (tr: TEnv (clus_id -> option nat) -> M (TEnv (clus_id -> option nat)))
+  (tr: TEnv (clus_id -> nat) -> M (TEnv (clus_id -> nat)))
   (rd: Task_envs) : M Task_envs :=
   match rd with
   | T_envs x1 x2 =>
@@ -809,7 +838,7 @@ Definition SJE_cluster_UD
 *)
 
 Definition SJE_priority_UD
-  (tr: JEnv (option nat) -> JEnv (option nat))
+  (tr: JEnv nat -> JEnv nat)
   (rd: Sched_envs) : Sched_envs :=
   match rd with
   | SJ_envs x1 x2 x3 x4 => SJ_envs (tr x1) x2 x3 x4 end.  
@@ -820,14 +849,14 @@ Definition SJE_budget_UD
   match rd with
   | SJ_envs x1 x2 x3 x4 => SJ_envs x1 (tr x2) x3 x4 end.  
 
-Definition SJE_nptag_UD (tr: JEnv (option bool) ->
-                             JEnv (option bool))
+Definition SJE_nptag_UD (tr: JEnv bool ->
+                             JEnv bool)
            (rd: Sched_envs) : Sched_envs :=
   match rd with
   | SJ_envs x1 x2 x3 x4 => SJ_envs x1 x2 (tr x3) x4 end.  
 
-Definition SJE_blockbeh_UD (tr: JEnv (option BlockBeh) ->
-                             JEnv (option BlockBeh))
+Definition SJE_blockbeh_UD (tr: JEnv BlockBeh ->
+                             JEnv BlockBeh)
            (rd: Sched_envs) : Sched_envs :=
   match rd with
   | SJ_envs x1 x2 x3 x4 => SJ_envs x1 x2 x3 (tr x4) end.  
@@ -861,7 +890,7 @@ Definition SJE_cluster_MUD {M: Type -> Type} (K: Monad M)
 *)
 
 Definition SJE_priority_MUD {M: Type -> Type} (K: Monad M)
-  (tr: JEnv (option nat) -> M (JEnv (option nat)))
+  (tr: JEnv nat -> M (JEnv nat))
   (rd: Sched_envs) : M Sched_envs :=
   match rd with
   | SJ_envs x1 x2 x3 x4 =>
@@ -875,16 +904,16 @@ Definition SJE_budget_MUD {M: Type -> Type} (K: Monad M)
     Bind (tr x2) (fun y => Ret (SJ_envs x1 y x3 x4)) end.  
 
 Definition SJE_nptag_MUD {M: Type -> Type} (K: Monad M)
-           (tr: JEnv (option bool) ->
-                M (JEnv (option bool)))
+           (tr: JEnv bool ->
+                M (JEnv bool))
            (rd: Sched_envs) : M Sched_envs :=
   match rd with
   | SJ_envs x1 x2 x3 x4 =>
     Bind (tr x3) (fun y => Ret (SJ_envs x1 x2 y x4)) end.  
 
 Definition SJE_blockbeh_MUD {M: Type -> Type} (K: Monad M)
-           (tr: JEnv (option BlockBeh) ->
-                M (JEnv (option BlockBeh)))
+           (tr: JEnv BlockBeh ->
+                M (JEnv BlockBeh))
            (rd: Sched_envs) : M Sched_envs :=
   match rd with
   | SJ_envs x1 x2 x3 x4 =>
@@ -970,7 +999,7 @@ Definition SJ_cluster_UD (tr: clus_id -> clus_id)
   | SJ_info x1 x2 x3 x4 x5 => SJ_info x1 (tr x2) x3 x4 x5 end.  
 *)
 
-Definition SJ_priority_UD (tr: option nat -> option nat)
+Definition SJ_priority_UD (tr: nat -> nat)
   (rd: Sched_info) : Sched_info :=
   match rd with
   | SJ_info x1 x2 x3 x4 => SJ_info (tr x1) x2 x3 x4 end.  
@@ -982,13 +1011,13 @@ Definition SJ_budget_UD
   | SJ_info x1 x2 x3 x4 => SJ_info x1 (tr x2) x3 x4 end.  
 
 Definition SJ_nptag_UD
-  (tr: option bool -> option bool)
+  (tr: bool -> bool)
   (rd: Sched_info) : Sched_info :=
   match rd with
   | SJ_info x1 x2 x3 x4 => SJ_info x1 x2 (tr x3) x4 end.  
 
 Definition SJ_blockbeh_UD
-  (tr: option BlockBeh -> option BlockBeh)
+  (tr: BlockBeh -> BlockBeh)
   (rd: Sched_info) : Sched_info :=
   match rd with
   | SJ_info x1 x2 x3 x4 => SJ_info x1 x2 x3 (tr x4) end.  
@@ -1022,7 +1051,7 @@ Definition SJ_cluster_MUD {M: Type -> Type} (K: Monad M)
 *)
 
 Definition SJ_priority_MUD {M: Type -> Type} (K: Monad M)
-  (tr: option nat -> M (option nat))
+  (tr: nat -> M nat)
   (rd: Sched_info) : M Sched_info :=
   match rd with
   | SJ_info x1 x2 x3 x4 =>
@@ -1036,14 +1065,14 @@ Definition SJ_budget_MUD {M: Type -> Type} (K: Monad M)
     Bind (tr x2) (fun y => Ret (SJ_info x1 y x3 x4)) end.  
 
 Definition SJ_nptag_MUD {M: Type -> Type} (K: Monad M)
-  (tr: option bool -> M (option bool))
+  (tr: bool -> M bool)
   (rd: Sched_info) : M Sched_info :=
   match rd with
   | SJ_info x1 x2 x3 x4 =>
     Bind (tr x3) (fun y => Ret (SJ_info x1 x2 y x4)) end.  
 
 Definition SJ_blockbeh_MUD {M: Type -> Type} (K: Monad M)
-  (tr: option BlockBeh -> M (option BlockBeh))
+  (tr: BlockBeh -> M BlockBeh)
   (rd: Sched_info) : M Sched_info :=
   match rd with
   | SJ_info x1 x2 x3 x4 =>
@@ -1054,13 +1083,13 @@ Definition SJ_blockbeh_MUD {M: Type -> Type} (K: Monad M)
 
 (* Time env transformations *)
 
-Definition TJE_last_UD (tr: JEnv (option instant) -> JEnv (option instant))
+Definition TJE_last_UD (tr: JEnv instant -> JEnv instant)
            (rd: Time_envs) : Time_envs :=
   match rd with
   | TJ_envs x1 x2 x3 => TJ_envs (tr x1) x2 x3 end.  
 
 Definition TJE_budget_UD
-      (tr: JEnv (option duration) -> JEnv (option duration))
+      (tr: JEnv duration -> JEnv duration)
       (rd: Time_envs) : Time_envs :=
   match rd with
   | TJ_envs x1 x2 x3 => TJ_envs x1 (tr x2) x3 end.  
@@ -1073,14 +1102,14 @@ Definition TJE_service_UD
 
 
 Definition TJE_last_MUD {M: Type -> Type} (K: Monad M)
-           (tr: JEnv (option instant) -> M (JEnv (option instant)))
+           (tr: JEnv instant -> M (JEnv instant))
            (rd: Time_envs) : M Time_envs :=
   match rd with
   | TJ_envs x1 x2 x3 =>
     Bind (tr x1) (fun y => Ret (TJ_envs y x2 x3)) end.  
 
 Definition TJE_budget_MUD {M: Type -> Type} (K: Monad M)
-      (tr: JEnv (option duration) -> M (JEnv (option duration)))
+      (tr: JEnv duration -> M (JEnv duration))
       (rd: Time_envs) : M Time_envs :=
   match rd with
   | TJ_envs x1 x2 x3 =>
@@ -1730,11 +1759,13 @@ Definition comp_CSched_info (P: LocalPol)
 *)
 
 
+
 Definition current_sched_info_A (* (senv: Sched_envs) (renv: Res_envs) *)
-         (u: Sched_info) (vs: LPPS) : Sched_info :=
-  match vs with
-  | Some s => s
-  | _ => u end.
+         (u: Sched_info) (v: LPPS) : Sched_info :=
+  match (u, v) with
+  | (SJ_info p0 b0 n0 s0, CS_info p b n s) => 
+    (SJ_info (option_default p0 p) (option_default b0 b)
+             (option_default n0 n) (option_default s0 s)) end.
 
 (*
 Definition current_sched_info_A (* (senv: Sched_envs) (renv: Res_envs) *)
@@ -2027,10 +2058,10 @@ Definition job_base_budget (t: time) (x: Job_info) : option duration :=
 
 
   (* time manager *)
-Definition last_ready (x: Job_info) : option instant :=
+Definition last_ready (x: Job_info) : instant :=
   TJ_last (J_time x).
 
-Definition rem_budget (x: Job_info) : option duration :=
+Definition rem_budget (x: Job_info) : duration :=
   TJ_budget (J_time x).  
 
 Definition rec_service (x: Job_info) : duration :=
