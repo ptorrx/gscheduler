@@ -219,7 +219,7 @@ Definition AM_update_task_rem_budget (M: Model) : SM0 M :=
 Definition AM_switch_act_task (M: Model) : State -> State :=
   fun sst =>
   let IM := model_imms M
-  in let F := active_task_switch (model_load_balance M)
+  in let F := active_task_switch (model_scheduling_pol M)
   in let tenv := ST_tenv sst                               
   in let sst1 := ST_lenv_UD IM (fold_abs_cluster_switch_update IM F) sst
   in ST_lenv_UD IM (fold_replenish_task_budget IM tenv) sst1.             
@@ -431,8 +431,10 @@ Definition QM_preempt_out_of_budget (MM: Model) : State -> RS State :=
   fun sst =>
   let IM := model_imms MM  
   in let tm := ST_tm sst
-  in RS_Bind (ST_jenv_cenv_MUD _ IM (RR_preempt_and_update_all_W IM) sst)
-     (fun sst1 => ST_jenv_MUD _ IM (PM_enq_and_budget_preempt_update tm) sst1).
+  in let ff := fun _ y => SJ_budget (current_sched_info_B y)                   
+  in RS_Bind (ST_jenv_cenv_MUD _ IM (RR_preempt_and_update_all_W IM ff) sst)
+       (fun sst1 => ST_jenv_MUD _ IM (PM_enq_and_budget_preempt_update ff tm)
+                                      sst1).
 
 
 (*
@@ -520,16 +522,18 @@ Definition QM_process_unconditional_reqs_full (M: Model) :
 (***********************************************************************)
 (*** priority and full budgets **************************************)
 
+Print TaskPriority.
+
 Definition J_update_task_priority (M: Model) : State -> State :=
   fun sst => 
   let IM := model_imms M
-  in let PF := task_priority (model_scheduling_pol M)
-  in ST_tenv_UD IM (J_update_task_priority IM PF) sst.                                        
+  in let PF := task_priority (model_scheduling_pol M) 
+  in ST_tenv_UD IM (J_update_task_priority IM PF (ST_lenv sst)) sst.                                        
 Definition J_update_task_full_budget (M: Model) : State -> State :=
   fun sst => 
   let IM := model_imms M
   in let PF := task_budget (model_scheduling_pol M)
-  in ST_tenv_UD IM (J_update_task_full_budget IM PF) sst.                          
+  in ST_tenv_UD IM (J_update_task_full_budget IM PF (ST_lenv sst)) sst.                          
 Definition J_update_job_priority (M: Model) : State -> State :=
   fun sst => 
   let IM := model_imms M
