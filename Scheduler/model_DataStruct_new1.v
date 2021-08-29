@@ -530,6 +530,140 @@ Record State {IM: ImmS} := SST {
   ST_tm     : TimeMod ;
 }.
 
+(******************************************************************)
+
+(*** Auxiliary basic functions for environments *)
+
+(* job id list, without duplicates *)
+Definition ST_present_jobs IM (sst: @State IM) : list job_id :=
+  Keys _ (JE_job (ST_jenv sst)).
+
+(* job id list, without duplicates *)
+Definition present_jobs (jenv: Job_envs) : list job_id :=
+  Keys _ (JE_job jenv).
+(*
+  nodupL _ (map fst (JE_job (ST_jenv sst))). *)
+
+Definition present_tasks (IM: ImmS) : list task_id :=
+  task_list (ITasks IM).
+  
+(*  nodupL _ (map fst (TE_task IM)). *)
+
+Definition present_res (IM: ImmS) : list res_id :=
+  A_res_list (IArch IM).
+  
+(*  nodupL _ (map fst (RE_res IM)). *)
+
+Definition present_cores (IM: ImmS) : list core_id :=
+  A_core_list (IArch IM).
+
+(*  nodupL _ (map fst (CE_core IM)). *)
+
+Definition present_clusters (IM: ImmS) : list clus_id :=
+  A_cluster_list (IArch IM).
+
+(*
+  nodupL _ (map fst (LE_cluster IM)). *)
+
+
+(*
+Definition job_id_list (env: JEnv) : list job_id :=
+  nodupN (map fst env).
+*)
+
+(*** Auxiliary functions for clusters and cores *)
+(*
+(* return the cores in a given cluster *)
+Definition cluster2cores (lenv: LEnv Cluster) (l: clus_id) :
+  list core_id :=
+  match (findE lenv l) with
+  | Some x => cluster_cores x | _ => nil end.
+
+(* return the cores with an affinity in a given cluster *)
+Definition affinity2cores (lenv: LEnv Cluster) (l: clus_id)
+           (a: aff_id) : list core_id :=
+  match (findE lenv l) with
+  | Some x => cluster_affinity_cores x a | _ => nil end.
+*)
+
+Definition task2affinities (lenv: LEnv (task_id -> list aff_id))
+            (t: task_id) (l: clus_id) : list aff_id :=
+  match findE lenv l with
+  | Some f => f t
+  | _ => nil end.                   
+
+Definition task2cores (A: Arch) (lenv: LEnv (task_id -> list aff_id))
+           (t: task_id) (l: clus_id) : list core_id :=
+  concat (map (fun x => A_location2cores A l x) (task2affinities lenv t l)).
+
+
+(*
+Definition task2affinities (tenv: TEnv (list aff_id))
+           (i: task_id) : list aff_id :=
+  match findE tenv i with
+  | Some bs => bs
+  | _ => nil end.                   
+
+Definition task2cores (A: Arch) (tenv: TEnv (list aff_id))
+           (i: task_id) : list core_id :=
+  match findE tenv i with
+  | Some bs => concat (map (A_affinity2cores A) bs)
+  | _ => nil end.                   
+*)
+
+(*
+Definition task2clusters (A: Arch) (tenv: TEnv (list aff_id))
+           (i: task_id) : list clus_id :=
+  match findE tenv i with
+  | Some bs => map (A_affinity2cluster A) bs
+  | _ => nil end.                   
+*)
+
+Definition TaskAffinities IM (lenv: LEnv (task_id -> list aff_id)) 
+  : TEnv (clus_id -> list aff_id) :=
+  MapToEnv (task2affinities lenv) (present_tasks IM).
+
+Definition TaskCores IM (A: Arch) (lenv: LEnv (task_id -> list aff_id)) 
+  : TEnv (clus_id -> list core_id) :=
+  MapToEnv (task2cores A lenv) (present_tasks IM).
+
+
+(*
+Definition TaskAffinities (tenv: TEnv (list aff_id)) 
+  : TEnv (list aff_id) :=
+  MapToEnv (task2affinities tenv) (map fst tenv).
+
+(*
+Definition TaskClusters (A: Arch) (tenv: TEnv (list aff_id)) 
+  : TEnv (list clus_id) :=
+  MapToEnv (task2clusters A tenv) (map fst tenv).
+*)
+
+Definition TaskCores (A: Arch) (tenv: TEnv (list aff_id)) 
+  : TEnv (list core_id) :=
+  MapToEnv (task2cores A tenv) (map fst tenv).
+*)
+(*
+Definition task_cores (ff: affinity_id -> cluster_id)
+           (lenv: LEnv) (ti: Task_info) : list core_id :=
+  concat (map (cluster2cores lenv) (map ff (task_affinities ti))).
+*)
+(*
+(* maps tasks to their clusters *)
+Definition TaskAffinities (tenv: TEnv) :
+  list (task_id * list affinity_id) :=
+  mapE task_affinities tenv.
+
+Definition TaskClusters (ff: affinity_id -> cluster_id)
+           (tenv: TEnv) : list (task_id * list cluster_id) :=
+  mapE (fun x => map ff (task_affinities x)) tenv.
+
+(* maps tasks to their cores *)
+Definition TaskCores (ff: affinity_id -> cluster_id)
+           (lenv: LEnv) (tenv: TEnv)  :
+  list (task_id * list core_id) := mapE (task_cores ff lenv) tenv. 
+*)
+
 (**************************************************************************)
 
 (* Cluster env transformations *)
@@ -800,6 +934,14 @@ Definition TE_gen_updateM M (X: Monad M)
 Definition TE_add_new :=
    TE_gen_update (@updateE).
 
+Definition Task_info_env (rd: Task_envs) (ls: list task_id) :
+  TEnv Task_info :=
+   PMapToEnv (Task_info_map rd) ls.
+
+Definition Task_info_env0 IM (rd: Task_envs) :
+  TEnv Task_info := Task_info_env rd (present_tasks IM).
+
+
 
 (************************************************************************)
 
@@ -947,7 +1089,6 @@ Definition SJE_gen_updateM M (X: Monad M)
 
 Definition SJE_add_new :=
    SJE_gen_updateM RS _ (@env_add_new).
-
 
 
 Definition Sched_info_env (rd: Sched_envs) (ls: list job_id) :
@@ -1271,6 +1412,19 @@ Definition Job_info_map (rd: Job_envs) (i: job_id) : option Job_info :=
          | (Some y1, Some y2, Some y3, Some y4, Some y5, Some y6) =>
                             Some (J_info y1 y2 y3 y4 y5 y6)
                          | _ => None end end.          
+
+
+Definition Job_info_env (rd: Job_envs) (ls: list job_id) :
+  JEnv Job_info :=
+   PMapToEnv (Job_info_map rd) ls.
+
+Definition Job_info_env0 (rd: Job_envs) :
+  JEnv Job_info := Job_info_env rd (present_jobs rd).
+
+(*
+Definition Job_info_env0 (rd: Job_envs) :
+  JEnv Job_info := Job_info_env rd (map fst (JE_job rd)).
+*)
 
 
 (************************************************************************)

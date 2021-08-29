@@ -47,9 +47,11 @@ Record ActPol : Type := {
 
 (*** SCHEDULING POLICIES *********************************************)
 
-Definition TaskPriority : Type := task_id -> clus_id -> option nat. 
+Definition TaskPriority : Type := Clus_envs -> Task_info ->
+                                  task_id -> clus_id -> nat. 
 
-Definition TaskBudget : Type := task_id -> clus_id -> option nat.
+Definition TaskBudget : Type := Clus_envs -> Task_info ->
+                                task_id -> clus_id -> option nat.
 
 Definition JobPriority : Type := ImmS -> TimeMod ->
                            TJob -> Time_info -> task_id -> clus_id -> nat. 
@@ -64,6 +66,9 @@ Definition JobBudget : Type := TJob -> task_id -> clus_id ->
 (* Definition InitAffinity : Type := TJob -> task_id -> clus_id -> aff_id. *)
 
 (*****)
+Definition JobCluster : Type := Clus_envs -> TJob -> task_id ->
+                                 clus_id -> clus_id.
+
 Definition JobAffinity : Type := TJob -> task_id ->
                                  clus_id -> option aff_id -> aff_id.
 
@@ -154,13 +159,18 @@ Definition JobClusterMigrate : Type :=
 Record SchedPolicies := SP {
    task_priority : TaskPriority ;
    task_budget : TaskBudget ;
+   
+   active_task_switch : ActiveTaskSwitch ;
+
+   job_affinity : JobAffinity ;
+   cluster_affinity : JobCluster ;
+
    job_priority : JobPriority ;
    job_budget : JobBudget ;
    preempt_policy : PreemptPolicy ;
-(*   init_affinity : InitAffinity ; *)
-   job_affinity : JobAffinity ;
    suspend_policy : SuspendPolicy ;
-   service_policy : ServicePolicy ;
+
+   service_policy : ServicePolicy ;                                            
 }.
 
 Record LockingProtocol := LP {
@@ -171,7 +181,6 @@ Record LockingProtocol := LP {
 }.
 
 Record LoadBalance := LB {
-   active_task_switch : ActiveTaskSwitch ;
    job_aff_migrate : JobAffinityMigrate ;
    job_clus_migrate : JobClusterMigrate ;
 }.

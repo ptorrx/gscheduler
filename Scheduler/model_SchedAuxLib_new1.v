@@ -2204,6 +2204,14 @@ Definition Job_policy (JP: JPSpec) (tm: TimeMod) (env: Job_envs) :
      end.                             
  *)
 
+Definition compute_task_priority (PF: TaskPriority)
+           (lenv: Clus_envs) (t: task_id) (ti: Task_info) :
+  clus_id -> nat := PF lenv ti t.
+
+Definition compute_task_full_budget (PF: TaskBudget)
+           (lenv: Clus_envs) (t: task_id) (ti: Task_info) :
+  clus_id -> option nat := PF lenv ti t.
+
 Definition compute_job_priority IM (PF: JobPriority) (tm: TimeMod)
            (j: job_id) (ji: Job_info) : nat :=
   PF IM tm (J_job ji) (J_time ji) (job_task (ITasks IM) j) (J_cluster ji).
@@ -2212,18 +2220,91 @@ Definition compute_job_full_budget (T: Tasks) (PF: JobBudget)
            (j: job_id) (ji: Job_info) : option nat :=
   PF (J_job ji) (job_task T j) (J_cluster ji).
 
-Definition compute_task_priority (PF: TaskPriority)
-           (t: task_id) : clus_id -> option nat := PF t.
+Definition compute_job_preempt_policy (T: Tasks) (PF: PreemptPolicy)
+           (j: job_id) (ji: Job_info) : bool :=
+  PF (J_job ji) (J_time ji) (job_task T j) (J_cluster ji).
 
-Definition compute_task_full_budget (PF: TaskBudget)
-           (t: task_id) : clus_id -> option nat := PF t.
+Definition compute_job_suspend_policy (T: Tasks) (PF: SuspendPolicy)
+           (j: job_id) (ji: Job_info) : BlockBeh :=
+  PF (J_job ji) (J_time ji) (job_task T j) (J_cluster ji).
 
+Definition compute_job_affinity (T: Tasks) (PF: JobAffinity)
+           (j: job_id) (ji: Job_info) : aff_id :=
+  PF (J_job ji) (job_task T j) (J_cluster ji) (Some (J_affinity ji)).
+
+Definition compute_job_cluster (T: Tasks) (PF: JobCluster)
+           (lenv: Clus_envs) (j: job_id) (ji: Job_info) : clus_id :=
+  PF lenv (J_job ji) (job_task T j) (J_cluster ji).
+
+ 
 (*
 map (fun x => (fst x, option_Bind (Job_info_map env (fst x))
                             (fun w => job_priority JP tm w)))
       (JE_job env).
 *)
 
+Definition SJ_update_task_priority IM (PF: TaskPriority)  
+           (lenv: Clus_envs) (env: Task_envs) :
+  TEnv (clus_id -> nat) :=
+  let jf := Task_info_env0 IM env 
+  in mapEf2 (compute_task_priority PF lenv) jf.                 
+
+Definition SJ_update_task_full_budget IM (PF: TaskBudget)  
+           (lenv: Clus_envs) (env: Task_envs) :
+  TEnv (clus_id -> option nat) :=
+  let jf := Task_info_env0 IM env 
+  in mapEf2 (compute_task_full_budget PF lenv) jf.                 
+
+Definition SJ_update_job_priority IM (PF: JobPriority) (tm: TimeMod) 
+           (env: Job_envs) : JEnv nat :=
+  let jf := Job_info_env0 env 
+  in mapEf2 (compute_job_priority IM PF tm) jf.                 
+
+Definition SJ_update_job_full_budget IM (PF: JobBudget) 
+           (env: Job_envs) : JEnv (option nat) :=
+  let jf := Job_info_env0 env 
+  in mapEf2 (compute_job_full_budget (ITasks IM) PF) jf.                 
+
+Definition SJ_update_job_preempt IM (PF: PreemptPolicy) 
+           (env: Job_envs) : JEnv bool :=
+  let jf := Job_info_env0 env 
+  in mapEf2 (compute_job_preempt_policy (ITasks IM) PF) jf.                 
+
+Definition SJ_update_job_suspend IM (PF: SuspendPolicy) 
+           (env: Job_envs) : JEnv BlockBeh :=
+  let jf := Job_info_env0 env 
+  in mapEf2 (compute_job_suspend_policy (ITasks IM) PF) jf.                 
+
+Definition SJ_update_job_affinity IM (PF: JobAffinity) 
+           (env: Job_envs) : JEnv aff_id :=
+  let jf := Job_info_env0 env 
+  in mapEf2 (compute_job_affinity (ITasks IM) PF) jf.                 
+
+Definition SJ_update_job_cluster IM (PF: JobCluster) 
+            (lenv: Clus_envs) (env: Job_envs) : JEnv clus_id :=
+  let jf := Job_info_env0 env 
+  in mapEf2 (compute_job_cluster (ITasks IM) PF lenv) jf.                 
+
+
+(*
+  let jf := Task_info_map env
+  in let jenvP := TE_priority env                   
+  in map_updateE (present_tasks IM)
+                 (fun x => match jf x with
+                           | Some xi => PF x
+                           | _ => fun _ => None end) jenvP.                 
+
+Definition SJ_update_task_full_budget IM (PF: TaskBudget)  
+           (env: Task_envs) : TEnv (clus_id -> option nat) :=
+  let jf := Task_info_map env
+  in let jenvP := TE_budget env                   
+  in map_updateE (present_tasks IM)
+                 (fun x => match jf x with
+                           | Some xi => PF x
+                           | _ => fun _ => None end) jenvP.                 
+*)
+
+(*
 Definition SJ_update_job_priority IM (PF: JobPriority) (tm: TimeMod) 
            (env: Job_envs) : JEnv nat :=
   let jf := Job_info_map env
@@ -2262,6 +2343,7 @@ Definition SJ_update_task_full_budget IM (PF: TaskBudget)
                            | Some xi => PF x
                            | _ => fun _ => None end) jenvP.                 
 
+*)
 
 Definition J_update_job_priority IM (PF: JobPriority) (tm: TimeMod) 
            (env: Job_envs) : Job_envs :=
@@ -2274,11 +2356,11 @@ Definition J_update_job_full_budget IM (PF: JobBudget)
   in JE_sched_UD ff env.                          
   
 Definition J_update_task_priority IM (PF: TaskPriority)  
-           (env: Task_envs) : Task_envs :=
-  TE_priority_UD (fun _ => SJ_update_task_priority IM PF env) env.                          
+            (lenv: Clus_envs) (env: Task_envs) : Task_envs :=
+  TE_priority_UD (fun _ => SJ_update_task_priority IM PF lenv env) env.                          
 Definition J_update_task_full_budget IM (PF: TaskBudget)  
-           (env: Task_envs) : Task_envs :=
-  TE_budget_UD (fun _ => SJ_update_task_full_budget IM PF env) env.                          
+           (lenv: Clus_envs) (env: Task_envs) : Task_envs :=
+  TE_budget_UD (fun _ => SJ_update_task_full_budget IM PF lenv env) env.                          
 (*************************************************************************)
 
 (*
