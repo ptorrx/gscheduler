@@ -212,6 +212,7 @@ Fixpoint compute_new_sched_info_R (* (senv: Sched_envs) (renv: Res_envs) *)
                  | Some F => F tm env
                  | _ => compute_new_sched_info_R tm env ws j end end end.
 
+(* notice the restriction from lks to vs *)
 Definition compute_new_sched_info (* (senv: Sched_envs) (renv: Res_envs) *)
          (tm: TimeMod) (env: Job_envs) (lks: list LockInfo) (j: job_id) :
   LPPS :=

@@ -2377,11 +2377,16 @@ Definition update_LPPS0 (PF: JobPriority) (tm: TimeMod)
   in let jf := Sched_info_env jenvP (present_jobs jenv)
   in mapEf2 (current_sched_info tm jenv ls) jf.                 
 
+(* use compute_new_sched_info *)
 Definition update_LPPS (tm: TimeMod)
-            (ls: list LockInfo) (jenv: Job_envs) : JEnv LPPS :=
+           (ls: list LockInfo) (jenv: Job_envs) : JEnv LPPS :=
+  map_updateE (present_jobs jenv)
+              (compute_new_sched_info tm jenv ls) (JE_csec jenv).
+
+(*
   let jenvP := JE_sched jenv                   
   in let jf := Sched_info_env jenvP (present_jobs jenv)
-  in mapEf2 (fun x y => Some (current_sched_info tm jenv ls x y)) jf.                 
+  in mapEf2 (fun x y => Some (current_sched_info tm jenv ls x y)) jf.           *)      
 (*
 Definition update_LPPS (PF: JobPriority) (tm: TimeMod)
             (ls: list LockInfo) (jenv: Job_envs) : JEnv LPPS :=
