@@ -75,7 +75,7 @@ Record Clus_envs : Type := L_envs {
   (* 2 *)
   LE_active : LEnv (task_id -> list aff_id) ;
   (* 3 : task remaining budget *)
-  LE_budget : LEnv (task_id -> option duration) ;
+  LE_budget : LEnv (task_id -> duration) ;
 }.                            
 
 Record Clus_info : Type := L_info {
@@ -84,7 +84,7 @@ Record Clus_info : Type := L_info {
   (* 2 *)
   L_active : task_id -> list aff_id ;
   (* 3 *)
-  L_budget : task_id -> option duration ;
+  L_budget : task_id -> duration ;
 }.                            
 
 (* mutable core data: cluster; speed; exec data; locally received 
@@ -334,16 +334,46 @@ Record LPPS : Type := CS_info {
 (*  SJ_cluster : clus_id ; *)
 
   (* 3: job priority, as used with job-based policies *)
-  CS_priority : option nat ;
+  CS_priority : (option nat * option nat) ;
   
   (* 4: full job budget, as used with RR *)
-  CS_budget : option (option duration) ;
+(*  CS_budget : option (option duration) ; *)
 
   (* 5: NP tag *)
   CS_nptag : option bool ;
 
   (* 6: suspend tag *)
   CS_blockbeh : option BlockBeh ;
+  }.                              
+
+
+Record Current_info : Type := CR_info {
+  (* 1: core on which the job is either arrived, or on which it needs
+        to start execution; only used to forbid job-level migration *)
+(*  SJ_core : option core_id ;  *)
+
+  (* 1 : affinity to which the job is assigned (notice: this needs to
+         be unique and exclusive; given two jobs, either they can run
+         on the same set of cores, or the sets they can run on are
+         disjoint) *)
+(*  SJ_affinity : aff_id ; *)
+
+  (* 2: cluster to which the job is assigned *)
+(*  SJ_cluster : clus_id ; *)
+
+  (* 3: job priority, as used with job-based policies *)
+  CR_task_priority : nat ;
+
+  CR_job_priority : nat ;
+  
+  (* 4: full job budget, as used with RR *)
+  CR_budget : option duration ;
+
+  (* 5: NP tag *)
+  CR_nptag : bool ;
+
+  (* 6: suspend tag *)
+  CR_blockbeh : BlockBeh ;
   }.                              
 
 
@@ -421,16 +451,17 @@ Definition Lock :Type := (job_id * option res_id * (sec_id * time)).
 (* 1st time: granting time; 2nd time: scheduler time / timeout *)
 Definition LockInfo : Type := (Lock * 
                                 (option time *
-                                 option aff_id * option LocalPol)).
+                                 (option aff_id * option time *
+                                  option LocalPol))).
 
 (* 2nd time: scheduler time *)
 Definition SecResLock (r: LockInfo) : bool :=
   match r with
-  | (_, Some _, _, (None, _, _)) => true | _ => false end.
+  | (_, Some _, _, (None, _)) => true | _ => false end.
 
 Definition SecLock (r: LockInfo) : bool :=
   match r with
-  | (_, None, _, (None, _, _)) => true | _ => false end.
+  | (_, None, _, (None, _)) => true | _ => false end.
 
 (*
 Definition SecAccess (r: LockInfo) : bool :=
@@ -442,11 +473,11 @@ Definition SecAccess (r: LockInfo) : bool :=
 (* 2nd time: timeout *)
 Definition TimedResLock (r: LockInfo) : bool :=
   match r with
-  | (_, Some _, _, (Some _, _, _)) => true | _ => false end.
+  | (_, Some _, _, (Some _, _)) => true | _ => false end.
                               
 Definition TimedLock (r: LockInfo) : bool :=
   match r with
-  | (_, None, _, (Some _, _, _)) => true | _ => false end.
+  | (_, None, _, (Some _, _)) => true | _ => false end.
 
 (*
 Definition TimedAccess (r: LockInfo) : bool :=
@@ -688,8 +719,8 @@ Definition LE_active_UD (tr: LEnv (list task_id) -> LEnv (list task_id))
 *)
 
 Definition LE_budget_UD
-           (tr: LEnv (task_id -> option duration) ->
-                LEnv (task_id -> option duration))
+           (tr: LEnv (task_id -> duration) ->
+                LEnv (task_id -> duration))
            (rd: Clus_envs) : Clus_envs :=
   match rd with
   | L_envs x1 x2 => L_envs x1 (tr x2) end.  
@@ -721,8 +752,8 @@ Definition LE_active_MUD {M: Type -> Type} (K: Monad M)
 *)
 
 Definition LE_budget_MUD {M: Type -> Type} (K: Monad M)
-           (tr: LEnv (task_id -> option duration) ->
-                M (LEnv (task_id -> option duration)))
+           (tr: LEnv (task_id -> duration) ->
+                M (LEnv (task_id -> duration)))
            (rd: Clus_envs) : M Clus_envs :=
   match rd with
   | L_envs x1 x2 =>
@@ -1906,263 +1937,6 @@ Definition ST_tm_MUD {M: Type -> Type} (K: Monad M) IM
 
 (********************************************************************)
 (* Auxiliary functions *)
-(*
-Definition comp_CSched_info (P: LocalPol)
-           (senv: Sched_envs) (renv: Res_envs) : option Sched_info :=
-  P senv renv. 
-*)
-
-
-
-Definition current_sched_info_A (* (senv: Sched_envs) (renv: Res_envs) *)
-         (u: Sched_info) (v: LPPS) : Sched_info :=
-  match (u, v) with
-  | (SJ_info p0 b0 n0 s0, CS_info p b n s) => 
-    (SJ_info (option_default p0 p) (option_default b0 b)
-             (option_default n0 n) (option_default s0 s)) end.
-
-(*
-Definition current_sched_info_A (* (senv: Sched_envs) (renv: Res_envs) *)
-         (u: Sched_info) (vs: LPPS) : Sched_info :=
-  match vs with
-  | (_, Some s) => s
-  | _ => u end.
-*)
-
-Definition current_sched_info_B 
-         (u: Job_info) : Sched_info := 
-  current_sched_info_A (J_sched u) (J_csec u). 
-
-Definition current_sched_info (senv: Sched_envs) (penv: JEnv LPPS)
-                  (j: job_id) : option Sched_info :=
-  let sf := Sched_info_map senv
-  in match (sf j, findE penv j) with
-     | (Some x, Some y) => Some (current_sched_info_A x y)
-     | _ => None end.                              
-
-Definition currentSchedInfo (jenv: Job_envs)
-                  (j: job_id) : option Sched_info :=
-   current_sched_info (JE_sched jenv) (JE_csec jenv) j.        
-
-(*
-Definition current_affinity_A (* (senv: Sched_envs) (renv: Res_envs) *)
-         (x: aff_id) (vs: LPPS) : aff_id :=
-  match vs with
-  | (Some a, _) => a
-  | _ => x end.
-
-Definition current_affinity_B (u: Job_info) : aff_id := 
-  current_affinity_A (J_affinity u) (J_csec u). 
-
-Definition current_affinity (env: JEnv aff_id) (penv: JEnv LPPS)
-                  (j: job_id) : option aff_id :=
-     match (findE env j, findE penv j) with
-     | (Some x, Some y) => Some (current_affinity_A x y)
-     | _ => None end.
-
-Definition currentAffinity (jenv: Job_envs)
-                  (j: job_id) : option aff_id :=
-   current_affinity (JE_affinity jenv) (JE_csec jenv) j.        
-*)
-
-
-(*
-
-Fixpoint active_sched_info_A (* (senv: Sched_envs) (renv: Res_envs) *)
-         (t: time)
-         (u: Sched_info) (vs: LKEnv LPPS) : Sched_info :=
-  match vs with
-  | nil => u
-  | w :: ws => let F := fun s1 t1 => if eqb t1 t then
-                                       active_sched_info_A t u ws
-                                     else s1                       
-    in match w with
-               | (_, TMR _ s0 _ t0) => F s0 t0
-               | (_, SCT _ _ s0 t0) => F s0 t0 end end.
-
-Fixpoint current_affinity_A (a: aff_id) (vs: LKEnv LPPS) : aff_id :=
-  match vs with
-  | nil => a
-  | w :: ws => let F := current_affinity_A a ws                   
-    in match w with
-               | (_, TMR _ s0 _ t0) => F 
-               | (_, SCT _ x s0 t0) => match x with
-                                       | Some y => y
-                                       | _ => F end end end.
-
-Definition current_affinity_B (u: Job_info) : aff_id := 
-  current_affinity_A (J_affinity u) (J_csec u). 
-
-Definition last_sched_info_B 
-         (u: Job_info) : Sched_info := 
-  last_sched_info_A (J_sched u) (J_csec u). 
-
-Definition active_sched_info_B (tm: TimeMod)
-           (u: Job_info) : Sched_info :=
-  active_sched_info_A (TM_time tm) (J_sched u) (J_csec u). 
-
-
-
-(*
-Fixpoint last_sched_info_A (* (senv: Sched_envs) (renv: Res_envs) *)
-         (u: Sched_info) (vs: LKEnv LPPS) : Sched_info :=
-  match vs with
-  | nil => u
-  | w :: ws => let F := fun P =>
-                          match P senv renv with
-                          | Some x => x
-                          | _ => last_sched_info_A senv renv u ws end
-               in match w with
-                  | (_, TMR P S _ _) => F P
-                  | (_, SCT P S _) => F P end end.
-
-Definition prec_sched_info_A (senv: Sched_envs) (renv: Res_envs)
-         (u: Sched_info) (vs: LKEnv LPPS) : Sched_info :=
-  match vs with
-  | nil => u
-  | _ :: ws => last_sched_info_A senv renv u ws end. 
-
-Fixpoint base_sched_info_A (senv: Sched_envs) (renv: Res_envs)
-         (tm: TimeMod) (u: Sched_info) (vs: LKEnv LPPS) :
-  Sched_info := let t := TM_time tm in 
-  match vs with
-  | nil => u
-  | w :: ws => let F := fun P t0 =>
-                          let y := last_sched_info_A senv renv u ws
-                          in match P senv renv with
-                             | Some x => if T_eqb t t0 then y else x 
-                             | _ => y end
-               in match w with
-                  | (_, TMR P _ t0) => F P t0
-                  | (_, SCT P t0) => F P t0 end end.
-
-
-Definition last_sched_info_B (senv: Sched_envs) (renv: Res_envs)
-         (u: Job_info) : Sched_info := 
-  last_sched_info_A senv renv (J_sched u) (J_csec u). 
-
-Definition prec_sched_info_B (senv: Sched_envs) (renv: Res_envs)
-         (u: Job_info) : Sched_info := 
-  prec_sched_info_A senv renv (J_sched u) (J_csec u). 
-
-Definition base_sched_info_B (senv: Sched_envs) (renv: Res_envs) 
-        (tm: TimeMod) (u: Job_info) : Sched_info := 
-  base_sched_info_A senv renv tm (J_sched u) (J_csec u). 
-*)
-
-(*********************************************************************)
-
-Definition last_sched_info (senv: Sched_envs) (penv: JEnv (LKEnv LPPS))
-                  (j: job_id) : option Sched_info :=
-  let sf := Sched_info_map senv
-  in match (sf j, findE penv j) with
-     | (Some x, Some y) => Some (last_sched_info_A x y)
-     | _ => None end.                              
-  
-Definition active_sched_info (tm: TimeMod)
-           (senv: Sched_envs) (penv: JEnv (LKEnv LPPS))  
-                  (j: job_id) : option Sched_info :=
-  let sf := Sched_info_map senv
-  in match (sf j, findE penv j) with
-     | (Some x, Some y) => Some (active_sched_info_A (TM_time tm) x y)
-     | _ => None end.                              
-
-Definition last_sched_info (senv: Sched_envs) (penv: JEnv (LKEnv LPPS))
-                  (j: job_id) : option Sched_info :=
-  let sf := Sched_info_map senv
-  in match (sf j, findE penv j) with
-     | (Some x, Some y) => Some (last_sched_info_A x y)
-     | _ => None end.                              
-
-Definition current_affinity (env: JEnv aff_id) (penv: JEnv (LKEnv LPPS))
-                  (j: job_id) : option aff_id :=
-     match (findE env j, findE penv j) with
-     | (Some x, Some y) => Some (current_affinity_A x y)
-     | _ => None end.                              
-
-Definition activeSchedInfo (tm: TimeMod) (jenv: Job_envs)
-                  (j: job_id) : option Sched_info :=
-   active_sched_info tm (JE_sched jenv) (JE_csec jenv) j.        
-
-Definition lastSchedInfo (jenv: Job_envs)
-                  (j: job_id) : option Sched_info :=
-   last_sched_info (JE_sched jenv) (JE_csec jenv) j.        
-
-Definition currentAffinity (jenv: Job_envs)
-                  (j: job_id) : option aff_id :=
-   current_affinity (JE_affinity jenv) (JE_csec jenv) j.        
-
-*)
-
-(*
-Definition currentSchedInfoB (tm: TimeMod) (jenv: Job_envs)
-                  (ji: Job_info) : Sched_info :=
-   current_sched_info_B tm (JE_sched jenv) ji.        
-*)
-
-(************************************************************************)
-
-(*
-Definition base_affinity (t: time) (x: Job_info) : aff_id :=
-  SJ_affinity (base_sched_info t x).
-
-Definition base_cluster (t: time) (x: Job_info) : clus_id :=
-  SJ_cluster (base_sched_info t x).
-  
-Definition job_base_priority (t: time) (x: Job_info) : option nat :=
-  SJ_priority (base_sched_info t x).
-
-Definition job_base_budget (t: time) (x: Job_info) : option duration :=
-  SJ_budget (base_sched_info t x).
-
-*)
-
-(*
-Fixpoint prec_sched_info_A (t: time) (u: Sched_info) (vs: LKEnv LPPS) :
-  Sched_info :=
-  match vs with
-  | nil => u
-  | w :: ws => let y := base_sched_info_A t u ws  
-    in match w with
-               | (_, TMR _ _) => y 
-               | (_, SCT _ x t0) => if T_eqb t t0 then y else x end end.
-*)
-
-(*
-Fixpoint has_prior_switched (t: time) (vs: SEnv LPPS) : bool :=
-  match vs with
-  | nil => false
-  | (_, TMR _ _) :: ws => has_prior_switched t ws             
-  | (_, SCT _ _ t0) :: ws =>
-    if T_eqb t t0 then has_prior_switched t ws else true end.
-
-Fixpoint LPPS_on (vs: SEnv LPPS) : bool :=
-  match vs with
-  | nil => false
-  | w :: ws => match w with            
-               | (_, PSNil) => LPPS_on ws  
-               | (_, NP _ b) => b
-               | (_, PSBoost _ b) => b
-               | (_, PSInherit _ b) => b
-               | (_, PSMigr _ b) => b end end.                     
-
-
-(*
-Definition base_sched_info_A (u: Sched_info) (vs: SEnv LPPS) :
-  Sched_info := if (LPPS_on vs) then (current_sched_info_A u vs) else u.
-*)
-
-Definition switch_on_last (vs: SEnv LPPS) : SEnv LPPS :=
-  match vs with
-  | nil => nil
-  | w :: ws => match w with           
-               | (_, PSNil) => vs   
-               | (a, NP x b) => (a, NP x true) :: ws 
-               | (a, PSBoost x b) => (a, PSBoost x true) :: ws 
-               | (a, PSInherit x b) => (a, PSInherit x true) :: ws
-               | (a, PSMigr x b) => (a, PSMigr x true) :: ws end end.  
-                                                     
-*)
 
 (************* Derived from Job_info ********************************)
 

@@ -258,48 +258,6 @@ Definition SST_strongly_blocked (sst: State) (j: job_id) : option bool :=
      in option_Bind (fenv j) (fun x => Ret (strongly_blocked re x)).
 *)
 
-
-(**** current affinity and sched info ********************************)
-
-Definition current_affinity (ls: list LockInfo)
-           (j: job_id) (a: aff_id) : aff_id :=
-  option_default a (retrieve_new_affinity ls j).
-
-Definition current_sched_info
-           (tm: TimeMod) (env: Job_envs) (ls: list LockInfo)
-           (j: job_id) (ji: Sched_info) : Sched_info :=
-  current_sched_info_A ji (compute_new_sched_info tm env ls j).
-
-Definition J_current_affinity (ls: list LockInfo)
-           (j: job_id) (ji: Job_info) : aff_id :=
-  current_affinity ls j (J_affinity ji).
-
-Definition J_current_sched_info
-           (tm: TimeMod) (env: Job_envs) (ls: list LockInfo)
-           (j: job_id) (ji: Job_info) : Sched_info :=
-  current_sched_info tm env ls j (J_sched ji).
-
-Definition J_current_priority
-           (tm: TimeMod) (env: Job_envs) (ls: list LockInfo)
-           (j: job_id) (ji: Job_info) : nat :=
-  SJ_priority (J_current_sched_info tm env ls j ji).
-
-Definition J_current_budget
-           (tm: TimeMod) (env: Job_envs) (ls: list LockInfo)
-           (j: job_id) (ji: Job_info) : option nat :=
-  SJ_budget (J_current_sched_info tm env ls j ji).
-
-Definition J_current_nptag
-           (tm: TimeMod) (env: Job_envs) (ls: list LockInfo)
-           (j: job_id) (ji: Job_info) : bool :=
-  SJ_nptag (J_current_sched_info tm env ls j ji).
-
-Definition J_current_blockbeh
-           (tm: TimeMod) (env: Job_envs) (ls: list LockInfo)
-           (j: job_id) (ji: Job_info) : BlockBeh :=
-  SJ_blockbeh (J_current_sched_info tm env ls j ji).
-
-
 (*********************************************************************)
 
 Definition cumul_service (jenv: JEnv duration)

@@ -115,6 +115,7 @@ Definition is_just_scheduled (M: Model) (sst: SchedState M)
   exists ci, Some ci = findE (core_env M sst) c /\
              just_scheduled ci = true.
 
+(*
 
 Definition Slice (M: Model) (arv: Arrival_seq) : Type :=
   SliceP SchedStateUpdate M arv.
@@ -397,4 +398,7 @@ Lemma SlicePreserveSchedState (M: Model) (arv: Arrival_seq)
   OK1 sst1 = ost2.
 Admitted.
 *)
+*)
+
+
 *)
