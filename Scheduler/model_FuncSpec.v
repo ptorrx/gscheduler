@@ -454,6 +454,8 @@ Definition SortedClusters (P: ClusterPol) (lenv: LEnv) : list cluster_id :=
 *)
 (******** Generalised scheduling: basic actions ***********************)
 
+(*
+
 (* auxiliary: updates the resource environment with a locking by i for
    r at t; returns None if r is already locked by another job *)
 Definition update_res_env1 (i: job_id) (t: time) (r: res_id) (renv: REnv) :
@@ -817,3 +819,6 @@ Definition buildSchedule_2_top (TP: TPSpec) (LP: LockProtocol)
   RS (JEnv * CEnv * REnv) := 
   Bind (L_preempt_anyway_blocked tenv lenv penv)
        (buildSchedule_2 TP LP tenv lenv t l ls).
+
+
+*)

@@ -3,6 +3,8 @@ Require Import PeanoNat.
 Require Import List.
 Require Import ListSet. 
 
+(*
+
 Require Import AuxLib.
 Require Import ArrivalData.
 Require Import DataStruct.
@@ -14,6 +16,7 @@ Require Import FuncSpec.
 Require Import FuncSpecAlt.
 
 Import ListNotations.
+
 
 (**********************************************************************)
 
@@ -115,3 +118,4 @@ Definition SchedStateUpdate_FP (MM: Model) (MD: ModelData) (t: time) :
   >> SM_gen_schedule MM
   >> TM_update_activation_time MM.
 
+*)

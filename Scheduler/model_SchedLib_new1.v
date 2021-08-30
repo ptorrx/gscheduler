@@ -570,7 +570,7 @@ Definition J_update_task_full_budget (M: Model) : State -> State :=
    2. preempt them from the executing jobs 
 *)
 
-
+(*
 
 
 
@@ -806,4 +806,7 @@ Definition CM_core_migrate (M: Model)
                let je1 := CoreMigrate A P x5 x1 je0
                                          (mcores M sst) (mtasks M sst)  
                in SST M x1 je1 x3 x4 x5 x6 end. 
+*)
+
+
 *)
