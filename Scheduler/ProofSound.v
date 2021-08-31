@@ -20,6 +20,8 @@ Require Import ProofSoundAux1.
 
 Import ListNotations.
 
+(*
+
 (* x7 *)
 Lemma H_abs1 : forall M tenv env cenv renv lenv tm0,
     let sst0 := SST M tenv env cenv renv lenv tm0
@@ -648,4 +650,8 @@ Lemma SlicePreserveSchedState (M: Model) (arv: Arrival_seq)
   OK1 sst1 = ost2.
 Admitted.
 *)
+*)
+
+
+
 *)

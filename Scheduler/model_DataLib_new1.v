@@ -208,16 +208,24 @@ Definition current_affinity (ls: list LockInfo)
 
 (*********************************************************************)
 
+Definition transform_budget (base_b ntr_b: option nat) : option nat :=
+  match (base_b, ntr_b) with
+  | (Some x, Some y) => Some ((x + y)%nat)
+  | (None, Some y) => Some y
+  | _ => None end.    
+
+Definition compute_current_budget (renv: list LockInfo) (j: job_id)
+           (ji: Job_info) : option nat :=
+  transform_budget (SJ_budget (J_sched ji)) (compute_new_budget renv j).    
+
+
 (* retrieves current info (after LPPS update, required); 
   not used for update. tp - task priority; t - computed job budget changes *)
 Definition current_sched_info_A 
   (u: Sched_info) (v: LPPS) (tp: nat) (t: option time) : Current_info :=
   match (u, v) with
   | (SJ_info p0 b0 n0 s0, CS_info (p1, p2) n s) =>
-    let nb := match (b0, t) with
-              | (Some x, Some y) => Some ((x + y)%nat)
-              | (None, Some y) => Some y
-              | _ => None end                          
+    let nb := transform_budget b0 t                         
     in (CR_info (option_default tp p1) (option_default p0 p2) nb
              (option_default n0 n) (option_default s0 s)) end.
 
@@ -627,8 +635,8 @@ Definition weakly_blocked (jrenv1: list ReqInfo)
 
 (* XXX blocked and can be preempted: TO THE BLOCK QUEUE
   NOTE: last -> active *)
-Definition strongly_blocked IM (res: Res_envs) (jenv: Job_envs)
-           (tenv: Task_envs)
+Definition strongly_blocked IM (res: Res_envs) 
+           (tenv: Task_envs) (jenv: Job_envs)
            (j: job_id) : option bool :=
   let jrenv1 := RE_reqs res
   in let jrenv2 := RE_locks res                           

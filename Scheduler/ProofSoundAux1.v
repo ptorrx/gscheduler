@@ -66,6 +66,9 @@ Fixpoint buildSched_rec_W (M: Model) (l: cluster_id) (js: list job_id)
                        (buildSched_rec_W M l js1)
   end end.                               
 
+(*
+
+
                      
 Definition SST_correct (M: Model) (sst: SchedState M) : Prop :=
      forall l: cluster_id, is_a_cluster M l ->
@@ -1028,5 +1031,10 @@ Fixpoint size (ls: list TT) (n: nat) : nat :=
   end.  
 
 Fixpoint size1 :=
+
+*)
+
+
+
 
 *)
