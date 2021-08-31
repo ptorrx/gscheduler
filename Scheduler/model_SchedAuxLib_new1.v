@@ -1277,72 +1277,13 @@ Definition delete_completed_jobs (env: JEnv) : JEnv :=
 
 (************************************************************************)
 
-Definition map_fun_env {K1 K2 V} {X1: BDT K1} (env: Env K1 (K2 -> option V)) :
-  K2 -> K1 -> option V :=
-  fun k2 k1 => match findE env k1 with
-               | None => None
-               | Some f => f k2 end.                           
-
 Definition cluster_task_exchange {V} 
            (env: TEnv (clus_id -> option V)) :
   clus_id -> task_id -> option V := map_fun_env env.
 
-Definition env_map_upd {K1 K2 V} (f: K1 -> K2 -> V -> V)
-           (env: Env K1 (K2 -> V)) :
-  Env K1 (K2 -> V) := mapEf2 (fun k1 v k2 => f k1 k2 (v k2)) env.
-
 Definition cluster_task_switch {V} (F: clus_id -> task_id -> V -> V)
            (env: LEnv (task_id -> V)) : LEnv (task_id -> V) :=
   env_map_upd F env.
-
-Definition update_fun {A B} {X: BDT A} (f: A -> B) (a: A) (b: B) : A -> B :=
-  fun x => if T_eqb x a then b else f x.
-
-
-Definition env_map_upd_one_local {K1 K2 V} {X1: BDT K1} {X2: BDT K2}
-           (f: K1 -> K2 -> V -> V)
-           (k1: K1) (k2: K2) (env: Env K1 (K2 -> V)) :
-  Env K1 (K2 -> V) :=
-  let pf := findE env k1
-  in match pf with
-     | None => env
-     | Some f1 => let v1 := f1 k2 in                  
-                  let nv := update_fun f1 k2 (f k1 k2 v1)
-                  in updateE k1 nv env end.
-
-Definition env_map_upd_one {K1 K2 V} {X1: BDT K1} {X2: BDT K2}
-           (f: K1 -> K2 -> V)
-           (k1: K1) (k2: K2) (env: Env K1 (K2 -> V)) :
-  Env K1 (K2 -> V) :=
-  match (findE env k1) with
-  | None =>  env  
-  | Some f1 => let nv := update_fun f1 k2 (f k1 k2)
-   in updateE k1 nv env end.
-
-Definition env_map_upd_one1 {K1 K2 V} {X1: BDT K1} {X2: BDT K2}
-           (f: K1 -> V)
-           (k1: K1) (k2: K2) (env: Env K1 (K2 -> V)) :
-  Env K1 (K2 -> V) :=
-  match (findE env k1) with
-  | None =>  env  
-  | Some f1 => let nv := update_fun f1 k2 (f k1)
-   in updateE k1 nv env end.
-
-Definition env_map_upd_one2 {K1 K2 V} {X1: BDT K1} {X2: BDT K2}
-           (f: K2 -> V)
-           (k1: K1) (k2: K2) (env: Env K1 (K2 -> V)) :
-  Env K1 (K2 -> V) :=
-  match (findE env k1) with
-  | None =>  env  
-  | Some f1 => let nv := update_fun f1 k2 (f k2)
-   in updateE k1 nv env end.
-
-
-Definition env_map_upd_list {K1 K2 V} {X1: BDT K1} {X2: BDT K2}
-           (f: K1 -> K2 -> V)
-           (k1: K1) (ks: list K2) (env: Env K1 (K2 -> V)) :
-  Env K1 (K2 -> V) :=  
-  fold_right (env_map_upd_one f k1) env ks.
 
 Definition cluster_task_list_switch (F: LEnv (task_id -> list aff_id) ->
                           list task_id -> clus_id -> task_id -> list aff_id)
@@ -1378,8 +1319,32 @@ Definition abs_cluster_switch_update' (tenv: Task_envs)
       => L_envs acts1 (updateE l tbg1 x3) end.
 *)
 
+Definition reset_task_used_budget 
+(*          (newacts: clus_id -> task_id -> list aff_id -> list aff_id) *)
+(*          (newacts: Clus_info -> task_id -> list aff_id) *)
+(*           (flbdg: Task_envs -> list task_id ->
+                   clus_id -> task_id -> option time) *)
+           (l: clus_id) (* tp: task_id * (clus_id -> option duration) *)
+           (t: task_id) (lenv: LEnv (task_id -> nat)) :
+  LEnv (task_id -> nat) :=
+  let nff := fun ff tsk => if T_eqb tsk t then 0 else (ff tsk)
+  in updateF l nff lenv.                                                        
+
+(* reset the task zero-budgets *)
+Definition fold_reset_task_used_budget (ts: list task_id) (l: clus_id)
+           (lenv: LEnv (task_id -> nat)) :
+  LEnv (task_id -> nat) :=
+  fold_right (reset_task_used_budget l) lenv ts.
+
+Definition fold2_reset_task_used_budget IM 
+           (ts: list task_id) (lenv: LEnv (task_id -> nat))  :
+  LEnv (task_id -> nat) :=
+  fold_right (fold_reset_task_used_budget ts) lenv (present_clusters IM).
+
+
+
 (* IN PROGRESS -
-updates Cluster_info, based on 1) active task shift and 2) NO budget
+updates Cluster_info, based on 1) active task shift and 2) used budget
    update *)
 Definition abs_cluster_switch_update IM 
             (F: LEnv (task_id -> list aff_id) ->
@@ -1388,12 +1353,15 @@ Definition abs_cluster_switch_update IM
 (*          (newacts: Clus_info -> task_id -> list aff_id) *)
 (*           (flbdg: Task_envs -> list task_id ->
                    clus_id -> task_id -> option time) *)
-           (l: clus_id) (lenv: Clus_envs) : Clus_envs :=
+           (tenv: Task_envs) (l: clus_id) (lenv: Clus_envs) : Clus_envs :=
   let lenv2 := LE_budget lenv                       
-  in let ts := zero_budget_tasks IM lenv2 l                       
+  in let tenv2 := TE_budget tenv                       
+  in let ts := zero_budget_tasks IM lenv2 tenv2 l
+  in let gg := fold2_reset_task_used_budget IM ts    
   in let ff := cluster_task_list_switch F l ts
-  in LE_active_UD ff lenv.                                         
+  in LE_budget_UD gg (LE_active_UD ff lenv).                                         
 
+(*
 Definition replenish_task_budget (tenv: Task_envs)
 (*          (newacts: clus_id -> task_id -> list aff_id -> list aff_id) *)
 (*          (newacts: Clus_info -> task_id -> list aff_id) *)
@@ -1415,19 +1383,23 @@ Definition replenish_task_budget (tenv: Task_envs)
      end                   
   in let ff := updateE l nf  
   in LE_budget_UD ff lenv.                                         
+*)
+
 
 (* updates the active tasks *)
 Definition fold_abs_cluster_switch_update IM 
             (F: LEnv (task_id -> list aff_id) ->
                 list task_id -> clus_id -> task_id -> list aff_id)
-            (lenv: Clus_envs) : Clus_envs :=
-  fold_right (abs_cluster_switch_update IM F) lenv (present_clusters IM).
+            (tenv: Task_envs) (lenv: Clus_envs) : Clus_envs :=
+  fold_right (abs_cluster_switch_update IM F tenv) lenv (present_clusters IM).
 
+
+(*
 (* reset the task zero-budgets *)
 Definition fold_replenish_task_budget IM (tenv: Task_envs) 
             (lenv: Clus_envs) : Clus_envs :=
   fold_right (replenish_task_budget tenv) lenv (present_clusters IM).
-
+*)
 
 (******** TDMA budget manager ***************************************)
 (*
@@ -1441,26 +1413,23 @@ Definition fold_replenish_task_budget IM (tenv: Task_envs)
 (* for 1: update the remaining budget for running tasks in
    Cluster_info *)
 Definition update_task_rem_budget 
-           (d: duration) (c: task_id -> option duration) :
-  task_id -> option duration :=
+           (d: duration) (c: task_id -> duration) :
+  task_id -> duration :=
   fun tsk => 
-  match c tsk with
-  | Some z => Some (z - d)
-  | _ => None end.
+  match c tsk with | z => (z + d)%nat end.
 
-(* for 1: map update *)
+(* for 1: map update (for all tasks) *)
 Definition map_update_task_rem_budget
-           (d: duration) (cenv: LEnv (task_id -> option duration)) :
-  LEnv (task_id -> option duration) :=
+           (d: duration) (cenv: LEnv (task_id -> duration)) :
+  LEnv (task_id -> duration) :=
   mapE (update_task_rem_budget d) cenv.
 
 Definition TDMA_update_task_rem_budget
            (tm: TimeMod) (cenv: Clus_envs) : Clus_envs :=
   LE_budget_UD (map_update_task_rem_budget (TM_last tm)) cenv.
 
+
 (**********************************************************************)
-
-
 
 (*                                 
   let tenv2 := TE_budget tenv 
@@ -1509,7 +1478,7 @@ Definition abs_cluster_switch_update (tenv: Task_envs)
 
 
 (* NOT USED  *****************************************)
-
+(*
 (* NOT GOOD -
 abstractly: switch task to the next in the cluster list, if the
    remaining budget is zero; then reset the remaining budget to the
@@ -1577,7 +1546,7 @@ Definition abs_gen_shift_act_task_one IM (tenv: Task_envs)
            in let cs := A_cluster2cores IM l
            in RS_Bind (FF cs) (fun denv => RS_Ret (denv, lenv1))          
       else Ret xenv end end.                        
-
+*)
 (********************************************************************)
 
 
@@ -1935,23 +1904,26 @@ Definition TL_delete_timers IM
 (* processing requests *)
 
 Definition req2lockInfo (A: ReqInfo -> option aff_id)
+           (B: ReqInfo -> option duration)
            (P: ReqInfo -> option LocalPol)
            (t: time) (ri: ReqInfo) : LockInfo :=
   match ri with
   | (j, r, d, (s, t1), (t0, c)) =>
-                 (j, r, (s, t1), (d, A ri, P ri)) end.
+                 (j, r, (s, t1), (d, (A ri, B ri, P ri))) end.
     
 Definition map_req2lockInfo (A: ReqInfo -> option aff_id)
+           (B: ReqInfo -> option duration)
            (P: ReqInfo -> option LocalPol)
            (t: time) (ri: list ReqInfo) : list LockInfo :=
-  map (req2lockInfo A P t) ri.
+  map (req2lockInfo A B P t) ri.
 
 Definition process_unconditional_reqs 
            (A: ReqInfo -> option aff_id)
+           (B: ReqInfo -> option duration)
            (P: ReqInfo -> option LocalPol)
            (t: time) (renv: Res_envs) : Res_envs :=
   let rs := filter UncondReq (RE_reqs renv)
-  in let ls := map_req2lockInfo A P t rs
+  in let ls := map_req2lockInfo A B P t rs
   in let renv1 := RE_reqs_UD (delete_reqs (map fst rs)) renv
   in RE_locks_UD (fun ys => ls ++ ys) renv1.                               
 
@@ -1959,27 +1931,30 @@ Definition process_unconditional_reqs
 (* IMPORTANT *)
 Definition compute_conditional_reqs 
            (A: ReqInfo -> option aff_id)
+           (B: ReqInfo -> option duration)
            (P: ReqInfo -> option LocalPol)
            (t: time) (renv: Res_envs) (j: job_id) :
   (list ReqInfo * list LockInfo) :=
   let rs := job_requests (RE_reqs renv) j
-  in let ls := map_req2lockInfo A P t rs
+  in let ls := map_req2lockInfo A B P t rs
   in (rs, ls).                               
 
 (* for post-processing *)
 Definition process_conditional_reqs 
            (A: ReqInfo -> option aff_id)
+           (B: ReqInfo -> option duration)
            (P: ReqInfo -> option LocalPol)
            (t: time) (j: job_id) (renv: Res_envs) : Res_envs :=
-  let rs := compute_conditional_reqs A P t renv j
+  let rs := compute_conditional_reqs A B P t renv j
   in let renv1 := RE_reqs_UD (delete_reqs (map fst (fst rs))) renv
   in RE_locks_UD (fun ys => (snd rs) ++ ys) renv1.          
 
 Definition JEnv_process_conditional_reqs 
            (A: ReqInfo -> option aff_id)
+           (B: ReqInfo -> option duration)
            (P: ReqInfo -> option LocalPol)
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) : Res_envs :=
-  fold_right (process_conditional_reqs A P (TM_time tm)) renv
+  fold_right (process_conditional_reqs A B P (TM_time tm)) renv
              (present_jobs jenv).
 
 
@@ -2203,32 +2178,34 @@ Definition update_core_rec_service (larvs: larvs_type)
 
 (******* update job remaining budget ************************************)
 
-(* the remaining budget is decreased by the last slice duration *)
-Definition update_job_rem_budget (d: duration)
+(* the used budget is increased by the last slice duration (provided 
+   the job has a budget) *)
+Definition update_job_used_budget (d: duration)
            (fbdg : JEnv (option duration))
            (mi: option job_id)
-           (env: JEnv (option time)) : JEnv (option time) := 
+           (env: JEnv time) : JEnv time := 
      match mi with 
      | None => env 
      | Some j => match (findE fbdg j) with
-                 | Some (Some _) =>             
-                   updateF j (fun x => Bind x (fun y => Some (y - d))) env
+                 | Some (Some _) =>     (* the job has a budget *)        
+                   updateF j (fun x => (x + d)%nat) env
                  | _ => env
                  end end.
 
 (* the update is made only in the executing jobs. Applied only to the
 running jobs. *)
-Definition map_update_job_rem_budget 
+Definition map_update_job_used_budget 
            (tm: TimeMod) (cenv: CEnv (option job_id))
            (fbdg : JEnv (option duration))
-           (bdgE: JEnv (option duration)) : JEnv (option duration) :=
+           (bdgE: JEnv duration) : JEnv duration :=
   let lastSl := TM_last tm 
-  in fold_right (update_job_rem_budget lastSl fbdg) bdgE (map snd cenv).
+  in fold_right (update_job_used_budget lastSl fbdg) bdgE (map snd cenv).
 
-Definition Sched_update_job_rem_budget (tm: TimeMod)
-           (cenv: Core_envs) (jenv: Sched_envs) : Sched_envs :=
-  SJE_budget_UD (map_update_job_rem_budget tm (CE_job cenv)
-                (SJE_budget jenv)) jenv.
+Definition TM_update_job_used_budget (tm: TimeMod)
+           (cenv: Core_envs) (jenv1: Sched_envs) (jenv: Time_envs) :
+  Time_envs :=
+  TJE_budget_UD (map_update_job_used_budget tm (CE_job cenv)
+                (SJE_budget jenv1)) jenv.
 
 
 (***** Job priority update *********************************************)
@@ -2423,6 +2400,17 @@ Definition map_updateE1 {K V1 V2: Type} {X: BDT K}
   Env K V2 := fold_right (fun z => updateE z (f z)) g zs.    
 *)
 
+Definition update_LPPS0 IM (jenv: Job_envs)
+           (renv: Res_envs) (tenv: Task_envs) : JEnv Current_info :=
+  PMapToEnv (currentSchedInfoP IM jenv renv tenv) (present_jobs jenv).  
+
+(* use compute_new_sched_info *)
+Definition update_LPPS (tm: TimeMod)
+           (ls: list LockInfo) (jenv: Job_envs) : JEnv LPPS :=
+  map_updateE (present_jobs jenv)
+              (compute_new_sched_info tm jenv ls) (JE_csec jenv).
+
+(*
 Definition update_LPPS0 (PF: JobPriority) (tm: TimeMod)
             (ls: list LockInfo) (jenv: Job_envs) : JEnv Sched_info :=
   let jenvP := JE_sched jenv                   
@@ -2434,7 +2422,7 @@ Definition update_LPPS (tm: TimeMod)
            (ls: list LockInfo) (jenv: Job_envs) : JEnv LPPS :=
   map_updateE (present_jobs jenv)
               (compute_new_sched_info tm jenv ls) (JE_csec jenv).
-
+*)
 (*
   let jenvP := JE_sched jenv                   
   in let jf := Sched_info_env jenvP (present_jobs jenv)

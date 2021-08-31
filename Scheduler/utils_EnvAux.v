@@ -681,6 +681,68 @@ Definition AbsP4Rel {A} (f1: option (A -> option nat))
 
 (*******************************************************************)
 
+Definition map_fun_env {K1 K2 V} {X1: BDT K1} (env: Env K1 (K2 -> option V)) :
+  K2 -> K1 -> option V :=
+  fun k2 k1 => match findE env k1 with
+               | None => None
+               | Some f => f k2 end.                           
+
+Definition env_map_upd {K1 K2 V} (f: K1 -> K2 -> V -> V)
+           (env: Env K1 (K2 -> V)) :
+  Env K1 (K2 -> V) := mapEf2 (fun k1 v k2 => f k1 k2 (v k2)) env.
+
+
+Definition update_fun {A B} {X: BDT A} (f: A -> B) (a: A) (b: B) : A -> B :=
+  fun x => if T_eqb x a then b else f x.
+
+Definition env_map_upd_one_local {K1 K2 V} {X1: BDT K1} {X2: BDT K2}
+           (f: K1 -> K2 -> V -> V)
+           (k1: K1) (k2: K2) (env: Env K1 (K2 -> V)) :
+  Env K1 (K2 -> V) :=
+  let pf := findE env k1
+  in match pf with
+     | None => env
+     | Some f1 => let v1 := f1 k2 in                  
+                  let nv := update_fun f1 k2 (f k1 k2 v1)
+                  in updateE k1 nv env end.
+
+Definition env_map_upd_one {K1 K2 V} {X1: BDT K1} {X2: BDT K2}
+           (f: K1 -> K2 -> V)
+           (k1: K1) (k2: K2) (env: Env K1 (K2 -> V)) :
+  Env K1 (K2 -> V) :=
+  match (findE env k1) with
+  | None =>  env  
+  | Some f1 => let nv := update_fun f1 k2 (f k1 k2)
+   in updateE k1 nv env end.
+
+Definition env_map_upd_one1 {K1 K2 V} {X1: BDT K1} {X2: BDT K2}
+           (f: K1 -> V)
+           (k1: K1) (k2: K2) (env: Env K1 (K2 -> V)) :
+  Env K1 (K2 -> V) :=
+  match (findE env k1) with
+  | None =>  env  
+  | Some f1 => let nv := update_fun f1 k2 (f k1)
+   in updateE k1 nv env end.
+
+Definition env_map_upd_one2 {K1 K2 V} {X1: BDT K1} {X2: BDT K2}
+           (f: K2 -> V)
+           (k1: K1) (k2: K2) (env: Env K1 (K2 -> V)) :
+  Env K1 (K2 -> V) :=
+  match (findE env k1) with
+  | None =>  env  
+  | Some f1 => let nv := update_fun f1 k2 (f k2)
+   in updateE k1 nv env end.
+
+Definition env_map_upd_list {K1 K2 V} {X1: BDT K1} {X2: BDT K2}
+           (f: K1 -> K2 -> V)
+           (k1: K1) (ks: list K2) (env: Env K1 (K2 -> V)) :
+  Env K1 (K2 -> V) :=  
+  fold_right (env_map_upd_one f k1) env ks.
+
+
+
+(************************************************************************)
+
 Definition EEnv K1 K2 T := Env (K1 * K2) T.
 
 Definition REEnv {K1 K2 V: Type} {X1: BDT K1} {X2: BDT K2}
