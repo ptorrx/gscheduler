@@ -613,10 +613,14 @@ Definition compareF {A} (f: A -> nat) (x y: A) (k: comparison) :
 
 (******************************************************************)
 
+Definition Abs2Prior {A} 
+           (f0: A -> nat) (f1: A -> nat) (x: A) : (nat * nat) :=
+   (f0 x, f1 x).
+  
+
 (* base priority, critical section priority, actual current priority
  *)
 Variant PriorKind := BPrior | CSPrior | ACPrior.
-                       
 
 (* abtract priority relation: pk - priority kind; bt - has task
 priority; bd - forced to be deterministic; f0 - critical section
@@ -651,6 +655,15 @@ Definition AbsP3PriorFI (pk: PriorKind) (bt bd: bool)
                | (true, false) => (f2, f3)
                | (false, false) => (None, f3) end
      in if bd then (nd, Some f4) else (nd, None).
+
+(*
+Definition C2Rel (p1 p2: nat * nat) : comparison :=
+  match (p1, p2) with
+  | (Some x1, Some x2) => compare x1 x2
+  | (Some _, None) => Gt
+  | (None, Some _) => Lt
+  | _ => Eq end.
+*)
 
 Definition PNRel (p1 p2: option nat) : comparison :=
   match (p1, p2) with

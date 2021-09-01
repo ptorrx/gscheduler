@@ -366,7 +366,9 @@ Record Current_info : Type := CR_info {
 
   CR_job_priority : nat ;
   
-  (* 4: full job budget, as used with RR *)
+  (* 4: full job budget, as used with RR - 
+    NO! this is the budget variation. 0 for no variation. 
+   'None' switches the budget off. *)
   CR_budget : option duration ;
 
   (* 5: NP tag *)
@@ -374,6 +376,36 @@ Record Current_info : Type := CR_info {
 
   (* 6: suspend tag *)
   CR_blockbeh : BlockBeh ;
+  }.                              
+
+
+Record RCSched_info : Type := RCS_info {
+  (* 1: core on which the job is either arrived, or on which it needs
+        to start execution; only used to forbid job-level migration *)
+(*  SJ_core : option core_id ;  *)
+
+  (* 1 : affinity to which the job is assigned (notice: this needs to
+         be unique and exclusive; given two jobs, either they can run
+         on the same set of cores, or the sets they can run on are
+         disjoint) *)
+(*  SJ_affinity : aff_id ; *)
+
+  (* 2: cluster to which the job is assigned *)
+(*  SJ_cluster : clus_id ; *)
+
+  (* 3: job priority, as used with job-based policies *)
+
+  RCS_task_priority : nat ;
+
+  RCS_job_priority : nat ;
+  
+  (* 4: full job budget, as used with RR *)
+
+  (* 5: NP tag *)
+  RCS_nptag : bool ;
+
+  (* 6: suspend tag *)
+  RCS_blockbeh : BlockBeh ;
   }.                              
 
 

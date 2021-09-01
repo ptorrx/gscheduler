@@ -24,6 +24,39 @@ Require Import SchedLib.
 *)
 Import ListNotations.
 
+Definition GenPrior (renv: list LockInfo) 
+           (x: job_id) (fi: FInfo) : (nat * nat) :=
+    current_TJ_priority renv x fi.
+
+(***** Priority comparison ***********************************************)
+
+Definition compare2 (v1 v2: (nat * nat)) : comparison :=
+ match (v1, v2) with
+        | ((x1,y1),(x2,y2)) => let z := compare x1 x2
+          in match z with
+             | Eq => compare x2 y2
+             | _ => z end end.          
+
+Definition GenPriorRel (renv: list LockInfo) 
+           (j1 j2: (job_id * FInfo)) : comparison :=
+  let P1 := GenPrior renv (fst j1) (snd j1)
+  in let P2 := GenPrior renv (fst j2) (snd j2)                   
+  in compare2 P1 P2.        
+  
+
+(*
+  match x with
+  | JId n => let ji := JInf fi   
+  in AbsP3PriorFI pk (match TP with | NoTP => false | _ => true end) bd
+              (switched_on ji t)
+              (job_current_priority ji)
+              (T_priority (TInf fi) l)
+              (job_base_priority ji)
+              n end.
+
+
+
+
 Variable switched_on : Job_info -> time -> bool.
 
 Definition GenPrior (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
@@ -41,7 +74,9 @@ Definition GenPrior (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
 Definition BasePrior := GenPrior BPrior.
 Definition CritPrior := GenPrior CSPrior.
 Definition CurnPrior := GenPrior ACPrior.
-             
+*)  
+
+(*           
 (***** Priority comparison ***********************************************)
 
 Definition GenPriorRel (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
@@ -54,53 +89,53 @@ Definition GenPriorRel (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
 Definition BasePriorRel := GenPriorRel BPrior.
 Definition CritPriorRel := GenPriorRel CSPrior.
 Definition CurnPriorRel := GenPriorRel ACPrior.
-
+*)
 (* weak ascending relation (<=) with qsort: R a b ---> ... a, b, ... ;
    in the case of R a a gives true, and therefore qsort does not swap
    the occurrences (the second a goes into the postfix) *)
-Definition GenPriorBRelW (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
-           (l: clus_id)
+Definition GenPriorBRelW (renv: list LockInfo) 
            (j1 j2: (job_id * FInfo)) : bool :=
-  match (GenPriorRel pk TP bd t l j1 j2) with
+  match (GenPriorRel renv j1 j2) with
   | Gt => false
   | _ => true               
   end.          
 
 (* strict ascending relation (<) with qsort; causes unnecessary
 swapping on equal values *)
-Definition GenPriorBRelS (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
-           (l: clus_id)
+Definition GenPriorBRelS (renv: list LockInfo) 
            (j1 j2: (job_id * FInfo)) : bool :=
-  match (GenPriorRel pk TP bd t l j1 j2) with
+  match (GenPriorRel renv j1 j2) with
   | Lt => true
   | _ => false              
   end.          
 
-Definition Full_info_mapCL (tenv: Task_envs) (jenv: Job_envs) (l: clus_id) :
+Definition Full_info_mapCL IM (tenv: Task_envs) (jenv: Job_envs)
+           (l: clus_id) :
            job_id -> option FInfo :=
-  Full_info_map tenv (filter_in_cluster l jenv).
+  Full_info_map IM tenv (filter_in_cluster l jenv).
 
-Definition mk_FEnvCL (tenv: Task_envs) (jenv: Job_envs) (l: clus_id) : FEnv :=
-  filterEinL (in_cluster_jobs l jenv) (mk_FEnv tenv jenv).
+Definition mk_FEnvCL IM (tenv: Task_envs) (jenv: Job_envs)
+           (l: clus_id) : FEnv :=
+  filterEinL (in_cluster_jobs l jenv) (mk_FEnv IM tenv jenv).
 
 (* F to be instantiated with A_cluster2cores *)
-Definition mk_XFEnvCL (F: clus_id -> list core_id) 
+Definition mk_XFEnvCL IM (F: clus_id -> list core_id) 
                        (tenv: Task_envs) (jenv: Job_envs)
                        (cenv: Core_envs) (l: clus_id) : XFEnv :=
-  filterEinL (F l) (mk_XFEnv tenv jenv cenv).
+  filterEinL (F l) (mk_XFEnv IM tenv jenv cenv).
 
 
 (* lifted priority relation with error handling *)
-Definition Abs_Prior_HEq
-           (ff: PriorKind -> TPSpec -> bool -> time -> 
-                clus_id -> (job_id * FInfo) -> (job_id * FInfo) -> bool)   
-           (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
-           (tenv: Task_envs) (jenv: Job_envs)
+Definition Abs_Prior_HEq IM 
+           (ff: (list LockInfo) ->
+                (job_id * FInfo) -> (job_id * FInfo) -> bool)   
+     (*      (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time) *)
+           (renv: list LockInfo) (tenv: Task_envs) (jenv: Job_envs)
            (l: clus_id) (j1 j2: job_id) : RS bool :=
-  let fenv := Full_info_mapCL tenv jenv l in
+  let fenv := Full_info_mapCL IM tenv jenv l in
   match (fenv j1, fenv j2) with
    (* OK *) 
-  | (Some fi1, Some fi2) => Ret (ff pk TP bd t l (j1, fi1) (j2, fi2))
+  | (Some fi1, Some fi2) => Ret (ff renv (j1, fi1) (j2, fi2))
    (* error, irrelevant *)
   | _ => Error _ None end.                              
 (*                                
@@ -110,17 +145,18 @@ Definition Abs_Prior_HEq
   end.                 
 *)
 
-Definition GenPrior_HEq := Abs_Prior_HEq GenPriorBRelW. 
+Definition GenPrior_HEq IM := Abs_Prior_HEq IM GenPriorBRelW. 
 
-Definition BasePrior_HEq := GenPrior_HEq BPrior. 
+(*
+Definition BasePrior_HEq IM := GenPrior_HEq IM BPrior. 
 Definition CritPrior_HEq := GenPrior_HEq CSPrior. 
 Definition CurnPrior_HEq := GenPrior_HEq ACPrior. 
+*)
 
 (* strict descending weak relation (>=) with qsort *)
-Definition GenPriorBRelW_rev (pk: PriorKind) (TP: TPSpec) (bd: bool)
-           (t: time) (l: clus_id)
+Definition GenPriorBRelW_rev (renv: list LockInfo) 
            (j1 j2: (job_id * FInfo)) : bool :=
-  match (GenPriorRel pk TP bd t l j1 j2) with
+  match (GenPriorRel renv j1 j2) with
   | Lt => false
   | _ => true              
   end.          
@@ -129,26 +165,27 @@ Definition GenPriorBRelW_rev (pk: PriorKind) (TP: TPSpec) (bd: bool)
    first. priority relation over cores, defined by the priority
    relation between running jobs. idle cores have lowest priority. *)
 Definition XFPriorB_HEq
-           (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time) (l: clus_id)   
+      (* (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time) (l: clus_id) *)
+         (renv: list LockInfo)   
         (c1 c2: (core_id * (Core_info * option (job_id * FInfo)))) : bool :=
   let pj1 := snd (snd c1)
   in let pj2 := snd (snd c2)
      in match (pj1, pj2) with
-        | (Some fj1, Some fj2) => GenPriorBRelW_rev pk TP bd t l fj1 fj2
+        | (Some fj1, Some fj2) => GenPriorBRelW_rev renv fj1 fj2
         | (None, Some _) => false
         | _ => true end.                      
 
 (************************************************************************)
 
 (* cluster priority relation *)
-Definition ClusRel (P: ClusterPol) (lenv: Clus_envs)
+Definition ClusRel (P: ClusterPriority) (lenv: Clus_envs)
            (c1 c2: clus_id) : comparison :=
   match (c1, c2) with
   | (LId x1, LId x2) =>   
       compareF (P lenv) c1 c2 (compare x1 x2) end.
 
 (* cluster priority boolean relation *)
-Definition ClusBRel (P: ClusterPol) (lenv: Clus_envs)
+Definition ClusBRel (P: ClusterPriority) (lenv: Clus_envs)
            (c1 c2: clus_id) : bool :=
   match (ClusRel P lenv c1 c2) with
   | Gt => false
@@ -161,22 +198,22 @@ Definition ClusBRel (P: ClusterPol) (lenv: Clus_envs)
 
 (* sorted restricted xf environment: we reverse the order, as we want
    to start from lower priorirty cores *)
-Definition SortedXFEnvCL (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
+Definition SortedXFEnvCL IM (renv: list LockInfo) 
            (tenv: Task_envs) (jenv: Job_envs) (l: clus_id) : FEnv :=
-  qsort (GenPriorBRelW pk TP bd t l) (mk_FEnvCL tenv jenv l).
+  qsort (GenPriorBRelW renv) (mk_FEnvCL IM tenv jenv l).
 (*  qsort (DPrior_HEqB TP c) (mkFEnvC tenv env c). *)
 
 (* sorted xf environment *)
-Definition SortedXFEnv (F: clus_id -> list core_id)
-           (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
+Definition SortedXFEnv IM (F: clus_id -> list core_id)
+           (renv: list LockInfo) 
            (tenv: Task_envs) (jenv: Job_envs) (cenv: Core_envs)
            (l: clus_id) : XFEnv :=
-  qsort (XFPriorB_HEq pk TP bd t l) (mk_XFEnvCL F tenv jenv cenv l).
+  qsort (XFPriorB_HEq renv) (mk_XFEnvCL IM F tenv jenv cenv l).
   
 (* sorted cluster environment *)
-Definition SortedClusters (P: ClusterPol) (lenv: Clus_envs) :
+Definition SortedClusters IM (P: ClusterPriority) (lenv: Clus_envs) :
   list clus_id :=
-  qsort (ClusBRel P lenv) (map fst (LE_cluster lenv)).
+  qsort (ClusBRel P lenv) (present_clusters IM).
 
 
 

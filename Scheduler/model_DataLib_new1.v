@@ -179,6 +179,25 @@ Definition compute_new_budget (renv: list LockInfo) (j: job_id) :
   in compute_budget_sum vs.                                  
 
           
+(*********************************************************************)
+
+(* extracts current info (after LPPS update, required); 
+  not used for update. *)
+Definition extract_RCSched_info (fi: FInfo) (v: LPPS) : RCSched_info :=
+  let u := J_sched (JInf fi) 
+  in let tp := job_task_priority fi
+  in match (u, v) with
+     | (SJ_info p0 _ n0 s0, CS_info (p1, p2) n s) =>                         
+         (RCS_info (option_default tp p1) (option_default p0 p2) 
+               (option_default n0 n) (option_default s0 s)) end.
+
+(* to the get the 'new' priority *)
+Definition recompute_RCSched_info 
+           (tm: TimeMod) (env: Job_envs) (lks: list LockInfo) (j: job_id)
+           (fi: FInfo) : RCSched_info :=
+  extract_RCSched_info fi (compute_new_sched_info tm env lks j).
+
+
 (**** current affinity and sched info ********************************)
 
 Fixpoint retrieve_new_affinity_R (* (senv: Sched_envs) (renv: Res_envs) *)
@@ -274,6 +293,11 @@ Definition current_T_priority (renv: list LockInfo)
 Definition current_J_priority (renv: list LockInfo)
            (j: job_id) (fi: FInfo) : nat :=
   CR_job_priority (currentSchedInfo renv j fi).
+
+Definition current_TJ_priority (renv: list LockInfo)
+           (j: job_id) (fi: FInfo) : nat * nat :=
+  (current_T_priority renv j fi, current_J_priority renv j fi).
+
 
 Definition current_budget (renv: list LockInfo)
            (j: job_id) (fi: FInfo) : option duration :=
