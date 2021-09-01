@@ -123,13 +123,18 @@ Definition SectionPolicy : Type :=
                       job_id -> LKEnv LPPS -> LKEnv LPPS.
 *)
 
+Definition SectionAffinityPolicy : Type :=
+                      TimeMod -> Job_envs -> Res_envs -> ImmS ->        
+                      ReqInfo -> option aff_id.
+
+Definition SectionBudgetPolicy : Type :=
+                      TimeMod -> Job_envs -> Res_envs -> ImmS ->        
+                      ReqInfo -> option duration.
+
 Definition SectionSchedPolicy : Type :=
                       Res_envs -> ImmS ->            
                       ReqInfo -> option LocalPol.
                                                           
-Definition SectionAffinityPolicy : Type :=
-                      TimeMod -> Job_envs -> Res_envs -> ImmS ->        
-                      ReqInfo -> option aff_id.
 
 (*
 Definition SectionPolicy : Type := job_id -> clus_id -> 
@@ -175,8 +180,9 @@ Record SchedPolicies := SP {
 
 Record LockingProtocol := LP {
    req_priority : RequestPriority ;
-   section_sched_policy : SectionSchedPolicy ;
    section_affinity_policy : SectionAffinityPolicy ;
+   section_budget_policy : SectionBudgetPolicy ;
+   section_sched_policy : SectionSchedPolicy ;
    cluster_priority : ClusterPriority;
 }.
 

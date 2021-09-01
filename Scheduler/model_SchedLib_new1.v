@@ -221,10 +221,12 @@ Definition AM_switch_act_task (M: Model) : State -> State :=
   let IM := model_imms M
   in let F := active_task_switch (model_scheduling_pol M)
   in let tenv := ST_tenv sst                               
-  in let sst1 := ST_lenv_UD IM (fold_abs_cluster_switch_update IM F) sst
+  in ST_lenv_UD IM (fold_abs_cluster_switch_update IM F (ST_tenv sst)) sst.             
+
+(*
+     in let sst1 := ST_lenv_UD IM (fold_abs_cluster_switch_update IM F) sst
   in ST_lenv_UD IM (fold_replenish_task_budget IM tenv) sst1.             
-
-
+*)
 (*
 Definition AM_switch_act_task (* M: Model *) : State -> State :=
   SST_lenv_cenv_UD (fun sst => TDMA_switch_act_tasks
@@ -245,7 +247,7 @@ Definition AM_switch_act_tasks (M: Model) : SM0 M :=
 (* updates the job remaining budget in the currently executing jobs)*)
 Definition Envs_update_job_rem_budget (tm: TimeMod)
            (cenv: Core_envs) (jenv: Job_envs) : Job_envs :=
-  JE_sched_UD (Sched_update_job_rem_budget tm cenv) jenv.
+  JE_time_UD (TM_update_job_used_budget tm cenv (JE_sched jenv)) jenv.
 
 Definition ST_update_job_rem_budget (M: Model) : State -> State :=
   fun sst => 
@@ -431,10 +433,11 @@ Definition QM_preempt_out_of_budget (MM: Model) : State -> RS State :=
   fun sst =>
   let IM := model_imms MM  
   in let tm := ST_tm sst
-  in let ff := fun _ y => SJ_budget (current_sched_info_B y)                   
+  in let ff := compute_current_budget (RE_locks (ST_renv sst)) 
   in RS_Bind (ST_jenv_cenv_MUD _ IM (RR_preempt_and_update_all_W IM ff) sst)
-       (fun sst1 => ST_jenv_MUD _ IM (PM_enq_and_budget_preempt_update ff tm)
-                                      sst1).
+             (fun sst1 => OK _
+                (ST_jenv_UD IM (PM_enq_and_budget_preempt_update ff tm)
+                                      sst1)).
 
 
 (*
@@ -468,7 +471,8 @@ Definition QM_preempt_strongly_blocked (M: Model) : State -> RS State :=
   fun sst =>  
     let IM := model_imms M
     in let renv := ST_renv sst
-    in ST_jenv_cenv_MUD _ IM (preempt_strongly_blocked IM renv) sst.        
+    in let tenv := ST_tenv sst                       
+    in ST_jenv_cenv_MUD _ IM (preempt_strongly_blocked IM renv tenv) sst.  
 
 (*  fun sst => ST_cenv_MUD _ (preempt_blocked (ST_jenv sst)) sst.  *)
 
@@ -488,8 +492,9 @@ Definition QM_preempt_task_blocked (M: Model) : State -> RS State :=
   fun sst =>  
     let IM := model_imms M
     in let renv := ST_renv sst
+    in let tenv := ST_tenv sst
     in let lenv := ST_lenv sst                       
-    in ST_jenv_cenv_MUD _ IM (LM_preempt_task_blocked IM renv lenv) sst.        
+    in ST_jenv_cenv_MUD _ IM (LM_preempt_task_blocked IM renv tenv lenv) sst. 
 
 
 (***** Process unconditional reqs ***************************************)
@@ -501,11 +506,14 @@ Definition QM_process_unconditional_reqs (M: Model) :
     in let tm := ST_tm sst
     in let renv := ST_renv sst                                     
     in let jenv := ST_jenv sst                                     
-    in let F1 := section_sched_policy (model_lock_protocol M)
-    in let F2 := section_affinity_policy (model_lock_protocol M)
-    in let FF1 := F1 renv IM
+    in let F1 := section_affinity_policy (model_lock_protocol M)
+    in let F2 := section_budget_policy (model_lock_protocol M)
+    in let F3 := section_sched_policy (model_lock_protocol M)
+    in let FF1 := F1 tm jenv renv IM                  
     in let FF2 := F2 tm jenv renv IM                  
-    in ST_renv_UD IM (process_unconditional_reqs FF2 FF1 (TM_time tm)) sst.
+    in let FF3 := F3 renv IM
+    in ST_renv_UD IM (process_unconditional_reqs FF1 FF2 FF3
+                                                 (TM_time tm)) sst.
 
 Definition QM_update_LPPS (M: Model) :
   State -> State := fun sst =>
@@ -521,8 +529,6 @@ Definition QM_process_unconditional_reqs_full (M: Model) :
 
 (***********************************************************************)
 (*** priority and full budgets **************************************)
-
-Print TaskPriority.
 
 Definition J_update_task_priority (M: Model) : State -> State :=
   fun sst => 
@@ -546,7 +552,6 @@ Definition J_update_job_full_budget (M: Model) : State -> State :=
   let IM := model_imms M
   in let PF := job_budget (model_scheduling_pol M)
   in ST_jenv_UD IM (J_update_job_full_budget IM PF) sst.                       
-
 
 (*
 Definition J_update_task_full_budget (M: Model) : State -> State :=
