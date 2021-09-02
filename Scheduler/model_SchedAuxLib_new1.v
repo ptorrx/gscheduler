@@ -774,6 +774,180 @@ Definition enqt_preempt_and_update_list (t: time)
            (env: Time_envs) (cenv: Core_envs)
            (cs: list core_id) :
   RS (Time_envs * Core_envs) :=
+    preempt_and_update_list (base_core_preempt t)
+           TJEnvs_enqt_preempt_update env cenv cs.
+
+Definition bdg_preempt_and_update_list 
+           (env: Time_envs) (cenv: Core_envs)
+           (cs: list core_id) :
+  RS (Time_envs * Core_envs) :=
+    preempt_and_update_list base_core_suspend
+           TJEnvs_bdg_preempt_update env cenv cs.
+
+
+Definition cond_enqt_preempt_and_update (t: time) 
+           (f: job_id -> option bool)
+           (c: core_id) 
+           (env: Time_envs) (cenv: Core_envs) : RS (Time_envs * Core_envs) :=
+    cond_preempt_and_update (base_core_preempt t) f
+           TJEnvs_enqt_preempt_update c env cenv.
+
+Definition cond_bdg_preempt_and_update  
+           (f: job_id -> option bool)
+           (c: core_id) 
+           (env: Time_envs) (cenv: Core_envs) : RS (Time_envs * Core_envs) :=
+    cond_preempt_and_update base_core_suspend f
+           TJEnvs_bdg_preempt_update c env cenv.
+
+
+(* FULL: RR style preemption, with enqueing time update and budget
+resetting. BACK TO THE READY QUEUE *)
+Definition cond_enqt_preempt_and_update_all IM (t: time) 
+           (f: job_id -> option bool)
+           (env: Time_envs) (cenv: Core_envs) : RS (Time_envs * Core_envs) :=
+  cond_preempt_and_update_all IM (base_core_preempt t) f
+     TJEnvs_enqt_preempt_update env cenv.                 
+
+(* MINIMAL: basic preemption, only service is updated; works with
+   budgetless, non-reenqueing policies. BACK TO THE BLOCKED QUEUE *)
+Definition cond_bdg_preempt_and_update_all IM (* t: time *) 
+           (f: job_id -> option bool) 
+           (env: Time_envs) (cenv: Core_envs) : RS (Time_envs * Core_envs) :=
+  cond_preempt_and_update_all IM base_core_suspend f 
+     TJEnvs_bdg_preempt_update env cenv.                 
+
+
+Definition JEnv_gen_preempt_and_update_list 
+           (h: core_id -> Core_envs -> Core_envs * time)
+           (gg: time -> job_id -> Time_envs -> Time_envs)  
+           (cs: list core_id) (env: Job_envs) (cenv: Core_envs) :
+  RS (Job_envs * Core_envs) :=
+  let tenv := JE_time env
+  in let ww := preempt_and_update_list h gg tenv cenv cs
+  in match ww with
+     | OK _ (tenv1, cenv1) => Ret (JE_time_UD (fun _ => tenv1) env, cenv1)
+     | _ => Error _ None end.                           
+
+Definition JEnv_gen_cond_preempt_and_update_all IM 
+           (h: core_id -> Core_envs -> Core_envs * time)
+           (ff: Job_envs -> Core_envs -> job_id -> option bool)
+           (gg: time -> job_id -> Time_envs -> Time_envs)  
+           (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
+  let tenv := JE_time env
+  in let ww := cond_preempt_and_update_all IM h (ff env cenv) gg tenv cenv
+  in match ww with
+     | OK _ (tenv1, cenv1) => Ret (JE_time_UD (fun _ => tenv1) env, cenv1)
+     | _ => Error _ None end.                           
+
+
+Definition JEnv_bdg_preempt_and_update_list 
+           (cs: list core_id) (env: Job_envs) (cenv: Core_envs) :
+  RS (Job_envs * Core_envs) :=
+  let tenv := JE_time env
+  in let ww := bdg_preempt_and_update_list tenv cenv cs
+  in match ww with
+     | OK _ (tenv1, cenv1) => Ret (JE_time_UD (fun _ => tenv1) env, cenv1)
+     | _ => Error _ None end.                           
+
+Definition JEnv_bdg_cond_preempt_and_update_all IM 
+           (ff: Job_envs -> Core_envs -> job_id -> option bool)
+           (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
+  let tenv := JE_time env                       
+  in let ww := cond_preempt_and_update_all IM base_core_suspend
+                        (ff env cenv) 
+                         TJEnvs_bdg_preempt_update tenv cenv
+  in match ww with
+     | OK _ (tenv1, cenv1) => Ret (JE_time_UD (fun _ => tenv1) env, cenv1)
+     | _ => Error _ None end.                           
+
+
+(* RR preempting condition (null remaining budget); strong preemption
+-> back to the ready queue *)
+Definition RR_preempt_cond
+           (FllBdg: job_id -> Job_info -> option nat)
+           (env: Job_envs) (cenv: Core_envs) (j: job_id) : option bool :=
+  let tenv := JE_time env
+  in let benv := TJE_budget tenv
+  in job_zero_rem_budget env cenv FllBdg j.
+
+
+
+(* Out-of-budget preemption: BACK TO THE READY QUEUE.
+   instantiation of the abstract function to match Round Robin:
+   preemption is forced, and the enqueing time/budget is updated
+   correspondingly (NOTICE: here running service is not updated, which means
+   it need to have been already updated) *)
+Definition RR_preempt_and_update_all IM
+           (FllBdg: job_id -> Job_info -> option nat)
+           (tm: TimeMod) 
+           (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
+  let t := TM_time tm
+  in JEnv_gen_cond_preempt_and_update_all IM (base_core_preempt t)
+                                          (RR_preempt_cond FllBdg)
+          TJEnvs_enqt_preempt_update env cenv.
+
+
+(*
+
+(* weak version, with minimal preemption; requires budget and enq time
+update *)
+Definition RR_preempt_and_update_all_W IM 
+           (FllBdg: job_id -> Job_info -> option nat)
+           (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
+  JEnv_gen_cond_preempt_and_update_all IM (RR_preempt_cond FllBdg) 
+           TJEnvs_minimal_preempt_update env cenv.
+
+Definition RR_preempt_and_update_all_WI IM (renv: list LockInfo) 
+           (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
+  RR_preempt_and_update_all_W IM 
+         (compute_current_budget renv) env cenv.
+
+
+
+Definition JEnv_minimal_preempt_and_update_list (* tm: TimeMod *)
+           (cs: list core_id) (env: Job_envs) (cenv: Core_envs) :
+  RS (Job_envs * Core_envs) :=
+(*  let ct := TM_time tm *)
+  let tenv := JE_time env
+(*  in let penv := JE_csec env                       
+  in let benv := TJE_budget tenv            *)    
+  in let ww := minimal_preempt_and_update_list tenv cenv cs
+  in match ww with
+     | OK _ (tenv1, cenv1) => Ret (JE_time_UD (fun _ => tenv1) env, cenv1)
+     | _ => Error _ None end.                           
+
+Definition JEnv_minimal_cond_preempt_and_update_all IM (* tm: TimeMod *)
+           (ff: Job_envs -> job_id -> option bool)
+           (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
+(*  let ct := TM_time tm  *)
+  let tenv := JE_time env                       
+(*  in let penv := JE_csec env
+  in let ps := base_sched_info ct senv penv renv                        
+  in let benv := TJE_budget tenv             *)   
+  in let ww := cond_preempt_and_update_all IM (ff env) 
+                         TJEnvs_minimal_preempt_update tenv cenv
+  in match ww with
+     | OK _ (tenv1, cenv1) => Ret (JE_time_UD (fun _ => tenv1) env, cenv1)
+     | _ => Error _ None end.                           
+
+
+(* RR preempting condition (null remaining budget); strong preemption
+-> back to the ready queue *)
+Definition RR_preempt_cond
+           (FllBdg: job_id -> Job_info -> option nat)
+           (env: Job_envs) (j: job_id) : option bool :=
+  let tenv := JE_time env
+  in let benv := TJE_budget tenv
+  in job_zero_rem_budget env FllBdg j.
+
+
+
+
+(*
+Definition enqt_preempt_and_update_list (t: time)
+           (env: Time_envs) (cenv: Core_envs)
+           (cs: list core_id) :
+  RS (Time_envs * Core_envs) :=
     preempt_and_update_list 
            TJEnvs_enqt_preempt_update env cenv cs.
 
@@ -782,8 +956,10 @@ Definition minimal_preempt_and_update_list
            (cs: list core_id) :
   RS (Time_envs * Core_envs) :=
     preempt_and_update_list 
-           TJEnvs_minimal_preempt_update env cenv cs.
+         TJEnvs_minimal_preempt_update env cenv cs.
+*)
 
+(*
 Definition cond_full_preempt_and_update (t: time) 
            (f: job_id -> option bool)
            (senv: job_id -> option Sched_info)
@@ -813,6 +989,8 @@ Definition cond_minimal_preempt_and_update_all IM (* t: time *)
            (env: Time_envs) (cenv: Core_envs) : RS (Time_envs * Core_envs) :=
   cond_preempt_and_update_all IM f
      TJEnvs_minimal_preempt_update env cenv.                 
+*)
+
 
 (* NOTE: last -> active *)
 Definition JEnv_gen_preempt_and_update_list (* tm: TimeMod *)
@@ -910,7 +1088,8 @@ Definition RR_preempt_and_update_all_WI IM (renv: list LockInfo)
            (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
   RR_preempt_and_update_all_W IM 
          (compute_current_budget renv) env cenv.
-                              
+
+*)
 (*
   let t := TM_time tm
   in let senv := JE_sched env                       
@@ -1147,7 +1326,7 @@ Definition preempt_and_update_enq_all IM (t: time)
 Definition no_more_runnable_on_core IM (* tm: TimeMod *)
            (jaff: job_id -> Job_info -> aff_id)
             (tenv: Task_envs) (lenv: Clus_envs)
-           (cenv: Core_envs) (jenv: Job_envs) 
+           (jenv: Job_envs) (cenv: Core_envs) 
            (j: job_id) : option bool :=
   let cenv2 := CE_job cenv
   in match job_which_core cenv2 j with
@@ -1159,13 +1338,13 @@ Definition no_more_runnable_on_core IM (* tm: TimeMod *)
 (**** preempt task-blocked *****************************************)
 
 (* weak preemption -> back to the blocked queue *)
-Definition preempt_task_blocked IM 
+Definition preempt_task_blocked (IM: ImmS) 
            (jaff: job_id -> Job_info -> aff_id)
             (tenv: Task_envs) (lenv: Clus_envs)
            (jenv: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
-  JEnv_gen_cond_preempt_and_update_all IM
-          (no_more_runnable_on_core IM jaff tenv lenv cenv)
-          TJEnvs_minimal_preempt_update jenv cenv.
+  JEnv_bdg_cond_preempt_and_update_all IM
+          (no_more_runnable_on_core IM jaff tenv lenv)
+           jenv cenv.
 
 Definition LM_preempt_task_blocked IM
            (renv: Res_envs) (tenv: Task_envs) (lenv: Clus_envs)
@@ -1176,10 +1355,12 @@ Definition LM_preempt_task_blocked IM
 (**** preempt strongly blocked *****************************************)
 
 (* weak preemption -> back to the blocked queue *)
-Definition preempt_strongly_blocked IM (renv: Res_envs) (tenv: Task_envs)
+Definition preempt_strongly_blocked (IM: ImmS)
+           (renv: Res_envs) (tenv: Task_envs)
            (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
-  JEnv_gen_cond_preempt_and_update_all IM (strongly_blocked IM renv tenv)
-          TJEnvs_minimal_preempt_update env cenv.
+  JEnv_bdg_cond_preempt_and_update_all IM
+              (fun x _ => strongly_blocked IM renv tenv x)
+           env cenv.
 
 (*
 (* minimal preemption (back to the blocked queue) *)
@@ -1210,23 +1391,23 @@ Definition preempt_blocked IM (* jenv: Job_envs *)
    2. remove them from the environment
 *)
 
-Definition preempt_weakly_complete IM (ls: compl_type) (*jenv: Job_envs*)
+Definition preempt_weakly_complete (IM: ImmS) (ls: compl_type) (*jenv: Job_envs*)
            (env: Job_envs) (cenv: Core_envs) :
    RS (Job_envs * Core_envs) := 
 (*           (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv := *)
 (*  let f := InList (map fst (JE_job (filter_complete jenv))) in *)
-  JEnv_gen_cond_preempt_and_update_all IM
-          (fun x y => Ret (dyn_weakly_completed IM ls cenv x y))
-          TJEnvs_minimal_preempt_update env cenv.
+  JEnv_bdg_cond_preempt_and_update_all IM
+          (fun x _ z => Ret (dyn_weakly_completed IM ls x z))
+          env cenv.
 
 Definition preempt_complete IM (ls: compl_type) (*jenv: Job_envs*)
            (env: Job_envs) (cenv: Core_envs) :
    RS (Job_envs * Core_envs) := 
 (*           (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv := *)
 (*  let f := InList (map fst (JE_job (filter_complete jenv))) in *)
-  JEnv_gen_cond_preempt_and_update_all IM
-          (fun _ y => Ret (completed ls y))
-          TJEnvs_minimal_preempt_update env cenv.
+  JEnv_bdg_cond_preempt_and_update_all IM
+          (fun _ _ y => Ret (completed ls y))
+          env cenv.
 
 Definition jenv_delete_complete (ls: compl_type) (jenv: Job_envs) :
   Job_envs := filter_complete ls jenv.
@@ -1409,7 +1590,7 @@ Definition fold2_reset_task_used_budget IM
 (* IN PROGRESS -
 updates Cluster_info, based on 1) active task shift and 2) used budget
    update *)
-Definition abs_cluster_switch_update IM 
+Definition abs_cluster_switch_update (IM: ImmS) 
             (F: LEnv (task_id -> list aff_id) ->
                           list task_id -> clus_id -> task_id -> list aff_id)
 (*          (newacts: clus_id -> task_id -> list aff_id -> list aff_id) *)
