@@ -347,7 +347,6 @@ Definition current_int_priority (P: IntegratedPriority)
            (j: job_id) (fi: FInfo) : nat * nat :=
   ECR_integrated_priority (currentESchedInfo P renv j fi).
 
-
 (*           
            (tm: TimeMod) (env: Job_envs) (ls: list LockInfo)
            (j: job_id) (ji: Job_info) : option nat :=
