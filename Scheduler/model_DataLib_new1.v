@@ -284,6 +284,36 @@ Definition currentSchedInfo (renv: list LockInfo)
                           (job_task_priority fi)
                           (compute_new_budget renv j).
 
+Definition EphPriority : Type := (nat * nat) -> (nat * nat).
+
+Definition computeEphPriority (P: IntegratedPriority)
+           (renv: list ReqInfo) (j: job_id) : EphPriority :=
+  let rs0 := job_requests renv j
+  in let rs1 := filter CondReq rs0
+  in P rs1.                     
+
+Definition currentESchedInfoP IM (P: IntegratedPriority)
+           (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (j: job_id) : option ECurrent_info :=
+  option_Bind (currentSchedInfoP IM jenv renv tenv j)
+              (fun x =>
+                 let pp := (CR_task_priority x, CR_job_priority x)
+                 in let epr := computeEphPriority P (RE_reqs renv) j pp   
+                 in Some (ECR_info x epr)).    
+  
+Definition currentESchedInfo (P: IntegratedPriority)
+           (renv: Res_envs)
+           (j: job_id) (fi: FInfo) : ECurrent_info :=
+  let ji := JInf fi
+  in let csi := current_sched_info_A
+                     (J_sched ji) (J_csec ji)
+                     (job_task_priority fi)
+                     (compute_new_budget (RE_locks renv) j)               
+  in let pp := (CR_task_priority csi, CR_job_priority csi)
+  in let epr := computeEphPriority P (RE_reqs renv) j pp   
+  in ECR_info csi epr.
+
+
 (*********************************************************************)
 
 Definition current_T_priority (renv: list LockInfo)
@@ -310,6 +340,13 @@ Definition current_nptag (renv: list LockInfo)
 Definition current_blockbeh (renv: list LockInfo)
            (j: job_id) (fi: FInfo) : BlockBeh :=
   CR_blockbeh (currentSchedInfo renv j fi).
+
+
+Definition current_int_priority (P: IntegratedPriority)
+           (renv: Res_envs)
+           (j: job_id) (fi: FInfo) : nat * nat :=
+  ECR_integrated_priority (currentESchedInfo P renv j fi).
+
 
 (*           
            (tm: TimeMod) (env: Job_envs) (ls: list LockInfo)

@@ -24,9 +24,14 @@ Require Import SchedLib.
 *)
 Import ListNotations.
 
-Definition GenPrior (renv: list LockInfo) 
+Definition GenPriorB (renv: list LockInfo) 
            (x: job_id) (fi: FInfo) : (nat * nat) :=
     current_TJ_priority renv x fi.
+
+Definition GenPrior (P: IntegratedPriority) (renv: Res_envs) 
+           (x: job_id) (fi: FInfo) : (nat * nat) :=
+    current_int_priority P renv x fi.
+
 
 (***** Priority comparison ***********************************************)
 

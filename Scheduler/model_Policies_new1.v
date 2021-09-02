@@ -142,8 +142,15 @@ Definition SectionPolicy : Type := job_id -> clus_id ->
 *)
 
 (* protocol pre-: here anything goes, really *)
-Definition RequestPriority : Type := Clus_envs -> Core_envs ->
-                     Res_envs -> Job_envs -> job_id -> nat.
+Definition RequestPriority : Type := list ReqInfo -> option nat.
+(*  Clus_envs -> Core_envs ->
+                     Res_envs -> Job_envs -> job_id -> nat. *)
+
+Definition BaseIntegratedPriority : Type :=
+  (nat * nat) -> nat -> (nat * nat).
+
+Definition IntegratedPriority : Type :=  list ReqInfo ->
+                                         (nat * nat) -> (nat * nat).
 
 (* order on clusters; explicitly needed only in locking protocols *)
 Definition ClusterPriority : Type := Clus_envs -> clus_id -> nat.
@@ -179,11 +186,19 @@ Record SchedPolicies := SP {
 }.
 
 Record LockingProtocol := LP {
-   req_priority : RequestPriority ;
+   request_priority : RequestPriority ;
+   base_integrated_priority : BaseIntegratedPriority ;
+                              
    section_affinity_policy : SectionAffinityPolicy ;
    section_budget_policy : SectionBudgetPolicy ;
    section_sched_policy : SectionSchedPolicy ;
    cluster_priority : ClusterPriority;
+
+   integrated_priority : IntegratedPriority :=
+    fun rs p =>
+     match (request_priority rs) with
+     | Some x => base_integrated_priority p x
+     | _ => p end ;                                     
 }.
 
 Record LoadBalance := LB {

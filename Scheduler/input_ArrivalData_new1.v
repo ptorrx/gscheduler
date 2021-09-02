@@ -426,6 +426,10 @@ Definition TimedReq (r: ReqInfo) : bool :=
   | (_, None, Some _, _, _) => true | _ => false end.
 
 
+Definition CondReq (r: ReqInfo) : bool :=
+  match r with
+  | (_, _, Some _, _, _) => true | _ => false end.
+
 Definition UncondReq (r: ReqInfo) : bool :=
   match r with
   | (_, _, None, _, _) => true | _ => false end.

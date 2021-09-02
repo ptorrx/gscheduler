@@ -335,6 +335,8 @@ Record LPPS : Type := CS_info {
 
   (* 3: job priority, as used with job-based policies *)
   CS_priority : (option nat * option nat) ;
+
+(*  CS_eph_priority : (option nat * option nat) ; *)
   
   (* 4: full job budget, as used with RR *)
 (*  CS_budget : option (option duration) ; *)
@@ -376,7 +378,17 @@ Record Current_info : Type := CR_info {
 
   (* 6: suspend tag *)
   CR_blockbeh : BlockBeh ;
-  }.                              
+}.
+
+
+Record ECurrent_info : Type := ECR_info {
+
+   base_info :> Current_info ;                                
+  (* 1: core on which the job is either arrived, or on which it needs
+        to start execution; only used to forbid job-level migration *)
+  
+  ECR_integrated_priority : (nat * nat) ;
+}.
 
 
 Record RCSched_info : Type := RCS_info {
@@ -398,6 +410,8 @@ Record RCSched_info : Type := RCS_info {
   RCS_task_priority : nat ;
 
   RCS_job_priority : nat ;
+  
+(*  RCS_integrated_priority : (nat * nat) ; *)
   
   (* 4: full job budget, as used with RR *)
 
