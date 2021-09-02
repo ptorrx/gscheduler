@@ -60,7 +60,7 @@ Definition Full_info_map IM (tr: Task_envs) (jr: Job_envs) (i: job_id) :
   option FInfo :=
   let jenv := Job_info_map jr
   in let tenv := Task_info_map tr
-  in let ti := job_task (ITasks IM) i                             
+  in let ti := job_task IM i    (* (ITasks IM) i *)                             
   in option_Bind (jenv i) (fun x =>
      option_Bind (tenv ti) (fun w =>
      Ret (FI w x))).      
@@ -69,7 +69,7 @@ Definition Proc_info_map IM (tr: Clus_envs) (jr: Core_envs) (i: core_id) :
   option PInfo :=
   let jenv := Core_info_map jr
   in let lenv := Clus_info_map tr
-  in let li := A_core2cluster (IArch IM) i                            
+  in let li := A_core2cluster IM i   (* (IArch IM) i *)    
   in option_Bind (jenv i) (fun x =>
      option_Bind (lenv li) (fun w =>
      Ret (PI w x))).      
@@ -96,7 +96,7 @@ Definition mk_PEnv IM (tr: Clus_envs) (jr: Core_envs) : PEnv :=
 
 Definition mk_XFEnv IM (tenv: Task_envs) (jenv: Job_envs) 
                     (cenv: Core_envs) : XFEnv := 
-  PMapToEnv (XF_info_map IM tenv jenv cenv) (present_cores IM). 
+  PMapToEnv (XF_info_map (ITasks IM) tenv jenv cenv) (present_cores IM). 
 
 
 (*
@@ -235,7 +235,7 @@ Definition transform_budget (base_b ntr_b: option nat) : option nat :=
 
 Definition compute_current_budget (renv: list LockInfo) (j: job_id)
            (ji: Job_info) : option nat :=
-  transform_budget (SJ_budget (J_sched ji)) (compute_new_budget renv j).    
+  transform_budget (SJ_budget ji) (compute_new_budget renv j).    
 
 
 (* retrieves current info (after LPPS update, required); 
@@ -260,21 +260,21 @@ Definition current_sched_info_B
          (u: Job_info) (tp: nat) (t: option time) : Current_info := 
   current_sched_info_A (J_sched u) (J_csec u) tp t. 
 
-Definition current_sched_info_C IM (senv: Sched_envs)
+Definition current_sched_info_C (IT: Tasks) (senv: Sched_envs)
            (cls: JEnv clus_id) (penv: JEnv LPPS) (renv: list LockInfo)
            (tprior: TEnv (clus_id -> nat))
            (j: job_id) : option Current_info :=
   let sf := Sched_info_map senv
-  in let tsk := job_task (ITasks IM) j
+  in let tsk := job_task IT j
   in let cb := compute_new_budget renv j                       
   in match (sf j, findE penv j, findE cls j, findE tprior tsk) with
      | (Some x, Some y, Some c, Some f) =>
        Some (current_sched_info_A x y (f c) cb)
      | _ => None end.                              
 
-Definition currentSchedInfoP IM (jenv: Job_envs) (renv: Res_envs)
+Definition currentSchedInfoP IT (jenv: Job_envs) (renv: Res_envs)
            (tenv: Task_envs) (j: job_id) : option Current_info :=
-  current_sched_info_C IM (JE_sched jenv) (JE_cluster jenv)
+  current_sched_info_C IT (JE_sched jenv) (JE_cluster jenv)
                      (JE_csec jenv) (RE_locks renv) (TE_priority tenv) j.
 
 Definition currentSchedInfo (renv: list LockInfo)
@@ -292,10 +292,10 @@ Definition computeEphPriority (P: IntegratedPriority)
   in let rs1 := filter CondReq rs0
   in P rs1.                     
 
-Definition currentESchedInfoP IM (P: IntegratedPriority)
+Definition currentESchedInfoP IT (P: IntegratedPriority)
            (jenv: Job_envs) (renv: Res_envs)
            (tenv: Task_envs) (j: job_id) : option ECurrent_info :=
-  option_Bind (currentSchedInfoP IM jenv renv tenv j)
+  option_Bind (currentSchedInfoP IT jenv renv tenv j)
               (fun x =>
                  let pp := (CR_task_priority x, CR_job_priority x)
                  in let epr := computeEphPriority P (RE_reqs renv) j pp   

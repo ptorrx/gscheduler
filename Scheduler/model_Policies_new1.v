@@ -206,8 +206,7 @@ Record LoadBalance := LB {
    job_clus_migrate : JobClusterMigrate ;
 }.
 
-Variant Algo : Type := V1 | V2 | V3 | V4 | V5.
-
+(* Variant Algo : Type := V1 | V2 | V3 | V4 | V5. *)
 
 Record Model : Type := MM {
   (* 1 - 4 *)
@@ -217,24 +216,24 @@ Record Model : Type := MM {
   model_resource_env : REnv Resource ;
  *)
   (* 1 *)                           
-  model_imms : ImmS ;
+  model_imms :> ImmS ;
   (* 2 *)  
   (* 3 *)
-  model_activation_pol : ActPol ;
+  model_activation_pol :> ActPol ;
   (* 4 *)
-  model_scheduling_pol : SchedPolicies ;
+  model_scheduling_pol :> SchedPolicies ;
   (* 5 *)
-  model_lock_protocol : LockingProtocol ;
+  model_lock_protocol :> LockingProtocol ;
   (* 6 *)
-  model_load_balance : LoadBalance ;
+  model_load_balance :> LoadBalance ;
   (* 7 *)
-  model_algorithm : Algo ;
+(*   model_algorithm : Algo ;  *)
   
   (* derived *)
+(*
   model_arch := IArch model_imms ;
   (* 2 *)
   model_tasks := ITasks model_imms ;                           
-
   
   model_task_prior := task_priority model_scheduling_pol ;
   model_job_prior := job_priority model_scheduling_pol ;  
@@ -249,6 +248,8 @@ Record Model : Type := MM {
   
   model_core2affinities := A_core2affinities model_arch ;
   model_core2cluster := A_core2cluster model_arch ;
+*)
+
 }.
   
 (*  model_core2cluster : core_id -> clus_id :=

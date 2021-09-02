@@ -33,15 +33,17 @@ Import ListNotations.
    to a list of clusters *)
 Record Arch : Type := AA {
   (* 1: core list *)
-  A_base_core_list : list core_id ;  
+  A_base_core_list : list core_id ;                        
   (* 2: maps cores to affinities *)
   A_core2affinities : core_id -> list aff_id ;
   (* 3: maps affinities to clusters *)
   A_core2cluster : core_id -> clus_id ;
 
   (* derived *)
-  A_core_list : list core_id :=
+  present_cores : list core_id :=
     nodupL _ A_base_core_list ;
+(*  A_core_list : list core_id :=
+    nodupL _ A_base_core_list ; *)
   
 (*  A_core2cluster (c: core_id) : clus_id :=
     A_affinity2cluster (A_core2affinity c) ;
@@ -53,20 +55,22 @@ Record Arch : Type := AA {
 
   (* affinity list (without duplicates) *)
   A_affinity_list : list aff_id :=
-    A_affinity_list_map A_core_list ;
+    A_affinity_list_map present_cores ;
   
   A_cluster_list_map (bs: list core_id) : list clus_id :=
     get_image A_core2cluster bs ; 
 
   (* cluster list (without duplicates) *)
-  A_cluster_list : list clus_id :=
-    A_cluster_list_map A_core_list ;
+(*  A_cluster_list : list clus_id :=
+    A_cluster_list_map A_core_list ; *)
+  present_clusters : list clus_id :=
+    A_cluster_list_map present_cores ;
 
   A_cluster2cores (l: clus_id) : list core_id :=
-    get_ct_image A_core2cluster A_core_list l ;
+    get_ct_image A_core2cluster present_cores l ;
   
   A_affinity2cores (a: aff_id) : list core_id :=
-    get_flat_ct_image A_core2affinities A_core_list a ;
+    get_flat_ct_image A_core2affinities present_cores a ;
 
   A_location2cores (l: clus_id) (a: aff_id) : list core_id :=
     intersect (A_cluster2cores l) (A_affinity2cores a) ;
@@ -78,7 +82,9 @@ Record Arch : Type := AA {
 
   A_affinity2ress (a: aff_id) : list res_id ;
 
-  A_res_list : list res_id :=
+(*  A_res_list : list res_id :=
+    get_flat_image A_affinity2ress A_affinity_list ; *)
+  present_ress : list res_id :=
     get_flat_image A_affinity2ress A_affinity_list ;
     
   A_res2affinities (r: res_id) : list aff_id :=
@@ -142,10 +148,10 @@ Variant BlockBeh : Type := SpinT | SuspendT | PreemptT.
    non-preemptive sections; critical sections; a basic notion of
    critical section workflow *)
 Record Tasks : Type := TK {
+  task_base_list : list task_id ; 
 
-  task_base_list : list task_id ;
-
-  task_list : list task_id := nodupL _ task_base_list ;
+(*  task_list : list task_id := nodupL _ task_base_list ; *)
+  present_tasks : list task_id := nodupL _ task_base_list ;
                            
   period : task_id -> duration ;         (* minimum inter-arrival time *) 
   

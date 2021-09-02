@@ -50,9 +50,9 @@ Definition Nots_convert : list HeldInfo -> list LockedInfo.
 
 Record ImmS : Type := IMM {
   (* 1 *)                                
-  IArch: Arch ;
+  IArch :> Arch ;
 
-  ITasks: Tasks ; 
+  ITasks :> Tasks ; 
   (*
                           LE_cluster : LEnv Cluster ;
   (* 2 *)                            
@@ -93,14 +93,14 @@ Record Core_envs : Type := C_envs {
 (*   CE_core : CEnv Core ;            (* 1 *) *)
    CE_task : CEnv (option task_id) ;       (* 2 *)
    CE_job : CEnv (option job_id) ;        (* 3 *)
-   CE_service : CEnv duration ;          (* 4 *)                    
+   CE_budget : CEnv duration ;          (* 4 *)                    
 (*   CE_speed : CEnv nat ;                (* 5 *)    *)                       
  }.
 
 Record Core_info : Type := C_info {
    C_task : option task_id ;       (* 2 *)
    C_job : option job_id ;        (* 3 *)
-   C_service : duration ;          (* 4 *)                    
+   C_budget : duration ;          (* 4 *)                    
  }.
 
 (*
@@ -437,13 +437,13 @@ Record Job_envs : Type := J_envs {
   
   (* MUTABLE *)
   (* 1: SCHEDULING MANAGER *)
-  JE_sched : Sched_envs ;                            
+  JE_sched :> Sched_envs ;                            
 
   (* 3: LOCK MANAGED *)
 (*  JE_lock : JEnv Lock_info ; *)
  
   (* 2: TIME MANAGER *)
-  JE_time : Time_envs ; 
+  JE_time :> Time_envs ; 
   
   (* 3: SCHEDULING AND LOCK MANAGER *)
   JE_csec : JEnv LPPS
@@ -460,16 +460,16 @@ Record Job_info : Type := J_info {
   J_affinity : aff_id ;
 
   (* 2: SCHEDULING MANAGER *)
-  J_sched : Sched_info ;                            
+  J_sched :> Sched_info ;                            
 
   (* 4: LOCK MANAGED *)
 (*  J_lock : Lock_info ; *)
  
   (* 3: TIME MANAGER *)
-  J_time : Time_info ; 
+  J_time :> Time_info ; 
   
   (* 4: SCHEDULING AND LOCK MANAGER *)
-  J_csec : LPPS
+  J_csec :> LPPS
 }.                     
 
 
@@ -599,12 +599,12 @@ Definition reformat_ReqInfos (xs : list ReqInfo) : list RReqInfo :=
 (**************************************************************************)
 
 Record State {IM: ImmS} := SST {
-  ST_tenv   : Task_envs ;  
-  ST_jenv   : Job_envs ; 
-  ST_cenv   : Core_envs ; 
-  ST_lenv   : Clus_envs ;  
-  ST_renv   : Res_envs ;  
-  ST_tm     : TimeMod ;
+  ST_tenv   :> Task_envs ;  
+  ST_jenv   :> Job_envs ; 
+  ST_cenv   :> Core_envs ; 
+  ST_lenv   :> Clus_envs ;  
+  ST_renv   :> Res_envs ;  
+  ST_tm     :> TimeMod ;
 }.
 
 (******************************************************************)
@@ -613,7 +613,9 @@ Record State {IM: ImmS} := SST {
 
 (* job id list, without duplicates *)
 Definition ST_present_jobs IM (sst: @State IM) : list job_id :=
-  Keys _ (JE_job (ST_jenv sst)).
+  Keys _ (JE_job sst).
+
+(* (JE_job (ST_jenv sst)). *)
 
 (* job id list, without duplicates *)
 Definition present_jobs (jenv: Job_envs) : list job_id :=
@@ -621,6 +623,7 @@ Definition present_jobs (jenv: Job_envs) : list job_id :=
 (*
   nodupL _ (map fst (JE_job (ST_jenv sst))). *)
 
+(*
 Definition present_tasks (IM: ImmS) : list task_id :=
   task_list (ITasks IM).
   
@@ -638,6 +641,7 @@ Definition present_cores (IM: ImmS) : list core_id :=
 
 Definition present_clusters (IM: ImmS) : list clus_id :=
   A_cluster_list (IArch IM).
+*)
 
 (*
   nodupL _ (map fst (LE_cluster IM)). *)
@@ -834,7 +838,7 @@ Definition CE_job_UD
   match rd with
   | C_envs x1 x2 x3 => C_envs x1 (tr x2) x3 end.  
 
-Definition CE_service_UD (tr: CEnv duration -> CEnv duration)
+Definition CE_budget_UD (tr: CEnv duration -> CEnv duration)
            (rd: Core_envs) : Core_envs :=
   match rd with
   | C_envs x1 x2 x3 => C_envs x1 x2 (tr x3) end.  
@@ -869,7 +873,7 @@ Definition CE_job_MUD {M: Type -> Type} (K: Monad M)
   | C_envs x1 x2 x3 =>
     Bind (tr x2) (fun y => Ret (C_envs x1 y x3)) end.  
 
-Definition CE_service_MUD {M: Type -> Type} (K: Monad M)
+Definition CE_budget_MUD {M: Type -> Type} (K: Monad M)
            (tr: CEnv duration -> M (CEnv duration))
            (rd: Core_envs) : M Core_envs :=
   match rd with
@@ -2031,15 +2035,17 @@ Definition job_base_budget (t: time) (x: Job_info) : option duration :=
 *)
 
 
-  (* time manager *)
+(* time manager *)
+(*
 Definition last_ready (x: Job_info) : instant :=
-  TJ_last (J_time x).
+  TJ_last x.
 
 Definition rem_budget (x: Job_info) : duration :=
-  TJ_budget (J_time x).  
+  TJ_budget x.  
 
 Definition rec_service (x: Job_info) : duration :=
-  TJ_service (J_time x).      
+  TJ_service x.      
+*)
 
 (*
  (* task and event dependent *)
@@ -2173,14 +2179,12 @@ Definition exact_arrival (j: TJob) : time := arrival_time (fst j).
 Definition sync_arrival (j: TJob) : time := snd j. 
 
 Definition job_deadline IM (j: job_id) : time :=
-  let IT := ITasks IM
-  in let ti := job_task IT j
-  in task_deadline IT ti.
-
+  let ti := job_task IM j
+  in task_deadline IM ti.
+  
 Definition job_cost IM (j: job_id) : time :=
-  let IT := ITasks IM
-  in let ti := job_task IT j
-  in task_cost IT ti.
+  let ti := job_task IM j
+  in task_cost IM ti.
   
 Definition abs_deadline IM (j: job_id) (tj: TJob) : time :=
   sync_arrival tj + job_deadline IM j.
@@ -2192,7 +2196,7 @@ Definition jitter (tj: TJob) : time :=
   sync_arrival tj - exact_arrival tj.
 
 Definition remaining_cost IM (j: job_id) (x: Job_info) :
-  duration := job_cost IM j - rec_service x.
+  duration := job_cost IM j - TJ_service x.
 
 Definition latency IM (tm: TimeMod) (j: job_id) (tj: TJob) : duration :=
   abs_deadline IM j tj - (TM_time tm).
@@ -2201,13 +2205,13 @@ Definition laxity IM (tm: TimeMod) (j: job_id) (x: Job_info) : duration :=
   latency IM tm j (J_job x) - remaining_cost IM j x.
 
 Definition supp_pending IM (j: job_id) (x: Job_info) : bool :=
-  Nat.ltb (rec_service x) (job_cost IM j).
+  Nat.ltb (TJ_service x) (job_cost IM j).
 
 Definition supp_completed IM (j: job_id) (x: Job_info) : bool :=
   negb (supp_pending IM j x).
 
 Definition just_arrived (x: Job_info) : bool :=
-  Nat.eqb (rec_service x) 0.
+  Nat.eqb (TJ_service x) 0.
 
 (***************)
 
