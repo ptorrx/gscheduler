@@ -295,6 +295,14 @@ Definition runnable_on_core_jobs IM
            (c: core_id) : list job_id :=
   filterP (runnable_on_core IM jaff tenv lenv jenv c) (present_jobs jenv).
   
+Definition job_runnable_on_cores IM
+           (jaff: Job_info -> aff_id)
+           (tenv: Task_envs) (lenv: Clus_envs)
+           (jenv: Job_envs)
+           (j: job_id) : list core_id :=
+  filterP (fun c => runnable_on_core IM jaff tenv lenv jenv c j)
+          (present_cores IM).
+  
 
 (*
   option_Bind (findE renv j) (fun x => match (LJ_reqs x) with

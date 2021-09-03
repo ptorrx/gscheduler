@@ -202,9 +202,13 @@ Definition ClusBRel (P: ClusterPriority) (lenv: Clus_envs)
 
 (* Sorted environments *)
 
+Definition SortedFEnv IM (P: IntegratedPriority) (renv: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs) : FEnv :=
+  qsort (GenPriorBRelW P renv) (mk_FEnv IM tenv jenv).
+
 (* sorted restricted xf environment: we reverse the order, as we want
    to start from lower priorirty cores *)
-Definition SortedXFEnvCL IM (P: IntegratedPriority) (renv: Res_envs)  
+Definition SortedFEnvCL IM (P: IntegratedPriority) (renv: Res_envs)  
            (tenv: Task_envs) (jenv: Job_envs) (l: clus_id) : FEnv :=
   qsort (GenPriorBRelW P renv) (mk_FEnvCL IM tenv jenv l).
 (*  qsort (DPrior_HEqB TP c) (mkFEnvC tenv env c). *)
@@ -220,7 +224,6 @@ Definition SortedXFEnv IM (F: clus_id -> list core_id)
 Definition SortedClusters IM (P: ClusterPriority) (lenv: Clus_envs) :
   list clus_id :=
   qsort (ClusBRel P lenv) (present_clusters IM).
-
 
 
 (*
@@ -496,6 +499,210 @@ Definition SortedClusters (P: ClusterPol) (lenv: LEnv) : list cluster_id :=
 
 *)
 (******** Generalised scheduling: basic actions ***********************)
+
+(* Sept 2021, NOTES:
+
+   1) for each job, the ResDiff is computed based on the conditional
+   lock requests made by that job. It needs to compute also the set of
+   locks that is assigned to the job if the requests are
+   granted. These locks are then added to the lock list. It is then
+   important that the computation of a ResDiff does not depend on the
+   lock list, since this is going to change after granting a request,
+   nor on the processor state (core envs).
+
+   2) the CoreSet is computed based on the target affinity (the
+   affinity of the job when the requests are granted). It is therefore
+   important that the target affinity does not depend on the lock
+   list. 
+
+   3) The budget that may determine preemption needs to be the budget
+   before the requests are granted. otherwise, granting a request
+   might determine immediate preemption, which is not OK.
+
+ *)
+
+Definition job_ResDiff (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (j: job_id) :
+  (list ReqInfo * list LockInfo) :=
+  let IM := model_imms M
+  in let LL := model_lock_protocol M                    
+  in let AP := section_affinity_policy LL tm jenv renv IM
+    (* OK. needs to be computed, as the lock is being created.  
+       it cannot depend on the existing locks, because it would make
+       the creation depend on the granting process, which is
+       undesirable  *)
+  in let BP := section_budget_policy LL tm jenv renv IM
+    (* OK. needs also to be computed, once and for all. Again, it
+    should not depend on locks *) 
+  in let LP := section_sched_policy LL renv IM
+    (* analogous to BP *)                                      
+  in let t := TM_time tm
+  in let ls := RE_locks renv
+  in let AF := current_affinity ls j  (* this is wrong, it comes from
+  ls, which means the old locks (up to the processing of unconditional
+  requests) *)
+
+  (* here it computes the new locks *)                       
+  in compute_conditional_reqs AP BP LP t renv j.
+ 
+Definition job_ResDiff_reqs (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (j: job_id) : list ReqInfo :=
+  fst (job_ResDiff M tm jenv renv j).
+
+Definition job_ResDiff_locks (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (j: job_id) : list LockInfo :=
+  snd (job_ResDiff M tm jenv renv j).
+
+Definition job_TargetCores (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs)
+           (j: job_id) (ji: Job_info) : list core_id :=
+  let IM := model_imms M 
+  (* here it computes the new locks *)
+  in let ls := job_ResDiff_locks M tm jenv renv j 
+
+  (* the fall-back affinity, computed from ji and the old locks*)                               
+  in let a1 := current_affinity (RE_locks renv) j ji 
+
+  (* the target affinity, computed from a1 and the new locks *)  
+  in let a2 := current_affinityP ls j a1 
+                                
+  in job_runnable_on_cores IM (fun _ => a2) tenv lenv jenv j.
+
+(*
+Definition job_ResDiff' (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (j: job_id) (fi: FInfo) :
+  (list ReqInfo * list LockInfo) := job_ResDiff M tm jenv renv j.
+
+Definition job_TargetCores' (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs)
+           (j: job_id) (fi: FInfo) : list core_id :=
+  job_TargetCores M tm jenv renv tenv lenv j (JInf fi).
+*)
+
+Definition job_SchedulingInfo (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) (fi: FInfo) :
+  (list ReqInfo * list LockInfo * list core_id) :=
+  (job_ResDiff M tm jenv renv j,
+   job_TargetCores M tm jenv renv tenv lenv j (JInf fi)).
+
+Definition SchedulingInfo_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) :
+  JEnv (list ReqInfo * list LockInfo * list core_id) :=
+  let fenv := SortedFEnv (model_imms M) (integrated_priority M)
+                             renv tenv jenv                    
+  in mapEf2 (job_SchedulingInfo M tm jenv renv tenv lenv) fenv.                    
+Definition SchedulingInfo_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) :
+  option (list ReqInfo * list LockInfo * list core_id) :=
+  findE (SchedulingInfo_env M tm jenv renv tenv lenv) j.
+
+Definition SchedulingInfoCL_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (l: clus_id) :
+  JEnv (list ReqInfo * list LockInfo * list core_id) :=
+  let fenv := SortedFEnvCL (model_imms M) (integrated_priority M)
+                             renv tenv jenv l                    
+  in mapEf2 (job_SchedulingInfo M tm jenv renv tenv lenv) fenv.                    
+Definition SchedulingInfoCL_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (l: clus_id) (j: job_id) :
+  option (list ReqInfo * list LockInfo * list core_id) :=
+  findE (SchedulingInfoCL_env M tm jenv renv tenv lenv l) j.
+
+Definition SchedulingInfoCLG_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) :
+  JEnv (list ReqInfo * list LockInfo * list core_id) :=
+  let ls := SortedClusters (model_imms M) (cluster_priority M) lenv
+  in concat (map (SchedulingInfoCL_env M tm jenv renv tenv lenv) ls).                         
+Definition SchedulingInfoCLG_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) :
+  option (list ReqInfo * list LockInfo * list core_id) :=
+  findE (SchedulingInfoCLG_env M tm jenv renv tenv lenv) j.
+
+
+(**************************************************************************)
+
+(* NOT USEFUL *)
+
+Definition job_ActivePrior (M: Model) (renv: Res_envs) 
+           (x: job_id) (fi: FInfo) : (nat * nat) :=
+   GenPrior (integrated_priority M) renv x fi.
+
+Definition job_SchedulingInfo' (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) (fi: FInfo) :
+  (list ReqInfo * list LockInfo * list core_id * (nat * nat)) :=
+  (job_ResDiff M tm jenv renv j,
+   job_TargetCores M tm jenv renv tenv lenv j (JInf fi),
+   job_ActivePrior M renv j fi).
+
+Definition SchedulingInfo_env' (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) :
+  JEnv (list ReqInfo * list LockInfo * list core_id * (nat * nat)) :=
+  let fenv := mk_FEnv (model_imms M) tenv jenv
+  in mapEf2 (job_SchedulingInfo' M tm jenv renv tenv lenv) fenv.                    
+Definition SchedulingInfo_map' (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) :
+  option (list ReqInfo * list LockInfo * list core_id * (nat * nat)) :=
+  findE (SchedulingInfo_env' M tm jenv renv tenv lenv) j.
+
+(********************************************************************)
+
+(*  NOT GOOD, just for the comments.
+ 
+Asgnm_info = CompSet = ResDiff; CoreSet *)
+Definition job_all_info (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs)
+           (j: job_id) (ji: Job_info) :
+  (list ReqInfo * list LockInfo * list core_id) :=
+  let IM := model_imms M
+  in let LL := model_lock_protocol M                    
+  in let AP := section_affinity_policy LL tm jenv renv IM
+    (* OK. needs to be computed, as the lock is being created.  
+       it cannot depend on the existing locks, because it would make
+       the creation depend on the granting process, which is
+       undesirable  *)
+  in let BP := section_budget_policy LL tm jenv renv IM
+    (* OK. needs also to be computed, once and for all. Again, it
+    should not depend on locks *) 
+  in let LP := section_sched_policy LL renv IM
+    (* analogous to BP *)                                      
+  in let t := TM_time tm
+  in let ls := RE_locks renv
+  in let AF := current_affinity ls j  (* this is wrong, it comes from
+  ls, which means the old locks (up to the processing of unconditional
+  requests) *)
+                        
+  in let pp := compute_conditional_reqs AP BP LP t renv j
+    (* here it computes the new locks *)                                          
+  in let cs := job_runnable_on_cores IM AF tenv lenv jenv j
+    (* this should be computed from the new locks too. it should not depend 
+    on other jobs locks. *)                                      
+
+  in (pp, cs).
+
+(************************************************************************)
+
+
+
+
+(************************************************************************)
+(***********************************************************************)
+(************************************************************************)
 
 (* auxiliary: updates the resource environment with a locking by i for
    r at t; returns None if r is already locked by another job *)
