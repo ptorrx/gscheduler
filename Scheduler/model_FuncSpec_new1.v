@@ -697,8 +697,52 @@ Definition job_all_info (M: Model)
 
 (************************************************************************)
 
+Fixpoint mk_forest {A} (ls: list (list A)) : list (list A) := 
+  match ls with
+  | nil => nil
+  | xs :: xxs => let frst := mk_forest xxs
+                 in concat (map (fun y => map (fun k => y :: k) frst) xs) end.
+
+Definition mk_forestF {A} (ls: list (list A)) : list (list A) :=  
+  fold_right (fun xs frst =>
+                concat (map (fun y => map (fun k => y :: k) frst) xs)) nil ls.
+
+Fixpoint mk_forestJ {J A} (ls: list (J * list A)) : (list (list (J * A))) :=
+  match ls with
+  | nil => nil
+  | pp :: xxs => let frst := mk_forestJ xxs
+      in let j := fst pp
+      in let xs := snd pp                                   
+      in concat (map (fun y => map (fun k => (j, y) :: k) frst) xs) end.
+
+Fixpoint mk_forestH {J A B C}
+         (ls: list (J * list A * list B * list C)) :
+  (list (list (J * A) * list B * list C)).
+
+(*
+  :=
+  match ls with
+  | nil => nil
+  | pp :: xxs => let frst := mk_forestJ xxs
+      in let j := fst pp
+      in let xs := snd pp                                   
+      in concat (map (fun y => map (fun k => (j, y) :: k) frst) xs) end.
 
 
+
+(* A = list (list core_id), B = list LockInfo *)
+Fixpoint mk_forest {A B C}
+         (f1: A -> list B -> list B) (f2: A -> list C -> list C)
+         (ls: list (list A) * list B * list C) :
+  (list (list A) * list B * list C) :=
+  
+
+  
+  match ls with
+  | nil => nil
+  | xs :: xxs => let frst := mk_forest xxs
+                 in concat (map (fun y => map (fun k => y :: k) frst) xs) end.                     
+*)
 
 (************************************************************************)
 (***********************************************************************)
