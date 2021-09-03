@@ -442,11 +442,17 @@ Definition QM_preempt_out_of_budget (MM: Model) : State -> RS State :=
   let IM := model_imms MM  
   in let tm := ST_tm sst
   in let ff := compute_current_budget (RE_locks (ST_renv sst)) 
-  in RS_Bind (ST_jenv_cenv_MUD _ IM (RR_preempt_and_update_all_W IM ff) sst)
+
+  in let F := fun sst => RR_preempt_and_update_all IM ff (ST_tm sst)
+                                        (ST_jenv sst) (ST_cenv sst)     
+  in SST_jenv_cenv_MUD _ IM F sst.                             
+
+(*
+     RS_Bind (ST_jenv_cenv_MUD _ IM (RR_preempt_and_update_all_W IM ff) sst)
              (fun sst1 => OK _
                 (ST_jenv_UD IM (PM_enq_and_budget_preempt_update ff tm)
                                       sst1)).
-
+*)
 
 (*
   let F := fun sst => RR_preempt_and_update_enq (ST_tm sst)
