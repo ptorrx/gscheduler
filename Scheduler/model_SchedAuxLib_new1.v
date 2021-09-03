@@ -1982,6 +1982,125 @@ Definition compute_new_core_service A
            (F : core_id -> list ReqContent ->
                 time -> time -> duration) 
            (es: list ReqContent) (curr_t prec_t: time)
+           (c: core_id) : time :=
+  let spd := A_core_speed A (A_core2cluster A c)
+  in let t := option_default 0 (list_minP (map fst es)) 
+  in let d1 := t - prec_t
+  in let srv1 := d1 * spd
+  in let srv2 := F c es prec_t curr_t
+  in srv1 + srv2.                            
+                      
+
+Definition update_job_rec_service 
+           (F : core_id -> list ReqContent ->
+                time -> time -> duration) 
+           (renv: list ReqInfo) (curr_t prec_t: time)
+           (cenv3: CEnv (option job_id)) 
+           (c: core_id) (env: JEnv time) : RS (JEnv time) := 
+  match (findE cenv3 c) with
+  | Some mi =>   
+     Ret match mi with 
+         | None => env 
+         | Some j => let rs := job_requests renv j
+                     in let es := map snd (map snd (reformat_ReqInfos rs))    
+                     in let ns := F c es curr_t prec_t 
+           in updateF j (fun x => (ns + x)%nat) env end
+  | _ => Error _ None end.
+
+Definition fold_update_job_rec_service IM 
+           (F : core_id -> list ReqContent ->
+                time -> time -> duration) 
+           (renv: list ReqInfo) (curr_t prec_t: time)
+           (cenv3: CEnv (option job_id)) 
+           (env: JEnv time) : RS (JEnv time) :=
+  fold_rightRS (update_job_rec_service F renv curr_t prec_t cenv3)
+               env (present_cores IM).
+
+Definition TM_update_job_rec_service IM
+           (F : core_id -> list ReqContent ->
+                time -> time -> duration) 
+           (tm: TimeMod) (renv: Res_envs)           
+           (cenv: Core_envs)
+           (env: Time_envs) : RS (Time_envs) :=
+  let cenv3 := CE_job cenv
+  in TJE_service_MUD _
+         (fold_update_job_rec_service IM F (RE_reqs renv)  
+                                           (TM_time tm)
+                                           (TM_previous tm)
+                                           cenv3) env.
+
+
+
+
+(*                          
+
+Definition compute_new_core_service A
+           (F : core_id -> list ReqContent ->
+                time -> time -> duration) 
+           (es: list ReqContent) (curr_t prec_t: time)
+           (* cenv1: CEnv (option task_id) *) (cenv: Core_envs)
+                                                 (* CEnv duration) *)
+            (c: core_id) : time :=
+  let spd := A_core_speed A (A_core2cluster A c)
+  in match (Core_info_map cenv c) with
+     | None => 0  
+     | Some ci =>
+       match C_job ci with
+       | None => 0
+       | Some _ =>
+         let srv0 := C_service ci in
+         match (list_minP (map fst es)) with
+         | Some t =>   
+           let d1 := t - prec_t
+           in let srv1 := d1 * spd 
+(*         in let d2 := curr_t - max t prec_t
+         in let ls := map snd es                   *)
+           in let srv2 := F c es prec_t curr_t
+           in srv0 + srv1 + srv2                            
+(*       if suspending_policy t c ls then (s + d1) else (s + d2) *)
+         | _ => srv0 + (curr_t - prec_t) * spd             
+   end end end.                     
+
+*)
+
+(********************************************************************)
+(** WRONG, NOT NEEDED, service update managed together with preemption *)
+
+(* IMPORTANT NOTE: we update job service ONLY when we preempt;
+   cumulative service for running jobs should be defined by referring
+   to core info *)
+(*
+Definition update_job_rec_service (* cenv: CEnv *)
+           (cenv3: CEnv (option job_id)) (cenv4: CEnv duration)
+           (c: core_id) (env: JEnv time) : RS (JEnv time) := 
+(*  let t := C_service ci 
+  in let mi := C_job ci in *)
+  match (findE cenv3 c, findE cenv4 c) with
+  | (Some mi, Some serv) =>   
+     Ret match mi with 
+         | None => env 
+         | Some j => updateF j (fun x => x + serv) env end
+  | _ => Error _ None end.
+
+Definition fold_update_job_rec_service 
+           (cenv3: CEnv (option job_id)) (cenv4: CEnv duration)
+           (env: JEnv time) : RS (JEnv time) :=
+  fold_rightRS (update_job_rec_service cenv3 cenv4) env (map fst cenv3).
+
+Definition TM_update_job_rec_service 
+           (cenv: Core_envs)
+           (env: Time_envs) : RS (Time_envs) :=
+  let cenv3 := CE_job cenv
+  in let cenv4 := CE_service cenv
+  in TJE_service_MUD _ (fold_update_job_rec_service cenv3 cenv4) env.
+
+(*************************************************************************)
+
+
+Definition compute_new_core_service A
+           (F : core_id -> list ReqContent ->
+                time -> time -> duration) 
+           (es: list ReqContent) (curr_t prec_t: time)
            (* cenv1: CEnv (option task_id) *) (cenv: Core_envs)
                                                  (* CEnv duration) *)
             (c: core_id) : time :=
@@ -2076,6 +2195,8 @@ Definition Envs_update_core_service IM
   CE_service_UD (fold_update_core_service IM es tm (CE_task cenv)) cenv.
 *)  
 
+*)
+
 (*************************************************************************)
 
 (* simply adding new lock reqs *)
@@ -2086,6 +2207,7 @@ Definition TL_add_lock_reqs IM
   in let ff := RE_reqs_UD (fun ys => ls ++ ys)   
   in ST_renv_UD IM ff sst.                                 
 
+(*
 (* NOT NEEDED: adding new lock reqs, updating the core service *)
 Definition TL_add_lock_reqs_with_serv_upd IM (P: SchedPolicies)
            (larvs: entries_type) (tm: TimeMod) (sst: State) : State :=
@@ -2095,7 +2217,7 @@ Definition TL_add_lock_reqs_with_serv_upd IM (P: SchedPolicies)
   in let ff := RE_reqs_UD (fun ys => ls ++ ys)
   in let gg := fold_update_core_service IM (service_policy P) xs tm      
   in ST_renv_UD IM ff (ST_cenv_UD IM gg sst).                                 
-
+*)
 (*
 Definition LockInfo' : Type :=
                          ((clus_id *
@@ -2422,6 +2544,78 @@ Definition update_core_rec_service (larvs: larvs_type)
 
 (******* update job remaining budget ************************************)
 
+(*************************************************************************)
+(* computes the service received during the last slice; if the job has
+   queued a request, we assume it has not been receiving service since
+   then
+ *)
+Definition update_core_budget 
+           (sl_dur: time) (cenv3: CEnv (option job_id))
+           (c: core_id) (cenv4: CEnv duration) : CEnv duration :=
+  match (findE cenv3 c) with
+  | (Some (Some x)) => updateF c (fun x => x + sl_dur) cenv4 
+  | (Some None) => cenv4                                  
+  | None => cenv4  (* would be error *)
+  end.            
+  
+Definition fold_update_core_budget IM 
+           (sl_dur: time) (cenv3: CEnv (option job_id))
+           (cenv4: CEnv duration) : CEnv duration :=
+  fold_right (update_core_budget sl_dur cenv3) cenv4 (present_cores IM). 
+
+
+Definition Envs_update_core_budget IM 
+           (tm: TimeMod) (cenv: Core_envs) : Core_envs :=
+  let sl_dur := TM_last tm 
+  in let cenv3 := CE_job cenv                              
+  in CE_budget_UD (fold_update_core_budget IM sl_dur cenv3) cenv.
+
+
+(*
+Definition compute_core_budget {T} (pt: option (time * T))
+           (prev_t sl_dur: time) : time :=
+  match pt with
+  | None => sl_dur
+  | Some x => (fst x) - prev_t 
+  end.            
+
+Definition update_core_rec_service_base
+           (prev_t sl_dur: time) (ji: option job_id)
+           (dd: duration) : duration :=
+  match ji with
+  | None => dd
+  | Some x => let pt := new_lock_reqs larvs x  
+              in compute_core_rec_service pt prev_t sl_dur end.           
+
+Definition update_core_rec_service (larvs: larvs_type)
+           (prev_t sl_dur: time) (cenv3: CEnv (option job_id))
+           (cenv4: CEnv duration) : CEnv duration :=
+  map2Ef (update_core_rec_service_base larvs prev_t sl_dur) cenv3 cenv4. 
+
+
+Definition Envs_update_core_rec_service (larvs: larvs_type)
+           (tm: TimeMod) (cenv: Core_envs) : Core_envs :=
+  let prev_t := TM_previous tm
+  in let sl_dur := TM_last tm 
+  in let cenv3 := CE_job cenv                           
+  in CE_service_UD (update_core_rec_service larvs prev_t sl_dur cenv3) cenv.
+*)
+
+(*
+Definition update_core_rec_service (larvs: larvs_type)
+           (prev_t sl_dur: time) (ci: Core_info): Core_info :=
+  match ci with
+  | CFI x1 x2 (TJI j t) _ =>
+    match j with
+    | None => ci
+    | Some i => let pt := new_lock_reqs larvs i in 
+                let nb := compute_core_rec_service pt prev_t sl_dur in
+                CFI x1 x2 (TJI j t) nb end end.
+*)
+
+
+(*
+
 (* the used budget is increased by the last slice duration (provided 
    the job has a budget) *)
 Definition update_job_used_budget (d: duration)
@@ -2450,6 +2644,8 @@ Definition TM_update_job_used_budget (tm: TimeMod)
   Time_envs :=
   TJE_budget_UD (map_update_job_used_budget tm (CE_job cenv)
                 (SJE_budget jenv1)) jenv.
+
+*)
 
 
 (***** Job priority update *********************************************)
