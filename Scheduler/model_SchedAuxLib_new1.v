@@ -1991,7 +1991,7 @@ Definition compute_new_core_service A
   in srv1 + srv2.                            
                       
 
-Definition update_job_rec_service 
+Definition update_rec_service 
            (F : core_id -> list ReqContent ->
                 time -> time -> duration) 
            (renv: list ReqInfo) (curr_t prec_t: time)
@@ -2007,16 +2007,16 @@ Definition update_job_rec_service
            in updateF j (fun x => (ns + x)%nat) env end
   | _ => Error _ None end.
 
-Definition fold_update_job_rec_service IM 
+Definition fold_update_rec_service IM 
            (F : core_id -> list ReqContent ->
                 time -> time -> duration) 
            (renv: list ReqInfo) (curr_t prec_t: time)
            (cenv3: CEnv (option job_id)) 
            (env: JEnv time) : RS (JEnv time) :=
-  fold_rightRS (update_job_rec_service F renv curr_t prec_t cenv3)
+  fold_rightRS (update_rec_service F renv curr_t prec_t cenv3)
                env (present_cores IM).
 
-Definition TM_update_job_rec_service IM
+Definition TM_update_rec_service IM
            (F : core_id -> list ReqContent ->
                 time -> time -> duration) 
            (tm: TimeMod) (renv: Res_envs)           
@@ -2024,13 +2024,18 @@ Definition TM_update_job_rec_service IM
            (env: Time_envs) : RS (Time_envs) :=
   let cenv3 := CE_job cenv
   in TJE_service_MUD _
-         (fold_update_job_rec_service IM F (RE_reqs renv)  
-                                           (TM_time tm)
-                                           (TM_previous tm)
-                                           cenv3) env.
+         (fold_update_rec_service IM F (RE_reqs renv)  
+                                       (TM_time tm)
+                                       (TM_previous tm)
+                                       cenv3) env.
 
-
-
+Definition JEnv_update_rec_service IM
+           (F : core_id -> list ReqContent ->
+                time -> time -> duration) 
+           (tm: TimeMod) (renv: Res_envs)           
+           (cenv: Core_envs)
+           (env: Job_envs) : RS (Job_envs) :=
+  JE_time_MUD _ (TM_update_rec_service IM F tm renv cenv) env.
 
 (*                          
 

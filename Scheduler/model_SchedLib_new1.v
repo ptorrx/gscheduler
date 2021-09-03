@@ -243,7 +243,15 @@ Definition AM_switch_act_tasks (M: Model) : SM0 M :=
 
 (******* update job remaining budget ************************************)
 
+(* updates the job used budget in the currently executing jobs)*)
+Definition ST_update_job_core_budget (M: Model) : State -> State :=
+  fun sst =>
+    let IM := model_imms M
+    in ST_cenv_UD IM 
+          (Envs_update_core_budget IM (ST_tm sst)) sst.
 
+
+(*
 (* updates the job remaining budget in the currently executing jobs)*)
 Definition Envs_update_job_rem_budget (tm: TimeMod)
            (cenv: Core_envs) (jenv: Job_envs) : Job_envs :=
@@ -253,7 +261,7 @@ Definition ST_update_job_rem_budget (M: Model) : State -> State :=
   fun sst => 
     ST_jenv_UD (model_imms M)
       (Envs_update_job_rem_budget (ST_tm sst) (ST_cenv sst)) sst.
-
+*)
 
 (*
 Definition QM_update_rem_budget (M: Model) (* cs: list core_id *) :
@@ -317,12 +325,12 @@ Definition LM_add_lock_reqs (M: Model) (MD: ModelData) : SM0 M :=
 (*** Update core received service ***************************************)
 
 (* updates core-received service *)
-Definition QM_update_core_service (M: Model) : State -> State :=
+Definition QM_update_rec_service (M: Model) : State -> RS State :=
   fun sst =>
   let IM := model_imms M
   in let F := service_policy (model_scheduling_pol M)                       
-  in ST_cenv_UD IM (PM_update_core_service IM F
-                  (ST_renv sst) (ST_tm sst)) sst.
+  in ST_jenv_MUD _ IM (JEnv_update_rec_service IM F (ST_tm sst)
+                  (ST_renv sst) (ST_cenv sst)) sst.
 
 (*    
 Definition QM_update_core_service (MD: ModelData) : State -> State :=
