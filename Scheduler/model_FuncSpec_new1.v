@@ -821,7 +821,7 @@ Definition mk_forestK2 {J R L C}
      end
    end.    
 
-Definition mk_forestKL {J R L C}
+Definition mk_forestK2L {J R L C}
          (R2L: R -> L)
          (LLf: list L -> list L -> option (list L))
          (CCf: C -> list C -> option (list C))
@@ -830,6 +830,48 @@ Definition mk_forestKL {J R L C}
          (ws: list (J * list C * list R)) :
   list (list (J * C) * option (list C) * option (list L)) :=
   fold_left (mk_forestK2 R2L LLf CCf cs0 ls0) ws nil. 
+
+
+Definition mk_forestK3 {J R L C}
+         (R2L: R -> L)
+         (RRf: list R -> list R -> list R)  
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (zs: list (list (J * C) * option (list C) *
+                    option (list L) * list R))
+         (w: (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L) * list R) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, cs, rs) =>
+      let ls := LLf ls0 (map R2L rs)  
+      in map (fun c => ([(j, c)], CCf c cs0, ls, RRf rs0 rs)) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, Some fcs, Some lks, rqs, (j, cs, rs)) =>
+       let ls := LLf lks (map R2L rs) (* the locks so far *)  
+       in map (fun c => ((j, c) :: asgs, CCf c fcs, ls, RRf rqs rs)) cs
+     | _ => zs    
+     end
+   end.    
+
+Definition mk_forestK3L {J R L C}
+         (R2L: R -> L)
+         (RRf: list R -> list R -> list R)  
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (ws: list (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L) * list R) :=
+  fold_left (mk_forestK3 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
+
 
 
 (*

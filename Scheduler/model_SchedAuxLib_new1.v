@@ -2308,7 +2308,7 @@ Definition process_unconditional_reqs
 
 
 (* IMPORTANT *)
-Definition compute_conditional_reqs 
+Definition compute_conditional_reqs_full 
            (A: ReqInfo -> option aff_id)
            (B: ReqInfo -> option duration)
            (P: ReqInfo -> option LocalPol)
@@ -2317,6 +2317,15 @@ Definition compute_conditional_reqs
   let rs := job_requests (RE_reqs renv) j
   in let ls := map_req2lockInfo A B P t rs
   in (rs, ls).                               
+
+Definition compute_conditional_reqs 
+           (A: ReqInfo -> option aff_id)
+           (B: ReqInfo -> option duration)
+           (P: ReqInfo -> option LocalPol)
+           (t: time) (renv: Res_envs) (j: job_id) :
+  list LockInfo :=
+  snd (compute_conditional_reqs_full A B P t renv j).
+
 
 (* for post-processing *)
 Definition process_conditional_reqs 
