@@ -598,26 +598,30 @@ Definition SchedulingInfo_env (M: Model)
   JEnv (list ReqInfo * list LockInfo * list core_id) :=
   let fenv := SortedFEnv (model_imms M) (integrated_priority M)
                              renv tenv jenv                    
-  in mapEf2 (job_SchedulingInfo M tm jenv renv tenv lenv) fenv.                    
+  in mapEf2 (job_SchedulingInfo M tm jenv renv tenv lenv) fenv.
+
 Definition SchedulingInfo_map (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
            (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) :
   option (list ReqInfo * list LockInfo * list core_id) :=
   findE (SchedulingInfo_env M tm jenv renv tenv lenv) j.
 
+(* for a cluster *)
 Definition SchedulingInfoCL_env (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
            (tenv: Task_envs) (lenv: Clus_envs) (l: clus_id) :
   JEnv (list ReqInfo * list LockInfo * list core_id) :=
   let fenv := SortedFEnvCL (model_imms M) (integrated_priority M)
                              renv tenv jenv l                    
-  in mapEf2 (job_SchedulingInfo M tm jenv renv tenv lenv) fenv.                    
+  in mapEf2 (job_SchedulingInfo M tm jenv renv tenv lenv) fenv.
+
 Definition SchedulingInfoCL_map (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
            (tenv: Task_envs) (lenv: Clus_envs) (l: clus_id) (j: job_id) :
   option (list ReqInfo * list LockInfo * list core_id) :=
   findE (SchedulingInfoCL_env M tm jenv renv tenv lenv l) j.
 
+(* whole lot, cluster-wise *)
 Definition SchedulingInfoCLG_env (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
            (tenv: Task_envs) (lenv: Clus_envs) :
@@ -718,7 +722,231 @@ Fixpoint mk_forestJ {J A} (ls: list (J * list A)) : (list (list (J * A))) :=
 Fixpoint mk_forestH {J A B C}
          (ls: list (J * list A * list B * list C)) :
   (list (list (J * A) * list B * list C)).
+Admitted.
 
+Check fold_left.
+
+Definition fold_leftP {A B}
+           (f: A -> B -> option A) (ls: list B) (a: A) : option A :=
+  let f1 := fun x y => match x with
+                       | Some z => f z y
+                       | None => None end in
+  fold_left f1 ls (Some a).
+
+Definition mk_forestK0try {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L)
+         (CCf: C -> list C -> list C)
+         (* cs0: all the cores *)
+         (cs0: list C) 
+         (* each element of zs gives: the core assignments so far, the
+               free cores so far, the locks so far *)
+         (zs: list (list (J * C) * (option (list C)) * list L))
+         (* w: a job, the cores it can run on, its requests *)
+         (w: (J * list C * list R)) :
+     (* maps the job to the cores it can run on, checking that the free
+     cores so far are defined *)
+     list (list (J * C) * (option (list C)) * list L).
+Admitted. 
+
+
+Definition mk_forestK0 {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L)
+         (CCf: C -> option (list C) -> option (list C))
+         (cs0: list C) 
+         (zs: list (list (J * C) * option (list C) * list L))
+         (w: (J * list C * list R)) :
+  list (list (J * C) * option (list C) * list L) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, cs, rs) =>
+      let ls := map R2L rs (* the locks for j *)  
+      in map (fun c => ([(j, c)], CCf c (Some cs0), ls)) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, fcs, lks, (j, cs, rs)) =>
+       let ls := map R2L rs ++ lks (* the locks so far *)  
+       in map (fun c => ((j, c) :: asgs, CCf c fcs, ls)) cs end
+   end.    
+
+Definition mk_forestK1 {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> option (list L) -> option (list L))
+         (CCf: C -> option (list C) -> option (list C))
+         (cs0: list C) 
+         (zs: list (list (J * C) * option (list C) * option (list L)))
+         (w: (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L)) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, cs, rs) =>
+      let ls := map R2L rs 
+      in map (fun c => ([(j, c)], CCf c (Some cs0), Some ls)) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, Some fcs, Some lks, (j, cs, rs)) =>
+       let ls := map R2L rs ++ lks (* the locks so far *)  
+       in map (fun c => ((j, c) :: asgs, CCf c (Some fcs), Some ls)) cs
+     | _ => zs    
+     end
+   end.    
+
+Definition mk_forestK2 {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (ls0: list L)
+         (zs: list (list (J * C) * option (list C) * option (list L)))
+         (w: (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L)) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, cs, rs) =>
+      let ls := LLf ls0 (map R2L rs)  
+      in map (fun c => ([(j, c)], CCf c cs0, ls)) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, Some fcs, Some lks, (j, cs, rs)) =>
+       let ls := LLf lks (map R2L rs) (* the locks so far *)  
+       in map (fun c => ((j, c) :: asgs, CCf c fcs, ls)) cs
+     | _ => zs    
+     end
+   end.    
+
+Definition mk_forestKL {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (ls0: list L)
+         (ws: list (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L)) :=
+  fold_left (mk_forestK2 R2L LLf CCf cs0 ls0) ws nil. 
+
+
+(*
+Definition mk_forestK1 {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> option (list L) -> option (list L))
+         (CCf: C -> option (list C) -> option (list C))
+         (cs0: list C) 
+         (zs: list (list (J * C) * option (list C) * option (list L)))
+         (w: (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L)) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, cs, rs) =>
+      let ls := option_Bind rs (fun xs => Some (map R2L xs)) 
+      in map (fun c => ([(j, c)], CCf c (Some cs0), ls)) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, fcs, lks, (j, cs, rs)) =>
+       let ls := map R2L rs ++ lks (* the locks so far *)  
+       in map (fun c => ((j, c) :: asgs, CCf c fcs, ls)) cs end
+   end.    
+
+Definition mk_forestK1 {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> option (list L) -> option (list L))
+         (CCf: C -> option (list C) -> option (list C))
+         (cs0: list C) 
+         (zs: list (list (J * C) * option (list C) * option (list L)))
+         (w: (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L)) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, cs, rs) =>
+      let ls := map R2L rs 
+      in map (fun c => ([(j, c)], CCf c (Some cs0), Some ls)) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, Some fcs, Some lks, (j, cs, rs)) =>
+       let ls := map R2L rs ++ lks (* the locks so far *)  
+       in map (fun c => ((j, c) :: asgs, CCf c (Some fcs), Some ls)) cs
+     | _ => zs    
+     end
+   end.    
+
+
+Definition mk_forestK2 {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> option (list L) -> option (list L))
+         (CCf: C -> option (list C) -> option (list C))
+         (cs0: list C) 
+         (zs: list (list (J * C) * option (list C) * option (list L)))
+         (w: (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L)) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, cs, rs) =>
+      let ls := option_Bind rs (fun xs => Some (map R2L xs)) 
+      in map (fun c => ([(j, c)], CCf c cs0, ls)) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, fcs, lks, (j, cs, rs)) =>
+       let ls := map R2L rs ++ lks (* the locks so far *)  
+       in map (fun c => ((j, c) :: asgs, CCf c fcs, ls)) cs end
+   end.    
+
+
+
+
+
+
+Definition mk_forestK0 {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L)
+         (CCf: C -> list C -> list C)
+         (cs0: list C)
+         (* *)
+         (zs: (list (list (option (J * C * list C)) * list L)))
+         (w: (J * list C * list R)) : 
+  (list (list (option (J * C * list C)) * list L)) :=
+  match w with
+  | (j, rs, cs) =>
+    let ls := map R2L rs (* the locks for j *)
+    in let svs := fun ys =>
+       fold_leftP (fun cs1 c =>
+              option_Bind (CCf c ys) (fun ks => (j, c, ks)) :: cs1) cs 
+                               (* the possible assignments of j *)
+       in match zs with  
+          | nil => (svs cs0, ls)
+          | x :: xs =>
+            match x with
+            | None => zs
+            | Some p =>
+              match p with             
+              | (_, cs2) =>    
+
+
+Fixpoint mk_forestK {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L)
+         (CCf: C -> list C -> list C) 
+         (ls: list (J * list R * list C)) :
+  (list (list (J * C) * list L * list C)) :=
+ match ls with
+  | nil => nil
+  | pp :: xxs => let frst := mk_forestJ xxs
+     in match pp with
+     | (j, rqs, lks, cs) =>                                                  
+      in concat (map (fun y => map (fun k => (j, y) :: k) frst) xs) end.
+  
+*)
 
 (*
   :=
