@@ -476,6 +476,22 @@ Definition base_core_preempt_schedule IM (j: job_id) (t: time)
   in let cenv1 := CE_update c ncr cenv in (cenv1, t).
 
 
+(*****)
+(*
+Definition gen_base_core_preempt IM (tm: TimeMod) (res: Res_envs) 
+           (tenv: Task_envs) (jenv: Job_envs) (j: job_id)
+           (c: core_id)
+           (cenv: Core_envs) : Core_envs * time :=
+  match (currentSchedInfoP IM jenv res tenv j) with         
+     | Some x => match (CR_blockbeh x) with
+                 | PreemptT => base_core_preempt (TM_time tm) cenv c
+                 | SuspendT => base_core_suspend cenv c
+*)                                                 
+
+
+
+
+
 (* updates the core to idle, returns the udate and the core service *)
 (*
 Definition base_core_suspend (c: core_id) (cenv: Core_envs) : 
@@ -550,6 +566,12 @@ Definition cond_preempt_schedule_and_update
            (g: time -> job_id -> Time_envs -> Time_envs) (* update function *)
            (j1: job_id) (c: core_id) (env: Time_envs) (cenv: Core_envs) :
   RS (Time_envs * Core_envs) :=
+  cond_preempt_and_update (h j1) f g c env cenv.
+
+
+
+
+(*
   match (findE (CE_job cenv) c) with
   | None => Error _ None 
   | Some mi => match mi with
@@ -565,7 +587,7 @@ Definition cond_preempt_schedule_and_update
                                 | _ => Error _ None end) 
                              else Ret (env, cenv)       
                            end end end.
-
+*)
 
 (*
 Definition minimal_cond_preempt_and_update (* t: time *) 
