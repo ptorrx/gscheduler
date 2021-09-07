@@ -985,22 +985,22 @@ Definition mk_forestK4 {J R L C}
          (cs0: list C)
          (rs0: list R)
          (ls0: list L)
-         (zs: list (list (C * J) * list R *
-                    option (list L) * option (list C)))
+         (zs: list (list (C * J) * (list R *
+                    option (list L) * option (list C))))
          (w: (J * (list R * list C))) :
-  list (list (C * J) * list R * option (list L) * option (list C)) :=
+  list (list (C * J) * (list R * option (list L) * option (list C))) :=
   match zs with
   | nil =>
     match w with
     | (j, (rs, cs)) =>
       let ls := LLf ls0 (map R2L rs)  
-      in map (fun c => ([(c, j)], RRf rs0 rs, ls, CCf c cs0)) cs end
+      in map (fun c => ([(c, j)], (RRf rs0 rs, ls, CCf c cs0))) cs end
    (* ** *)      
    | y :: ys =>            
      match (y, w) with
-     | (asgs, rqs, Some lks, Some fcs, (j, (rs, cs))) =>
+     | (asgs, (rqs, Some lks, Some fcs), (j, (rs, cs))) =>
        let ls := LLf lks (map R2L rs) (* the locks so far *)  
-       in map (fun c => ((c, j) :: asgs, RRf rqs rs, ls, CCf c fcs)) cs
+       in map (fun c => ((c, j) :: asgs, (RRf rqs rs, ls, CCf c fcs))) cs
      | _ => zs    
      end
    end.    
@@ -1014,7 +1014,7 @@ Definition mk_forestK4L {J R L C}
          (rs0: list R)
          (ls0: list L)
          (ws: list (J * (list R * list C))) :
-  list (list (C * J) * list R * option (list L) * option (list C)) :=
+  list (list (C * J) * (list R * option (list L) * option (list C))) :=
   fold_left (mk_forestK4 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
 
 
@@ -1049,11 +1049,11 @@ Definition compatible_locks_union (ls1 ls2: list LockInfo) :
   let ls := ls1 ++ ls2
   in if (OK_locks ls) then Some ls else None.
 
-Definition mk_schedule (M: Model)  
+Definition mk_instant_schedules (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
            (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
-  : list (CEnv job_id * list ReqInfo *
-          option (list LockInfo) * option (list core_id)) :=
+  : list (CEnv job_id * (list ReqInfo *
+          option (list LockInfo) * option (list core_id))) :=
   @mk_forestK4L job_id _ _ _
                (new_req2lock M tm jenv renv)
                delete_reqs_eq
@@ -1065,6 +1065,21 @@ Definition mk_schedule (M: Model)
                (SchedInfoCLG_env M tm jenv renv tenv lenv).
 
 
+Definition apply_det_policy (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+  : option (CEnv job_id * (list ReqInfo *
+          option (list LockInfo) * option (list core_id))) :=
+  let fs := mk_instant_schedules M tm jenv renv tenv lenv cenv
+  in let ls := map fst fs                               
+  in let x := model_det_pol M jenv ls
+  in let d := match fs with
+                   | nil => None | v :: _ => Some v end   
+  in match x with
+     | Some y => if InList ls y then findE2 fs y else d
+                   
+     | _ => d end.                
+  
 (*
 SchedInfoCLG_env (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)

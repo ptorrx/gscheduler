@@ -206,6 +206,10 @@ Record LoadBalance := LB {
    job_clus_migrate : JobClusterMigrate ;
 }.
 
+
+Definition DetPolicy := Job_envs -> 
+  list (CEnv job_id) -> option (CEnv job_id).                      
+
 (* Variant Algo : Type := V1 | V2 | V3 | V4 | V5. *)
 
 Record Model : Type := MM {
@@ -227,6 +231,8 @@ Record Model : Type := MM {
   (* 6 *)
   model_load_balance :> LoadBalance ;
   (* 7 *)
+  model_det_pol :> DetPolicy ;
+  
 (*   model_algorithm : Algo ;  *)
   
   (* derived *)
