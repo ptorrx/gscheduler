@@ -288,6 +288,21 @@ Definition strongly_blocked_jobs IM
   list job_id :=
   filterP (strongly_blocked IM renv tenv env) (present_jobs env).
 
+Definition non_preemptible_jobs IM 
+           (renv: Res_envs) (env: Job_envs) (tenv: Task_envs) :
+  list job_id :=
+  filterP (non_preemptible IM renv tenv env) (present_jobs env).
+
+Definition blocked_to_suspend_jobs IM 
+           (renv: Res_envs) (env: Job_envs) (tenv: Task_envs) :
+  list job_id :=
+  filterP (strongly_blocked_to_suspend IM renv tenv env) (present_jobs env).
+
+Definition blocked_to_preempt_jobs IM 
+           (renv: Res_envs) (env: Job_envs) (tenv: Task_envs) :
+  list job_id :=
+  filterP (strongly_blocked_to_preempt IM renv tenv env) (present_jobs env).
+
 Definition runnable_on_core_jobs IM
            (jaff: Job_info -> aff_id)
            (tenv: Task_envs) (lenv: Clus_envs)
@@ -303,6 +318,18 @@ Definition job_runnable_on_cores IM
   filterP (fun c => runnable_on_core IM jaff tenv lenv jenv c j)
           (present_cores IM).
   
+Definition non_preemptible_cores (IM: ImmS) 
+           (renv: Res_envs) (env: Job_envs) (tenv: Task_envs)
+           (cenv: Core_envs) : list core_id :=
+  let js := non_preemptible_jobs IM renv env tenv
+  in unoptL (map (job_which_core (CE_job cenv)) js).
+  
+Definition preemptible_cores IM 
+           (renv: Res_envs) (env: Job_envs) (tenv: Task_envs)
+           (cenv: Core_envs) : list core_id :=
+  let ls := non_preemptible_cores IM renv env tenv cenv 
+  in filter (fun x => negb (InList ls x)) (present_cores IM). 
+
 
 (*
   option_Bind (findE renv j) (fun x => match (LJ_reqs x) with
@@ -473,7 +500,10 @@ Definition gen_cond_preempt_and_update_OLD
                            end end end.
 *)
 
-
+(* h: computes service;
+   f: preemption condition;
+   g: update function (either entq or bdg);
+*)
 Definition cond_preempt_and_update
            (h: core_id -> Core_envs -> Core_envs * time)
            (f: job_id -> option bool)  (* preemption condition *)
@@ -648,6 +678,16 @@ Definition TJEnvs_bdg_preempt_update
   match env with 
   | TJ_envs x1 x2 x3 =>
     TJ_envs x1 (updateF j (fun x => (x + bdg)%nat) x2) x3
+  end.                              
+
+(* differentiates preemption style based on the tag (for blocked jobs) *)
+Definition TJEnvs_blocked_preempt_update
+           (enqt: time) (b: BlockBeh) (j: job_id)
+           (env: Time_envs) : Time_envs :=
+  match b with 
+  | SpinT => env
+  | PreemptT => TJEnvs_enqt_preempt_update enqt j env
+  | SuspendT => TJEnvs_bdg_preempt_update enqt j env  
   end.                              
 
 (*
@@ -2250,6 +2290,11 @@ Definition delete_reqs (ls: list Req) (renv: list ReqInfo) :
   list ReqInfo :=
   filterE (fun x => negb (InList ls x)) renv.
 
+Definition delete_reqs_eq (ls: list ReqInfo) (renv: list ReqInfo) :
+  list ReqInfo :=
+  filter (fun x => negb (InList ls x)) renv.
+
+
 (*
 Definition delete_locks (ls: list Lock) (renv: list LockInfo) :
   list LockInfo :=
@@ -2318,6 +2363,13 @@ Definition compute_conditional_reqs_full
   in let ls := map_req2lockInfo A B P t rs
   in (rs, ls).                               
 
+Definition compute_conditional_reqs2locks 
+           (A: ReqInfo -> option aff_id)
+           (B: ReqInfo -> option duration)
+           (P: ReqInfo -> option LocalPol)
+           (t: time) (rs: list ReqInfo) : list LockInfo :=
+  map_req2lockInfo A B P t rs.                               
+
 Definition compute_conditional_reqs 
            (A: ReqInfo -> option aff_id)
            (B: ReqInfo -> option duration)
@@ -2333,7 +2385,7 @@ Definition process_conditional_reqs
            (B: ReqInfo -> option duration)
            (P: ReqInfo -> option LocalPol)
            (t: time) (j: job_id) (renv: Res_envs) : Res_envs :=
-  let rs := compute_conditional_reqs A B P t renv j
+  let rs := compute_conditional_reqs_full A B P t renv j
   in let renv1 := RE_reqs_UD (delete_reqs (map fst (fst rs))) renv
   in RE_locks_UD (fun ys => (snd rs) ++ ys) renv1.          
 

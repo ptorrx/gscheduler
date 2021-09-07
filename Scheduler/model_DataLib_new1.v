@@ -670,6 +670,13 @@ Definition Locked_resources (renv: REnv (option (job_id * time))) :
 
 (***********************************************************************)
 
+(* non-preemptible *)
+Definition non_preemptible IM (res: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=                           
+     match (currentSchedInfoP IM jenv res tenv j) with         
+     | Some x => Some (CR_nptag x) 
+     | _ => None end.     (* error *)         
 
 (* was: blocked *)
 Definition requesting (jrenv: list ReqInfo) (j: job_id) : bool :=
@@ -706,6 +713,32 @@ Definition strongly_blocked IM (res: Res_envs)
                  | _ => Some (weakly_blocked jrenv1 jrenv2 j)
                  end
      | _ => None end.     (* error *)         
+
+Definition strongly_blocked_to_preempt IM (res: Res_envs) 
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  let jrenv1 := RE_reqs res
+  in let jrenv2 := RE_locks res                           
+  in match (currentSchedInfoP IM jenv res tenv j) with         
+     | Some x => match (CR_blockbeh x) with
+                 | PreemptT => Some (weakly_blocked jrenv1 jrenv2 j)
+                 | _ => Some false   (* remove input option? *) 
+                 end
+     | _ => None end.     (* error *)         
+
+
+Definition strongly_blocked_to_suspend IM (res: Res_envs) 
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  let jrenv1 := RE_reqs res
+  in let jrenv2 := RE_locks res                           
+  in match (currentSchedInfoP IM jenv res tenv j) with         
+     | Some x => match (CR_blockbeh x) with
+                 | SuspendT => Some (weakly_blocked jrenv1 jrenv2 j)
+                 | _ => Some false   (* remove input option? *) 
+                 end
+     | _ => None end.     (* error *)         
+
 
 Definition task_has_budget (tenv: Task_envs) (t: task_id)
            (l: clus_id) : bool :=

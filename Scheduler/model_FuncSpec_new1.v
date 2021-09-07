@@ -511,7 +511,7 @@ Definition SortedClusters (P: ClusterPol) (lenv: LEnv) : list cluster_id :=
    nor on the processor state (core envs).
 
    2) the CoreSet is computed based on the target affinity (the
-   affinity of the job when the requests are granted). It is therefore
+   affinity of the job after the requests are granted). It is therefore
    important that the target affinity does not depend on the lock
    list. 
 
@@ -538,14 +538,15 @@ Definition job_ResDiff (M: Model)
   in let LP := section_sched_policy LL renv IM
     (* analogous to BP *)                                      
   in let t := TM_time tm
-  in let ls := RE_locks renv
+(*  in let ls := RE_locks renv
   in let AF := current_affinity ls j  (* this is wrong, it comes from
   ls, which means the old locks (up to the processing of unconditional
   requests) *)
+*)
 
   (* here it computes the new locks *)                       
-  in compute_conditional_reqs AP BP LP t renv j.
- 
+  in compute_conditional_reqs_full AP BP LP t renv j.
+
 Definition job_ResDiff_reqs (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
            (j: job_id) : list ReqInfo :=
@@ -555,6 +556,51 @@ Definition job_ResDiff_locks (M: Model)
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
            (j: job_id) : list LockInfo :=
   snd (job_ResDiff M tm jenv renv j).
+
+Definition job_new_reqs (renv: Res_envs)
+           (j: job_id) : list ReqInfo :=
+  job_requests (RE_reqs renv) j.
+
+Definition new_req2lock (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+  (ri: ReqInfo) : LockInfo :=
+  let IM := model_imms M
+  in let LL := model_lock_protocol M                    
+  in let AP := section_affinity_policy LL tm jenv renv IM
+    (* OK. needs to be computed, as the lock is being created.  
+       it cannot depend on the existing locks, because it would make
+       the creation depend on the granting process, which is
+       undesirable  *)
+  in let BP := section_budget_policy LL tm jenv renv IM
+    (* OK. needs also to be computed, once and for all. Again, it
+    should not depend on locks *) 
+  in let LP := section_sched_policy LL renv IM
+    (* analogous to BP *)                                      
+  in let t := TM_time tm
+
+  (* here it computes the new locks *)                       
+  in req2lockInfo AP BP LP t ri.
+
+
+Definition new_reqs2locks (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+  (rs: list ReqInfo) : list LockInfo :=
+  let IM := model_imms M
+  in let LL := model_lock_protocol M                    
+  in let AP := section_affinity_policy LL tm jenv renv IM
+    (* OK. needs to be computed, as the lock is being created.  
+       it cannot depend on the existing locks, because it would make
+       the creation depend on the granting process, which is
+       undesirable  *)
+  in let BP := section_budget_policy LL tm jenv renv IM
+    (* OK. needs also to be computed, once and for all. Again, it
+    should not depend on locks *) 
+  in let LP := section_sched_policy LL renv IM
+    (* analogous to BP *)                                      
+  in let t := TM_time tm
+
+  (* here it computes the new locks *)                       
+  in compute_conditional_reqs2locks AP BP LP t rs.
 
 Definition job_TargetCores (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
@@ -627,7 +673,8 @@ Definition SchedulingInfoCLG_env (M: Model)
            (tenv: Task_envs) (lenv: Clus_envs) :
   JEnv (list ReqInfo * list LockInfo * list core_id) :=
   let ls := SortedClusters (model_imms M) (cluster_priority M) lenv
-  in concat (map (SchedulingInfoCL_env M tm jenv renv tenv lenv) ls).                         
+  in concat (map (SchedulingInfoCL_env M tm jenv renv tenv lenv) ls).
+
 Definition SchedulingInfoCLG_map (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
            (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) :
@@ -636,6 +683,60 @@ Definition SchedulingInfoCLG_map (M: Model)
 
 
 (**************************************************************************)
+
+Definition job_SchedInfo (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) (fi: FInfo) :
+  (list ReqInfo * list core_id) :=
+  (job_ResDiff_reqs M tm jenv renv j,
+   job_TargetCores M tm jenv renv tenv lenv j (JInf fi)).
+
+Definition SchedInfo_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) :
+  JEnv (list ReqInfo * list core_id) :=
+  let fenv := SortedFEnv (model_imms M) (integrated_priority M)
+                             renv tenv jenv                    
+  in mapEf2 (job_SchedInfo M tm jenv renv tenv lenv) fenv.
+
+Definition SchedInfo_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) :
+  option (list ReqInfo * list core_id) :=
+  findE (SchedInfo_env M tm jenv renv tenv lenv) j.
+
+(* for a cluster *)
+Definition SchedInfoCL_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (l: clus_id) :
+  JEnv (list ReqInfo * list core_id) :=
+  let fenv := SortedFEnvCL (model_imms M) (integrated_priority M)
+                             renv tenv jenv l                    
+  in mapEf2 (job_SchedInfo M tm jenv renv tenv lenv) fenv.
+
+Definition SchedInfoCL_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (l: clus_id) (j: job_id) :
+  option (list ReqInfo * list core_id) :=
+  findE (SchedInfoCL_env M tm jenv renv tenv lenv l) j.
+
+(* whole lot, cluster-wise *)
+Definition SchedInfoCLG_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) :
+  JEnv (list ReqInfo * list core_id) :=
+  let ls := SortedClusters (model_imms M) (cluster_priority M) lenv
+  in concat (map (SchedInfoCL_env M tm jenv renv tenv lenv) ls).
+
+Definition SchedInfoCLG_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) :
+  option (list ReqInfo * list core_id) :=
+  findE (SchedInfoCLG_env M tm jenv renv tenv lenv) j.
+
+
+(**************************************************************************)
+
 
 (* NOT USEFUL *)
 
@@ -691,7 +792,7 @@ Definition job_all_info (M: Model)
   ls, which means the old locks (up to the processing of unconditional
   requests) *)
                         
-  in let pp := compute_conditional_reqs AP BP LP t renv j
+  in let pp := compute_conditional_reqs_full AP BP LP t renv j
     (* here it computes the new locks *)                                          
   in let cs := job_runnable_on_cores IM AF tenv lenv jenv j
     (* this should be computed from the new locks too. it should not depend 
@@ -719,12 +820,14 @@ Fixpoint mk_forestJ {J A} (ls: list (J * list A)) : (list (list (J * A))) :=
       in let xs := snd pp                                   
       in concat (map (fun y => map (fun k => (j, y) :: k) frst) xs) end.
 
+(*
 Fixpoint mk_forestH {J A B C}
          (ls: list (J * list A * list B * list C)) :
   (list (list (J * A) * list B * list C)).
 Admitted.
 
 Check fold_left.
+*)
 
 Definition fold_leftP {A B}
            (f: A -> B -> option A) (ls: list B) (a: A) : option A :=
@@ -733,6 +836,7 @@ Definition fold_leftP {A B}
                        | None => None end in
   fold_left f1 ls (Some a).
 
+(*
 Definition mk_forestK0try {J R L C}
          (R2L: R -> L)
          (LLf: list L -> list L -> list L)
@@ -748,7 +852,7 @@ Definition mk_forestK0try {J R L C}
      cores so far are defined *)
      list (list (J * C) * (option (list C)) * list L).
 Admitted. 
-
+*)
 
 Definition mk_forestK0 {J R L C}
          (R2L: R -> L)
@@ -873,6 +977,117 @@ Definition mk_forestK3L {J R L C}
   fold_left (mk_forestK3 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
 
 
+Definition mk_forestK4 {J R L C}
+         (R2L: R -> L)
+         (RRf: list R -> list R -> list R)  
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (zs: list (list (C * J) * list R *
+                    option (list L) * option (list C)))
+         (w: (J * (list R * list C))) :
+  list (list (C * J) * list R * option (list L) * option (list C)) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, (rs, cs)) =>
+      let ls := LLf ls0 (map R2L rs)  
+      in map (fun c => ([(c, j)], RRf rs0 rs, ls, CCf c cs0)) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, rqs, Some lks, Some fcs, (j, (rs, cs))) =>
+       let ls := LLf lks (map R2L rs) (* the locks so far *)  
+       in map (fun c => ((c, j) :: asgs, RRf rqs rs, ls, CCf c fcs)) cs
+     | _ => zs    
+     end
+   end.    
+
+Definition mk_forestK4L {J R L C}
+         (R2L: R -> L)
+         (RRf: list R -> list R -> list R)  
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (ws: list (J * (list R * list C))) :
+  list (list (C * J) * list R * option (list L) * option (list C)) :=
+  fold_left (mk_forestK4 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
+
+
+Definition proper_deletion {A} {X: BDT A}
+           (a: A) (ls: list A) : option (list A) :=
+  if (InList ls a) then Some (remove T_eq_dec a ls) else None.  
+
+Definition properly_remove_core :
+  core_id -> list core_id -> option (list core_id) :=
+  proper_deletion.
+
+(*
+Definition OK_locks (ls: list LockInfo) : list (option res_id * list job_id) :=
+ EEnvK2L (map fst ls). 
+*)
+
+Fixpoint OK_locks_R (ls: list (option res_id * list job_id)) : bool :=
+     match ls with
+     | nil => true
+     | x :: xs => let bb := OK_locks_R xs 
+       in match (fst x) with
+          | None => bb
+          | Some r => match (findE ls (fst x)) with
+                      | Some ((y1 :: (y2 :: _))) => false
+                      | _ => bb end end end.                         
+  
+Definition OK_locks (ls: list LockInfo) : bool :=
+ let vs := EEnvK2L (map fst ls) in OK_locks_R vs.
+
+Definition compatible_locks_union (ls1 ls2: list LockInfo) :
+  option (list LockInfo) :=
+  let ls := ls1 ++ ls2
+  in if (OK_locks ls) then Some ls else None.
+
+Definition mk_schedule (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+  : list (CEnv job_id * list ReqInfo *
+          option (list LockInfo) * option (list core_id)) :=
+  @mk_forestK4L job_id _ _ _
+               (new_req2lock M tm jenv renv)
+               delete_reqs_eq
+               compatible_locks_union
+               properly_remove_core
+               (preemptible_cores (model_imms M) renv jenv tenv cenv)
+               (RE_reqs renv)
+               (RE_locks renv)
+               (SchedInfoCLG_env M tm jenv renv tenv lenv).
+
+
+(*
+SchedInfoCLG_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) :
+  JEnv (list ReqInfo * list core_id)
+
+
+new_req2lock (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+  (ri: ReqInfo) : LockInfo :=
+    
+           
+         (R2L: R -> L)
+         (RRf: list R -> list R -> list R)  
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (ws: list (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L) * list R) :=
+
+*)
 
 (*
 Definition mk_forestK1 {J R L C}
@@ -943,10 +1158,6 @@ Definition mk_forestK2 {J R L C}
        let ls := map R2L rs ++ lks (* the locks so far *)  
        in map (fun c => ((j, c) :: asgs, CCf c fcs, ls)) cs end
    end.    
-
-
-
-
 
 
 Definition mk_forestK0 {J R L C}
