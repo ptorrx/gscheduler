@@ -1079,7 +1079,8 @@ Definition apply_det_policy (M: Model)
      | Some y => if InList ls y then findE2 fs y else d
                    
      | _ => d end.                
-  
+
+
 (*
 SchedInfoCLG_env (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)

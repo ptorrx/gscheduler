@@ -447,12 +447,34 @@ Definition filter_in_cluster (l: clus_id) (env: Job_envs) : Job_envs :=
 
 Definition idle_core : Core_info := C_info None None 0. 
 
-(* returns budget *)
+(* returns budget; needed to update the cumulative used budget. 
+   enqueing time does not change *)
 Definition base_core_suspend (c: core_id) (cenv: Core_envs) : 
                                  Core_envs * time :=
   let cenv1 := CE_update c idle_core cenv 
   in let pt := option_default 0 (findE (CE_budget cenv) c)
   in (cenv1, pt).             
+
+(* returns enq time (trivially); used budget is reset to zero *)
+Definition base_core_preempt (t: time) (c: core_id) (cenv: Core_envs) : 
+   Core_envs * time :=
+  let cenv1 := CE_update c idle_core cenv in (cenv1, t).
+
+
+(* returns budget *)
+Definition base_core_suspend_schedule IM (j: job_id) (c: core_id)
+           (cenv: Core_envs) : Core_envs * time :=
+  let ncr := C_info (Some (job_task IM j)) (Some j) 0
+  in let cenv1 := CE_update c ncr cenv 
+  in let pt := option_default 0 (findE (CE_budget cenv) c)
+  in (cenv1, pt).             
+
+(* returns enq time *)
+Definition base_core_preempt_schedule IM (j: job_id) (t: time)
+           (c: core_id) (cenv: Core_envs) : Core_envs * time :=
+  let ncr := C_info (Some (job_task IM j)) (Some j) 0
+  in let cenv1 := CE_update c ncr cenv in (cenv1, t).
+
 
 (* updates the core to idle, returns the udate and the core service *)
 (*
@@ -461,12 +483,6 @@ Definition base_core_suspend (c: core_id) (cenv: Core_envs) :
   let cenv1 := CE_update c idle_core cenv 
   in option_Bind (findE (CE_budget cenv) c) (fun t => Some (cenv1, t)).
 *)
-
-(* returns enq time *)
-Definition base_core_preempt (t: time) (c: core_id) (cenv: Core_envs) : 
-   Core_envs * time :=
-  let cenv1 := CE_update c idle_core cenv in (cenv1, t).
-  
 
 (* generic function, to preempt a job from the core environment 
   and update the job environment (according to g), when the condition f
@@ -500,9 +516,10 @@ Definition gen_cond_preempt_and_update_OLD
                            end end end.
 *)
 
-(* h: computes service;
+(* h: CEnv update function (returns time value, 
+      important in the case of budget);
    f: preemption condition;
-   g: update function (either entq or bdg);
+   g: JEnv update function (either entq or bdg);
 *)
 Definition cond_preempt_and_update
            (h: core_id -> Core_envs -> Core_envs * time)
@@ -525,6 +542,30 @@ Definition cond_preempt_and_update
                                 | _ => Error _ None end) 
                              else Ret (env, cenv)       
                            end end end.
+
+
+Definition cond_preempt_schedule_and_update
+           (h: job_id -> core_id -> Core_envs -> Core_envs * time)
+           (f: job_id -> option bool)  (* preemption condition *)
+           (g: time -> job_id -> Time_envs -> Time_envs) (* update function *)
+           (j1: job_id) (c: core_id) (env: Time_envs) (cenv: Core_envs) :
+  RS (Time_envs * Core_envs) :=
+  match (findE (CE_job cenv) c) with
+  | None => Error _ None 
+  | Some mi => match mi with
+               | None => Ret (env, cenv)  (* core is idle *)
+               | Some j => match (f j) with
+                           | None => Error _ None  (* f should be boolean *) 
+                           | Some b => if b 
+                             then (match (Time_info_map env j) with  
+                                | (Some ji) =>
+                                   match h j1 c cenv with
+                                   | (cenv1, bdg) =>
+                                         Ret (g bdg j env, cenv1) end
+                                | _ => Error _ None end) 
+                             else Ret (env, cenv)       
+                           end end end.
+
 
 (*
 Definition minimal_cond_preempt_and_update (* t: time *) 
