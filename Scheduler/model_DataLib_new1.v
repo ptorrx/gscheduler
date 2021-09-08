@@ -720,7 +720,7 @@ Definition suspend_like IM (res: Res_envs)
      | Some x => Some (CR_suspend x) 
      | _ => None end.     (* error *)         
 
-Definition yield_like IM (res: Res_envs)  
+Definition reenqueue_like IM (res: Res_envs)  
            (tenv: Task_envs) (jenv: Job_envs)
            (j: job_id) : option bool :=                           
      match (currentSchedInfoP IM jenv res tenv j) with         
@@ -737,7 +737,7 @@ Definition PY_preemptible IM (res: Res_envs)
            (tenv: Task_envs) (jenv: Job_envs)
            (j: job_id) : option bool :=
   Bind2 _ andb
-        (P_preemptible IM res tenv jenv j) (yield_like IM res tenv jenv j).
+        (P_preemptible IM res tenv jenv j) (reenqueue_like IM res tenv jenv j).
  
 Definition BS_preemptible IM (res: Res_envs)  
            (tenv: Task_envs) (jenv: Job_envs)
@@ -745,12 +745,12 @@ Definition BS_preemptible IM (res: Res_envs)
   Bind2 _ andb
         (B_preemptible IM res tenv jenv j) (suspend_like IM res tenv jenv j).
  
-Definition BY_preemptible IM (res: Res_envs)  
+Definition BR_preemptible IM (res: Res_envs)  
            (tenv: Task_envs) (jenv: Job_envs)
            (j: job_id) : option bool :=
   Bind2 _ andb
-        (B_preemptible IM res tenv jenv j) (yield_like IM res tenv jenv j).
- 
+        (B_preemptible IM res tenv jenv j) (reenqueue_like IM res tenv jenv j).
+
 
 (* was: blocked *)
 Definition requesting (jrenv: list ReqInfo) (j: job_id) : bool :=

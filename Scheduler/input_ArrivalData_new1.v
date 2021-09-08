@@ -142,7 +142,7 @@ Record CSec : Type := {
   }.
 
 
-Variant BlockBeh : Type := SpinT | SuspendT | PreemptT.
+(* Variant BlockBeh : Type := SpinT | SuspendT | PreemptT. *)
 
 (* immutable task data; includes period, deadline, cost;
    non-preemptive sections; critical sections; a basic notion of
@@ -163,8 +163,8 @@ Record Tasks : Type := TK {
                                   duration 1: from job start to slice start; 
                                   duration 2: slice duration *)
 *)
-  task_NP_bias : task_id -> bool ;
-  task_suspend_bias : task_id -> BlockBeh ;
+  task_NP_bias : task_id -> (bool * bool) ;
+  task_suspend_bias : task_id -> bool ;
   
   task_crt_secs : task_id -> list (sec_id * CSec) ;
   task_csec_flow : task_id -> bunch sec_id ;

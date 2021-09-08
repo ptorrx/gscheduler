@@ -221,10 +221,10 @@ Record Sched_envs : Type := SJ_envs {
   (* 4: full job budget, as used with RR; initialised by task (or policy) *)
   SJE_budget : JEnv (option duration) ;
 
-  (* 5: NP tag: NP / P, spin / not spin *)
+  (* 5: NP tag: NP / P, spin / yield *)
   SJE_nptag : JEnv (bool * bool) ;
 
-  (* 6: suspend tag: suspend / full preempt *)
+  (* 6: suspend tag: suspend-like / reenqueue-like *)
   SJE_suspend : JEnv bool ;
   }.                              
 

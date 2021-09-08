@@ -73,12 +73,12 @@ Definition JobAffinity : Type := TJob -> task_id ->
                                  clus_id -> option aff_id -> aff_id.
 
 Definition PreemptPolicy : Type := TJob -> Time_info -> task_id ->
-                                 clus_id -> bool. 
+                                 clus_id -> (bool * bool). 
 
 
 (* either spins, suspends (no enqueing-budget update), or preempts *)  
 Definition SuspendPolicy : Type := TJob -> Time_info -> task_id ->
-                                 clus_id -> BlockBeh. 
+                                 clus_id -> bool. 
 
 (*
 Definition PreemptPolicy : Type := TJob -> Time_info -> task_id ->
