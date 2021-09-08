@@ -1784,11 +1784,12 @@ Definition LM_preempt_task_blocked IM
 
 (* weak preemption -> back to the blocked queue *)
 Definition preempt_strongly_blocked (IM: ImmS)
-           (PS: job_id -> option bool) (* suspend tag *) 
+(*           (PS: job_id -> option bool) (* suspend tag *)  *)
            (tm: TimeMod)
            (renv: Res_envs) (tenv: Task_envs)
            (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
-  JEnv_cond_preempt_all IM PS 
+  JEnv_cond_preempt_all IM 
+         (current_suspendP IM (RE_locks renv) tenv env)               
          (flatten_false (strongly_blocked IM renv tenv env)) tm
            env cenv.
 
@@ -1821,21 +1822,37 @@ Definition preempt_blocked IM (* jenv: Job_envs *)
    2. remove them from the environment
 *)
 
-Definition preempt_weakly_complete (IM: ImmS) (ls: compl_type) 
+Definition abs_preempt_weakly_complete (IM: ImmS)  (ls: compl_type) 
+           (PS: job_id -> option bool) (* suspend tag *)  
+           (tm: TimeMod)
            (env: Job_envs) (cenv: Core_envs) :
    RS (Job_envs * Core_envs) := 
-  JEnv_bdg_cond_preempt_and_update_all IM
-          (fun x _ z => Ret (dyn_weakly_completed IM ls x z))
-          env cenv.
+  JEnv_cond_preempt_all IM PS
+          (dyn_weakly_completed IM ls env) tm env cenv.
 
-Definition preempt_complete IM (ls: compl_type) (*jenv: Job_envs*)
+Definition abs_preempt_complete IM (ls: compl_type)
+           (PS: job_id -> option bool) (* suspend tag *) 
+           (tm: TimeMod)
            (env: Job_envs) (cenv: Core_envs) :
    RS (Job_envs * Core_envs) := 
-(*           (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv := *)
-(*  let f := InList (map fst (JE_job (filter_complete jenv))) in *)
-  JEnv_bdg_cond_preempt_and_update_all IM
-          (fun _ _ y => Ret (completed ls y))
-          env cenv.
+  JEnv_cond_preempt_all IM PS (completed ls) tm env cenv.
+
+Definition preempt_weakly_complete (IM: ImmS)  (ls: compl_type) 
+           (tm: TimeMod) (tenv: Task_envs) (renv: Res_envs)
+           (env: Job_envs) (cenv: Core_envs) :
+  RS (Job_envs * Core_envs) :=
+  abs_preempt_weakly_complete IM ls 
+ (current_suspendP IM (RE_locks renv) tenv env) tm env cenv.
+
+Definition preempt_complete (IM: ImmS)  (ls: compl_type) 
+           (tm: TimeMod) (tenv: Task_envs) (renv: Res_envs)
+           (env: Job_envs) (cenv: Core_envs) :
+  RS (Job_envs * Core_envs) :=
+  abs_preempt_complete IM ls 
+ (current_suspendP IM (RE_locks renv) tenv env) tm env cenv.
+
+
+
 
 Definition jenv_delete_complete (ls: compl_type) (jenv: Job_envs) :
   Job_envs := filter_complete ls jenv.
@@ -3144,11 +3161,11 @@ Definition compute_job_full_budget (T: Tasks) (PF: JobBudget)
   PF (J_job ji) (job_task T j) (J_cluster ji).
 
 Definition compute_job_preempt_policy (T: Tasks) (PF: PreemptPolicy)
-           (j: job_id) (ji: Job_info) : bool :=
+           (j: job_id) (ji: Job_info) : bool * bool :=
   PF (J_job ji) (J_time ji) (job_task T j) (J_cluster ji).
 
 Definition compute_job_suspend_policy (T: Tasks) (PF: SuspendPolicy)
-           (j: job_id) (ji: Job_info) : BlockBeh :=
+           (j: job_id) (ji: Job_info) : bool :=
   PF (J_job ji) (J_time ji) (job_task T j) (J_cluster ji).
 
 Definition compute_job_affinity (T: Tasks) (PF: JobAffinity)
@@ -3189,12 +3206,12 @@ Definition SJ_update_job_full_budget IM (PF: JobBudget)
   in mapEf2 (compute_job_full_budget (ITasks IM) PF) jf.                 
 
 Definition SJ_update_job_preempt IM (PF: PreemptPolicy) 
-           (env: Job_envs) : JEnv bool :=
+           (env: Job_envs) : JEnv (bool * bool) :=
   let jf := Job_info_env0 env 
   in mapEf2 (compute_job_preempt_policy (ITasks IM) PF) jf.                 
 
 Definition SJ_update_job_suspend IM (PF: SuspendPolicy) 
-           (env: Job_envs) : JEnv BlockBeh :=
+           (env: Job_envs) : JEnv bool :=
   let jf := Job_info_env0 env 
   in mapEf2 (compute_job_suspend_policy (ITasks IM) PF) jf.                 
 
