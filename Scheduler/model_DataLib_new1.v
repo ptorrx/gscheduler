@@ -130,7 +130,7 @@ Definition job_locks (jrenv: list LockInfo) (j: job_id) : list LockInfo :=
 
 (********************************************************************)
 
-Definition LPPS_none : LPPS := CS_info (None, None) None None.
+Definition LPPS_none : LPPS := CS_info (None, None) (None, None) None.
 
 Fixpoint compute_new_sched_info_R (* (senv: Sched_envs) (renv: Res_envs) *)
          (tm: TimeMod) (env: Job_envs) (vs: list LockInfo) (j: job_id) :
@@ -187,9 +187,10 @@ Definition extract_RCSched_info (fi: FInfo) (v: LPPS) : RCSched_info :=
   let u := J_sched (JInf fi) 
   in let tp := job_task_priority fi
   in match (u, v) with
-     | (SJ_info p0 _ n0 s0, CS_info (p1, p2) n s) =>                         
+     | (SJ_info p0 _ (m0, n0) s0, CS_info (p1, p2) (m, n) s) =>    
          (RCS_info (option_default tp p1) (option_default p0 p2) 
-               (option_default n0 n) (option_default s0 s)) end.
+                   (option_default m0 m, option_default n0 n)
+                   (option_default s0 s)) end.
 
 (* to the get the 'new' priority *)
 Definition recompute_RCSched_info 
@@ -243,10 +244,11 @@ Definition compute_current_budget (renv: list LockInfo) (j: job_id)
 Definition current_sched_info_A 
   (u: Sched_info) (v: LPPS) (tp: nat) (t: option time) : Current_info :=
   match (u, v) with
-  | (SJ_info p0 b0 n0 s0, CS_info (p1, p2) n s) =>
+  | (SJ_info p0 b0 (m0, n0) s0, CS_info (p1, p2) (m, n) s) =>
     let nb := transform_budget b0 t                         
     in (CR_info (option_default tp p1) (option_default p0 p2) nb
-             (option_default n0 n) (option_default s0 s)) end.
+                (option_default m0 m, option_default n0 n)
+                (option_default s0 s)) end.
 
 (*
 Definition current_sched_info_A (* (senv: Sched_envs) (renv: Res_envs) *)
@@ -334,12 +336,12 @@ Definition current_budget (renv: list LockInfo)
   CR_budget (currentSchedInfo renv j fi).
 
 Definition current_nptag (renv: list LockInfo)
-           (j: job_id) (fi: FInfo) : bool :=
+           (j: job_id) (fi: FInfo) : bool * bool :=
   CR_nptag (currentSchedInfo renv j fi).
 
-Definition current_blockbeh (renv: list LockInfo)
-           (j: job_id) (fi: FInfo) : BlockBeh :=
-  CR_blockbeh (currentSchedInfo renv j fi).
+Definition current_suspend (renv: list LockInfo)
+           (j: job_id) (fi: FInfo) : bool :=
+  CR_suspend (currentSchedInfo renv j fi).
 
 
 Definition current_int_priority (P: IntegratedPriority)
@@ -670,13 +672,85 @@ Definition Locked_resources (renv: REnv (option (job_id * time))) :
 
 (***********************************************************************)
 
+
+
 (* non-preemptible *)
-Definition non_preemptible IM (res: Res_envs)  
+Definition non_P_preemptible IM (res: Res_envs)  
            (tenv: Task_envs) (jenv: Job_envs)
            (j: job_id) : option bool :=                           
      match (currentSchedInfoP IM jenv res tenv j) with         
-     | Some x => Some (CR_nptag x) 
+     | Some x => Some (fst (CR_nptag x)) 
      | _ => None end.     (* error *)         
+
+Definition non_B_preemptible IM (res: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=                           
+     match (currentSchedInfoP IM jenv res tenv j) with         
+     | Some x => Some (snd (CR_nptag x)) 
+     | _ => None end.     (* error *)         
+
+Definition non_preemptible IM (res: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+     match (currentSchedInfoP IM jenv res tenv j) with         
+     | Some x => let p := CR_nptag x
+                 in Some (andb (fst p) (snd p)) 
+     | _ => None end.     (* error *)         
+
+Definition preemptible IM (res: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  Lift negb (non_preemptible IM res tenv jenv j).
+
+Definition B_preemptible IM (res: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  Lift negb (non_B_preemptible IM res tenv jenv j).
+
+Definition P_preemptible IM (res: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  Lift negb (non_P_preemptible IM res tenv jenv j).
+
+
+Definition suspend_like IM (res: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=                           
+     match (currentSchedInfoP IM jenv res tenv j) with         
+     | Some x => Some (CR_suspend x) 
+     | _ => None end.     (* error *)         
+
+Definition yield_like IM (res: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=                           
+     match (currentSchedInfoP IM jenv res tenv j) with         
+     | Some x => Some (negb (CR_suspend x)) 
+     | _ => None end.     (* error *)         
+
+Definition PS_preemptible IM (res: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  Bind2 _ andb
+        (P_preemptible IM res tenv jenv j) (suspend_like IM res tenv jenv j).
+ 
+Definition PY_preemptible IM (res: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  Bind2 _ andb
+        (P_preemptible IM res tenv jenv j) (yield_like IM res tenv jenv j).
+ 
+Definition BS_preemptible IM (res: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  Bind2 _ andb
+        (B_preemptible IM res tenv jenv j) (suspend_like IM res tenv jenv j).
+ 
+Definition BY_preemptible IM (res: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  Bind2 _ andb
+        (B_preemptible IM res tenv jenv j) (yield_like IM res tenv jenv j).
+ 
 
 (* was: blocked *)
 Definition requesting (jrenv: list ReqInfo) (j: job_id) : bool :=
@@ -707,7 +781,11 @@ Definition strongly_blocked IM (res: Res_envs)
            (j: job_id) : option bool :=
   let jrenv1 := RE_reqs res
   in let jrenv2 := RE_locks res                           
-  in match (currentSchedInfoP IM jenv res tenv j) with         
+  in let bb := Some (weakly_blocked jrenv1 jrenv2 j)
+  in Bind2 _ andb (preemptible IM res tenv jenv j) bb.
+                                 
+(*
+     match (currentSchedInfoP IM jenv res tenv j) with         
      | Some x => match (CR_blockbeh x) with
                  | SpinT => Some false   (* remove input option? *) 
                  | _ => Some (weakly_blocked jrenv1 jrenv2 j)
@@ -738,7 +816,7 @@ Definition strongly_blocked_to_suspend IM (res: Res_envs)
                  | _ => Some false   (* remove input option? *) 
                  end
      | _ => None end.     (* error *)         
-
+*)
 
 Definition task_has_budget (tenv: Task_envs) (t: task_id)
            (l: clus_id) : bool :=
@@ -758,6 +836,18 @@ Definition task_blocked_in_location (tenv: Task_envs)
            (l: clus_id) (ci: Clus_info)
            (t: task_id) (a: aff_id) : bool :=
   negb (task_not_blocked_in_location tenv l ci t a).
+
+(* to be used in future *)
+Definition task_not_blocked_on_core (ci: Core_info)
+           (t: task_id) : bool :=
+  match C_task ci with
+  | Some tsk => T_eqb tsk t
+  | _ => true end.                    
+  
+Definition task_blocked_on_location  (ci: Core_info)
+           (t: task_id) : bool :=
+  negb (task_not_blocked_on_core ci t).
+
 
 (*
 Definition task_blocked_in_cluster (ci: Clus_info)

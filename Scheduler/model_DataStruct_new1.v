@@ -221,11 +221,11 @@ Record Sched_envs : Type := SJ_envs {
   (* 4: full job budget, as used with RR; initialised by task (or policy) *)
   SJE_budget : JEnv (option duration) ;
 
-  (* 5: NP tag *)
-  SJE_nptag : JEnv bool ;
+  (* 5: NP tag: NP / P, spin / not spin *)
+  SJE_nptag : JEnv (bool * bool) ;
 
-  (* 6: suspend tag *)
-  SJE_blockbeh : JEnv BlockBeh ;
+  (* 6: suspend tag: suspend / full preempt *)
+  SJE_suspend : JEnv bool ;
   }.                              
 
 Record Sched_info : Type := SJ_info {
@@ -249,10 +249,10 @@ Record Sched_info : Type := SJ_info {
   SJ_budget : option duration ;
 
   (* 5: NP tag *)
-  SJ_nptag : bool ;
+  SJ_nptag : (bool * bool) ;
 
   (* 6: suspend tag *)
-  SJ_blockbeh : BlockBeh ;
+  SJ_suspend : bool ;
   }.                              
 
 
@@ -342,10 +342,10 @@ Record LPPS : Type := CS_info {
 (*  CS_budget : option (option duration) ; *)
 
   (* 5: NP tag *)
-  CS_nptag : option bool ;
+  CS_nptag : (option bool * option bool) ;
 
   (* 6: suspend tag *)
-  CS_blockbeh : option BlockBeh ;
+  CS_suspend : option bool ;
   }.                              
 
 
@@ -374,10 +374,10 @@ Record Current_info : Type := CR_info {
   CR_budget : option duration ;
 
   (* 5: NP tag *)
-  CR_nptag : bool ;
+  CR_nptag : (bool * bool) ;
 
   (* 6: suspend tag *)
-  CR_blockbeh : BlockBeh ;
+  CR_suspend : bool ;
 }.
 
 
@@ -416,10 +416,10 @@ Record RCSched_info : Type := RCS_info {
   (* 4: full job budget, as used with RR *)
 
   (* 5: NP tag *)
-  RCS_nptag : bool ;
+  RCS_nptag : (bool * bool) ;
 
   (* 6: suspend tag *)
-  RCS_blockbeh : BlockBeh ;
+  RCS_suspend : bool ;
   }.                              
 
 
@@ -1072,14 +1072,13 @@ Definition SJE_budget_UD
   match rd with
   | SJ_envs x1 x2 x3 x4 => SJ_envs x1 (tr x2) x3 x4 end.  
 
-Definition SJE_nptag_UD (tr: JEnv bool ->
-                             JEnv bool)
+Definition SJE_nptag_UD
+           (tr: JEnv (bool * bool) -> JEnv (bool * bool))
            (rd: Sched_envs) : Sched_envs :=
   match rd with
   | SJ_envs x1 x2 x3 x4 => SJ_envs x1 x2 (tr x3) x4 end.  
 
-Definition SJE_blockbeh_UD (tr: JEnv BlockBeh ->
-                             JEnv BlockBeh)
+Definition SJE_blockbeh_UD (tr: JEnv bool -> JEnv bool)
            (rd: Sched_envs) : Sched_envs :=
   match rd with
   | SJ_envs x1 x2 x3 x4 => SJ_envs x1 x2 x3 (tr x4) end.  
@@ -1127,21 +1126,18 @@ Definition SJE_budget_MUD {M: Type -> Type} (K: Monad M)
     Bind (tr x2) (fun y => Ret (SJ_envs x1 y x3 x4)) end.  
 
 Definition SJE_nptag_MUD {M: Type -> Type} (K: Monad M)
-           (tr: JEnv bool ->
-                M (JEnv bool))
+           (tr: JEnv (bool * bool) -> M (JEnv (bool * bool)))
            (rd: Sched_envs) : M Sched_envs :=
   match rd with
   | SJ_envs x1 x2 x3 x4 =>
     Bind (tr x3) (fun y => Ret (SJ_envs x1 x2 y x4)) end.  
 
 Definition SJE_blockbeh_MUD {M: Type -> Type} (K: Monad M)
-           (tr: JEnv BlockBeh ->
-                M (JEnv BlockBeh))
+           (tr: JEnv bool -> M (JEnv bool))
            (rd: Sched_envs) : M Sched_envs :=
   match rd with
   | SJ_envs x1 x2 x3 x4 =>
     Bind (tr x4) (fun y => Ret (SJ_envs x1 x2 x3 y)) end.  
-
 
 
 Definition Sched_info_map (rd: Sched_envs) (i: job_id) : option Sched_info :=
@@ -1233,13 +1229,13 @@ Definition SJ_budget_UD
   | SJ_info x1 x2 x3 x4 => SJ_info x1 (tr x2) x3 x4 end.  
 
 Definition SJ_nptag_UD
-  (tr: bool -> bool)
+  (tr: (bool * bool) -> (bool * bool))
   (rd: Sched_info) : Sched_info :=
   match rd with
   | SJ_info x1 x2 x3 x4 => SJ_info x1 x2 (tr x3) x4 end.  
 
 Definition SJ_blockbeh_UD
-  (tr: BlockBeh -> BlockBeh)
+  (tr: bool -> bool)
   (rd: Sched_info) : Sched_info :=
   match rd with
   | SJ_info x1 x2 x3 x4 => SJ_info x1 x2 x3 (tr x4) end.  
@@ -1287,14 +1283,14 @@ Definition SJ_budget_MUD {M: Type -> Type} (K: Monad M)
     Bind (tr x2) (fun y => Ret (SJ_info x1 y x3 x4)) end.  
 
 Definition SJ_nptag_MUD {M: Type -> Type} (K: Monad M)
-  (tr: bool -> M bool)
+  (tr: (bool * bool) -> M (bool * bool)%type)
   (rd: Sched_info) : M Sched_info :=
   match rd with
   | SJ_info x1 x2 x3 x4 =>
     Bind (tr x3) (fun y => Ret (SJ_info x1 x2 y x4)) end.  
 
 Definition SJ_blockbeh_MUD {M: Type -> Type} (K: Monad M)
-  (tr: BlockBeh -> M BlockBeh)
+  (tr: bool -> M bool)
   (rd: Sched_info) : M Sched_info :=
   match rd with
   | SJ_info x1 x2 x3 x4 =>
