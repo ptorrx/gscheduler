@@ -343,6 +343,12 @@ Definition current_suspend (renv: list LockInfo)
            (j: job_id) (fi: FInfo) : bool :=
   CR_suspend (currentSchedInfo renv j fi).
 
+Definition current_suspendP IM (renv: list LockInfo)
+           (tenv: Task_envs) (jenv: Job_envs) (j: job_id) : option bool :=
+  let x := Full_info_map IM tenv jenv j
+  in match x with
+     | Some y => Some (current_suspend renv j y) | _ => None end.  
+  
 
 Definition current_int_priority (P: IntegratedPriority)
            (renv: Res_envs)

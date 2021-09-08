@@ -349,6 +349,11 @@ Definition no_more_runnable_on_core IM (* tm: TimeMod *)
      | Some c => not_runnable_on_core IM (jaff j) tenv lenv jenv c j
      | _ => None end.                                 
 
+Definition flatten_false {A} (b: A -> option bool) : A -> bool :=
+  fun a => match b a with
+           | Some x => x | _ => false end.  
+
+
 (* RR preempting condition (null remaining budget); strong preemption
 -> back to the ready queue *)
 Definition RR_preempt_cond
@@ -1757,28 +1762,34 @@ Definition preempt_and_update_enq_all IM (t: time)
 (**** preempt task-blocked *****************************************)
 
 (* weak preemption -> back to the blocked queue *)
-Definition preempt_task_blocked (IM: ImmS) 
+Definition preempt_task_blocked (IM: ImmS)
+           (PS: job_id -> option bool) (* suspend tag *) 
            (jaff: job_id -> Job_info -> aff_id)
-            (tenv: Task_envs) (lenv: Clus_envs)
+           (tm: TimeMod)
+           (tenv: Task_envs) (lenv: Clus_envs)
            (jenv: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
-  JEnv_bdg_cond_preempt_and_update_all IM
-          (no_more_runnable_on_core IM jaff tenv lenv)
-           jenv cenv.
+  JEnv_cond_preempt_all IM PS 
+          (flatten_false (no_more_runnable_on_core IM jaff tenv lenv jenv cenv))
+           tm jenv cenv.
 
 Definition LM_preempt_task_blocked IM
+           (tm: TimeMod)
            (renv: Res_envs) (tenv: Task_envs) (lenv: Clus_envs)
            (jenv: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
   let ls := RE_locks renv
-  in preempt_task_blocked IM (current_affinity ls) tenv lenv jenv cenv.                   
+  in preempt_task_blocked IM (current_suspendP IM (RE_locks renv) tenv jenv)
+                          (current_affinity ls) tm tenv lenv jenv cenv.                   
 
 (**** preempt strongly blocked *****************************************)
 
 (* weak preemption -> back to the blocked queue *)
 Definition preempt_strongly_blocked (IM: ImmS)
+           (PS: job_id -> option bool) (* suspend tag *) 
+           (tm: TimeMod)
            (renv: Res_envs) (tenv: Task_envs)
            (env: Job_envs) (cenv: Core_envs) : RS (Job_envs * Core_envs) :=
-  JEnv_bdg_cond_preempt_and_update_all IM
-              (fun x _ => strongly_blocked IM renv tenv x)
+  JEnv_cond_preempt_all IM PS 
+         (flatten_false (strongly_blocked IM renv tenv env)) tm
            env cenv.
 
 (*
@@ -1810,11 +1821,9 @@ Definition preempt_blocked IM (* jenv: Job_envs *)
    2. remove them from the environment
 *)
 
-Definition preempt_weakly_complete (IM: ImmS) (ls: compl_type) (*jenv: Job_envs*)
+Definition preempt_weakly_complete (IM: ImmS) (ls: compl_type) 
            (env: Job_envs) (cenv: Core_envs) :
    RS (Job_envs * Core_envs) := 
-(*           (env: JEnv) (c: core_id) (cenv: CEnv) : CEnv := *)
-(*  let f := InList (map fst (JE_job (filter_complete jenv))) in *)
   JEnv_bdg_cond_preempt_and_update_all IM
           (fun x _ z => Ret (dyn_weakly_completed IM ls x z))
           env cenv.
