@@ -163,7 +163,7 @@ Record Tasks : Type := TK {
                                   duration 1: from job start to slice start; 
                                   duration 2: slice duration *)
 *)
-  task_NP_bias : task_id -> (bool * bool) ;
+  task_NP_bias : task_id -> bool ;
   task_suspend_bias : task_id -> bool ;
   
   task_crt_secs : task_id -> list (sec_id * CSec) ;

@@ -136,6 +136,12 @@ Fixpoint task_which_cores (cenv: CEnv (option task_id)) (j: task_id) :
        | _ => k 
        end end.         
 
+Definition job_pinned_to_core (renv: Res_envs)
+           (cenv: CEnv (option job_id)) (j: job_id) : option core_id :=
+  if (weakly_blocked (RE_reqs renv) (RE_locks renv) j)
+  then (job_which_core cenv j) else None.
+     
+
 
 (**********************************************************************)
 
