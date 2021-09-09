@@ -789,6 +789,31 @@ Definition weakly_blocked (jrenv1: list ReqInfo)
   in let ks := filter (InList ls) xs                        
   in match ks with nil => false | _ => true end.                 
 
+Definition spinning_weakly_blocked IM (res: Res_envs) 
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  let jrenv1 := RE_reqs res
+  in let jrenv2 := RE_locks res                           
+  in let bb := Some (weakly_blocked jrenv1 jrenv2 j)
+  in Bind2 _ andb (non_B_preemptible IM res tenv jenv j) bb.
+
+Definition stuck_blocked IM (res: Res_envs) 
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  let jrenv1 := RE_reqs res
+  in let jrenv2 := RE_locks res                           
+  in let bb := Some (weakly_blocked jrenv1 jrenv2 j)
+  in Bind2 _ andb (non_preemptible IM res tenv jenv j) bb.
+
+Definition spinning_blocked IM (res: Res_envs) 
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  let jrenv1 := RE_reqs res
+  in let jrenv2 := RE_locks res                           
+  in let bb := Some (weakly_blocked jrenv1 jrenv2 j)
+  in Bind2 _ andb (P_preemptible IM res tenv jenv j)
+        (Bind2 _ andb (non_B_preemptible IM res tenv jenv j) bb).
+
 (* XXX blocked and can be preempted: TO THE BLOCK QUEUE
   NOTE: last -> active *)
 Definition strongly_blocked IM (res: Res_envs) 

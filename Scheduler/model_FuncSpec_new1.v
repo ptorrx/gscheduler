@@ -618,6 +618,22 @@ Definition job_TargetCores (M: Model)
                                 
   in job_runnable_on_cores IM (fun _ => a2) tenv lenv jenv j.
 
+
+Definition tagged_job_TargetCores (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+           (j: job_id) (ji: Job_info) : (list core_id * bool) :=
+
+  let cs := job_TargetCores M tm jenv renv tenv lenv j ji
+
+  in let IM := model_imms M 
+  in let pc := job_pinned_to_core IM renv tenv jenv (CE_job cenv) j
+
+  in match pc with
+     | Some x => ([x], false)
+     | _ => (cs, true) end.              
+                            
+  
 (*
 Definition job_ResDiff' (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
@@ -763,6 +779,64 @@ Definition SchedulingInfo_map' (M: Model)
            (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) :
   option (list ReqInfo * list LockInfo * list core_id * (nat * nat)) :=
   findE (SchedulingInfo_env' M tm jenv renv tenv lenv) j.
+
+
+(**************************************************************************)
+
+Definition job_SchedInfo_S (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+           (j: job_id) (fi: FInfo) :
+  (list ReqInfo * list core_id * bool) :=
+  let pp := tagged_job_TargetCores M tm jenv renv tenv lenv cenv j (JInf fi)
+  in (job_ResDiff_reqs M tm jenv renv j, fst pp, snd pp).
+
+Definition SchedInfo_S_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs) :
+  JEnv (list ReqInfo * list core_id * bool) :=
+  let fenv := SortedFEnv (model_imms M) (integrated_priority M)
+                             renv tenv jenv                    
+  in mapEf2 (job_SchedInfo_S M tm jenv renv tenv lenv cenv) fenv.
+
+Definition SchedInfo_S_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs) (j: job_id) :
+  option (list ReqInfo * list core_id * bool) :=
+  findE (SchedInfo_S_env M tm jenv renv tenv lenv cenv) j.
+
+(* for a cluster *)
+Definition SchedInfoCL_S_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+           (l: clus_id) :
+  JEnv (list ReqInfo * list core_id * bool) :=
+  let fenv := SortedFEnvCL (model_imms M) (integrated_priority M)
+                             renv tenv jenv l                    
+  in mapEf2 (job_SchedInfo_S M tm jenv renv tenv lenv cenv) fenv.
+
+Definition SchedInfoCL_S_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+           (l: clus_id) (j: job_id) :
+  option (list ReqInfo * list core_id * bool) :=
+  findE (SchedInfoCL_S_env M tm jenv renv tenv lenv cenv l) j.
+
+(* whole lot, cluster-wise *)
+Definition SchedInfoCLG_S_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs) :
+  JEnv (list ReqInfo * list core_id * bool) :=
+  let ls := SortedClusters (model_imms M) (cluster_priority M) lenv
+  in concat (map (SchedInfoCL_S_env M tm jenv renv tenv lenv cenv) ls).
+
+Definition SchedInfoCLG_S_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+           (j: job_id) :
+  option (list ReqInfo * list core_id * bool) :=
+  findE (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv) j.
+
 
 (********************************************************************)
 
@@ -1065,6 +1139,8 @@ Definition mk_instant_schedules (M: Model)
                (SchedInfoCLG_env M tm jenv renv tenv lenv).
 
 
+(*******************************************************************)
+
 Definition apply_det_policy (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
            (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
@@ -1079,6 +1155,92 @@ Definition apply_det_policy (M: Model)
      | Some y => if InList ls y then findE2 fs y else d
                    
      | _ => d end.                
+
+
+(*******************************************************************)
+
+Definition cond_delete_reqs (b: bool) (ls renv: list ReqInfo) :
+  list ReqInfo := if b then delete_reqs_eq renv ls else renv. 
+
+Definition cond_compatible_locks_union (b: bool) (ls1 ls2: list LockInfo) :
+  option (list LockInfo) :=
+  if b then compatible_locks_union ls1 ls2 else Some ls1.
+
+
+Definition mk_forestK5 {J B R L C}
+         (R2L: R -> L)
+         (RRf: B -> list R -> list R -> list R)  
+         (LLf: B -> list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (zs: list (list (C * J) * (list R *
+                    option (list L) * option (list C))))
+         (w: (J * (list R * list C * B))) :
+  list (list (C * J) * (list R * option (list L) * option (list C))) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, (rs, cs, b)) =>
+      let ls := LLf b ls0 (map R2L rs)  
+      in map (fun c => ([(c, j)], (RRf b rs0 rs, ls, CCf c cs0))) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, (rqs, Some lks, Some fcs), (j, (rs, cs, b))) =>
+       let ls := LLf b lks (map R2L rs) (* the locks so far *)  
+       in map (fun c => ((c, j) :: asgs, (RRf b rqs rs, ls, CCf c fcs))) cs
+     | _ => zs    
+     end
+   end.    
+
+Definition mk_forestK5L {J B R L C}
+         (R2L: R -> L)
+         (RRf: B -> list R -> list R -> list R)  
+         (LLf: B -> list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (ws: list (J * (list R * list C * B))) :
+  list (list (C * J) * (list R * option (list L) * option (list C))) :=
+  fold_left (mk_forestK5 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
+
+Definition mk_instant_schedules_S (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs) : 
+    list (CEnv job_id * (list ReqInfo *
+          option (list LockInfo) * option (list core_id))) :=
+  @mk_forestK5L job_id _ _ _ _
+               (new_req2lock M tm jenv renv)
+               cond_delete_reqs
+               cond_compatible_locks_union
+               properly_remove_core
+               (preemptible_cores (model_imms M) renv jenv tenv cenv)
+               (RE_reqs renv)
+               (RE_locks renv)
+               (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv).
+
+(*******************************************************************)
+
+Definition apply_det_policy_S (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs) : 
+    option (CEnv job_id * (list ReqInfo *
+          option (list LockInfo) * option (list core_id))) :=
+  let fs := mk_instant_schedules_S M tm jenv renv tenv lenv cenv
+  in let ls := map fst fs                               
+  in let x := model_det_pol M jenv ls
+  in let d := match fs with
+                   | nil => None | v :: _ => Some v end   
+  in match x with
+     | Some y => if InList ls y then findE2 fs y else d
+                   
+     | _ => d end.                
+
+
+
 
 
 (*

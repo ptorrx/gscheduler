@@ -376,12 +376,8 @@ Definition delete_weakly_complete (M: Model) (D: ModelData) :
   fun sst =>  
   let ls := md_complete_jobs D
   in let IM := model_imms M
-  in let jenv := ST_jenv sst
-  in let tenv := ST_tenv sst
-  in let renv := ST_renv sst
-  in let tm := ST_tm sst
-                            
-  in let F1 := preempt_weakly_complete IM ls tm tenv renv
+  in let jenv := ST_jenv sst                            
+  in let F1 := preempt_weakly_complete IM ls 
   in let F2 := lock_info_delete_weakly_complete IM ls jenv 
   in let F3 := req_info_delete_weakly_complete IM ls jenv
   in let F4 := jenv_delete_weakly_complete IM ls
@@ -396,11 +392,7 @@ Definition delete_complete (M: Model) (D: ModelData) :
   fun sst =>  
   let ls := md_complete_jobs D
   in let IM := model_imms M
-  in let tenv := ST_tenv sst
-  in let renv := ST_renv sst
-  in let tm := ST_tm sst
-                          
-  in let F1 := preempt_complete IM ls tm tenv renv
+  in let F1 := preempt_complete IM ls
   in let F2 := lock_info_delete_complete ls  
   in let F3 := req_info_delete_complete ls 
   in let F4 := jenv_delete_complete ls
@@ -445,15 +437,15 @@ Definition QM_update_service M (* cs: list core_id *) : SM0 M :=
 
 (***** Preempt out-of-budget jobs (for RR) ****************************)
 
-Definition QM_preempt_out_of_budget (MM: Model) : State -> RS State :=
+Definition QM_preempt_out_of_budget (MM: Model) : State -> State :=
   fun sst =>
   let IM := model_imms MM  
   in let tm := ST_tm sst
   in let ff := compute_current_budget (RE_locks (ST_renv sst)) 
 
-  in let F := fun sst => JEnv_RR_preempt_all ff (ST_tm sst)
-                                        (ST_jenv sst) (ST_cenv sst)     
-  in SST_jenv_cenv_MUD _ IM F sst.                             
+  in let F := fun sst => JEnv_enqueue_budget_reset ff (ST_tm sst)
+                                                      (ST_jenv sst)     
+  in SST_jenv_UD IM F sst.                             
 
 (*
      RS_Bind (ST_jenv_cenv_MUD _ IM (RR_preempt_and_update_all_W IM ff) sst)
@@ -492,10 +484,9 @@ Definition QM_preempt_out_of_budget (MM: Model) : SM0 MM :=
 Definition QM_preempt_strongly_blocked (M: Model) : State -> RS State :=
   fun sst =>  
     let IM := model_imms M
-    in let tm := ST_tm sst
     in let renv := ST_renv sst
     in let tenv := ST_tenv sst                       
-    in ST_jenv_cenv_MUD _ IM (preempt_strongly_blocked IM tm renv tenv) sst.  
+    in ST_jenv_cenv_MUD _ IM (preempt_strongly_blocked IM renv tenv) sst.  
 
 (*  fun sst => ST_cenv_MUD _ (preempt_blocked (ST_jenv sst)) sst.  *)
 
@@ -514,11 +505,10 @@ Definition QM_preempt_strongly_blocked (M: Model) : State -> RS State :=
 Definition QM_preempt_task_blocked (M: Model) : State -> RS State :=
   fun sst =>  
     let IM := model_imms M
-    in let tm := ST_tm sst
     in let renv := ST_renv sst
     in let tenv := ST_tenv sst
     in let lenv := ST_lenv sst                       
-    in ST_jenv_cenv_MUD _ IM (LM_preempt_task_blocked IM tm renv tenv lenv) sst. 
+    in ST_jenv_cenv_MUD _ IM (LM_preempt_task_blocked IM renv tenv lenv) sst. 
 
 
 (***** Process unconditional reqs ***************************************)

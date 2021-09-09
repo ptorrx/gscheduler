@@ -136,10 +136,11 @@ Fixpoint task_which_cores (cenv: CEnv (option task_id)) (j: task_id) :
        | _ => k 
        end end.         
 
-Definition job_pinned_to_core (renv: Res_envs)
+Definition job_pinned_to_core IM (res: Res_envs) 
+           (tenv: Task_envs) (jenv: Job_envs)
            (cenv: CEnv (option job_id)) (j: job_id) : option core_id :=
-  if (weakly_blocked (RE_reqs renv) (RE_locks renv) j)
-  then (job_which_core cenv j) else None.
+  option_Bind (spinning_weakly_blocked IM res tenv jenv j) 
+  (fun x => if x then (job_which_core cenv j) else None).
      
 
 
@@ -2784,7 +2785,7 @@ Definition delete_reqs (ls: list Req) (renv: list ReqInfo) :
   list ReqInfo :=
   filterE (fun x => negb (InList ls x)) renv.
 
-Definition delete_reqs_eq (ls: list ReqInfo) (renv: list ReqInfo) :
+Definition delete_reqs_eq (renv ls: list ReqInfo) :
   list ReqInfo :=
   filter (fun x => negb (InList ls x)) renv.
 
