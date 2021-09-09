@@ -1167,6 +1167,13 @@ Definition cond_compatible_locks_union (b: bool) (ls1 ls2: list LockInfo) :
   if b then compatible_locks_union ls1 ls2 else Some ls1.
 
 
+Definition opt_sched_output {A B C D}
+           (x: (A * (B * option C * option D))) :
+  option (A * (B * C * D)) :=
+  match x with
+  | (a, (b, Some c, Some d)) => Some (a, (b, c, d))
+  | _ => None end.
+                                  
 Definition mk_forestK5 {J B R L C}
          (R2L: R -> L)
          (RRf: B -> list R -> list R -> list R)  
@@ -1175,23 +1182,24 @@ Definition mk_forestK5 {J B R L C}
          (cs0: list C)
          (rs0: list R)
          (ls0: list L)
-         (zs: list (list (C * J) * (list R *
-                    option (list L) * option (list C))))
+         (zs: list (list (C * J) * (list R * list L * list C)))
          (w: (J * (list R * list C * B))) :
-  list (list (C * J) * (list R * option (list L) * option (list C))) :=
+  list (list (C * J) * (list R * list L * list C)) :=
+  unoptL 
   match zs with
   | nil =>
     match w with
     | (j, (rs, cs, b)) =>
-      let ls := LLf b ls0 (map R2L rs)  
-      in map (fun c => ([(c, j)], (RRf b rs0 rs, ls, CCf c cs0))) cs end
+      let ls := LLf b ls0 (map R2L rs)
+      in map (fun c => (opt_sched_output
+                          ([(c, j)], (RRf b rs0 rs, ls, CCf c cs0)))) cs end
    (* ** *)      
    | y :: ys =>            
      match (y, w) with
-     | (asgs, (rqs, Some lks, Some fcs), (j, (rs, cs, b))) =>
+     | (asgs, (rqs, lks, fcs), (j, (rs, cs, b))) =>
        let ls := LLf b lks (map R2L rs) (* the locks so far *)  
-       in map (fun c => ((c, j) :: asgs, (RRf b rqs rs, ls, CCf c fcs))) cs
-     | _ => zs    
+       in map (fun c => (opt_sched_output
+                    ((c, j) :: asgs, (RRf b rqs rs, ls, CCf c fcs)))) cs    
      end
    end.    
 
@@ -1204,14 +1212,13 @@ Definition mk_forestK5L {J B R L C}
          (rs0: list R)
          (ls0: list L)
          (ws: list (J * (list R * list C * B))) :
-  list (list (C * J) * (list R * option (list L) * option (list C))) :=
+  list (list (C * J) * (list R * list L * list C)) :=
   fold_left (mk_forestK5 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
 
 Definition mk_instant_schedules_S (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
            (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs) : 
-    list (CEnv job_id * (list ReqInfo *
-          option (list LockInfo) * option (list core_id))) :=
+    list (CEnv job_id * (list ReqInfo * list LockInfo * list core_id)) :=
   @mk_forestK5L job_id _ _ _ _
                (new_req2lock M tm jenv renv)
                cond_delete_reqs
@@ -1227,8 +1234,7 @@ Definition mk_instant_schedules_S (M: Model)
 Definition apply_det_policy_S (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
            (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs) : 
-    option (CEnv job_id * (list ReqInfo *
-          option (list LockInfo) * option (list core_id))) :=
+    option (CEnv job_id * (list ReqInfo * list LockInfo * list core_id)) :=
   let fs := mk_instant_schedules_S M tm jenv renv tenv lenv cenv
   in let ls := map fst fs                               
   in let x := model_det_pol M jenv ls
@@ -1240,6 +1246,24 @@ Definition apply_det_policy_S (M: Model)
      | _ => d end.                
 
 
+Definition opt_upE {A B} (ls: list (A * B)) : list (option B * A) :=
+  map (fun x => (Some (snd x), fst x)) ls.
+
+(* updates core-received service *)
+Definition QM_apply_scheduling (M: Model) :
+  @State (model_imms M) -> RS State :=
+  fun sst =>
+    match sst with
+    | SST tenv jenv cenv lenv renv tm =>
+      let lls := apply_det_policy_S M tm jenv renv tenv lenv cenv
+      in match lls with
+         | (Some (cjs, (reqs, locks, _))) =>
+           RS_Bind (JEnv_reschedule_list jenv cenv (opt_upE cjs))
+                   (fun jcenvs => OK _ (SST (model_imms M) tenv
+                                          (fst jcenvs) (snd jcenvs) lenv
+                                          (R_envs reqs locks) tm))
+         | _ => Error _ None end end.          
+      
 
 
 
