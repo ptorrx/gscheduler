@@ -261,8 +261,9 @@ Record Time_envs : Type := TJ_envs {
   (* 1: last enqueing time (to define priority in RR) *)
   TJE_last : JEnv instant ;
 
-  (* 2: remaining budget (used in RR) *)
-  TJE_budget : JEnv duration ;  
+  (* 2: used budget (as in RR): cumulatively used and currently used
+  *)
+  TJE_budget : JEnv (duration * duration) ;  
   
   (* 3: received service (used to define priority in LLF) *)
   TJE_service : JEnv duration ;
@@ -273,7 +274,7 @@ Record Time_info : Type := TJ_info {
   TJ_last : instant ;
 
   (* 2: remaining budget (used in RR) *)
-  TJ_budget : duration ;  
+  TJ_budget : (duration * duration) ;  
   
   (* 3: received service (used to define priority in LLF) *)
   TJ_service : duration ;
@@ -1307,7 +1308,7 @@ Definition TJE_last_UD (tr: JEnv instant -> JEnv instant)
   | TJ_envs x1 x2 x3 => TJ_envs (tr x1) x2 x3 end.  
 
 Definition TJE_budget_UD
-      (tr: JEnv duration -> JEnv duration)
+      (tr: JEnv (duration * duration) -> JEnv (duration * duration))
       (rd: Time_envs) : Time_envs :=
   match rd with
   | TJ_envs x1 x2 x3 => TJ_envs x1 (tr x2) x3 end.  
@@ -1327,7 +1328,7 @@ Definition TJE_last_MUD {M: Type -> Type} (K: Monad M)
     Bind (tr x1) (fun y => Ret (TJ_envs y x2 x3)) end.  
 
 Definition TJE_budget_MUD {M: Type -> Type} (K: Monad M)
-      (tr: JEnv duration -> M (JEnv duration))
+      (tr: JEnv (duration * duration) -> M (JEnv (duration * duration)))
       (rd: Time_envs) : M Time_envs :=
   match rd with
   | TJ_envs x1 x2 x3 =>
