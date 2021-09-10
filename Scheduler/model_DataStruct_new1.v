@@ -2212,10 +2212,10 @@ Definition just_arrived (x: Job_info) : bool :=
 
 (***************)
 
-Definition completed (ls: compl_type) (x: job_id) : bool :=
+Definition completed (ls: compls_type) (x: job_id) : bool :=
   InList (map snd ls) x.
 
-Definition weakly_completed IM (ls: compl_type) (env: Job_envs)
+Definition weakly_completed IM (ls: compls_type) (env: Job_envs)
            (x: job_id) : bool :=
   orb (completed ls x) (match (Job_info_map env x) with
                         | Some b => supp_completed IM x b | _ => false end).   
@@ -2240,11 +2240,14 @@ Definition is_NP (x: LPPS) : bool :=
 (** ABSTRACT SYSTEM STATE *)
 (* updated at each time unit *)
 Record ModelData : Type := MD {
+
+  md_acts : list time ;                             
+                               
   (* 1: arriving jobs *)
   md_job_arrivals : arvs_type ;
 
   (* 2: complete jobs *) 
-  md_complete_jobs : compl_type ;
+  md_complete_jobs : compls_type ;
   
   (* 3: arriving lock requests *)
   md_req_int : entries_type ;

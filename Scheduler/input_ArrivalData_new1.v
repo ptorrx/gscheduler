@@ -349,13 +349,21 @@ lock events: LR- lock request (or access requests): a job requests
    TE- timer events;
    SE- section events 
 *)
-Variant Event : Type :=  ACT : forall (t: instant), Event 
-  | JA : forall (t: instant) (c: core_id) (i: job_id), Event
-  | JC : forall (t: instant) (c: core_id) (j: job_id), Event
+Variant TEvent : Type :=  TACT : forall (t: instant), TEvent 
+  | TJA : forall (t: instant) (c: core_id) (i: job_id), TEvent
+  | TJC : forall (t: instant) (j: job_id), TEvent
 (*  | TE : forall (t: instant) (e: TEvent), Event  *)
-  | EN : forall (t: instant) (le: SEntry), Event
-  | EX : forall (t: instant) (le: SExit), Event.  
- 
+  | TEN : forall (t: instant) (le: list SEntry), TEvent
+  | TEX : forall (t: instant) (le: list SExit), TEvent.  
+
+Variant Event : Type :=  ACT : Event 
+  | JA : forall (c: core_id) (i: job_id), Event
+  | JC : forall (j: job_id), Event
+(*  | TE : forall (t: instant) (e: TEvent), Event  *)
+  | EN : forall (le: list SEntry), Event
+  | EX : forall (le: list SExit), Event.  
+
+
 (* job including arrival info (unsync time and core, but not the id) *)
 Record AJob : Type := J2 {
   arrival_time : instant ;
@@ -367,8 +375,10 @@ Record AJob : Type := J2 {
 
 (*** Type abbreviations ************************************************)
 
-(* job arrivals at a given time (sync time), with ids *)
-Definition arv_type : Type := (time * list (job_id * AJob)).
+(* job arrivals at a given time on a given core, with ids *)
+Definition arv_type : Type := (job_id * AJob).
+
+Definition compl_type : Type := (time * job_id).
 
 (* incoming lock events at a given time (system time) *)
 Definition entry_type : Type := (time * list SEntry).
@@ -376,12 +386,14 @@ Definition entry_type : Type := (time * list SEntry).
 Definition exit_type : Type := (time * list SExit). 
 
 (* activation requests at a given time *)
-Definition tevent_type : Type := (time * list SEntry).
+(* Definition tevent_type : Type := (time * list SEntry). *)
 
 (* lists of events *)
+ (* Definition arvs_type : Type := list arv_type. *)
+
 Definition arvs_type : Type := list arv_type.
 
-Definition compl_type : Type := list (time * job_id).
+Definition compls_type : Type := list compl_type.
 
 Definition entries_type : Type := list entry_type.
 

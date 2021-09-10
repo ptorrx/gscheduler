@@ -74,9 +74,9 @@ Definition update_jenv_with_new_job IM (P: SchedPolicies)
 Definition update_jenv_with_new_jobs IM (P: SchedPolicies) 
            (tm: TimeMod) 
            (arvs: arvs_type) (jenv: Job_envs) : RS Job_envs :=
-  let arvs1 := concat (map snd arvs)
-  in fold_rightRS (update_jenv_with_new_job IM P (TM_time tm))
-                  jenv arvs1. 
+(*  let arvs1 := concat (map snd arvs) in *)
+  fold_rightRS (update_jenv_with_new_job IM P (TM_time tm))
+                  jenv arvs. 
 
 
 (**********************************************************************)
@@ -454,10 +454,10 @@ Definition full_supp_pending IM (jenv: Job_envs)
   let cml := cumul_service (TJE_service (JE_time jenv)) j 
   in Nat.ltb cml (job_cost IM j). 
                          
-Definition complete_jobs (ls: compl_type) (env: Job_envs) : list job_id :=
+Definition complete_jobs (ls: compls_type) (env: Job_envs) : list job_id :=
   filter (completed ls) (present_jobs env).
 
-Definition dyn_weakly_completed IM (ls: compl_type)
+Definition dyn_weakly_completed IM (ls: compls_type)
            (env: Job_envs)
            (x: job_id) : bool :=
   orb (completed ls x) (negb (full_supp_pending IM env x)).   
@@ -465,10 +465,10 @@ Definition dyn_weakly_completed IM (ls: compl_type)
 
 (*********************************************************************)
 
-Definition filter_complete (ls: compl_type) (env: Job_envs) : Job_envs :=
+Definition filter_complete (ls: compls_type) (env: Job_envs) : Job_envs :=
   JE_filter0 (fun _ => completed ls) env.
 
-Definition filter_weakly_complete IM (ls: compl_type) (env: Job_envs) :
+Definition filter_weakly_complete IM (ls: compls_type) (env: Job_envs) :
   Job_envs :=
   JE_filter0 (fun _ => weakly_completed IM ls env) env.
 
@@ -1924,13 +1924,13 @@ Definition preempt_blocked IM (* jenv: Job_envs *)
    2. remove them from the environment
 *)
 
-Definition preempt_weakly_complete (IM: ImmS) (ls: compl_type)   
+Definition preempt_weakly_complete (IM: ImmS) (ls: compls_type)   
            (env: Job_envs) (cenv: Core_envs) :
    RS (Job_envs * Core_envs) := 
   JEnv_cond_preempt_all IM 
           (dyn_weakly_completed IM ls env) env cenv.
 
-Definition preempt_complete IM (ls: compl_type) 
+Definition preempt_complete IM (ls: compls_type) 
            (env: Job_envs) (cenv: Core_envs) :
    RS (Job_envs * Core_envs) := 
   JEnv_cond_preempt_all IM (completed ls) env cenv.
@@ -1952,10 +1952,10 @@ Definition preempt_complete (IM: ImmS)  (ls: compl_type)
 *)
 
 
-Definition jenv_delete_complete (ls: compl_type) (jenv: Job_envs) :
+Definition jenv_delete_complete (ls: compls_type) (jenv: Job_envs) :
   Job_envs := filter_complete ls jenv.
 
-Definition jenv_delete_weakly_complete IM (ls: compl_type)
+Definition jenv_delete_weakly_complete IM (ls: compls_type)
            (jenv: Job_envs) : Job_envs := filter_weakly_complete IM ls jenv.
 
 Definition req_info_delete (f: job_id -> bool) (rs: list ReqInfo) :
@@ -1976,17 +1976,17 @@ Definition timer_lock_info_delete (t: time) (rs: list LockInfo) :
                                | Some v =>             
                                     ltb t (t0 + v) end end) rs.
 
-Definition req_info_delete_complete (ls: compl_type) (res: Res_envs) :
+Definition req_info_delete_complete (ls: compls_type) (res: Res_envs) :
   Res_envs := RE_reqs_UD (req_info_delete (completed ls)) res.
 
-Definition req_info_delete_weakly_complete IM (ls: compl_type)
+Definition req_info_delete_weakly_complete IM (ls: compls_type)
            (jenv: Job_envs) (res: Res_envs) :
   Res_envs := RE_reqs_UD (req_info_delete (weakly_completed IM ls jenv)) res.
 
-Definition lock_info_delete_complete (ls: compl_type) (res: Res_envs) :
+Definition lock_info_delete_complete (ls: compls_type) (res: Res_envs) :
   Res_envs := RE_locks_UD (lock_info_delete (completed ls)) res.
 
-Definition lock_info_delete_weakly_complete IM (ls: compl_type)
+Definition lock_info_delete_weakly_complete IM (ls: compls_type)
            (jenv: Job_envs) (res: Res_envs) :
   Res_envs := RE_locks_UD (lock_info_delete (weakly_completed IM ls jenv)) res.
 

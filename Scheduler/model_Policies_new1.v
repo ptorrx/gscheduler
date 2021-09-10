@@ -40,7 +40,8 @@ Definition ActBoundPol : Type :=
 Definition EventActPol : Type := time -> entries_type -> bool.
 
 Record ActPol : Type := {
-  act_bound_pol : ActBoundPol ;
+  act_high_bound_pol : ActBoundPol ;
+  act_low_bound_pol : ActBoundPol ;
   event_act_pol : EventActPol 
  }. 
 

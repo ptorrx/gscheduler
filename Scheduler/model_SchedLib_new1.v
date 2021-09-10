@@ -87,7 +87,7 @@ Definition ST_TM_base_update IM (t: duration)
 Definition ST_TM_next_update IM (A: ActPol) (M: ModelData) 
   (sst: State) : State :=
   let tr := fun _ => TM_next_UD 
-                       (fun _ => act_bound_pol A IM M sst) (ST_tm sst)
+                       (fun _ => act_high_bound_pol A IM M sst) (ST_tm sst)
   in ST_tm_UD IM tr sst.                               
 
 (*
