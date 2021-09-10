@@ -37,10 +37,213 @@ Definition discr_event (t: time) (l: Event)
   | EN le => MD acs ars cms ((t, le) :: ens) exs
   | EX le => MD acs ars cms ens ((t, le) :: exs) end end.             
 
-Definition add_same_time_events (arv: Arrival_seq) (t: time) 
+Definition add_instant_events (arv: Arrival_seq) (t: time) 
            (md: ModelData) : ModelData :=
   let evs := arv t
   in fold_right (discr_event t) md evs.                
+
+
+Fixpoint add_interval_events (arv: Arrival_seq) (t d: time) 
+         (md: ModelData) : ModelData :=
+  match d with
+  | 0 => md
+  | S n => let rc := add_interval_events arv t n md
+           in add_instant_events arv (t + d) rc end.                 
+
+Fixpoint add_interval_events_A (arv: Arrival_seq) (t d: time) 
+         (md: ModelData) : ModelData :=
+  match d with
+  | 0 => md
+  | S n => let rc := add_interval_events_A arv t n md
+           in match md_acts rc with
+              | nil => add_instant_events arv (t + d) rc
+              | _ => rc
+              end end.                 
+
+Parameter InitSchedState : forall M: Model, @State (model_imms M).
+
+Definition InitModelData : ModelData := MD nil nil nil nil nil.
+
+(**** Traces **********************************************************)
+(*** Model Frame Traces **)
+
+Definition ModelFrame (M: Model) : Type := ModelData * @State (model_imms M).
+
+Definition InitModelFrame (M: Model) : ModelFrame M :=
+  (InitModelData, InitSchedState M).
+
+Fixpoint add_interval_events_B (M: Model) (arv: Arrival_seq) (t d: time) 
+         (md: ModelData) : @State (model_imms M) -> RS (ModelFrame M) :=
+  match d with
+  | 0 => fun sst => OK _ (md, sst) 
+  | S n => fun sst => RS_Bind (add_interval_events_B M arv t n md sst)
+          (fun rc => let md1 := fst rc in let sst1 := snd rc
+           in let t1 := t + d        
+           in match md_acts md1 with
+              | nil => 
+                OK _ (add_instant_events arv t1 md1, sst1)
+              | _ => RS_Bind (SchedStateUpdate M md1 t1 sst1) 
+                (fun y =>
+                  OK _ (add_instant_events arv t1 InitModelData, y))
+              end) end.                 
+
+Definition Scheduler (M: Model) (arv: Arrival_seq) (t: time) :
+  RS (ModelFrame M) :=
+  add_interval_events_B M arv 0 t InitModelData (InitSchedState M).
+
+
+(*
+Lemma add_interval_events_B (M: Model) (arv: Arrival_seq) (t d: time) 
+         (md: ModelData) : @State (model_imms M) -> RS (ModelFrame M).
+  induction d.
+  exact (fun sst => OK _ (md, sst)).
+  intro sst.
+  specialize (IHd sst).
+  remember IHd as X.
+  destruct X as [ rc | ].
+  Focus 2.
+  exact (Error _ None). 
+
+  destruct rc as [ md1 sst1 ].
+  remember md1 as md1b.
+  destruct md1.
+  destruct md_acts.
+  exact (OK _ (fun x => add_instant_events arv (t + d) md1b, sst1)).
+*)  
+  
+
+
+Fixpoint add_interval_events_B (M: Model) (arv: Arrival_seq) (t d: time) 
+         (md: ModelData) : @State (model_imms M) -> RS (ModelFrame M) :=
+  match d with
+  | 0 => fun sst => OK _ (md, sst) 
+  | S n => fun sst => RS_Bind (add_interval_events_B M arv t n md sst)
+          (fun rc => let md1 := fst rc in let sst1 := snd rc
+           in let t1 := t + d        
+           in match md_acts md1 with
+              | nil => 
+                OK _ (fun x => add_instant_events arv t1 md1, sst1)
+              | _ => RS_Bind (SchedStateUpdate M md1 t1 sst1) 
+                       (fun y => OK _ (InitModelData, y))
+              end) end.                 
+
+
+
+Fixpoint Schedule (M: Model) (arv: Arrival_seq) (t: time) :
+  RS (ModelFrame M) :=
+  match t with
+  | 0 => OK _ InitModelFrame  
+  | S n => let RC := Schedule M arv n
+           in match RC with
+              | OK md sst =>
+                
+
+
+Definition SliceModelFrameUpdate (M: Model) (arv: Arrival_seq)
+           (mf: ModelFrame M) : ModelFrame M := 
+  let t := SchedTime M (sched_state M mf)
+  in let bd := NextActBound M (sched_state M mf) 
+  in let EA := event_act_pol (model_activation_pol M) bd 
+     in MF M (intv_update_ModelData EA 
+                                    arv t bd (model_data M mf))
+           (sched_state M mf) (slice_time M mf + 1).
+
+(**** the State Update takes place at the end, 
+   after the Slice-long ModelFrame Update *)
+Definition EndSliceModelFrame (M: Model) (arv: Arrival_seq)
+           (mf: ModelFrame M) :
+  RS (ModelFrame M) :=
+  let mf1 := SliceModelFrameUpdate M arv mf
+  in ModelFrameUpdateP M mf1.                                 
+
+(**** Scheduler trace, associating an arrival sequence and a sequence
+of model frames. Notice that InitModelFrame here works as end of the
+empty slice (no job arriving at time t<0). The schedule in the output
+state is determined by the arrivals in the current slice, and it is
+executed in the next slice. Also notice: two possible ways to locate
+temporally State Update: either A) End=StateUpdate, Start=End + 1; or
+B) StateUpdate=End +1, Start=StateUpdate. here we use B, but in the
+CertiKOS paper A seemed better to interface Prosa. *)
+Inductive ModelFrameTrace (M: Model) (arv: Arrival_seq) :
+  forall (mf: ModelFrame M), Type := 
+| MFTraceF : ModelFrameTrace M arv (InitModelFrame M)
+| MFTraceN : forall mf, ModelFrameTrace M arv mf ->
+                      forall mf1, OK _ mf1 = EndSliceModelFrame M arv mf ->
+                      ModelFrameTrace M arv mf1.                      
+
+
+
+
+
+
+
+
+Definition GenInitModelFrame (M: Model) (sst: SchedState M) :
+  ModelFrame M :=
+     {| model_data := InitModelData ;
+        sched_state := sst ;
+        slice_time := 0 
+      |}.                      
+
+Definition InitModelFrame (M: Model) : ModelFrame M :=
+  GenInitModelFrame M (InitSchedState M).
+
+
+
+(* updates ModelData with t-time events *)
+Definition unit_update_ModelData (EA: act_type -> bool)
+           (arv: Arrival_seq) (t: time)
+  (md: ModelData) : ModelData :=
+  match md with
+  | MD js rs cs => let act := act_in arv t
+    in if EA act then md else                                
+      MD (jobs_in arv t :: js) (res_int_in arv t :: rs)
+         (act :: cs) end.
+
+(* updates ModelData with d-interval events *)
+Fixpoint intv_update_ModelData (EA: act_type -> bool)
+         (arv: Arrival_seq) (t d: time)
+  (md0: ModelData) : ModelData := 
+  match d with
+  | 0 => md0
+  | S n => intv_update_ModelData EA arv t n
+                                 (unit_update_ModelData EA arv (t + n) md0)
+                                 end.
+           
+
+(******** State Update ************************************************)
+(*
+Definition SchedStateUpdate_main (M: Model)
+           (md: ModelData) (sst: SchedState M) :
+     RS1 (SchedState M) :=
+  let t := SchedTime M sst               
+  in let d := NextAct M sst
+  in let nt := t + d
+  in SchedStateUpdate M md nt sst.                       
+*)
+(*  in match (M, md) with
+  | (MM le te re ar ac sp lp mp, MD jobs reqs acts) =>         
+         let rs := map fst re
+         in SchedStateUpdate (task_pol sp) (job_pol sp)
+                          lp (arch_core_list ar)
+                          rs nt jobs reqs acts sst end.                
+*)
+
+Section ModelUpdate.
+
+Variable SSTUpdate : forall M: Model, ModelData -> time -> SM0 M. 
+
+Definition ModelFrameUpdateP (M: Model) (F: ModelFrame M) :
+         RS (ModelFrame M) :=
+  match F with
+  | MF _ md sst d =>
+    match M with
+    | MM le te re ar ac sp lp mp al =>   
+      let nscs := SSTUpdate M md d sst 
+      in match nscs with
+         | OK _ (_, scs) => OK _ (MF M (MD nil nil nil) scs 0) 
+         | _ => Error _ None
+      end end end.
 
 
 
@@ -213,7 +416,7 @@ state is determined by the arrivals in the current slice, and it is
 executed in the next slice. Also notice: two possible ways to locate
 temporally State Update: either A) End=StateUpdate, Start=End + 1; or
 B) StateUpdate=End +1, Start=StateUpdate. here we use B, but in the
-CertiKOS paper A seemed better to interace Prosa. *)
+CertiKOS paper A seemed better to interface Prosa. *)
 Inductive ModelFrameTrace (M: Model) (arv: Arrival_seq) :
   forall (mf: ModelFrame M), Type := 
 | MFTraceF : ModelFrameTrace M arv (InitModelFrame M)
