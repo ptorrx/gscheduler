@@ -279,6 +279,9 @@ Definition SSeq {S: Type} : SA S -> SA S -> SA S :=
 Definition SComp {T1 T2 T3: Type} : (T1 -> T2) -> (T2 -> T3) -> (T1 -> T3) :=
   fun x y s => y (x s).                     
 
+Definition SLift {T: Type} (f: T -> T) : SA T :=
+  fun x => OK _ (f x).
+
 (*
 Definition RunState {S A: Type} (m : SM S A) (s : S)  : option S :=
    match m s with 
@@ -335,6 +338,9 @@ Notation "A >s> B" := (SSeq A B)
                         (at level 42, left associativity).
 
 Notation "A >c> B" := (SComp A B)
+                        (at level 42, left associativity).
+
+Notation "A >sl> B" := (SSeq A (SLift B))
                         (at level 42, left associativity).
 
 

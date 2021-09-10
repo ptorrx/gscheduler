@@ -98,7 +98,7 @@ Definition ST_TM_update' (M: Model) (t: duration)
  *)
 
 (* t is the duration of the last slice *)
-Definition ST_TM_update (MM: Model) (M: ModelData) (t: duration) :
+Definition TM_time_update (MM: Model) (M: ModelData) (t: duration) :
   State -> State := fun st => 
   let IM := model_imms MM
   in let A := model_activation_pol MM                     
@@ -110,7 +110,7 @@ Definition ST_TM_update (MM: Model) (M: ModelData) (t: duration) :
 
 (* Initial update of the job environment, by adding the freshly
    initialised new arrivals *)
-Definition add_new_jobs (M: Model) (MD: ModelData) :
+Definition AM_add_new_jobs (M: Model) (MD: ModelData) :
   State -> RS State :=
   fun sst =>
   let P := model_scheduling_pol M
@@ -282,14 +282,14 @@ Definition QM_update_rem_budget (M: Model) (* cs: list core_id *) :
 (* updates the job env by adding all the new lock requests *)
 (* 1. adding new lock requests to the job environment and updating
       core received service *)
-Definition LM_add_lock_reqs (M: Model) (MD: ModelData) :
+Definition AM_add_lock_reqs (M: Model) (MD: ModelData) :
   State -> State :=
   TL_add_lock_reqs (model_imms M) (md_req_int MD). 
 
 
 (*** Processing release notifications ***********************************)
 
-Definition LM_release_locks (M: Model)
+Definition AM_release_locks (M: Model)
            (MD: ModelData) (sst: State) : State :=
   let IM := model_imms M
   in let exts := md_not_int MD
@@ -297,7 +297,7 @@ Definition LM_release_locks (M: Model)
 
 (*** Deleting expired timers *******************************************)
 
-Definition LM_delete_timers (M: Model)
+Definition AM_delete_timers (M: Model)
            (sst: State) : State :=
   let IM := model_imms M
   in TL_delete_timers IM sst.                       
@@ -325,7 +325,7 @@ Definition LM_add_lock_reqs (M: Model) (MD: ModelData) : SM0 M :=
 (*** Update core received service ***************************************)
 
 (* updates core-received service *)
-Definition QM_update_rec_service (M: Model) : State -> RS State :=
+Definition OM_update_rec_service (M: Model) : State -> RS State :=
   fun sst =>
   let IM := model_imms M
   in let F := service_policy (model_scheduling_pol M)                       
@@ -371,7 +371,7 @@ Definition LM_add_lock_reqs (M: Model) (larvs: larvs_type) : SM0 M :=
 
 (*** Deleting completed jobs *******************************************)
 
-Definition delete_weakly_complete (M: Model) (D: ModelData) :
+Definition OM_delete_weakly_complete (M: Model) (D: ModelData) :
   State -> RS State :=
   fun sst =>  
   let ls := md_complete_jobs D
@@ -387,7 +387,7 @@ Definition delete_weakly_complete (M: Model) (D: ModelData) :
   in let SF4 := ST_jenv_UD IM F4
   in let CF1 := Basics.compose SF2 (Basics.compose SF3 SF4)                     
   in RS_Bind (SF1 sst) (fun sst1 => OK _ (CF1 sst1)).                                 
-Definition delete_complete (M: Model) (D: ModelData) :
+Definition OM_delete_complete (M: Model) (D: ModelData) :
   State -> RS State :=
   fun sst =>  
   let ls := md_complete_jobs D
@@ -437,7 +437,7 @@ Definition QM_update_service M (* cs: list core_id *) : SM0 M :=
 
 (***** Preempt out-of-budget jobs (for RR) ****************************)
 
-Definition QM_preempt_out_of_budget (MM: Model) : State -> State :=
+Definition UM_budget_reset (MM: Model) : State -> State :=
   fun sst =>
   let IM := model_imms MM  
   in let tm := ST_tm sst

@@ -1265,6 +1265,52 @@ Definition QM_apply_scheduling (M: Model) :
          | _ => Error _ None end end.          
       
 
+(****************************************************************************)
+
+(********************************************************************)
+(*
+Definition TM_time_update' (MM: Model) (M: ModelData) (t: duration) :
+  SA State := 
+   fun sst => OK _ (TM_time_update MM M t sst).
+*)
+
+Definition Job_Arrival_Manager (M: Model) (MD: ModelData)
+           (t: time) : SA State :=
+    SLift (TM_time_update M MD t)
+    >s> (AM_add_new_jobs M MD).
+
+Definition Lock_Arrival_Manager (M: Model) (MD: ModelData) : SA State :=
+    SLift (AM_add_lock_reqs M MD)
+    >sl> (AM_release_locks M MD)
+    >sl> (AM_delete_timers M).
+
+Definition Observation_Manager (M: Model) (MD: ModelData) : SA State :=
+  OM_update_rec_service M                    
+  >s> OM_delete_complete M MD.
+
+Definition Method_Update_Manager (M: Model) : SA State :=
+  SLift (J_update_task_priority M)
+  >sl> J_update_task_full_budget M
+  >sl>  J_update_job_priority M
+  >sl>  J_update_job_full_budget M.
+                              
+Definition Attribute_Update_Manager (M: Model) : SA State :=
+  SLift (UM_budget_reset M)
+  >sl> QM_process_unconditional_reqs_full M.      
+                  
+Definition Scheduling_Manager (M: Model) : SA State :=
+  QM_apply_scheduling M.
+
+
+Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) :
+  SA State :=
+  Job_Arrival_Manager MM MD t
+  >s> Lock_Arrival_Manager MM MD
+  >s> Observation_Manager MM MD
+  >s> Method_Update_Manager MM
+  >s> Attribute_Update_Manager MM
+  >s> Scheduling_Manager MM.                       
+
 
 
 (*
@@ -1431,6 +1477,8 @@ Fixpoint mk_forest {A B C}
 (************************************************************************)
 (***********************************************************************)
 (************************************************************************)
+
+(*
 
 (* auxiliary: updates the resource environment with a locking by i for
    r at t; returns None if r is already locked by another job *)
@@ -1795,3 +1843,6 @@ Definition buildSchedule_2_top (TP: TPSpec) (LP: LockProtocol)
   RS (JEnv * CEnv * REnv) := 
   Bind (L_preempt_anyway_blocked tenv lenv penv)
        (buildSchedule_2 TP LP tenv lenv t l ls).
+
+
+*)
