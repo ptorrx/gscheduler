@@ -20,48 +20,12 @@ the way when there is none (carry on with the abs- approach).
 
 (* BASE STRUCTURES *)
 
-(*
-Definition JEnv : Type -> Type := Env job_id.
-1Definition TEnv : Type -> Type := Env task_id.
-Definition CEnv : Type -> Type := Env core_id.
-Definition LEnv : Type -> Type := Env clus_id.
-Definition AEnv : Type -> Type := Env aff_id.
-Definition SEnv : Type -> Type := Env sec_id.
-Definition REnv : Type -> Type := Env res_id.
-Definition LKEnv : Type -> Type := Env (option (sec_id * res_id)).
-
-(* the type of the lock request info of a job: that is, the request,
-   the request time, and received service at request time (unvaried at
-   granting time) *) 
-(* Definition ReqInfo : Type := (list ReqMs * (time * duration)). *)
-
-Definition ReqInfo : Type := REnv ((time * duration) * sec_id).
-
-Definition HeldInfo : Type := REnv (sec_id * time).
-
-Definition LockedInfo : Type := JEnv (sec_id * time).
-
-Definition input_Reqs : duration -> entries_type -> list ReqInfo.
-
-Definition input_Nots : exits_type -> list HeldInfo.
-  
-Definition Nots_convert : list HeldInfo -> list LockedInfo.
-*)
-
+(* immutable data *)
 Record ImmS : Type := IMM {
   (* 1 *)                                
   IArch :> Arch ;
 
   ITasks :> Tasks ; 
-  (*
-                          LE_cluster : LEnv Cluster ;
-  (* 2 *)                            
-  CE_core : CEnv Core ;            
-  (* 3 *)                             
-  TE_task : TEnv Task ;
-  (* 4 *)                          
-  RE_res : REnv Resource ;
-*)
 }.
                               
 (* cluster extended with mutable data: the active tasks and the
@@ -71,187 +35,52 @@ Record ImmS : Type := IMM {
    time. *)
 Record Clus_envs : Type := L_envs {
   (* 1 *)                                
-(*  LE_cluster : LEnv Cluster ; *)
-  (* 2 *)
-  LE_active : LEnv (task_id -> list aff_id) ;
-  (* 3 : task remaining budget *)
-  LE_budget : LEnv (task_id -> duration) ;
+  LE_active : LEnv (list (task_id * core_id * nat)) ;
+  (* 2 : task remaining budget *)
+  LE_budget : LEnv (list (task_id * core_id * nat)) ;
 }.                            
 
 Record Clus_info : Type := L_info {
   (* 1 *)                                
-(*  L_cluster : Cluster ;  *)
-  (* 2 *)
-  L_active : task_id -> list aff_id ;
+  L_active : list (task_id * core_id * nat) ;
   (* 3 *)
-  L_budget : task_id -> duration ;
+  L_budget : list (task_id * core_id * nat) ;
 }.                            
 
-(* mutable core data: cluster; speed; exec data; locally received 
-   service *)
-Record Core_envs : Type := C_envs {
-(*   CE_core : CEnv Core ;            (* 1 *) *)
-   CE_task : CEnv (option task_id) ;       (* 2 *)
-   CE_job : CEnv (option job_id) ;        (* 3 *)
-   CE_budget : CEnv duration ;          (* 4 *)                    
-(*   CE_speed : CEnv nat ;                (* 5 *)    *)                       
- }.
+(* core data: scheduled job and time is has been put on the core *)
+Definition Core_info : Type := CEnv (option (job_id * time)).
 
-Record Core_info : Type := C_info {
-   C_task : option task_id ;       (* 2 *)
-   C_job : option job_id ;        (* 3 *)
-   C_budget : duration ;          (* 4 *)                    
- }.
+(* task priority *)
+Definition Task_info : Type := TEnv (clus_id -> aff_id -> nat).
 
-(*
-Record Core_info : Type := C_info {
-(*   C_core : Core ;   *)         (* 1 *)
-   C_mut_info : Core_mut_info ;         
-   (*   C_speed : nat ;                (* 5 *)  *)
-
-   C_task := CM_task C_mut_info ;
-   C_job := CM_job C_mut_info ;
-   C_service := CM_service C_mut_info ;
-   
-(*   C_cluster := core_cluster C_core ;
-   C_speed := core_speed C_core ; *)
- }.
-*)
-
-(* task extended with mutable data *)
-Record Task_envs : Type := T_envs {
-  (* 1: the task *)                             
-(*  TE_task : TEnv Task ; *)
-                               
-  (* 2: affinities associated with the task (clusters can be derived,
-      and so the cores on which the task can run) *)
-(*  TE_affinities : TEnv (list aff_id) ;  *)
-
-  (* 3: used for task-based policies; defined for the task clusters,
-    to allow for partitioned TDMA *)
-  TE_priority : TEnv (clus_id -> nat) ; 
-
-  (* 4: full budget (used in TDMA); defined for all and only the
-     task clusters *)
-  TE_budget : TEnv (clus_id -> option duration) ;   
-  }.
-
-Record Task_info : Type := T_info {
-  (* 1: the task *)                             
-(*  T_task : Task ; *)
-                               
-  (* 2: affinities associated with the task (clusters can be derived,
-      and so the cores on which the task can run) *)
-(*  T_affinities : list aff_id ;  *)
-
-  (* 3: used for task-based policies; defined for the task clusters,
-    to allow for partitioned TDMA *)
-  T_priority : clus_id -> nat ; 
-
-  (* 4: full budget (used in TDMA); defined for all and only the
-     task clusters *)
-  T_budget : clus_id -> option duration ;   
-  }.
-
-
-(*
-Record Res_info : Type := R_info {
-   R_res : Resource ;
-                              
-   R_locked : LockedInfos ;
-
-(*   R_hist : list (NotMs * duration) ; *)
- }.                             
-*)
 
 (* JOB-RELATED DATA *)
 
-(*
-(* lock manager info. *)
-Record Lock_envs : Type := LJ_envs {
-  (* 1: notice, all access requests must come at the same time *)    
-  LJE_reqs : JEnv ReqInfos ; 
-
-  (* 2: locked resources, with granting time *) 
-  LJE_held : JEnv HeldInfos ;
-  
-  (* 3: lock request history - needed for consistency checking *)
-(*  LJE_hist : JEnv (list ReqInfo) ;  *)
-
-  (* 4: concurrently blocked jobs; needed for priority inheritance
-     protocols *)
-(*  LJE_concur : JEnv (list job_id) ; *)
-  }.                               
-
-(* lock manager info. *)
-Record Lock_info : Type := LJ_info {
-  (* 1: notice, all access requests must come at the same time *)    
-  LJ_reqs : ReqInfos ; 
-
-  (* 2: locked resources, with granting time *) 
-  LJ_held : HeldInfos ;
-
-  (* 3: lock request history - needed for consistency checking *)
-(*  LJ_hist : list ReqInfo ; *)
-
-  (* 4: concurrently blocked jobs; needed for priority inheritance
-     protocols *)
-(*  LJ_concur : list job_id ; *)
-  }.                               
-*)
+(* job, sync arrival time *) 
+Definition TJob : Type := (AJob * time).
 
 (* scheduling manager info *)
 Record Sched_envs : Type := SJ_envs {
-  (* 1: core on which the job is either arrived, or on which it needs
-        to start execution; only used to forbid job-level migration *)
-(*  SJE_core : JEnv (option core_id) ;  *)
-
-  (* 1 : affinity to which the job is assigned (notice: this needs to
-         be unique and exclusive; given two jobs, either they can run
-         on the same set of cores, or the sets they can run on are
-         disjoint) *)
-(*  SJE_affinity : JEnv aff_id ; *)
-
-  (* 2: cluster to which the job is assigned *)
-(*  SJE_cluster : JEnv clus_id ; *)
-    
-  (* 3: job priority, as used with job-based policies; could drop the option *)
+  (* 1: job priority, as used with job-based policies *)
   SJE_priority : JEnv nat ;
   
-  (* 4: full job budget, as used with RR; initialised by task (or policy) *)
+  (* 2: full job budget, as used with RR; initialised by task (or policy) *)
   SJE_budget : JEnv (option duration) ;
 
-  (* 5: NP tag: NP / P, spin / yield *)
+  (* 3: NP tag: NP / P *)
   SJE_nptag : JEnv bool ;
 
-  (* 6: suspend tag: suspend-like / reenqueue-like *)
+  (* 4: blocked behaviour tag: spin / yield *)
   SJE_blocktag : JEnv bool ;
   }.                              
 
 Record Sched_info : Type := SJ_info {
-  (* 1: core on which the job is either arrived, or on which it needs
-        to start execution; only used to forbid job-level migration *)
-(*  SJ_core : option core_id ;  *)
-
-  (* 1 : affinity to which the job is assigned (notice: this needs to
-         be unique and exclusive; given two jobs, either they can run
-         on the same set of cores, or the sets they can run on are
-         disjoint) *)
-(*  SJ_affinity : aff_id ; *)
-
-  (* 2: cluster to which the job is assigned *)
-(*  SJ_cluster : clus_id ; *)
-
-  (* 3: job priority, as used with job-based policies *)
   SJ_priority : nat ;
-  
-  (* 4: full job budget, as used with RR *)
+ 
   SJ_budget : option duration ;
 
-  (* 5: NP tag *)
   SJ_nptag : bool ;
 
-  (* 6: suspend tag *)
   SJ_blocktag : bool ;
   }.                              
 
@@ -261,170 +90,67 @@ Record Time_envs : Type := TJ_envs {
   (* 1: last enqueing time (to define priority in RR) *)
   TJE_last : JEnv instant ;
 
-  (* 2: used budget (as in RR): cumulatively used and currently used
-  *)
-  TJE_budget : JEnv (duration * duration) ;  
+  (* 2: used budget (as in RR): cumulatively used and new consumption
+        start time (None if not running) *)
+  TJE_budget : JEnv (duration * option time) ;  
   
   (* 3: received service (used to define priority in LLF) *)
   TJE_service : JEnv duration ;
   }.
 
 Record Time_info : Type := TJ_info {
-  (* 1: last enqueing time (to define priority in RR) *)
   TJ_last : instant ;
 
-  (* 2: remaining budget (used in RR) *)
-  TJ_budget : (duration * duration) ;  
+  TJ_budget : (duration * option time) ;  
   
-  (* 3: received service (used to define priority in LLF) *)
   TJ_service : duration ;
   }.
 
-(*
-Record FixedJobInfo : Type := FJ { F_arrival : time ;
-                                F_deadline : time ;
-                                F_cost : time
-                              }.          
-*)
-
-(* job, sync arrival time *) 
-Definition TJob : Type := (AJob * time).
-
-(*
-Variant TimerP := PT | NPT.
-
-Variant SectionP := PSec | NPSec | PSBoost | PSInherit | PSMigr.
-*)
-
-
-(*
-Definition LocalPol : Type := Sched_envs -> Res_envs -> option Sched_info.
-*)
-
-(* Definition GLocalPol : Type := job_id -> LocalPol. *)
-(*
-(* Critical section priority, used in locking protocols *)
-Variant LPPS := TMR (* tm: TimerP *) (P: LocalPol) (d: duration) (t: time)
-                | SCT (* sc: SectionP *) (P: LocalPol) (t: time).
-*)
-(*
-(* Critical section priority, used in locking protocols *)
-Variant LPPS := TMR (P: option LocalPol) (S: Sched_info)
-                    (d: duration) (t: time)
-              | SCT (P: option LocalPol) (a: option aff_id)
-                    (S: Sched_info) (t: time).
-
-Definition CSec_envs := JEnv (LKEnv LPPS).
-*)
-
-(* Definition LPPS : Type := (option aff_id * option Sched_info). *)
-
-
+(* computed from local method, and stored *)
 Record LPPS : Type := CS_info {
-  (* 1: core on which the job is either arrived, or on which it needs
-        to start execution; only used to forbid job-level migration *)
-(*  SJ_core : option core_id ;  *)
-
-  (* 1 : affinity to which the job is assigned (notice: this needs to
-         be unique and exclusive; given two jobs, either they can run
-         on the same set of cores, or the sets they can run on are
-         disjoint) *)
-(*  SJ_affinity : aff_id ; *)
-
-  (* 2: cluster to which the job is assigned *)
-(*  SJ_cluster : clus_id ; *)
-
-  (* 3: job priority, as used with job-based policies *)
+  (* 1: job priority, as used with job-based policies *)
   CS_priority : (option nat * option nat) ;
 
-(*  CS_eph_priority : (option nat * option nat) ; *)
-  
-  (* 4: full job budget, as used with RR *)
-(*  CS_budget : option (option duration) ; *)
-
-  (* 5: NP tag *)
+  (* 2: NP tag *)
   CS_nptag : option bool ;
-
-  (* 6: suspend tag *)
-  CS_blocktag : option bool ;
   }.                              
 
 
+(* computed on the fly *)
 Record Current_info : Type := CR_info {
-  (* 1: core on which the job is either arrived, or on which it needs
-        to start execution; only used to forbid job-level migration *)
-(*  SJ_core : option core_id ;  *)
-
-  (* 1 : affinity to which the job is assigned (notice: this needs to
-         be unique and exclusive; given two jobs, either they can run
-         on the same set of cores, or the sets they can run on are
-         disjoint) *)
-(*  SJ_affinity : aff_id ; *)
-
-  (* 2: cluster to which the job is assigned *)
-(*  SJ_cluster : clus_id ; *)
-
-  (* 3: job priority, as used with job-based policies *)
+  (* 1: task priority *)
   CR_task_priority : nat ;
 
+  (* 2: job priority *)
   CR_job_priority : nat ;
   
-  (* 4: full job budget, as used with RR - 
-    NO! this is the budget variation. 0 for no variation. 
+  (* 3: budget variation. 0 for no variation. 
    'None' switches the budget off. *)
   CR_budget : option duration ;
 
-  (* 5: NP tag *)
+  (* 4: NP tag *)
   CR_nptag : bool ;
-
-  (* 6: suspend tag *)
-  CR_blocktag : bool ;
 }.
 
 
 Record ECurrent_info : Type := ECR_info {
+  base_info :> Current_info ;                                
 
-   base_info :> Current_info ;                                
-  (* 1: core on which the job is either arrived, or on which it needs
-        to start execution; only used to forbid job-level migration *)
-  
+  (* task and job priorities integrated with pre-locking protocol *)
   ECR_integrated_priority : (nat * nat) ;
+
+  (* 6: suspend tag *)
+  ECR_blocktag : bool ;
 }.
 
-
+(* computed on the fly *)
 Record RCSched_info : Type := RCS_info {
-  (* 1: core on which the job is either arrived, or on which it needs
-        to start execution; only used to forbid job-level migration *)
-(*  SJ_core : option core_id ;  *)
-
-  (* 1 : affinity to which the job is assigned (notice: this needs to
-         be unique and exclusive; given two jobs, either they can run
-         on the same set of cores, or the sets they can run on are
-         disjoint) *)
-(*  SJ_affinity : aff_id ; *)
-
-  (* 2: cluster to which the job is assigned *)
-(*  SJ_cluster : clus_id ; *)
-
-  (* 3: job priority, as used with job-based policies *)
-
   RCS_task_priority : nat ;
 
   RCS_job_priority : nat ;
   
-(*  RCS_integrated_priority : (nat * nat) ; *)
-  
-  (* 4: full job budget, as used with RR *)
-
-  (* 5: NP tag *)
   RCS_nptag : bool ;
-
-  (* 6: suspend tag *)
-  RCS_blocktag : bool ;
-  }.                              
-
-
-(* Definition LPPS : Type := option Sched_info. *)
+}.                              
 
 
 (* Job extended with scheduling info *)
@@ -432,44 +158,34 @@ Record Job_envs : Type := J_envs {
   (* 1: immutable job data *)
   JE_job : JEnv TJob ;
 
+  (* 2: cluster *)
   JE_cluster : JEnv clus_id ;                            
 
+  (* 3: affinity *)
   JE_affinity : JEnv aff_id ;
   
-  (* MUTABLE *)
-  (* 1: SCHEDULING MANAGER *)
+  (* 4: SCHEDULING MANAGER *)
   JE_sched :> Sched_envs ;                            
 
-  (* 3: LOCK MANAGED *)
-(*  JE_lock : JEnv Lock_info ; *)
- 
-  (* 2: TIME MANAGER *)
+  (* 5: TIME MANAGER *)
   JE_time :> Time_envs ; 
   
-  (* 3: SCHEDULING AND LOCK MANAGER *)
-  JE_csec : JEnv LPPS
+  (* 6: SECTION MANAGER *)
+  JE_csec :> JEnv LPPS
 }.                     
 
 (* Job extended with scheduling info *)
 Record Job_info : Type := J_info {
-  (* 1: immutable job data *)
   J_job : TJob ;
   
-  (* MUTABLE *)
   J_cluster : clus_id ;                            
 
   J_affinity : aff_id ;
 
-  (* 2: SCHEDULING MANAGER *)
   J_sched :> Sched_info ;                            
 
-  (* 4: LOCK MANAGED *)
-(*  J_lock : Lock_info ; *)
- 
-  (* 3: TIME MANAGER *)
   J_time :> Time_info ; 
   
-  (* 4: SCHEDULING AND LOCK MANAGER *)
   J_csec :> LPPS
 }.                     
 
@@ -481,8 +197,8 @@ Record TimeMod : Type := TM {
 (* 2: preceding slice duration *)
   TM_last : duration ;
 
-(* 3: next activation (bound) *)
-  TM_next : duration ;
+(* 3: next activation (min and max bounds) *)
+  TM_next : (duration * duration) ;
 
   (* previous activation *)
   TM_previous : instant := TM_time - TM_last ;
@@ -491,72 +207,55 @@ Record TimeMod : Type := TM {
 
 (*************************************************************************)
 
+(* local method to derive section scheduling information *)
 Definition LocalPol : Type := TimeMod -> Job_envs -> LPPS.
 
+(* time is granting time *)
 Definition Lock :Type := (job_id * option res_id * (sec_id * time)).
 
-(* 1st time: granting time; 2nd time: scheduler time / timeout *)
+(* 1st option time: timer; 2nd option time: budget shift; bool for blocktag *)
 Definition LockInfo : Type := (Lock * 
                                 (option time *
-                                 (option aff_id * option time *
+                                 (option aff_id * option time * bool * 
                                   option LocalPol))).
 
-(* 2nd time: scheduler time *)
+(* conditional, untimed *)
 Definition SecResLock (r: LockInfo) : bool :=
   match r with
   | (_, Some _, _, (None, _)) => true | _ => false end.
 
+(* unconditional, untimed *)
 Definition SecLock (r: LockInfo) : bool :=
   match r with
   | (_, None, _, (None, _)) => true | _ => false end.
 
-(*
-Definition SecAccess (r: LockInfo) : bool :=
-  match r with
-  | (true, ((_, None), _), (_, None, _)) => true | _ => false end.
-*)
 
-
-(* 2nd time: timeout *)
+(* conditional, timed *)
 Definition TimedResLock (r: LockInfo) : bool :=
   match r with
   | (_, Some _, _, (Some _, _)) => true | _ => false end.
-                              
+
+(* unconditional, timed *)
 Definition TimedLock (r: LockInfo) : bool :=
   match r with
   | (_, None, _, (Some _, _)) => true | _ => false end.
 
-(*
-Definition TimedAccess (r: LockInfo) : bool :=
-  match r with
-  | (false, ((_, None), _), (_, None, _)) => true | _ => false end.
-*)
 
-(* resource extended with mutable data. ri_locked: says whether the
-   resource is locked and in case, by which job and from which time
-   (lock request granting time). history (for trace consistency
-   checking): list of relase notifications annotated with received
-   service of the releasing job at release time. *)
+(* resource data. access requests and granted access tokens *) 
 Record Res_envs : Type := R_envs {
    RE_reqs : list ReqInfo ;
                               
    RE_locks : list LockInfo ;
-
-(*   RE_hist : REnv (list (NotMs * duration)) ; *)
  }.                             
 
 
 (*************************************************************************)
-(*
-Definition JRSEnv1 : Type -> Type :=
-  Env (job_id * option res_id * sec_id).
-*)
 
 Definition flatten_NotMs (rm: NotMs) : (option res_id * sec_id * time) :=
   match rm with | RNot x y z => (x, y, z) end.
 
 (* the time tag is the scheduler time at which the resource became
-locked (needed to identify the lock) *)
+locked (i.e. the granting time, needed to identify the lock) *)
 Definition flatten_exit (e: SExit) : list Lock := 
   match e with
   | EXT _ j rns =>
@@ -564,25 +263,10 @@ Definition flatten_exit (e: SExit) : list Lock :=
     in map (fun x => (j, fst (fst x), (snd (fst x), snd x))) ls
   end.
 
-(*
-Definition input_Not {A: Type} (e: A * list SExit) : JEnv HeldInfos :=
-  map flatten_exit (snd e).
-*)  
  
-Definition input_Nots (es: exits_type) : list Lock (* bool *
-                               ((job_id * option res_id) *
-                                (sec_id * time)) *) :=
+Definition input_Nots (es: exits_type) : list Lock  :=
   concat (map flatten_exit (concat (map snd es))).
   
-(*
-Definition Held_convert (ns: job_id * HeldInfos) :
-  REnv LockedInfos :=
-  let j := fst ns
-  in let ls := snd ns              
-  in map (fun x => (fst x, (j, snd x))) ls.
-*)
-
-
 Definition ReqContent : Type :=
   (time * (time * (option res_id * sec_id * option duration))).
 
@@ -599,10 +283,11 @@ Definition reformat_ReqInfos (xs : list ReqInfo) : list RReqInfo :=
 
 (**************************************************************************)
 
+(* the scheduler state *)
 Record State {IM: ImmS} := SST {
-  ST_tenv   :> Task_envs ;  
+  ST_tenv   : Task_info ;  
+  ST_cenv   : Core_info ; 
   ST_jenv   :> Job_envs ; 
-  ST_cenv   :> Core_envs ; 
   ST_lenv   :> Clus_envs ;  
   ST_renv   :> Res_envs ;  
   ST_tm     :> TimeMod ;
@@ -616,57 +301,9 @@ Record State {IM: ImmS} := SST {
 Definition ST_present_jobs IM (sst: @State IM) : list job_id :=
   Keys _ (JE_job sst).
 
-(* (JE_job (ST_jenv sst)). *)
-
 (* job id list, without duplicates *)
 Definition present_jobs (jenv: Job_envs) : list job_id :=
   Keys _ (JE_job jenv).
-(*
-  nodupL _ (map fst (JE_job (ST_jenv sst))). *)
-
-(*
-Definition present_tasks (IM: ImmS) : list task_id :=
-  task_list (ITasks IM).
-  
-(*  nodupL _ (map fst (TE_task IM)). *)
-
-Definition present_res (IM: ImmS) : list res_id :=
-  A_res_list (IArch IM).
-  
-(*  nodupL _ (map fst (RE_res IM)). *)
-
-Definition present_cores (IM: ImmS) : list core_id :=
-  A_core_list (IArch IM).
-
-(*  nodupL _ (map fst (CE_core IM)). *)
-
-Definition present_clusters (IM: ImmS) : list clus_id :=
-  A_cluster_list (IArch IM).
-*)
-
-(*
-  nodupL _ (map fst (LE_cluster IM)). *)
-
-
-(*
-Definition job_id_list (env: JEnv) : list job_id :=
-  nodupN (map fst env).
-*)
-
-(*** Auxiliary functions for clusters and cores *)
-(*
-(* return the cores in a given cluster *)
-Definition cluster2cores (lenv: LEnv Cluster) (l: clus_id) :
-  list core_id :=
-  match (findE lenv l) with
-  | Some x => cluster_cores x | _ => nil end.
-
-(* return the cores with an affinity in a given cluster *)
-Definition affinity2cores (lenv: LEnv Cluster) (l: clus_id)
-           (a: aff_id) : list core_id :=
-  match (findE lenv l) with
-  | Some x => cluster_affinity_cores x a | _ => nil end.
-*)
 
 Definition task2affinities (lenv: LEnv (task_id -> list aff_id))
             (t: task_id) (l: clus_id) : list aff_id :=
