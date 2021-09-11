@@ -7,26 +7,14 @@ Require Import utils_EnvAux2.
 Require Import input_ArrivalData2.
 Require Import model_DataStruct2.
 Require Import model_Policies2.
-(* Require Import model_TRecs. *)
 
 Import ListNotations.
 
 
 (** TYPE ABBREVIATIONS for environments *)
 
-(* task environment *)
-Definition TIEnv : Type := TEnv Task_info.
-
 (* job environment *)
 Definition JIEnv : Type := JEnv Job_info.
-
-(*
-(* resource environment *)
-Definition RIEnv : Type := REnv Res_info.
-*)
-
-(* core environment *)
-Definition CIEnv : Type := CEnv Core_info.
 
 (* cluster environment *)
 Definition LIEnv : Type := LEnv Clus_info.
@@ -56,58 +44,50 @@ Definition XFEnv : Type :=
 
 (***********************************************************************)
 
-Definition Full_info_map IM (tr: Task_envs) (jr: Job_envs) (i: job_id) :
+Definition Full_info_map IM (tr: Task_env) (jr: Job_envs) (i: job_id) :
   option FInfo :=
   let jenv := Job_info_map jr
-  in let tenv := Task_info_map tr
   in let ti := job_task IM i    (* (ITasks IM) i *)                             
   in option_Bind (jenv i) (fun x =>
-     option_Bind (tenv ti) (fun w =>
+     option_Bind (findE tr ti) (fun w =>
      Ret (FI w x))).      
   
-Definition Proc_info_map IM (tr: Clus_envs) (jr: Core_envs) (i: core_id) :
+Definition Proc_info_map IM (tr: Clus_envs) (jr: Core_env) (i: core_id) :
   option PInfo :=
-  let jenv := Core_info_map jr
-  in let lenv := Clus_info_map tr
+  let lenv := Clus_info_map tr
   in let li := A_core2cluster IM i   (* (IArch IM) i *)    
-  in option_Bind (jenv i) (fun x =>
+  in option_Bind (findE jr i) (fun x =>
      option_Bind (lenv li) (fun w =>
      Ret (PI w x))).      
 
 (* for each core id, combines core info and full info *)
-Definition XF_info_map IM (tenv: Task_envs) (jenv: Job_envs) 
-                        (cenv: Core_envs) (c: core_id) :
+Definition XF_info_map IM (tenv: Task_env) (jenv: Job_envs) 
+                        (cenv: Core_env) (c: core_id) :
   option (Core_info * option (job_id * FInfo)) :=
   let fimp := Full_info_map IM tenv jenv
-  in let cimp := Core_info_map cenv
-  in match (cimp c) with
-     | Some ci => Some (ci, match (C_job ci) with
-                            | Some j => mk_prt_graph fimp j
+  in match (findE cenv c) with
+     | Some ci => Some (ci, match ci with
+                            | Some (j, _) => mk_prt_graph fimp j
                             | _ => None (* no executing job *)
                             end)         
      | _ => None (* no core info *)                       
      end.
 
-Definition mk_FEnv IM (tr: Task_envs) (jr: Job_envs) : FEnv := 
+Definition mk_FEnv IM (tr: Task_env) (jr: Job_envs) : FEnv := 
   PMapToEnv (Full_info_map IM tr jr) (map fst (JE_job jr)). 
 
-Definition mk_PEnv IM (tr: Clus_envs) (jr: Core_envs) : PEnv := 
+Definition mk_PEnv IM (tr: Clus_envs) (jr: Core_env) : PEnv := 
   PMapToEnv (Proc_info_map IM tr jr) (present_cores IM). 
 
-Definition mk_XFEnv IM (tenv: Task_envs) (jenv: Job_envs) 
-                    (cenv: Core_envs) : XFEnv := 
+Definition mk_XFEnv IM (tenv: Task_env) (jenv: Job_envs) 
+                    (cenv: Core_env) : XFEnv := 
   PMapToEnv (XF_info_map (ITasks IM) tenv jenv cenv) (present_cores IM). 
 
-
-(*
-(* construct the executing full job environment *)
-Definition mkXFEnv (tenv: TEnv) (env: JEnv) (cenv: CEnv) : XFEnv :=
-  unoptionL (map (XFull_info tenv env cenv) (map fst cenv)).
-*)
-
-Definition job_task_priority (fi: FInfo) : nat := 
-  let l := J_cluster (JInf fi)
-  in T_priority (TInf fi) l.                   
+Definition job_task_priority (fi: FInfo) : nat :=
+  let ji := JInf fi
+  in let l := J_cluster ji
+  in let a := J_affinity ji                   
+  in (TInf fi) l a.                   
 
 
 (************************************************************************)
@@ -128,9 +108,9 @@ Definition job_locks (jrenv: list LockInfo) (j: job_id) : list LockInfo :=
   filter (is_job_lock j) jrenv.
 
 
-(********************************************************************)
+(******* sched info ******************************************************)
 
-Definition LPPS_none : LPPS := CS_info (None, None) None None.
+Definition LPPS_none : LPPS := CS_info (None, None) None.
 
 Fixpoint compute_new_sched_info_R (* (senv: Sched_envs) (renv: Res_envs) *)
          (tm: TimeMod) (env: Job_envs) (vs: list LockInfo) (j: job_id) :
@@ -150,12 +130,31 @@ Definition compute_new_sched_info
   LPPS :=
   let vs := job_locks lks j
   in compute_new_sched_info_R tm env vs j.
-    
-(********************************************************************)
+
+(*********************************************************************)
+
+(* extracts current info (after LPPS update, required); 
+  not used for update. *)
+Definition extract_RCSched_info (fi: FInfo) (v: LPPS) : RCSched_info :=
+  let u := J_sched (JInf fi) 
+  in let tp := job_task_priority fi
+  in match (u, v) with
+     | (SJ_info p0 _ n0 s0, CS_info (p1, p2) n) =>    
+         (RCS_info (option_default tp p1) (option_default p0 p2) 
+                   (option_default n0 n)) end.
+
+(* to the get the 'new' priority *)
+Definition recompute_RCSched_info 
+           (tm: TimeMod) (env: Job_envs) (lks: list LockInfo) (j: job_id)
+           (fi: FInfo) : RCSched_info :=
+  extract_RCSched_info fi (compute_new_sched_info tm env lks j).
+
+
+(********* budget shift *************************************************)
 
 Definition budget_change_list (vs: list LockInfo) (j: job_id) :
   list (option time) :=
-  map (fun w => match w with (_, _, (_, (_, b, _))) => b end) vs.
+  map (fun w => match w with (_, _, (_, (_, b, _, _))) => b end) vs.
 
 Fixpoint compute_budget_sum_R (vs: list (option time)) : option time := 
   match vs with
@@ -179,34 +178,14 @@ Definition compute_new_budget (renv: list LockInfo) (j: job_id) :
   in compute_budget_sum vs.                                  
 
           
-(*********************************************************************)
-
-(* extracts current info (after LPPS update, required); 
-  not used for update. *)
-Definition extract_RCSched_info (fi: FInfo) (v: LPPS) : RCSched_info :=
-  let u := J_sched (JInf fi) 
-  in let tp := job_task_priority fi
-  in match (u, v) with
-     | (SJ_info p0 _ n0 s0, CS_info (p1, p2) n s) =>    
-         (RCS_info (option_default tp p1) (option_default p0 p2) 
-                   (option_default n0 n)
-                   (option_default s0 s)) end.
-
-(* to the get the 'new' priority *)
-Definition recompute_RCSched_info 
-           (tm: TimeMod) (env: Job_envs) (lks: list LockInfo) (j: job_id)
-           (fi: FInfo) : RCSched_info :=
-  extract_RCSched_info fi (compute_new_sched_info tm env lks j).
-
-
-(**** current affinity and sched info ********************************)
+(**** current affinity ***********************************************)
 
 Fixpoint retrieve_new_affinity_R (* (senv: Sched_envs) (renv: Res_envs) *)
     (vs: list LockInfo) (j: job_id) : option aff_id :=
   match vs with
   | nil => None
   | w :: ws => match w  with
-               | (_, _, (_, (x, _, _))) => match x with
+               | (_, _, (_, (x, _, _, _))) => match x with
                                       | Some a => Some a
                                       | _ =>
                                         retrieve_new_affinity_R ws j
@@ -226,6 +205,33 @@ Definition current_affinity (ls: list LockInfo)
   current_affinityP ls j (J_affinity ji).
 
 
+(**** blocktag *******************************************************)
+
+Fixpoint retrieve_new_blocktag_R (* (senv: Sched_envs) (renv: Res_envs) *)
+    (vs: list LockInfo) (j: job_id) : bool :=
+  match vs with
+  | nil => true
+  | w :: ws => match w  with
+               | (_, _, (_, (_, _, b, _))) => match b with
+                                      | false => false
+                                      | _ =>
+                                        retrieve_new_blocktag_R ws j
+                                      end end end.
+
+Definition retrieve_new_blocktag (* (senv: Sched_envs) (renv: Res_envs) *)
+           (lks: list LockInfo) (j: job_id) : bool :=
+  let vs := job_locks lks j
+  in retrieve_new_blocktag_R vs j.
+
+Definition current_blocktagP (ls: list LockInfo)
+           (j: job_id) (a: bool) : bool :=
+  andb a (retrieve_new_blocktag ls j).
+
+Definition current_blocktag (ls: list LockInfo)
+           (j: job_id) (ji: Job_info) : bool :=
+  current_blocktagP ls j (SJ_blocktag ji).
+
+
 (*********************************************************************)
 
 Definition transform_budget (base_b ntr_b: option nat) : option nat :=
@@ -240,15 +246,15 @@ Definition compute_current_budget (renv: list LockInfo) (j: job_id)
 
 
 (* retrieves current info (after LPPS update, required); 
-  not used for update. tp - task priority; t - computed job budget changes *)
+  not used for update. tp - task priority; bdg - computed job budget changes *)
 Definition current_sched_info_A 
-  (u: Sched_info) (v: LPPS) (tp: nat) (t: option time) : Current_info :=
+           (u: Sched_info) (v: LPPS) (tp: nat) (bdg: option time) (s1: bool) :
+  Current_info :=
   match (u, v) with
-  | (SJ_info p0 b0 n0 s0, CS_info (p1, p2) n s) =>
-    let nb := transform_budget b0 t                         
+  | (SJ_info p0 b0 n0 s0, CS_info (p1, p2) n) =>
+    let nb := transform_budget b0 bdg                            
     in (CR_info (option_default tp p1) (option_default p0 p2) nb
-                (option_default n0 n)
-                (option_default s0 s)) end.
+                (option_default n0 n)) end.
 
 (*
 Definition current_sched_info_A (* (senv: Sched_envs) (renv: Res_envs) *)

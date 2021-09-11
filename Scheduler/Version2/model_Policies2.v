@@ -5,31 +5,20 @@ Require Import utils_EnvAux2.
 Require Import utils_BaseAux2.
 Require Import input_ArrivalData2.
 Require Import model_DataStruct2.
-(*
-Require Import model_TRecs.
-Require Import model_DerDataStruct. 
-*)
 
 Import ListNotations.
 Import Nat.
 
 (***** MODEL POLICIES *************************************************)
 
-(*
-Definition Map_list_ct_image {A B} {X: BDT B}
-           (f: A -> list B) (ls: list A) (v: B) : list A :=
-  fold_right (fun x ys => if InList (f x) v then x :: ys else ys) nil ls.
-*)
-
-
-(* NOTE: we consider two variants of partitioning with respect to
-  global resources. One, based on clusters, gives cluster
+(* NOTE: we consider two variants of localisation with respect to
+  global resources. One, partitioning based on clusters, gives cluster
   scheduling. The other one constrains global scheduling using
   affinities. *)
 
 (*** ACTIVATION POLICY *********************************************)
 
-(* gives the next scheduler activation (relative time), based on
+(* gives bounds for the next scheduler activation, based on
    current time, processor state and activation events *)
 
 Definition activs_type := list (job_id * list (time * time)).
@@ -48,14 +37,14 @@ Record ActPol : Type := {
 
 (*** SCHEDULING POLICIES *********************************************)
 
-Definition TaskPriority : Type := Clus_envs -> Task_info ->
-                                  task_id -> clus_id -> nat. 
+Definition TaskPriority : Type := Clus_envs -> Task_env ->
+                                  task_id -> clus_id -> aff_id -> nat. 
 
-Definition TaskBudget : Type := Clus_envs -> Task_info ->
+Definition TaskBudget : Type := Clus_envs -> Task_env ->
                                 task_id -> clus_id -> option nat.
 
 Definition JobPriority : Type := ImmS -> TimeMod ->
-                           TJob -> Time_info -> task_id -> clus_id -> nat. 
+                TJob -> Time_info -> task_id -> clus_id -> nat. 
 
 Definition JobBudget : Type := TJob -> task_id -> clus_id -> option nat. 
 
@@ -64,9 +53,6 @@ Definition JobBudget : Type := TJob -> task_id -> clus_id ->
                                aff_id -> option nat. 
 *)
 
-(* Definition InitAffinity : Type := TJob -> task_id -> clus_id -> aff_id. *)
-
-(*****)
 Definition JobCluster : Type := Clus_envs -> TJob -> task_id ->
                                  clus_id -> clus_id.
 
@@ -77,25 +63,10 @@ Definition PreemptPolicy : Type := TJob -> Time_info -> task_id ->
                                  clus_id -> (bool * bool). 
 
 
-(* either spins, suspends (no enqueing-budget update), or preempts *)  
+(* either spins or yields *)  
 Definition SuspendPolicy : Type := TJob -> Time_info -> task_id ->
                                  clus_id -> bool. 
 
-(*
-Definition PreemptPolicy : Type := TJob -> Time_info -> task_id ->
-                                 clus_id -> aff_id -> bool. 
-
-
-(* either spins, suspends (no enqueing-budget update), or preempts *)  
-Definition SuspendPolicy : Type := TJob -> Time_info -> task_id ->
-                                 clus_id -> aff_id -> BlockBeh. 
-*)
-(*****)
-(*
-(* computes the core service from the first request to the current
-time (the scheduler activation). 1st duration - difference between the
-two times; 2nd duration - core service already received *)
-*)
 
 (* computes the core service from the first request to the current
 time (the scheduler activation). 1st time - preceeding activation; 2nd
@@ -104,25 +75,13 @@ Definition ServicePolicy : Type := (* TJob -> Time_info ->
                                    task_id -> *)
    core_id -> list ReqContent -> time -> time -> duration. 
 
-(* Definition LocalPol : Type := Sched_envs -> Res_envs -> 
-option Sched_info. 
 
-Definition LocalPol : Type := TimeMod -> Job_envs -> option Sched_info.
-*)
+(***************************************************************)
 
 (* protocol post- : parameters need to allow for the recomputation of
 the basic priority and budget; notice that we need to store the result
 with LPPS, because release notification are going to modify the stack
 and so recomputation is unsafe *)
-(* NOT NEEDED *)
-(*
-Definition SectionPolicy : Type :=
-                      TimeMod -> Res_envs ->    
-                      entries_type -> exits_type ->              
-                      JEnv TJob -> Time_envs -> Sched_envs ->
-                      JEnv clus_id -> JEnv aff_id ->
-                      job_id -> LKEnv LPPS -> LKEnv LPPS.
-*)
 
 Definition SectionAffinityPolicy : Type :=
                       TimeMod -> Job_envs -> Res_envs -> ImmS ->        
@@ -137,15 +96,8 @@ Definition SectionSchedPolicy : Type :=
                       ReqInfo -> option LocalPol.
                                                           
 
-(*
-Definition SectionPolicy : Type := job_id -> clus_id -> 
-                    list (res_id * sec_id) -> LocalPol.
-*)
-
 (* protocol pre-: here anything goes, really *)
 Definition RequestPriority : Type := list ReqInfo -> option nat.
-(*  Clus_envs -> Core_envs ->
-                     Res_envs -> Job_envs -> job_id -> nat. *)
 
 Definition BaseIntegratedPriority : Type :=
   (nat * nat) -> nat -> (nat * nat).
@@ -156,16 +108,18 @@ Definition IntegratedPriority : Type :=  list ReqInfo ->
 (* order on clusters; explicitly needed only in locking protocols *)
 Definition ClusterPriority : Type := Clus_envs -> clus_id -> nat.
 
+(**********************************************************************)
+
 Definition ActiveTaskSwitch : Type := 
                 LEnv (task_id -> list aff_id) ->
                           list task_id -> clus_id -> task_id -> list aff_id.
 
 Definition JobAffinityMigrate : Type :=
-  Task_envs -> Clus_envs -> Core_envs -> Res_envs -> Job_envs ->
+  Task_env -> Clus_envs -> Core_env -> Res_envs -> Job_envs ->
                                        job_id -> aff_id.
 
 Definition JobClusterMigrate : Type :=
-  Task_envs -> Clus_envs -> Core_envs -> Res_envs -> Job_envs ->
+  Task_env -> Clus_envs -> Core_env -> Res_envs -> Job_envs ->
                                        job_id -> clus_id.
 
 
@@ -211,29 +165,23 @@ Record LoadBalance := LB {
 Definition DetPolicy := Job_envs -> 
   list (CEnv job_id) -> option (CEnv job_id).                      
 
-(* Variant Algo : Type := V1 | V2 | V3 | V4 | V5. *)
 
 Record Model : Type := MM {
-  (* 1 - 4 *)
-(*  model_cluster_env : LEnv Cluster ;
-  model_core_env : CEnv Core ;
-  model_task_env : TEnv Task ;
-  model_resource_env : REnv Resource ;
- *)
   (* 1 *)                           
   model_imms :> ImmS ;
   (* 2 *)  
-  (* 3 *)
   model_activation_pol :> ActPol ;
-  (* 4 *)
+  (* 3 *)
   model_scheduling_pol :> SchedPolicies ;
-  (* 5 *)
+  (* 4 *)
   model_lock_protocol :> LockingProtocol ;
-  (* 6 *)
+  (* 5 *)
   model_load_balance :> LoadBalance ;
-  (* 7 *)
+  (* 6 *)
   model_det_pol :> DetPolicy ;
-  
+}.
+
+
 (*   model_algorithm : Algo ;  *)
   
   (* derived *)
@@ -257,8 +205,8 @@ Record Model : Type := MM {
   model_core2cluster := A_core2cluster model_arch ;
 *)
 
-}.
-  
+(******************************************************************)
+
 (*  model_core2cluster : core_id -> clus_id :=
     fun x => model_affinity2cluster (model_core2affinity x) ;
 *)  

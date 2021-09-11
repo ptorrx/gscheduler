@@ -2836,6 +2836,10 @@ Definition map_req2lockInfo (A: ReqInfo -> option aff_id)
            (t: time) (ri: list ReqInfo) : list LockInfo :=
   map (req2lockInfo A B P t) ri.
 
+(* ???? PROBLEM: SOME CONFUSION BETWEEN COMPUTATION AND RETRIEVING.
+       affinity should be computed from ALL the locks.
+       similarly for blocktag. budget and shced info (local pol) are
+       computed from the unconditional requests. *)
 Definition process_unconditional_reqs 
            (A: ReqInfo -> option aff_id)
            (B: ReqInfo -> option duration)
