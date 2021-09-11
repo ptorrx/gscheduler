@@ -9,10 +9,6 @@ Require Import Lia.
 
 Require Import utils_BaseAux.
 Require Import utils_EnvAux.
-Require Import input_ArrivalData.
-Require Import model_DataStruct.
-Require Import model_Policies.
-Require Import model_DataLib.
 
 From mathcomp Require Import ssreflect (* seq *) ssrbool.
 

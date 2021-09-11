@@ -111,7 +111,7 @@ Lemma add_interval_events_B (M: Model) (arv: Arrival_seq) (t d: time)
   exact (OK _ (fun x => add_instant_events arv (t + d) md1b, sst1)).
 *)  
   
-
+(*
 
 Fixpoint add_interval_events_B (M: Model) (arv: Arrival_seq) (t d: time) 
          (md: ModelData) : @State (model_imms M) -> RS (ModelFrame M) :=
@@ -785,4 +785,7 @@ Lemma QI_in_simpl (M: Model) (arv: Arrival_seq) :
   QI_in arv 0 -> QI_in arv (ModelTime (InitModelFrame M)).
   simpl; auto.  Qed.
 *)
+*)
+
+
 *)

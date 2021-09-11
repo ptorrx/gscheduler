@@ -1,0 +1,1848 @@
+Require Import Nat.
+Require Import PeanoNat.
+Require Import List.
+Require Import ListSet. 
+
+Require Import utils_BaseAux2.
+Require Import utils_EnvAux2.
+Require Import utils_Compare2.
+Require Import input_ArrivalData2.
+Require Import model_DataStruct2.
+Require Import model_Policies2.
+Require Import lib_DataLib2.
+Require Import lib_SchedAuxLib2.
+Require Import lang_SchedLib2.
+
+(*
+Require Import AuxLib.
+Require Import ArrivalData.
+Require Export DataStruct.
+Require Import DataLib.
+Require Import State.
+Require Import SchedAuxLib.
+Require Import SchedLib.
+*)
+Import ListNotations.
+
+Definition GenPriorB (renv: list LockInfo) 
+           (x: job_id) (fi: FInfo) : (nat * nat) :=
+    current_TJ_priority renv x fi.
+
+Definition GenPrior (P: IntegratedPriority) (renv: Res_envs) 
+           (x: job_id) (fi: FInfo) : (nat * nat) :=
+    current_int_priority P renv x fi.
+
+
+(***** Priority comparison ***********************************************)
+
+Definition compare2 (v1 v2: (nat * nat)) : comparison :=
+ match (v1, v2) with
+        | ((x1,y1),(x2,y2)) => let z := compare x1 x2
+          in match z with
+             | Eq => compare x2 y2
+             | _ => z end end.          
+
+Definition GenPriorRel (P: IntegratedPriority) (renv: Res_envs) 
+           (j1 j2: (job_id * FInfo)) : comparison :=
+  let P1 := GenPrior P renv (fst j1) (snd j1)
+  in let P2 := GenPrior P renv (fst j2) (snd j2)                   
+  in compare2 P1 P2.        
+  
+
+(*
+  match x with
+  | JId n => let ji := JInf fi   
+  in AbsP3PriorFI pk (match TP with | NoTP => false | _ => true end) bd
+              (switched_on ji t)
+              (job_current_priority ji)
+              (T_priority (TInf fi) l)
+              (job_base_priority ji)
+              n end.
+
+
+
+
+Variable switched_on : Job_info -> time -> bool.
+
+Definition GenPrior (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
+           (l: clus_id)
+           (x: job_id) (fi: FInfo) : (option nat * option nat * option nat) :=
+  match x with
+  | JId n => let ji := JInf fi   
+  in AbsP3PriorFI pk (match TP with | NoTP => false | _ => true end) bd
+              (switched_on ji t)
+              (job_current_priority ji)
+              (T_priority (TInf fi) l)
+              (job_base_priority ji)
+              n end.
+
+Definition BasePrior := GenPrior BPrior.
+Definition CritPrior := GenPrior CSPrior.
+Definition CurnPrior := GenPrior ACPrior.
+*)  
+
+(*           
+(***** Priority comparison ***********************************************)
+
+Definition GenPriorRel (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
+           (l: clus_id)
+           (j1 j2: (job_id * FInfo)) : comparison :=
+  let P1 := GenPrior pk TP bd t l (fst j1) (snd j1)
+  in let P2 := GenPrior pk TP bd t l (fst j2) (snd j2)                   
+  in PN3Rel P1 P2.
+           
+Definition BasePriorRel := GenPriorRel BPrior.
+Definition CritPriorRel := GenPriorRel CSPrior.
+Definition CurnPriorRel := GenPriorRel ACPrior.
+*)
+(* weak ascending relation (<=) with qsort: R a b ---> ... a, b, ... ;
+   in the case of R a a gives true, and therefore qsort does not swap
+   the occurrences (the second a goes into the postfix) *)
+Definition GenPriorBRelW (P: IntegratedPriority) (renv: Res_envs) 
+           (j1 j2: (job_id * FInfo)) : bool :=
+  match (GenPriorRel P renv j1 j2) with
+  | Gt => false
+  | _ => true               
+  end.          
+
+(* strict ascending relation (<) with qsort; causes unnecessary
+swapping on equal values *)
+Definition GenPriorBRelS (P: IntegratedPriority) (renv: Res_envs)  
+           (j1 j2: (job_id * FInfo)) : bool :=
+  match (GenPriorRel P renv j1 j2) with
+  | Lt => true
+  | _ => false              
+  end.          
+
+Definition Full_info_mapCL IM (tenv: Task_envs) (jenv: Job_envs)
+           (l: clus_id) :
+           job_id -> option FInfo :=
+  Full_info_map IM tenv (filter_in_cluster l jenv).
+
+Definition mk_FEnvCL IM (tenv: Task_envs) (jenv: Job_envs)
+           (l: clus_id) : FEnv :=
+  filterEinL (in_cluster_jobs l jenv) (mk_FEnv IM tenv jenv).
+
+(* F to be instantiated with A_cluster2cores *)
+Definition mk_XFEnvCL IM (F: clus_id -> list core_id) 
+                       (tenv: Task_envs) (jenv: Job_envs)
+                       (cenv: Core_envs) (l: clus_id) : XFEnv :=
+  filterEinL (F l) (mk_XFEnv IM tenv jenv cenv).
+
+
+(* lifted priority relation with error handling *)
+Definition Abs_Prior_HEq IM 
+           (ff: IntegratedPriority -> Res_envs -> 
+                (job_id * FInfo) -> (job_id * FInfo) -> bool)   
+     (*      (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time) *)
+           (P: IntegratedPriority) (renv: Res_envs)
+           (tenv: Task_envs) (jenv: Job_envs)
+           (l: clus_id) (j1 j2: job_id) : RS bool :=
+  let fenv := Full_info_mapCL IM tenv jenv l in
+  match (fenv j1, fenv j2) with
+   (* OK *) 
+  | (Some fi1, Some fi2) => Ret (ff P renv (j1, fi1) (j2, fi2))
+   (* error, irrelevant *)
+  | _ => Error _ None end.                              
+(*                                
+  | (Some fi, None) => ErrorN (* true *)
+   (* error *)                      
+  | (None, _) => ErrorN (* false *)
+  end.                 
+*)
+
+Definition GenPrior_HEq IM := Abs_Prior_HEq IM GenPriorBRelW. 
+
+(*
+Definition BasePrior_HEq IM := GenPrior_HEq IM BPrior. 
+Definition CritPrior_HEq := GenPrior_HEq CSPrior. 
+Definition CurnPrior_HEq := GenPrior_HEq ACPrior. 
+*)
+
+(* strict descending weak relation (>=) with qsort *)
+Definition GenPriorBRelW_rev (P: IntegratedPriority) (renv: Res_envs)  
+           (j1 j2: (job_id * FInfo)) : bool :=
+  match (GenPriorRel P renv j1 j2) with
+  | Lt => false
+  | _ => true              
+  end.          
+
+(* NOTE: here we need to order the cores lower priority
+   first. priority relation over cores, defined by the priority
+   relation between running jobs. idle cores have lowest priority. *)
+Definition XFPriorB_HEq
+      (* (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time) (l: clus_id) *)
+        (P: IntegratedPriority) (renv: Res_envs)    
+        (c1 c2: (core_id * (Core_info * option (job_id * FInfo)))) : bool :=
+  let pj1 := snd (snd c1)
+  in let pj2 := snd (snd c2)
+     in match (pj1, pj2) with
+        | (Some fj1, Some fj2) => GenPriorBRelW_rev P renv fj1 fj2
+        | (None, Some _) => false
+        | _ => true end.                      
+
+(************************************************************************)
+
+(* cluster priority relation *)
+Definition ClusRel (P: ClusterPriority) (lenv: Clus_envs)
+           (c1 c2: clus_id) : comparison :=
+  match (c1, c2) with
+  | (LId x1, LId x2) =>   
+      compareF (P lenv) c1 c2 (compare x1 x2) end.
+
+(* cluster priority boolean relation *)
+Definition ClusBRel (P: ClusterPriority) (lenv: Clus_envs)
+           (c1 c2: clus_id) : bool :=
+  match (ClusRel P lenv c1 c2) with
+  | Gt => false
+  | _ => true
+  end.         
+
+(***********************************************************************)
+
+(* Sorted environments *)
+
+Definition SortedFEnv IM (P: IntegratedPriority) (renv: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs) : FEnv :=
+  qsort (GenPriorBRelW P renv) (mk_FEnv IM tenv jenv).
+
+(* sorted restricted xf environment: we reverse the order, as we want
+   to start from lower priorirty cores *)
+Definition SortedFEnvCL IM (P: IntegratedPriority) (renv: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs) (l: clus_id) : FEnv :=
+  qsort (GenPriorBRelW P renv) (mk_FEnvCL IM tenv jenv l).
+(*  qsort (DPrior_HEqB TP c) (mkFEnvC tenv env c). *)
+
+(* sorted xf environment *)
+Definition SortedXFEnv IM (F: clus_id -> list core_id)
+            (P: IntegratedPriority) (renv: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs) (cenv: Core_envs)
+           (l: clus_id) : XFEnv :=
+  qsort (XFPriorB_HEq P renv) (mk_XFEnvCL IM F tenv jenv cenv l).
+  
+(* sorted cluster environment *)
+Definition SortedClusters IM (P: ClusterPriority) (lenv: Clus_envs) :
+  list clus_id :=
+  qsort (ClusBRel P lenv) (present_clusters IM).
+
+
+(*
+           (TP: TPSpec) (LP: LockProtocol)
+            (tenv: TEnv) (env: JEnv) 
+            (renv: REnv) (cenv: CEnv) (lenv: LEnv) 
+           (c: cluster_id) : XFEnv :=
+  rev (qsort (XPrior_HEqB TP LP tenv env c) (mkXFEnvC tenv env cenv lenv c)).
+*)
+
+
+(*
+(**** Sorting jobs ***************************************************)
+
+(* sorted full environment *)
+Definition SortedFEnv1 (TP: TPSpec) (tenv: TEnv) (env: JEnv)
+           (c: cluster_id) : FEnv :=
+  qsort (DPrior_HEqB TP c) (mkFEnvC tenv env c).
+
+(* sorted full environment *)
+Definition SortedFEnv (TP: TPSpec) (LP: LockProtocol)
+            (tenv: TEnv) (env: JEnv)
+            (renv: REnv) (lenv: LEnv)
+           (c: cluster_id) : FEnv :=
+  qsort (LP_Prior_HEqB TP LP tenv env c) (mkFEnvC tenv env c).
+
+(* maximum priority job in the environment *)
+Definition max_priority (TP: TPSpec) (tenv: TEnv) (env: JEnv)
+           (c: cluster_id) : option (job_id * FInfo) :=
+  max_prior TP c tenv env (map fst (mkJEnvC env c)).
+
+(* sorted cluster environment *)
+Definition SortedClusters (P: ClusterPol) (lenv: LEnv) : list cluster_id :=
+  qsort (ClstPrior P) (map fst lenv).
+
+
+
+
+
+(*
+(* lifted priority relation with error handling *)
+Definition Abs_Prior_HEq (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
+           (tenv: Task_envs) (jenv: Job_envs)
+           (ff: clus_id -> (job_id * FInfo) -> (job_id * FInfo) -> bool)   
+           (l: clus_id) (j1 j2: job_id) : RS bool :=
+  let fenv := mkFEnvC tenv env c in
+  match (findE fenv j1, findE fenv j2) with
+   (* OK *) 
+  | (Some fi1, Some fi2) => Ret (ff c (j1, fi1) (j2, fi2))
+   (* error, irrelevant *)                                   
+  | (Some fi, None) => ErrorN (* true *)
+   (* error *)                      
+  | (None, _) => ErrorN (* false *)
+  end.                 
+*)
+
+
+(* comparison function on full job infos.
+   total lexicographic order defined on 
+        1. optional task priority, 
+        2. job priority, 
+        3. arrival order, 
+        4. job id order *)
+Definition DPriorRel (TP: TPSpec) (c: clus_id) 
+           (j1 j2: (job_id * FInfo)) : comparison :=
+  AbsP4Rel (match TP with
+            | NoTP => None  
+            | _ => match (switched_prior (JInf (snd j1)),
+                          switched_prior (JInf (snd j2))) with 
+                   | (false, false) =>
+                     Some (fun x => task_priority (TInf (snd x )) c)
+                   | _ => None
+                   end end) 
+           (fun x => job_priority (JInf (snd x)))
+           (fun x => arrival_time (job (JInf (snd x))))
+           (fun x => fst x) j1 j2.
+
+Definition base_DPriorRel (TP: TPSpec) (c: cluster_id) 
+           (j1 j2: (job_id * FInfo)) : comparison :=
+  AbsP4Rel (match TP with
+            | NoTP => None  
+            | _ => match (switched_prior (JInf (snd j1)),
+                          switched_prior (JInf (snd j2))) with 
+                   | (false, false) =>
+                     Some (fun x => task_priority (TInf (snd x )) c)
+                   | _ => None
+                   end end) 
+(*            | _ => Some (fun x => task_priority (TInf (snd x )) c) end) *)
+           (fun x => base_job_priority (JInf (snd x)))
+           (fun x => arrival_time (job (JInf (snd x))))
+           (fun x => fst x) j1 j2.
+
+(* j1 has higher priority than j2 (higher priority = lower value).
+   Higher or equal reduces to higher with DPriorRel. *)
+Definition DPrior_HEqB (TP: TPSpec) (c: cluster_id)     
+           (j1 j2: (job_id * FInfo)) : bool :=
+  match (DPriorRel TP c j1 j2) with
+  | Gt => false
+  | _ => true               
+  end.          
+
+Definition base_DPrior_HEqB (TP: TPSpec) (c: cluster_id)     
+           (j1 j2: (job_id * FInfo)) : bool :=
+  match (base_DPriorRel TP c j1 j2) with
+  | Lt => true
+  | _ => false               
+  end.          
+
+Definition base_DPrior_SHrB (TP: TPSpec) (c: cluster_id)     
+           (j1 j2: (job_id * FInfo)) : bool :=
+  match (base_DPriorRel TP c j1 j2) with
+  | Gt => false
+  | _ => true               
+  end.          
+
+(* select job with highest proprity from list js; None in case js is
+   empty or of error *)
+Fixpoint max_prior (TP: TPSpec) (c: cluster_id)   
+         (tenv: TEnv) (env: JEnv) (js: list job_id) :
+  option (job_id * FInfo) := match js with
+              | nil => None  
+              | x :: xs => let q := Full_info tenv env x in
+                           match (max_prior TP c tenv env xs,
+                                  q) with
+                           | (None, Some y) => Some y
+                            (* error, on q *)                        
+                           | (Some p, None) => Some p
+                            (* error, on q *)                        
+                           | (None, None) => None                         
+                           | (Some p, Some z) =>
+                             match (DPrior_HEqB TP c p z) with
+                             | true => Some p
+                             | false => Some z end
+                           end
+             end.                
+
+(* lifted priority relation with error handling *)
+Definition Abs_Prior_HEq 
+           (tenv: TEnv) (env: JEnv)
+           (ff: cluster_id -> (job_id * FInfo) -> (job_id * FInfo) -> bool)   
+           (c: cluster_id) (j1 j2: job_id) : RS bool :=
+  let fenv := Full_info_map tenv env in
+  match (fenv j1, fenv j2) with
+   (* OK *) 
+  | (Some fi1, Some fi2) => Ret (ff c (j1, fi1) (j2, fi2))
+   (* error, irrelevant *)
+  | _ => Error _ None end.                              
+(*                                
+  | (Some fi, None) => ErrorN (* true *)
+   (* error *)                      
+  | (None, _) => ErrorN (* false *)
+  end.                 
+*)
+
+(* j1 has higher priority than j2 (higher priority = lower value);
+   false in case j1 gives an error *)
+Definition DPrior_HEq (TP: TPSpec)
+           (tenv: TEnv) (env: JEnv) (c: cluster_id)   
+           (j1 j2: job_id) : RS bool :=
+  Abs_Prior_HEq tenv env (DPrior_HEqB TP) c j1 j2.
+
+Definition base_DPrior_HEq (TP: TPSpec)
+           (tenv: TEnv) (env: JEnv) (c: cluster_id)   
+           (j1 j2: job_id) : RS bool :=
+  Abs_Prior_HEq tenv env (base_DPrior_HEqB TP) c j1 j2.
+
+
+(* cluster priority *)
+Definition ClusterPRel (P: ClusterPol) (c1 c2: cluster_id) : comparison :=
+  compareF P c1 c2 (compare c1 c2).
+
+Definition ClstPrior (P: ClusterPol) (c1 c2: cluster_id) : bool :=
+  match (ClusterPRel P c1 c2) with
+  | Gt => false
+  | _ => true
+  end.         
+
+(* priority relation corrected with locking protocol *)
+Definition LP_Prior_HEqB (TP: TPSpec) (LP: LockProtocol)
+           (tenv: TEnv) (env: JEnv) (c: cluster_id)   
+           (j1 j2: (job_id * FInfo)) : bool :=
+  let v := lp_protocol_pre LP (JInf (snd j1)) (JInf (snd j2)) 
+  in let fenv := mkFEnvC tenv env c in
+     match v with
+     | Some w => w
+     | _ => DPrior_HEqB TP c j1 j2 end.            
+
+Definition LP_Prior_HEq (TP: TPSpec) (LP: LockProtocol)
+           (tenv: TEnv) (env: JEnv) (c: cluster_id)   
+           (j1 j2: job_id) : RS bool :=
+  Abs_Prior_HEq tenv env (LP_Prior_HEqB TP LP tenv env) c j1 j2.
+
+(********************************************************************)
+(* Ordering of the cores *)
+
+Definition XFEnv : Type :=
+  list (core_id * (Core_info * option (job_id * FInfo))).
+
+(* for each core id, combines core info and full info *)
+Definition XFull_info (tenv: TEnv) (env: JEnv) (cenv: CEnv) (c: core_id) :
+  option (core_id * (Core_info * option (job_id * FInfo))) :=
+  let fenv := mkFEnv tenv env 
+  in match (findE cenv c) with
+     | Some ci => match (tj_job (tjob ci)) with
+             | Some j => Some (c, (ci, findE2 fenv j))
+             | _ => None end
+     | _ => None end.          
+  
+(* construct the executing full job environment *)
+Definition mkXFEnv (tenv: TEnv) (env: JEnv) (cenv: CEnv) : XFEnv :=
+  unoptionL (map (XFull_info tenv env cenv) (map fst cenv)).
+
+(* restrict xf env to the cores in a cluster *)
+Definition restrict_CEnv (cenv: CEnv) (lenv: LEnv) (c: cluster_id) :
+  CEnv := match (findE lenv c) with
+          | Some li => filter (fun x => inList (cls_cores li) (fst x)) cenv
+          | _ => nil end.                    
+
+(* construct restrict xf environment *)
+Definition mkXFEnvC (tenv: TEnv) (env: JEnv) (cenv: CEnv) (lenv: LEnv)
+           (c: cluster_id) : XFEnv :=
+  let cenv1 := restrict_CEnv cenv lenv c
+  in mkXFEnv tenv env cenv1.                           
+
+(* priority relation over cores, defined by the priority relation
+   between running jobs. idle cores have lowest priority. *)
+Definition XPrior_HEqB (TP: TPSpec) (LP: LockProtocol)
+        (tenv: TEnv) (env: JEnv) (l: cluster_id)   
+        (c1 c2: (core_id * (Core_info * option (job_id * FInfo)))) : bool :=
+  let pj1 := snd (snd c1)
+  in let pj2 := snd (snd c2)
+     in match (pj1, pj2) with
+        | (Some fj1, Some fj2) => LP_Prior_HEqB TP LP tenv env l fj1 fj2
+        | (None, Some _) => false
+        | _ => true end.                      
+
+(* sorted restricted xf environment: we reverse the order, as we want
+   to start from lower priorirty cores *)
+Definition SortedXFEnv1 (TP: TPSpec) (tenv: TEnv) (env: JEnv)
+           (c: cluster_id) : FEnv :=
+  rev (qsort (DPrior_HEqB TP c) (mkFEnvC tenv env c)).
+
+(* sorted xf environment *)
+Definition SortedXFEnv (TP: TPSpec) (LP: LockProtocol)
+            (tenv: TEnv) (env: JEnv) 
+            (renv: REnv) (cenv: CEnv) (lenv: LEnv) 
+           (c: cluster_id) : XFEnv :=
+  rev (qsort (XPrior_HEqB TP LP tenv env c) (mkXFEnvC tenv env cenv lenv c)).
+
+
+(**** Sorting jobs ***************************************************)
+
+(* sorted full environment *)
+Definition SortedFEnv1 (TP: TPSpec) (tenv: TEnv) (env: JEnv)
+           (c: cluster_id) : FEnv :=
+  qsort (DPrior_HEqB TP c) (mkFEnvC tenv env c).
+
+(* sorted full environment *)
+Definition SortedFEnv (TP: TPSpec) (LP: LockProtocol)
+            (tenv: TEnv) (env: JEnv)
+            (renv: REnv) (lenv: LEnv)
+           (c: cluster_id) : FEnv :=
+  qsort (LP_Prior_HEqB TP LP tenv env c) (mkFEnvC tenv env c).
+
+(* maximum priority job in the environment *)
+Definition max_priority (TP: TPSpec) (tenv: TEnv) (env: JEnv)
+           (c: cluster_id) : option (job_id * FInfo) :=
+  max_prior TP c tenv env (map fst (mkJEnvC env c)).
+
+(* sorted cluster environment *)
+Definition SortedClusters (P: ClusterPol) (lenv: LEnv) : list cluster_id :=
+  qsort (ClstPrior P) (map fst lenv).
+
+*)
+(******** Generalised scheduling: basic actions ***********************)
+
+(* Sept 2021, NOTES:
+
+   1) for each job, the ResDiff is computed based on the conditional
+   lock requests made by that job. It needs to compute also the set of
+   locks that is assigned to the job if the requests are
+   granted. These locks are then added to the lock list. It is then
+   important that the computation of a ResDiff does not depend on the
+   lock list, since this is going to change after granting a request,
+   nor on the processor state (core envs).
+
+   2) the CoreSet is computed based on the target affinity (the
+   affinity of the job after the requests are granted). It is therefore
+   important that the target affinity does not depend on the lock
+   list. 
+
+   3) The budget that may determine preemption needs to be the budget
+   before the requests are granted. otherwise, granting a request
+   might determine immediate preemption, which is not OK.
+
+ *)
+
+Definition job_ResDiff (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (j: job_id) :
+  (list ReqInfo * list LockInfo) :=
+  let IM := model_imms M
+  in let LL := model_lock_protocol M                    
+  in let AP := section_affinity_policy LL tm jenv renv IM
+    (* OK. needs to be computed, as the lock is being created.  
+       it cannot depend on the existing locks, because it would make
+       the creation depend on the granting process, which is
+       undesirable  *)
+  in let BP := section_budget_policy LL tm jenv renv IM
+    (* OK. needs also to be computed, once and for all. Again, it
+    should not depend on locks *) 
+  in let LP := section_sched_policy LL renv IM
+    (* analogous to BP *)                                      
+  in let t := TM_time tm
+(*  in let ls := RE_locks renv
+  in let AF := current_affinity ls j  (* this is wrong, it comes from
+  ls, which means the old locks (up to the processing of unconditional
+  requests) *)
+*)
+
+  (* here it computes the new locks *)                       
+  in compute_conditional_reqs_full AP BP LP t renv j.
+
+Definition job_ResDiff_reqs (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (j: job_id) : list ReqInfo :=
+  fst (job_ResDiff M tm jenv renv j).
+
+Definition job_ResDiff_locks (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (j: job_id) : list LockInfo :=
+  snd (job_ResDiff M tm jenv renv j).
+
+Definition job_new_reqs (renv: Res_envs)
+           (j: job_id) : list ReqInfo :=
+  job_requests (RE_reqs renv) j.
+
+Definition new_req2lock (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+  (ri: ReqInfo) : LockInfo :=
+  let IM := model_imms M
+  in let LL := model_lock_protocol M                    
+  in let AP := section_affinity_policy LL tm jenv renv IM
+    (* OK. needs to be computed, as the lock is being created.  
+       it cannot depend on the existing locks, because it would make
+       the creation depend on the granting process, which is
+       undesirable  *)
+  in let BP := section_budget_policy LL tm jenv renv IM
+    (* OK. needs also to be computed, once and for all. Again, it
+    should not depend on locks *) 
+  in let LP := section_sched_policy LL renv IM
+    (* analogous to BP *)                                      
+  in let t := TM_time tm
+
+  (* here it computes the new locks *)                       
+  in req2lockInfo AP BP LP t ri.
+
+
+Definition new_reqs2locks (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+  (rs: list ReqInfo) : list LockInfo :=
+  let IM := model_imms M
+  in let LL := model_lock_protocol M                    
+  in let AP := section_affinity_policy LL tm jenv renv IM
+    (* OK. needs to be computed, as the lock is being created.  
+       it cannot depend on the existing locks, because it would make
+       the creation depend on the granting process, which is
+       undesirable  *)
+  in let BP := section_budget_policy LL tm jenv renv IM
+    (* OK. needs also to be computed, once and for all. Again, it
+    should not depend on locks *) 
+  in let LP := section_sched_policy LL renv IM
+    (* analogous to BP *)                                      
+  in let t := TM_time tm
+
+  (* here it computes the new locks *)                       
+  in compute_conditional_reqs2locks AP BP LP t rs.
+
+Definition job_TargetCores (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs)
+           (j: job_id) (ji: Job_info) : list core_id :=
+  let IM := model_imms M 
+  (* here it computes the new locks *)
+  in let ls := job_ResDiff_locks M tm jenv renv j 
+
+  (* the fall-back affinity, computed from ji and the old locks*)                               
+  in let a1 := current_affinity (RE_locks renv) j ji 
+
+  (* the target affinity, computed from a1 and the new locks *)  
+  in let a2 := current_affinityP ls j a1 
+                                
+  in job_runnable_on_cores IM (fun _ => a2) tenv lenv jenv j.
+
+
+Definition tagged_job_TargetCores (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+           (j: job_id) (ji: Job_info) : (list core_id * bool) :=
+
+  let cs := job_TargetCores M tm jenv renv tenv lenv j ji
+
+  in let IM := model_imms M 
+  in let pc := job_pinned_to_core IM renv tenv jenv (CE_job cenv) j
+
+  in match pc with
+     | Some x => ([x], false)
+     | _ => (cs, true) end.              
+                            
+  
+(*
+Definition job_ResDiff' (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (j: job_id) (fi: FInfo) :
+  (list ReqInfo * list LockInfo) := job_ResDiff M tm jenv renv j.
+
+Definition job_TargetCores' (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs)
+           (j: job_id) (fi: FInfo) : list core_id :=
+  job_TargetCores M tm jenv renv tenv lenv j (JInf fi).
+*)
+
+Definition job_SchedulingInfo (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) (fi: FInfo) :
+  (list ReqInfo * list LockInfo * list core_id) :=
+  (job_ResDiff M tm jenv renv j,
+   job_TargetCores M tm jenv renv tenv lenv j (JInf fi)).
+
+Definition SchedulingInfo_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) :
+  JEnv (list ReqInfo * list LockInfo * list core_id) :=
+  let fenv := SortedFEnv (model_imms M) (integrated_priority M)
+                             renv tenv jenv                    
+  in mapEf2 (job_SchedulingInfo M tm jenv renv tenv lenv) fenv.
+
+Definition SchedulingInfo_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) :
+  option (list ReqInfo * list LockInfo * list core_id) :=
+  findE (SchedulingInfo_env M tm jenv renv tenv lenv) j.
+
+(* for a cluster *)
+Definition SchedulingInfoCL_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (l: clus_id) :
+  JEnv (list ReqInfo * list LockInfo * list core_id) :=
+  let fenv := SortedFEnvCL (model_imms M) (integrated_priority M)
+                             renv tenv jenv l                    
+  in mapEf2 (job_SchedulingInfo M tm jenv renv tenv lenv) fenv.
+
+Definition SchedulingInfoCL_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (l: clus_id) (j: job_id) :
+  option (list ReqInfo * list LockInfo * list core_id) :=
+  findE (SchedulingInfoCL_env M tm jenv renv tenv lenv l) j.
+
+(* whole lot, cluster-wise *)
+Definition SchedulingInfoCLG_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) :
+  JEnv (list ReqInfo * list LockInfo * list core_id) :=
+  let ls := SortedClusters (model_imms M) (cluster_priority M) lenv
+  in concat (map (SchedulingInfoCL_env M tm jenv renv tenv lenv) ls).
+
+Definition SchedulingInfoCLG_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) :
+  option (list ReqInfo * list LockInfo * list core_id) :=
+  findE (SchedulingInfoCLG_env M tm jenv renv tenv lenv) j.
+
+
+(**************************************************************************)
+
+Definition job_SchedInfo (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) (fi: FInfo) :
+  (list ReqInfo * list core_id) :=
+  (job_ResDiff_reqs M tm jenv renv j,
+   job_TargetCores M tm jenv renv tenv lenv j (JInf fi)).
+
+Definition SchedInfo_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) :
+  JEnv (list ReqInfo * list core_id) :=
+  let fenv := SortedFEnv (model_imms M) (integrated_priority M)
+                             renv tenv jenv                    
+  in mapEf2 (job_SchedInfo M tm jenv renv tenv lenv) fenv.
+
+Definition SchedInfo_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) :
+  option (list ReqInfo * list core_id) :=
+  findE (SchedInfo_env M tm jenv renv tenv lenv) j.
+
+(* for a cluster *)
+Definition SchedInfoCL_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (l: clus_id) :
+  JEnv (list ReqInfo * list core_id) :=
+  let fenv := SortedFEnvCL (model_imms M) (integrated_priority M)
+                             renv tenv jenv l                    
+  in mapEf2 (job_SchedInfo M tm jenv renv tenv lenv) fenv.
+
+Definition SchedInfoCL_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (l: clus_id) (j: job_id) :
+  option (list ReqInfo * list core_id) :=
+  findE (SchedInfoCL_env M tm jenv renv tenv lenv l) j.
+
+(* whole lot, cluster-wise *)
+Definition SchedInfoCLG_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) :
+  JEnv (list ReqInfo * list core_id) :=
+  let ls := SortedClusters (model_imms M) (cluster_priority M) lenv
+  in concat (map (SchedInfoCL_env M tm jenv renv tenv lenv) ls).
+
+Definition SchedInfoCLG_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) :
+  option (list ReqInfo * list core_id) :=
+  findE (SchedInfoCLG_env M tm jenv renv tenv lenv) j.
+
+
+(**************************************************************************)
+
+
+(* NOT USEFUL *)
+
+Definition job_ActivePrior (M: Model) (renv: Res_envs) 
+           (x: job_id) (fi: FInfo) : (nat * nat) :=
+   GenPrior (integrated_priority M) renv x fi.
+
+Definition job_SchedulingInfo' (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) (fi: FInfo) :
+  (list ReqInfo * list LockInfo * list core_id * (nat * nat)) :=
+  (job_ResDiff M tm jenv renv j,
+   job_TargetCores M tm jenv renv tenv lenv j (JInf fi),
+   job_ActivePrior M renv j fi).
+
+Definition SchedulingInfo_env' (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) :
+  JEnv (list ReqInfo * list LockInfo * list core_id * (nat * nat)) :=
+  let fenv := mk_FEnv (model_imms M) tenv jenv
+  in mapEf2 (job_SchedulingInfo' M tm jenv renv tenv lenv) fenv.                    
+Definition SchedulingInfo_map' (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) :
+  option (list ReqInfo * list LockInfo * list core_id * (nat * nat)) :=
+  findE (SchedulingInfo_env' M tm jenv renv tenv lenv) j.
+
+
+(**************************************************************************)
+
+Definition job_SchedInfo_S (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+           (j: job_id) (fi: FInfo) :
+  (list ReqInfo * list core_id * bool) :=
+  let pp := tagged_job_TargetCores M tm jenv renv tenv lenv cenv j (JInf fi)
+  in (job_ResDiff_reqs M tm jenv renv j, fst pp, snd pp).
+
+Definition SchedInfo_S_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs) :
+  JEnv (list ReqInfo * list core_id * bool) :=
+  let fenv := SortedFEnv (model_imms M) (integrated_priority M)
+                             renv tenv jenv                    
+  in mapEf2 (job_SchedInfo_S M tm jenv renv tenv lenv cenv) fenv.
+
+Definition SchedInfo_S_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs) (j: job_id) :
+  option (list ReqInfo * list core_id * bool) :=
+  findE (SchedInfo_S_env M tm jenv renv tenv lenv cenv) j.
+
+(* for a cluster *)
+Definition SchedInfoCL_S_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+           (l: clus_id) :
+  JEnv (list ReqInfo * list core_id * bool) :=
+  let fenv := SortedFEnvCL (model_imms M) (integrated_priority M)
+                             renv tenv jenv l                    
+  in mapEf2 (job_SchedInfo_S M tm jenv renv tenv lenv cenv) fenv.
+
+Definition SchedInfoCL_S_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+           (l: clus_id) (j: job_id) :
+  option (list ReqInfo * list core_id * bool) :=
+  findE (SchedInfoCL_S_env M tm jenv renv tenv lenv cenv l) j.
+
+(* whole lot, cluster-wise *)
+Definition SchedInfoCLG_S_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs) :
+  JEnv (list ReqInfo * list core_id * bool) :=
+  let ls := SortedClusters (model_imms M) (cluster_priority M) lenv
+  in concat (map (SchedInfoCL_S_env M tm jenv renv tenv lenv cenv) ls).
+
+Definition SchedInfoCLG_S_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+           (j: job_id) :
+  option (list ReqInfo * list core_id * bool) :=
+  findE (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv) j.
+
+
+(********************************************************************)
+
+(*  NOT GOOD, just for the comments.
+ 
+Asgnm_info = CompSet = ResDiff; CoreSet *)
+Definition job_all_info (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs)
+           (j: job_id) (ji: Job_info) :
+  (list ReqInfo * list LockInfo * list core_id) :=
+  let IM := model_imms M
+  in let LL := model_lock_protocol M                    
+  in let AP := section_affinity_policy LL tm jenv renv IM
+    (* OK. needs to be computed, as the lock is being created.  
+       it cannot depend on the existing locks, because it would make
+       the creation depend on the granting process, which is
+       undesirable  *)
+  in let BP := section_budget_policy LL tm jenv renv IM
+    (* OK. needs also to be computed, once and for all. Again, it
+    should not depend on locks *) 
+  in let LP := section_sched_policy LL renv IM
+    (* analogous to BP *)                                      
+  in let t := TM_time tm
+  in let ls := RE_locks renv
+  in let AF := current_affinity ls j  (* this is wrong, it comes from
+  ls, which means the old locks (up to the processing of unconditional
+  requests) *)
+                        
+  in let pp := compute_conditional_reqs_full AP BP LP t renv j
+    (* here it computes the new locks *)                                          
+  in let cs := job_runnable_on_cores IM AF tenv lenv jenv j
+    (* this should be computed from the new locks too. it should not depend 
+    on other jobs locks. *)                                      
+
+  in (pp, cs).
+
+(************************************************************************)
+
+Fixpoint mk_forest {A} (ls: list (list A)) : list (list A) := 
+  match ls with
+  | nil => nil
+  | xs :: xxs => let frst := mk_forest xxs
+                 in concat (map (fun y => map (fun k => y :: k) frst) xs) end.
+
+Definition mk_forestF {A} (ls: list (list A)) : list (list A) :=  
+  fold_right (fun xs frst =>
+                concat (map (fun y => map (fun k => y :: k) frst) xs)) nil ls.
+
+Fixpoint mk_forestJ {J A} (ls: list (J * list A)) : (list (list (J * A))) :=
+  match ls with
+  | nil => nil
+  | pp :: xxs => let frst := mk_forestJ xxs
+      in let j := fst pp
+      in let xs := snd pp                                   
+      in concat (map (fun y => map (fun k => (j, y) :: k) frst) xs) end.
+
+(*
+Fixpoint mk_forestH {J A B C}
+         (ls: list (J * list A * list B * list C)) :
+  (list (list (J * A) * list B * list C)).
+Admitted.
+
+Check fold_left.
+*)
+
+Definition fold_leftP {A B}
+           (f: A -> B -> option A) (ls: list B) (a: A) : option A :=
+  let f1 := fun x y => match x with
+                       | Some z => f z y
+                       | None => None end in
+  fold_left f1 ls (Some a).
+
+(*
+Definition mk_forestK0try {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L)
+         (CCf: C -> list C -> list C)
+         (* cs0: all the cores *)
+         (cs0: list C) 
+         (* each element of zs gives: the core assignments so far, the
+               free cores so far, the locks so far *)
+         (zs: list (list (J * C) * (option (list C)) * list L))
+         (* w: a job, the cores it can run on, its requests *)
+         (w: (J * list C * list R)) :
+     (* maps the job to the cores it can run on, checking that the free
+     cores so far are defined *)
+     list (list (J * C) * (option (list C)) * list L).
+Admitted. 
+*)
+
+Definition mk_forestK0 {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L)
+         (CCf: C -> option (list C) -> option (list C))
+         (cs0: list C) 
+         (zs: list (list (J * C) * option (list C) * list L))
+         (w: (J * list C * list R)) :
+  list (list (J * C) * option (list C) * list L) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, cs, rs) =>
+      let ls := map R2L rs (* the locks for j *)  
+      in map (fun c => ([(j, c)], CCf c (Some cs0), ls)) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, fcs, lks, (j, cs, rs)) =>
+       let ls := map R2L rs ++ lks (* the locks so far *)  
+       in map (fun c => ((j, c) :: asgs, CCf c fcs, ls)) cs end
+   end.    
+
+Definition mk_forestK1 {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> option (list L) -> option (list L))
+         (CCf: C -> option (list C) -> option (list C))
+         (cs0: list C) 
+         (zs: list (list (J * C) * option (list C) * option (list L)))
+         (w: (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L)) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, cs, rs) =>
+      let ls := map R2L rs 
+      in map (fun c => ([(j, c)], CCf c (Some cs0), Some ls)) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, Some fcs, Some lks, (j, cs, rs)) =>
+       let ls := map R2L rs ++ lks (* the locks so far *)  
+       in map (fun c => ((j, c) :: asgs, CCf c (Some fcs), Some ls)) cs
+     | _ => zs    
+     end
+   end.    
+
+Definition mk_forestK2 {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (ls0: list L)
+         (zs: list (list (J * C) * option (list C) * option (list L)))
+         (w: (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L)) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, cs, rs) =>
+      let ls := LLf ls0 (map R2L rs)  
+      in map (fun c => ([(j, c)], CCf c cs0, ls)) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, Some fcs, Some lks, (j, cs, rs)) =>
+       let ls := LLf lks (map R2L rs) (* the locks so far *)  
+       in map (fun c => ((j, c) :: asgs, CCf c fcs, ls)) cs
+     | _ => zs    
+     end
+   end.    
+
+Definition mk_forestK2L {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (ls0: list L)
+         (ws: list (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L)) :=
+  fold_left (mk_forestK2 R2L LLf CCf cs0 ls0) ws nil. 
+
+
+Definition mk_forestK3 {J R L C}
+         (R2L: R -> L)
+         (RRf: list R -> list R -> list R)  
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (zs: list (list (J * C) * option (list C) *
+                    option (list L) * list R))
+         (w: (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L) * list R) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, cs, rs) =>
+      let ls := LLf ls0 (map R2L rs)  
+      in map (fun c => ([(j, c)], CCf c cs0, ls, RRf rs0 rs)) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, Some fcs, Some lks, rqs, (j, cs, rs)) =>
+       let ls := LLf lks (map R2L rs) (* the locks so far *)  
+       in map (fun c => ((j, c) :: asgs, CCf c fcs, ls, RRf rqs rs)) cs
+     | _ => zs    
+     end
+   end.    
+
+Definition mk_forestK3L {J R L C}
+         (R2L: R -> L)
+         (RRf: list R -> list R -> list R)  
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (ws: list (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L) * list R) :=
+  fold_left (mk_forestK3 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
+
+
+Definition mk_forestK4 {J R L C}
+         (R2L: R -> L)
+         (RRf: list R -> list R -> list R)  
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (zs: list (list (C * J) * (list R *
+                    option (list L) * option (list C))))
+         (w: (J * (list R * list C))) :
+  list (list (C * J) * (list R * option (list L) * option (list C))) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, (rs, cs)) =>
+      let ls := LLf ls0 (map R2L rs)  
+      in map (fun c => ([(c, j)], (RRf rs0 rs, ls, CCf c cs0))) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, (rqs, Some lks, Some fcs), (j, (rs, cs))) =>
+       let ls := LLf lks (map R2L rs) (* the locks so far *)  
+       in map (fun c => ((c, j) :: asgs, (RRf rqs rs, ls, CCf c fcs))) cs
+     | _ => zs    
+     end
+   end.    
+
+Definition mk_forestK4L {J R L C}
+         (R2L: R -> L)
+         (RRf: list R -> list R -> list R)  
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (ws: list (J * (list R * list C))) :
+  list (list (C * J) * (list R * option (list L) * option (list C))) :=
+  fold_left (mk_forestK4 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
+
+
+Definition proper_deletion {A} {X: BDT A}
+           (a: A) (ls: list A) : option (list A) :=
+  if (InList ls a) then Some (remove T_eq_dec a ls) else None.  
+
+Definition properly_remove_core :
+  core_id -> list core_id -> option (list core_id) :=
+  proper_deletion.
+
+(*
+Definition OK_locks (ls: list LockInfo) : list (option res_id * list job_id) :=
+ EEnvK2L (map fst ls). 
+*)
+
+Fixpoint OK_locks_R (ls: list (option res_id * list job_id)) : bool :=
+     match ls with
+     | nil => true
+     | x :: xs => let bb := OK_locks_R xs 
+       in match (fst x) with
+          | None => bb
+          | Some r => match (findE ls (fst x)) with
+                      | Some ((y1 :: (y2 :: _))) => false
+                      | _ => bb end end end.                         
+  
+Definition OK_locks (ls: list LockInfo) : bool :=
+ let vs := EEnvK2L (map fst ls) in OK_locks_R vs.
+
+Definition compatible_locks_union (ls1 ls2: list LockInfo) :
+  option (list LockInfo) :=
+  let ls := ls1 ++ ls2
+  in if (OK_locks ls) then Some ls else None.
+
+Definition mk_instant_schedules (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+  : list (CEnv job_id * (list ReqInfo *
+          option (list LockInfo) * option (list core_id))) :=
+  @mk_forestK4L job_id _ _ _
+               (new_req2lock M tm jenv renv)
+               delete_reqs_eq
+               compatible_locks_union
+               properly_remove_core
+               (preemptible_cores (model_imms M) renv jenv tenv cenv)
+               (RE_reqs renv)
+               (RE_locks renv)
+               (SchedInfoCLG_env M tm jenv renv tenv lenv).
+
+
+(*******************************************************************)
+
+Definition apply_det_policy (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+  : option (CEnv job_id * (list ReqInfo *
+          option (list LockInfo) * option (list core_id))) :=
+  let fs := mk_instant_schedules M tm jenv renv tenv lenv cenv
+  in let ls := map fst fs                               
+  in let x := model_det_pol M jenv ls
+  in let d := match fs with
+                   | nil => None | v :: _ => Some v end   
+  in match x with
+     | Some y => if InList ls y then findE2 fs y else d
+                   
+     | _ => d end.                
+
+
+(*******************************************************************)
+
+Definition cond_delete_reqs (b: bool) (ls renv: list ReqInfo) :
+  list ReqInfo := if b then delete_reqs_eq renv ls else renv. 
+
+Definition cond_compatible_locks_union (b: bool) (ls1 ls2: list LockInfo) :
+  option (list LockInfo) :=
+  if b then compatible_locks_union ls1 ls2 else Some ls1.
+
+
+Definition opt_sched_output {A B C D}
+           (x: (A * (B * option C * option D))) :
+  option (A * (B * C * D)) :=
+  match x with
+  | (a, (b, Some c, Some d)) => Some (a, (b, c, d))
+  | _ => None end.
+                                  
+Definition mk_forestK5 {J B R L C}
+         (R2L: R -> L)
+         (RRf: B -> list R -> list R -> list R)  
+         (LLf: B -> list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (zs: list (list (C * J) * (list R * list L * list C)))
+         (w: (J * (list R * list C * B))) :
+  list (list (C * J) * (list R * list L * list C)) :=
+  unoptL 
+  match zs with
+  | nil =>
+    match w with
+    | (j, (rs, cs, b)) =>
+      let ls := LLf b ls0 (map R2L rs)
+      in map (fun c => (opt_sched_output
+                          ([(c, j)], (RRf b rs0 rs, ls, CCf c cs0)))) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, (rqs, lks, fcs), (j, (rs, cs, b))) =>
+       let ls := LLf b lks (map R2L rs) (* the locks so far *)  
+       in map (fun c => (opt_sched_output
+                    ((c, j) :: asgs, (RRf b rqs rs, ls, CCf c fcs)))) cs    
+     end
+   end.    
+
+Definition mk_forestK5L {J B R L C}
+         (R2L: R -> L)
+         (RRf: B -> list R -> list R -> list R)  
+         (LLf: B -> list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (ws: list (J * (list R * list C * B))) :
+  list (list (C * J) * (list R * list L * list C)) :=
+  fold_left (mk_forestK5 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
+
+Definition mk_instant_schedules_S (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs) : 
+    list (CEnv job_id * (list ReqInfo * list LockInfo * list core_id)) :=
+  @mk_forestK5L job_id _ _ _ _
+               (new_req2lock M tm jenv renv)
+               cond_delete_reqs
+               cond_compatible_locks_union
+               properly_remove_core
+               (preemptible_cores (model_imms M) renv jenv tenv cenv)
+               (RE_reqs renv)
+               (RE_locks renv)
+               (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv).
+
+(*******************************************************************)
+
+Definition apply_det_policy_S (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
+           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs) : 
+    option (CEnv job_id * (list ReqInfo * list LockInfo * list core_id)) :=
+  let fs := mk_instant_schedules_S M tm jenv renv tenv lenv cenv
+  in let ls := map fst fs                               
+  in let x := model_det_pol M jenv ls
+  in let d := match fs with
+                   | nil => None | v :: _ => Some v end   
+  in match x with
+     | Some y => if InList ls y then findE2 fs y else d
+                   
+     | _ => d end.                
+
+
+Definition opt_upE {A B} (ls: list (A * B)) : list (option B * A) :=
+  map (fun x => (Some (snd x), fst x)) ls.
+
+(* updates core-received service *)
+Definition QM_apply_scheduling (M: Model) :
+  @State (model_imms M) -> RS State :=
+  fun sst =>
+    match sst with
+    | SST tenv jenv cenv lenv renv tm =>
+      let lls := apply_det_policy_S M tm jenv renv tenv lenv cenv
+      in match lls with
+         | (Some (cjs, (reqs, locks, _))) =>
+           RS_Bind (JEnv_reschedule_list jenv cenv (opt_upE cjs))
+                   (fun jcenvs => OK _ (SST (model_imms M) tenv
+                                          (fst jcenvs) (snd jcenvs) lenv
+                                          (R_envs reqs locks) tm))
+         | _ => Error _ None end end.          
+      
+
+(****************************************************************************)
+
+(********************************************************************)
+(*
+Definition TM_time_update' (MM: Model) (M: ModelData) (t: duration) :
+  SA State := 
+   fun sst => OK _ (TM_time_update MM M t sst).
+*)
+
+Definition Job_Arrival_Manager (M: Model) (MD: ModelData)
+           (t: time) : SA State :=
+    SLift (TM_time_update M MD t)
+    >s> (AM_add_new_jobs M MD).
+
+Definition Lock_Arrival_Manager (M: Model) (MD: ModelData) : SA State :=
+    SLift (AM_add_lock_reqs M MD)
+    >sl> (AM_release_locks M MD)
+    >sl> (AM_delete_timers M).
+
+Definition Observation_Manager (M: Model) (MD: ModelData) : SA State :=
+  OM_update_rec_service M                    
+  >s> OM_delete_complete M MD.
+
+Definition Method_Update_Manager (M: Model) : SA State :=
+  SLift (J_update_task_priority M)
+  >sl> J_update_task_full_budget M
+  >sl>  J_update_job_priority M
+  >sl>  J_update_job_full_budget M.
+                              
+Definition Attribute_Update_Manager (M: Model) : SA State :=
+  SLift (UM_budget_reset M)
+  >sl> QM_process_unconditional_reqs_full M.      
+                  
+Definition Scheduling_Manager (M: Model) : SA State :=
+  QM_apply_scheduling M.
+
+
+Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) :
+  SA State :=
+  Job_Arrival_Manager MM MD t
+  >s> Lock_Arrival_Manager MM MD
+  >s> Observation_Manager MM MD
+  >s> Method_Update_Manager MM
+  >s> Attribute_Update_Manager MM
+  >s> Scheduling_Manager MM.                       
+
+
+
+(*
+SchedInfoCLG_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_envs) (lenv: Clus_envs) :
+  JEnv (list ReqInfo * list core_id)
+
+
+new_req2lock (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+  (ri: ReqInfo) : LockInfo :=
+    
+           
+         (R2L: R -> L)
+         (RRf: list R -> list R -> list R)  
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (ws: list (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L) * list R) :=
+
+*)
+
+(*
+Definition mk_forestK1 {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> option (list L) -> option (list L))
+         (CCf: C -> option (list C) -> option (list C))
+         (cs0: list C) 
+         (zs: list (list (J * C) * option (list C) * option (list L)))
+         (w: (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L)) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, cs, rs) =>
+      let ls := option_Bind rs (fun xs => Some (map R2L xs)) 
+      in map (fun c => ([(j, c)], CCf c (Some cs0), ls)) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, fcs, lks, (j, cs, rs)) =>
+       let ls := map R2L rs ++ lks (* the locks so far *)  
+       in map (fun c => ((j, c) :: asgs, CCf c fcs, ls)) cs end
+   end.    
+
+Definition mk_forestK1 {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> option (list L) -> option (list L))
+         (CCf: C -> option (list C) -> option (list C))
+         (cs0: list C) 
+         (zs: list (list (J * C) * option (list C) * option (list L)))
+         (w: (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L)) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, cs, rs) =>
+      let ls := map R2L rs 
+      in map (fun c => ([(j, c)], CCf c (Some cs0), Some ls)) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, Some fcs, Some lks, (j, cs, rs)) =>
+       let ls := map R2L rs ++ lks (* the locks so far *)  
+       in map (fun c => ((j, c) :: asgs, CCf c (Some fcs), Some ls)) cs
+     | _ => zs    
+     end
+   end.    
+
+
+Definition mk_forestK2 {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> option (list L) -> option (list L))
+         (CCf: C -> option (list C) -> option (list C))
+         (cs0: list C) 
+         (zs: list (list (J * C) * option (list C) * option (list L)))
+         (w: (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L)) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, cs, rs) =>
+      let ls := option_Bind rs (fun xs => Some (map R2L xs)) 
+      in map (fun c => ([(j, c)], CCf c cs0, ls)) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, fcs, lks, (j, cs, rs)) =>
+       let ls := map R2L rs ++ lks (* the locks so far *)  
+       in map (fun c => ((j, c) :: asgs, CCf c fcs, ls)) cs end
+   end.    
+
+
+Definition mk_forestK0 {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L)
+         (CCf: C -> list C -> list C)
+         (cs0: list C)
+         (* *)
+         (zs: (list (list (option (J * C * list C)) * list L)))
+         (w: (J * list C * list R)) : 
+  (list (list (option (J * C * list C)) * list L)) :=
+  match w with
+  | (j, rs, cs) =>
+    let ls := map R2L rs (* the locks for j *)
+    in let svs := fun ys =>
+       fold_leftP (fun cs1 c =>
+              option_Bind (CCf c ys) (fun ks => (j, c, ks)) :: cs1) cs 
+                               (* the possible assignments of j *)
+       in match zs with  
+          | nil => (svs cs0, ls)
+          | x :: xs =>
+            match x with
+            | None => zs
+            | Some p =>
+              match p with             
+              | (_, cs2) =>    
+
+
+Fixpoint mk_forestK {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L)
+         (CCf: C -> list C -> list C) 
+         (ls: list (J * list R * list C)) :
+  (list (list (J * C) * list L * list C)) :=
+ match ls with
+  | nil => nil
+  | pp :: xxs => let frst := mk_forestJ xxs
+     in match pp with
+     | (j, rqs, lks, cs) =>                                                  
+      in concat (map (fun y => map (fun k => (j, y) :: k) frst) xs) end.
+  
+*)
+
+(*
+  :=
+  match ls with
+  | nil => nil
+  | pp :: xxs => let frst := mk_forestJ xxs
+      in let j := fst pp
+      in let xs := snd pp                                   
+      in concat (map (fun y => map (fun k => (j, y) :: k) frst) xs) end.
+
+
+
+(* A = list (list core_id), B = list LockInfo *)
+Fixpoint mk_forest {A B C}
+         (f1: A -> list B -> list B) (f2: A -> list C -> list C)
+         (ls: list (list A) * list B * list C) :
+  (list (list A) * list B * list C) :=
+  
+
+  
+  match ls with
+  | nil => nil
+  | xs :: xxs => let frst := mk_forest xxs
+                 in concat (map (fun y => map (fun k => y :: k) frst) xs) end.                     
+*)
+
+(************************************************************************)
+(***********************************************************************)
+(************************************************************************)
+
+(*
+
+(* auxiliary: updates the resource environment with a locking by i for
+   r at t; returns None if r is already locked by another job *)
+Definition update_res_env1 (i: job_id) (t: time) (r: res_id) (renv: REnv) :
+  RS (option REnv) :=
+  match (findE renv r) with
+   (* OK: r is in environment *) 
+  | Some (RFI x1 x2 x3) => match x2 with
+                (* r is already locked *)          
+               | Some (j, _) =>   
+                 if Nat.eqb i j
+                   (* r is already locked by i (NOTE: currently it
+                   never occurs; reentring lock requests are filtered
+                   out at arrival) *)
+                 then Ret (Some renv)
+                   (* r is locked by another job; it implies that i is
+                      strongly blocked *)
+                 else Ret None
+                  (* r is available, and gets locked by i *)      
+               | None => Ret (Some (updateE renv r (RFI x1 (Some (i, t)) x3)))
+               end
+   (* error: r is not in environment *)                       
+  | None => ErrorN                         
+  end.
+
+(* auxiliary: updates the resource environment with a list of lockings
+   by i for resources rs at t; returns None if any of the resources is
+   already locked by another job *)
+Definition update_res_envM (renv: REnv) (i: job_id) (t: time)
+           (rs: list res_id) : RS (option REnv) :=
+  fold_rightRSP (update_res_env1 i t) renv rs.  
+
+(* basic action: tries to satisfy the lock requests of a job *)
+Definition locks_assign (TP: TPSpec) (LP: LockProtocol)
+           (tenv: TEnv) (env: JEnv) (renv: REnv) 
+           (i: job_id) (ji: Job_info) (t: time) :
+  RS (option (JEnv * REnv)) :=
+   (* extracts the lock requests from the job info *)
+  let rs := map fst (missing_locks ji) (* resource_reqs ji *)
+  (* try to update the resource environment *)
+  in let gg := update_res_envM renv i t rs
+     in match gg with
+     | Error _ _ => ErrorN     
+     | OK _ None => OK _ None
+     | OK _ (Some renv1) =>                  
+       (* first updates the lock info in every job info *)
+       let env1 := map_update_lock_info env renv1
+       (* updates the job info of i (in particular, its priority) 
+          depending on the locking protocol (e.g. PHP, boosting, etc.) *) 
+       in let mji := lp_protocol_post LP env1 i  
+       in match mji with
+       | None => ErrorN         
+       | Some ji1 =>                                
+         (* further updates the job environment, with the 'boosting' *) 
+         let env2 := updateE env1 i ji1
+         in OK _ (Some (env2, renv1)) end end.
+
+(* condition: provides the truth condition for x to preempt the
+   optional executing job j (assuming x can run on the same core) *)
+Definition preempt_condition (TP: TPSpec)
+           (tenv: TEnv) (env: JEnv)
+           (ff: JEnv -> cluster_id -> job_id -> job_id -> RS bool)  
+           (l: cluster_id)
+           (j: option job_id) (rs: time) (x: job_id) : RS bool := 
+    (* notice that if j is task-blocked, it has already been preempted,
+       by TDMA_shift_act_task *)    
+   match j with
+    (* core is currently idle *)
+   | None => OK _ true
+    (* x0 currently running on core *)           
+   | Some x0 => match (findE env x0) with
+                 (* error: x0 is not in the environment *) 
+                | None => ErrorN 
+                 (* OK: x0 is in the environment *)  
+                | Some yi => let w := ff env l x x0
+                             in match w with
+                             | OK _ z =>      
+                                 OK _ (andb (orb (defacto_preemptible yi)
+                                                (eqb rs 0)) z)
+                             | _ => ErrorN end        
+   end end.
+
+Definition base_preempt_condition (TP: TPSpec) (tenv: TEnv) (env: JEnv)
+           (l: cluster_id)
+           (j: option job_id) (rs: time) (x: job_id) : RS bool := 
+   preempt_condition TP tenv env (base_DPrior_HEq TP tenv) l j rs x.
+
+Definition full_preempt_condition (TP: TPSpec) (tenv: TEnv) (env: JEnv)
+           (l: cluster_id)
+           (j: option job_id) (rs: time) (x: job_id) : RS bool := 
+   preempt_condition TP tenv env (DPrior_HEq TP tenv) l j rs x.
+
+
+(* basic action: tries to assign a core to job i, recursing through
+   the core list (which we assume to be ordered by lower priority
+   first); returns an updated core environment if the scheduling is
+   possible; return None in case the scheduling is not possible, or
+   Error in case of error *)
+Fixpoint core_assignR (TP: TPSpec)   
+         (tenv: TEnv) (env: JEnv) (lenv: LEnv) (cenv: CEnv)
+         (ff: JEnv -> cluster_id -> job_id -> job_id -> RS bool)  
+         (l: cluster_id)
+         (i: job_id) (ti: Task_info) (ji: Job_info)
+         (cs: list core_id) : RS (option CEnv) :=
+  let tsk := ji_task_id ji in
+  match cs with
+   (* there are no more cores to try with: the job i cannot be
+      scheduled *) 
+  | nil => OK _ None
+   (* try to schedule job i on core x *)          
+  | x :: xs => (* recursive call, if i cannot be scheduled in x *) 
+    let RR := core_assignR TP tenv env lenv cenv ff l i ti ji xs in
+               (* checks that (i,ji) is good for core x; it also
+                  checks that (i,ji) is not blocked (though this is
+                  redundant, because of buildSchedule). *)
+               if (negb (schedulable_on_core tenv env lenv cenv x i)) then
+               RR else   
+               match findE cenv x with
+                 (* error (ambiguous): the core is not in the
+                    environment *)    
+               | None => ErrorN 
+                 (* OK: the core is in the environment *)          
+               | Some (CFI v1 v2 v3 v4) =>
+                 if (preempt_condition TP tenv env ff l (tj_job v3) v4 i) 
+   (* either the core is idle, or it is occupied by a preemptible,
+      lower-priority job; then job i can be scheduled on core x *)
+                 then OK _ (Some (updateE cenv x
+                               (CFI v1 v2 (TJI (Some i) (Some tsk)) 0)))
+   (* the core is occupied by a job that is either non-preemptible or
+      higher-priority; then we can only try to schedule job i on
+      another core. Notice that task_rem_budget does not need to be
+      updated; in the case of TDMA, it has already been at
+      pre-preemption; in other cases it is None anyway. Also notice
+      that last_ready does not need to be updated here: together with
+      rem_budget and rec_service, it has been already. *)               
+                 else RR 
+   end end.                     
+
+(* does not perform core ordering; tries to assign a core to job i,
+   top level; None means i cannot be scheduled *)
+Definition core_assign (TP: TPSpec)   
+           (tenv: TEnv) (env: JEnv) (lenv: LEnv)
+           (cenv: CEnv) (renv: REnv) (l: cluster_id) 
+           (i: job_id) : RS (option CEnv) :=
+  let fenv := mkFEnv tenv env in
+  match (findE fenv i) with
+   (* error: i not in the environment *) 
+  | None => ErrorN 
+   (* OK: i in the environment *)           
+  | Some fi => 
+    core_assignR TP tenv env lenv cenv (base_DPrior_HEq TP tenv)
+                 l i (TInf fi) (JInf fi) (map fst cenv) end.
+
+
+(* performs core ordering; tries to assign a core to job i, top level;
+   None means i cannot be scheduled; Error means error *)
+Definition core_assign_CO (TP: TPSpec) (LP: LockProtocol)  
+           (tenv: TEnv) (env: JEnv) (lenv: LEnv)
+           (cenv: CEnv) (renv: REnv)
+           (ff: JEnv -> cluster_id -> job_id -> job_id -> RS bool)  
+           (l: cluster_id) 
+           (i: job_id) : RS (option CEnv) :=
+  let fenv := mkFEnv tenv env in
+  match (findE fenv i) with
+   (* error: i not in the environment *) 
+  | None => ErrorN 
+   (* OK: i in the environment *)           
+  | Some fi =>
+    (* sorting of the cores *)
+    let cs := map fst (SortedXFEnv TP LP tenv env renv cenv lenv l)
+    in core_assignR TP tenv env lenv cenv ff l i
+                 (TInf fi) (JInf fi) cs end.
+
+Definition base_core_assign_CO (TP: TPSpec) (LP: LockProtocol)  
+           (tenv: TEnv) (env: JEnv) (lenv: LEnv)
+           (cenv: CEnv) (renv: REnv)  
+           (l: cluster_id) 
+           (i: job_id) : RS (option CEnv) :=
+  core_assign_CO TP LP tenv env lenv cenv renv
+                 (base_DPrior_HEq TP tenv) l i.
+                 
+Definition full_core_assign_CO (TP: TPSpec) (LP: LockProtocol)  
+           (tenv: TEnv) (env: JEnv) (lenv: LEnv)
+           (cenv: CEnv) (renv: REnv)  
+           (l: cluster_id) 
+           (i: job_id) : RS (option CEnv) :=
+  core_assign_CO TP LP tenv env lenv cenv renv
+                 (DPrior_HEq TP tenv) l i.
+                 
+
+(**********************************************************************)
+(* main scheduling algorithms *)
+
+Definition buildSchedule_step (TP: TPSpec) (LP: LockProtocol)  
+         (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id) (i: job_id)
+         (penv: (JEnv * CEnv * REnv)) : RS (JEnv * CEnv * REnv) :=
+    let env := fst (fst penv)
+    in let cenv := snd (fst penv)
+    in let renv := snd penv
+    in let fenv := mkFEnv tenv env 
+    in match (findE fenv i) with
+      (* error: job i is not in the environment *)
+    | None => ErrorN 
+      (* OK: job i is in the environment *)          
+    | Some fi =>
+      let ti := TInf fi 
+      in let ji := JInf fi  
+      (* returns penv (the input), in case either i cannot be
+         scheduled or it is already running (and can keep doing so
+         without migrating), and there is no error *)
+      (* STEP 1: try to satisfy the (i,ji) lock requests *)
+      in let qq := locks_assign TP LP tenv env renv i ji t 
+      (* qq is None iff (i,ji) is blocked - save for errors *)
+      in match qq with
+        (* there is an error *)
+      | Error _ _ => ErrorN   
+        (* Never actually arises: (i,ji) is blocked, 
+           so it cannot be scheduled *)
+      | OK _ None => Ret penv
+        (* the lock requests of (i,ji) have been satisfied; job and
+           resource environments have been updated *)          
+      | OK _ (Some (env2, renv2)) =>
+        (* STEP 2: preempts all the strongly blocked; needs to be done, as
+           there may be newly blocked jobs. *)
+        Bind (preempt_strongly_blocked env2 cenv renv2)  
+        (* conservative meta-policy: the job is already executing and
+           it is not task-blocked - then it keeps executing *)
+          (fun cenv1 => if (andb (executing lenv cenv1 i)
+                                 (can_carry_on tenv env2 lenv cenv1 l i))
+             then Ret (env2, cenv1, renv2) 
+        (* STEP 3: the job i is not already executing on a core on which it
+           can keep running: then we try to assign a core to i *)
+             else let cc := base_core_assign_CO TP LP tenv env2
+                                                lenv cenv1 renv2 l i 
+            (* cc is None iff i cannot be scheduled on any available core,
+               given the current scheduling of the higher-priority jobs
+               (no backtracking!) - save for errors *)
+             in match cc with
+               (* i cannot be scheduled *)
+             | OK _ None => Ret penv
+               (* i has been scheduled; the core environment is updated *) 
+             | OK _ (Some cenv2) => Ret (env2, cenv2, renv2)
+             | _ => ErrorN                   (* check: env2, not env *)   
+             end)
+      end end.                
+
+(* TODO:
+
+   1: DONE - revise strongly_blocked definition to include
+   cannot_continue -> anyway_blocked.
+   
+   2: DONE - add preempt_anyway_blocked at start, (drop None case out
+   of lock_assign: NOT NEEDED), (fix None case handler of core_assign:
+   NOT NEEDED). Alternatively: add preempt_anyway_blocked at start of
+   the recursive algo. 
+
+   Plus: fix inconsistency in treating reentrant locks, wrt
+   strongly_blocked and lock_assign.  *)
+  
+Definition anyway_blocked (renv: REnv) (lenv: LEnv) (fenv: FEnv)
+           (c: core_id) (j: job_id) (ji: Job_info) : bool :=
+  orb (strongly_blocked renv ji) (negb (can_run_on lenv fenv j c)). 
+
+Definition preempt_one_X 
+           (f: Job_info -> bool)
+           (g: job_id -> core_id -> bool)
+           (c: core_id) (fenv: FEnv) (cenv: CEnv) : RS CEnv :=
+  match (findE cenv c) with
+  | None => Ret cenv  
+  | Some ci => let mi := ci_job ci in
+               match mi with
+               | None => Ret cenv
+               | Some j => match (findE fenv j) with  
+                           | None => ErrorN   
+                           | Some ji => if orb (f (JInf ji)) (g j c)
+                                        then Ret (preempt_jobE c cenv)
+                                        else Ret cenv      
+                           end end end.
+
+Definition preempt_all_X 
+           (f: Job_info -> bool)
+           (g: job_id -> core_id -> bool)
+            (fenv: FEnv) (cenv: CEnv) (cs: list core_id) : RS CEnv :=
+  let h := (fun y x => preempt_one_X f g y fenv x) in
+  fold_rightRS h cenv cs.
+
+(* alternatively: could have been based on 'can_carry_on' *)
+Definition preempt_anyway_blocked (fenv: FEnv) (cenv: CEnv)
+           (renv: REnv) (lenv: LEnv) : RS CEnv :=
+  let cs := map fst cenv
+  in preempt_all_X (strongly_blocked renv)
+                   (fun x y => negb (can_run_on lenv fenv x y))
+                   fenv cenv cs.
+
+Definition L_preempt_anyway_blocked (tenv: TEnv) (lenv: LEnv)
+         (penv: (JEnv * CEnv * REnv)) : RS (JEnv * CEnv * REnv) := 
+  let env := fst (fst penv)
+  in let cenv := snd (fst penv)
+  in let renv := snd penv
+  in let fenv := mkFEnv tenv env 
+     in match (preempt_anyway_blocked fenv cenv renv lenv) with
+        | OK _ cenv1 => Ret (env, cenv1, renv)
+        | _ => ErrorN end.                    
+
+
+Definition buildSchedule_full_step (TP: TPSpec) (LP: LockProtocol)  
+         (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id) (i: job_id)
+         (penv: (JEnv * CEnv * REnv)) : RS (JEnv * CEnv * REnv) :=
+   Bind (L_preempt_anyway_blocked tenv lenv penv)
+        (buildSchedule_step TP LP tenv lenv t l i).
+
+(*
+  let env := fst (fst penv)
+    in let cenv := snd (fst penv)
+    in let renv := snd penv
+    in let fenv := mkFEnv tenv env 
+    in Bind (preempt_anyway_blocked fenv cenv renv lenv)
+            (fun cenv1 => buildSchedule_step TP LP tenv lenv t l i
+                                             (env, cenv1, renv)).            
+*)
+
+(* main: builds a schedule for the highest priority jobs in the list
+   ls, solving locking and scheduling problems in parallel; performs
+   blocked job preemption (to ensure idle cores go first on the next
+   round) *)
+Fixpoint buildSchedule_2X (TP: TPSpec) (LP: LockProtocol)  
+         (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id)
+         (ls: list job_id)
+     (penv: (JEnv * CEnv * REnv)) :
+  RS (JEnv * CEnv * REnv) :=
+  (* assumption: ls is ordered by priority *)
+  match ls with
+    (* no more jobs to be scheduled *)
+  | nil => Ret penv (* (env, cenv, renv) *)
+    (* next trying to schedule i *)         
+  | i :: ws => Bind (buildSchedule_full_step TP LP tenv lenv t l i penv)
+                    (buildSchedule_2X TP LP tenv lenv t l ws)
+  end.                               
+
+Fixpoint buildSchedule_2 (TP: TPSpec) (LP: LockProtocol)  
+         (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id)
+         (ls: list job_id)
+     (penv: (JEnv * CEnv * REnv)) :
+  RS (JEnv * CEnv * REnv) :=
+  (* assumption: ls is ordered by priority *)
+  match ls with
+    (* no more jobs to be scheduled *)
+  | nil => Ret penv (* (env, cenv, renv) *)
+    (* next trying to schedule i *)         
+  | i :: ws => Bind (buildSchedule_step TP LP tenv lenv t l i penv)
+                    (buildSchedule_2 TP LP tenv lenv t l ws)
+  end.                               
+
+(* alternative main: builds a schedule for the highest priority jobs
+   in the list ls, solving locking and scheduling problems in
+   parallel; performs blocked job preemption (to ensure idle cores go
+   first on the next round) *)
+Definition buildSchedule_2_top (TP: TPSpec) (LP: LockProtocol)  
+         (tenv: TEnv) (lenv: LEnv) (t: time) (l: cluster_id)
+         (ls: list job_id)
+     (penv: (JEnv * CEnv * REnv)) :
+  RS (JEnv * CEnv * REnv) := 
+  Bind (L_preempt_anyway_blocked tenv lenv penv)
+       (buildSchedule_2 TP LP tenv lenv t l ls).
+
+
+*)
