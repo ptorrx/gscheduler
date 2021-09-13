@@ -33,11 +33,11 @@ Definition init_job_entry_base IM (P: SchedPolicies) (*tenv: TEnv Task *)
   let c := arrival_core j in
   let tj := (j, t) in
   let l := A_core2cluster A c in
-  let a := job_affinity P tj ti l None in
-  let B := job_budget P tj ti l in
-  let tm := TJ_info t (0,0) 0 in
+  let a := job_affinity P IM tj ti l None in
+  let B := job_budget P IM tj ti l in
+  let tm := TJ_info t (0, None) 0 in
   let N1 := task_NP_bias TS ti in
-  let N2 := task_suspend_bias TS ti in
+(*  let N2 := task_suspend_bias TS ti in *)
 (*  let fbf := match P with
              | RR bdg => bdg
              | _ => fun _ _ => None end in              
@@ -50,7 +50,7 @@ Definition init_job_entry_base IM (P: SchedPolicies) (*tenv: TEnv Task *)
                 (x, J_info tj (*FJ t (t + task_deadline tsk) (task_cost tsk)) *)
                            l
                            a
-                           (SJ_info 0 None N1 N2)
+                           (SJ_info 0 None N1)
  (*               (LJ_info None nil nil nil) *)
                            tm
                            LPPS_none).
@@ -110,47 +110,51 @@ Definition JEnv_in_cluster (l: clus_id) (env: Job_envs) (j: job_id) :
    task-blocked. In the latter case, it is just waiting for
    preemption. In case it is requesting, it is waiting either for
    resource allocation or preemption. *)
-Definition on_core_jobs (cenv: CEnv (option job_id)) : list job_id :=
-  mapP snd cenv.
+Definition on_core_jobs (cenv: CEnv (option (job_id * time))) :
+  list job_id := map fst (mapP snd cenv).
 
-Definition on_core (cenv: CEnv (option job_id)) (j: job_id) : bool :=
-  InList (on_core_jobs cenv) j.
+Definition on_core (cenv: CEnv (option (job_id * time))) (j: job_id) :
+  bool := InList (on_core_jobs cenv) j.
 
-Fixpoint job_which_core (cenv: CEnv (option job_id)) (j: job_id) :
-  option core_id :=
+Fixpoint job_which_core (cenv: CEnv (option (job_id * time)))
+         (j: job_id) : option core_id :=
   match cenv with
   | nil => None
   | c :: cs => let k := job_which_core cs j
     in match (snd c) with
-       | Some x => if (T_eqb x j) then Some (fst c) else k
+       | Some (x, _) => if (T_eqb x j) then Some (fst c) else k
        | _ => k
        end end.         
 
-Fixpoint task_which_cores (cenv: CEnv (option task_id)) (j: task_id) :
-  list core_id :=
+
+Fixpoint task_which_cores TS (cenv: CEnv (option (job_id * time)))
+         (j: task_id) : list core_id :=
   match cenv with
   | nil => nil
-  | c :: cs => let k := task_which_cores cs j
+  | c :: cs => let k := task_which_cores TS cs j
     in match (snd c) with
-       | Some x => if (T_eqb x j) then (fst c) :: k else k
+       | Some (x, _) => if (T_eqb (job_task TS x) j)
+                        then (fst c) :: k else k
        | _ => k 
        end end.         
 
-Definition job_pinned_to_core IM (res: Res_envs) 
-           (tenv: Task_envs) (jenv: Job_envs)
-           (cenv: CEnv (option job_id)) (j: job_id) : option core_id :=
-  option_Bind (spinning_weakly_blocked IM res tenv jenv j) 
+
+Definition job_pinned_to_core (res: Res_envs) 
+           (jenv: Job_envs)
+           (cenv: CEnv (option (job_id * time))) (j: job_id) :
+  option core_id :=
+  option_Bind (spinning_weakly_blocked res jenv j) 
   (fun x => if x then (job_which_core cenv j) else None).
      
 
-
 (**********************************************************************)
-
+(*
 Definition task_zero_used_budget (lenv: LEnv (task_id -> duration))
         (l: clus_id) (j: task_id) : bool :=
   match findE lenv l with
   | None => false
   | Some f => T_eqb (f j) 0 end.          
+*)
 
 Definition job_zero_TJ_used_budget_W (env: JEnv duration)
         (j: job_id) : bool :=
@@ -166,11 +170,12 @@ Definition job_zero_TJ_used_budget_WP (env: JEnv duration)
 
 (* a job has 0 remaining budget only if the full budget is defined *)
 Definition zero_rem_budget
-           (ub: duration) (fb: option duration) : option bool :=
-      match fb with 
+           (used_b: duration) (full_b: option duration) : option bool :=
+      match full_b with 
       | None => Some false
-      | Some y => Some (leb y ub) end.
+      | Some y => Some (leb y used_b) end.
 
+(*
 Definition task_zero_rem_budget
            (lenv: LEnv (task_id -> duration))   
            (tenv: TEnv (clus_id -> option duration))   
@@ -179,30 +184,36 @@ Definition task_zero_rem_budget
   | (Some f1, Some f2) => zero_rem_budget (f1 t) (f2 l)
   | _ => None                                        
   end. 
-
+*)
+(*
 Definition core_budget (cenv: Core_envs) (j: job_id) : option duration :=
   match job_which_core (CE_job cenv) j with
                           | None => Some 0   (* job not running *)  
                           | Some c => findE (CE_budget cenv) c end.
-
+*)
+(*
 Definition job_zero_rem_budget_base
- (*       (cenv: Core_envs)   *)
-        (usd_env: JEnv (duration * duration))
+        (usd_env: JEnv (duration * option duration))
         (fll_env: JEnv (option duration))
         (j: job_id) : option bool :=
   match (findE usd_env j, findE fll_env j) with
   | (Some (x1, x3), Some x2) => zero_rem_budget (x1 + x3)%nat x2
   | _ => None end.
+*)
 
 Definition job_zero_rem_budget
         (env: Job_envs)  
         (FllBdg: job_id -> Job_info -> option nat)
+        (cur_t: time)
         (j: job_id) : option bool :=
   match (Job_info_map env j) with
   | Some v =>
     let ub := TJ_budget v
-    in zero_rem_budget (fst ub + snd ub)%nat (FllBdg j v)
-  | _ => None
+    in match (snd ub) with
+       | Some x => zero_rem_budget (fst ub + (cur_t - x))%nat (FllBdg j v)
+       | _ => Some false   (* job already preempted *)
+       end            
+  | _ => None   (* error *)
   end.
 
 
@@ -264,16 +275,17 @@ Definition job_zero_budget_P (env: Job_envs)
     | None => None
     | Some _ => job_zero_budget_WP (TJE_budget (JE_time env)) j end end.        *)           
 
-
+(*
 Definition zero_budget_tasks IM
            (lenv: LEnv (task_id -> duration))   
            (tenv: TEnv (clus_id -> option duration))  
            (l: clus_id) : list task_id :=
   filterP (task_zero_rem_budget lenv tenv l) (present_tasks IM).
+*)
 
-Definition zero_budget_jobs (env: Job_envs) 
+Definition zero_budget_jobs (env: Job_envs) (t: time)
            (FllBdg: job_id -> Job_info -> option nat) : list job_id :=
-  filterP (job_zero_rem_budget env FllBdg) (present_jobs env).
+  filterP (job_zero_rem_budget env FllBdg t) (present_jobs env).
 
 Definition in_cluster_jobs (l: clus_id) (env: Job_envs) : list job_id :=
   filterP (JEnv_in_cluster l env) (present_jobs env).
@@ -289,12 +301,12 @@ Definition weakly_blocked_jobs (jrenv1: list ReqInfo)
   filter (weakly_blocked jrenv1 jrenv2) (present_jobs env).
 
 Definition strongly_blocked_jobs IM 
-           (renv: Res_envs) (env: Job_envs) (tenv: Task_envs) :
+           (renv: Res_envs) (env: Job_envs) (tenv: Task_env) :
   list job_id :=
   filterP (strongly_blocked IM renv tenv env) (present_jobs env).
 
 Definition non_preemptible_jobs IM 
-           (renv: Res_envs) (env: Job_envs) (tenv: Task_envs) :
+           (renv: Res_envs) (env: Job_envs) (tenv: Task_env) :
   list job_id :=
   filterP (non_preemptible IM renv tenv env) (present_jobs env).
 
@@ -313,45 +325,44 @@ Definition blocked_to_preempt_jobs IM
 
 Definition runnable_on_core_jobs IM
            (jaff: Job_info -> aff_id)
-           (tenv: Task_envs) (lenv: Clus_envs)
+           (tenv: Task_env) (lenv: Clus_envs)
            (jenv: Job_envs)
            (c: core_id) : list job_id :=
-  filterP (runnable_on_core IM jaff tenv lenv jenv c) (present_jobs jenv).
+  filterP (runnable_on_core IM jaff lenv jenv c) (present_jobs jenv).
   
 Definition job_runnable_on_cores IM
            (jaff: Job_info -> aff_id)
-           (tenv: Task_envs) (lenv: Clus_envs)
+           (tenv: Task_env) (lenv: Clus_envs)
            (jenv: Job_envs)
            (j: job_id) : list core_id :=
-  filterP (fun c => runnable_on_core IM jaff tenv lenv jenv c j)
+  filterP (fun c => runnable_on_core IM jaff lenv jenv c j)
           (present_cores IM).
   
 Definition non_preemptible_cores (IM: ImmS) 
-           (renv: Res_envs) (env: Job_envs) (tenv: Task_envs)
-           (cenv: Core_envs) : list core_id :=
+           (renv: Res_envs) (env: Job_envs) (tenv: Task_env)
+           (cenv: Core_env) : list core_id :=
   let js := non_preemptible_jobs IM renv env tenv
-  in unoptL (map (job_which_core (CE_job cenv)) js).
+  in unoptL (map (job_which_core cenv) js).
   
 Definition preemptible_cores IM 
-           (renv: Res_envs) (env: Job_envs) (tenv: Task_envs)
-           (cenv: Core_envs) : list core_id :=
+           (renv: Res_envs) (env: Job_envs) (tenv: Task_env)
+           (cenv: Core_env) : list core_id :=
   let ls := non_preemptible_cores IM renv env tenv cenv 
   in filter (fun x => negb (InList ls x)) (present_cores IM). 
 
 Definition zero_budget_cores
-           (FllBdg: job_id -> Job_info -> option nat)
-           (env: Job_envs) (cenv: Core_envs) : list core_id :=
-  let js := zero_budget_jobs env FllBdg
-  in unoptL (map (job_which_core (CE_job cenv)) js).
+           (FllBdg: job_id -> Job_info -> option nat) (t: time)
+           (env: Job_envs) (cenv: Core_env) : list core_id :=
+  let js := zero_budget_jobs env t FllBdg
+  in unoptL (map (job_which_core cenv) js).
 
 Definition no_more_runnable_on_core IM (* tm: TimeMod *)
            (jaff: job_id -> Job_info -> aff_id)
-            (tenv: Task_envs) (lenv: Clus_envs)
-           (jenv: Job_envs) (cenv: Core_envs) 
+           (lenv: Clus_envs)
+           (jenv: Job_envs) (cenv: Core_env) 
            (j: job_id) : option bool :=
-  let cenv2 := CE_job cenv
-  in match job_which_core cenv2 j with
-     | Some c => not_runnable_on_core IM (jaff j) tenv lenv jenv c j
+     match job_which_core cenv j with
+     | Some c => not_runnable_on_core IM (jaff j) lenv jenv c j
      | _ => None end.                                 
 
 Definition flatten_false {A} (b: A -> option bool) : A -> bool :=
@@ -362,11 +373,11 @@ Definition flatten_false {A} (b: A -> option bool) : A -> bool :=
 (* RR preempting condition (null remaining budget); strong preemption
 -> back to the ready queue *)
 Definition RR_preempt_cond
-           (FllBdg: job_id -> Job_info -> option nat)
+           (FllBdg: job_id -> Job_info -> option nat) (tm: TimeMod)
            (env: Job_envs) (j: job_id) : option bool :=
   let tenv := JE_time env
   in let benv := TJE_budget tenv
-  in job_zero_rem_budget env FllBdg j.
+  in job_zero_rem_budget env FllBdg (TM_time tm) j.
 
 
 
@@ -496,22 +507,26 @@ Definition RR_preempt_cond
 
 *)
 
-(* USE IT INDEPENDENTLY OF PREEMPTION 
-   RR-style preemption: update enqueuing time, reset used budget to zero *)
+(* USE IT INDEPENDENTLY OF PREEMPTION RR-style preemption: update
+   enqueuing time, reset used budget to zero.  Notice that teh core
+   budget is also set to Some 0. It will be reset to None only if and
+   when the job is actually preempted (preemption is determined by the
+   priority, not by the budget). *)
 Definition enqueue_budget_reset
            (enqt: time) (j: job_id) 
            (env: Time_envs) : Time_envs := 
   match env with 
   | TJ_envs x1 x2 x3 =>
-    TJ_envs (updateE j enqt x1) (updateE j (0, 0) x2) x3
+    TJ_envs (updateE j enqt x1) (updateE j (0, Some enqt) x2) x3
   end.                              
 
 Definition fold_enqueue_budget_reset
            (FllBdg: job_id -> Job_info -> option nat)
            (tm: TimeMod)
            (env: Job_envs) : Time_envs :=
-  fold_right (enqueue_budget_reset (TM_time tm)) (JE_time env)
-             (zero_budget_jobs env FllBdg). 
+  let t := TM_time tm 
+  in fold_right (enqueue_budget_reset t) (JE_time env)
+             (zero_budget_jobs env t FllBdg). 
 
 Definition JEnv_enqueue_budget_reset
            (FllBdg: job_id -> Job_info -> option nat)
@@ -523,20 +538,19 @@ Definition JEnv_enqueue_budget_reset
 (**********************************************************************)
 
 
-Definition idle_core : Core_info := C_info None None 0. 
+Definition idle_core : Core_info := None. 
 
 (* basic reschedule *)
-Definition base_core_reschedule (j: option job_id) (c: core_id)
-           (cenv: Core_envs) : Core_envs :=
-  let ff := updateE c j                      
-  in CE_job_UD ff cenv. 
+Definition base_core_reschedule (j: option (job_id * time)) (c: core_id)
+           (cenv: Core_env) : Core_env :=
+  updateE c j cenv. 
                        
 (* basic preempt *)
-Definition base_core_preempt (c: core_id) (cenv: Core_envs) : 
-                                 Core_envs :=
+Definition base_core_preempt (c: core_id) (cenv: Core_env) : 
+                                 Core_env :=
   base_core_reschedule None c cenv.                        
 
-
+(*
 (* returns budget; needed to update the cumulative used budget. 
    enqueing time does not change *)
 Definition base_core_suspend (c: core_id) (cenv: Core_envs) : 
@@ -564,17 +578,22 @@ Definition base_core_reenqueue_schedule IM (t: time) (j: job_id)
            (c: core_id) (cenv: Core_envs) : Core_envs * time :=
   let ncr := C_info (Some (job_task IM j)) (Some j) 0
   in let cenv1 := CE_update c ncr cenv in (cenv1, t).
+*)
 
 (*****)
 
 (* suspension: update the cumulative used budget, reset the currently 
-   used budget to 0 *)
+   used budget to None (as this is used for preemption) *)
 Definition TJEnvs_bdg_preempt_update
            (j: job_id)
            (env: Time_envs) : Time_envs :=
   match env with 
   | TJ_envs x1 x2 x3 =>
-    TJ_envs x1 (updateF j (fun x => (fst x + snd x, 0)%nat) x2) x3
+    TJ_envs x1 (updateF j (fun x =>
+                             (match (snd x) with
+                              | Some y => ((fst x + y)%nat, None)
+                              | _ => (fst x, None)   (* error? *)
+                              end)) x2) x3
   end. 
 
 
@@ -637,7 +656,8 @@ Definition gen_cond_preempt_and_update_OLD
       important in the case of budget);
    f: preemption condition;
    g: JEnv update function (either entq or bdg);
-*)
+ *)
+(*
 Definition cond_preempt_and_update_OLD
            (h: core_id -> Core_envs -> Core_envs * time)
            (f: job_id -> option bool)  (* preemption condition *)
@@ -668,10 +688,10 @@ Definition cond_preempt_schedule_and_update_OLD
            (j1: job_id) (c: core_id) (env: Time_envs) (cenv: Core_envs) :
   RS (Time_envs * Core_envs) :=
   cond_preempt_and_update_OLD (h j1) f g c env cenv.
-
+*)
 
 (**** NEW ********************************************)
-
+(*
 Definition preempt_aux
            (h: core_id -> Core_envs -> Core_envs * time) (* CE update *)
            (g: time -> job_id -> Time_envs -> Time_envs) (* JE update *)
@@ -700,19 +720,20 @@ Definition abs_cond_preempt_main_OLD
                   | Some b => if b then preempt_aux h1 g1 env cenv j c
                               else preempt_aux h2 g2 env cenv j c end) 
                  else Ret (env, cenv) end end.  
+*)
 
 Definition cond_reschedule_main
 (*           (h1 h2: core_id -> Core_envs -> Core_envs * time) (* CE update *)
            (g1 g2: time -> job_id -> Time_envs -> Time_envs) (* JE update *) *)
            (f: job_id -> bool)  (* preemption condition *)
-           (pj: option job_id) (c: core_id)
-           (env: Time_envs) (cenv: CEnv (option job_id)) :
-  RS (Time_envs * CEnv (option job_id)) :=
+           (pj: option (job_id * time)) (c: core_id)
+           (env: Time_envs) (cenv: CEnv (option (job_id * time))) :
+  RS (Time_envs * CEnv (option (job_id * time))) :=
   match (findE cenv c) with
   | None => Error _ None 
   | Some mi => match mi with
                | None => Ret (env, cenv)  (* core is idle *)
-               | Some j =>
+               | Some (j, _) =>
                  if (f j)
                  then Ret (TJEnvs_bdg_preempt_update j env, updateE c pj cenv)
                  else Ret (env, cenv) end end.                
@@ -722,8 +743,8 @@ Definition cond_preempt_main
            (g1 g2: time -> job_id -> Time_envs -> Time_envs) (* JE update *) *)
            (f: job_id -> bool)  (* preemption condition *)
            (c: core_id)
-           (env: Time_envs) (cenv: CEnv (option job_id)) :
-  RS (Time_envs * CEnv (option job_id)) :=
+           (env: Time_envs) (cenv: CEnv (option (job_id * time))) :
+  RS (Time_envs * CEnv (option (job_id * time))) :=
   cond_reschedule_main f None c env cenv.
 
 
@@ -800,8 +821,8 @@ Definition schedule_update_main IM
 
 Definition cond_preempt_all IM 
            (f: job_id -> bool)  (* preemption condition *)
-           (env: Time_envs) (cenv: CEnv (option job_id)) :
-  RS (Time_envs * CEnv (option job_id)) :=
+           (env: Time_envs) (cenv: Core_env) :
+  RS (Time_envs * Core_env) :=
   let cs := present_cores IM
   in let h := (fun y x => cond_preempt_main f y (fst x) (snd x)) 
   in fold_rightRS h (env, cenv) cs.
@@ -823,8 +844,8 @@ Definition cond_preempt_all IM
 Definition preempt_list 
 (*           (PS: job_id -> option bool) (* suspend tag *) 
            (t: time) *)
-           (env: Time_envs) (cenv: CEnv (option job_id)) (cs: list core_id) :
-  RS (Time_envs * CEnv (option job_id)) :=
+           (env: Time_envs) (cenv: Core_env) (cs: list core_id) :
+  RS (Time_envs * Core_env) :=
   let h := (fun y x => cond_preempt_main (fun _ => true)
                                           y (fst x) (snd x)) 
   in fold_rightRS h (env, cenv) cs.
@@ -846,9 +867,9 @@ Definition RR_preempt_all
 *)
 
 Definition reschedule_list 
-           (env: Time_envs) (cenv: CEnv (option job_id))
-           (ls: list (option job_id * core_id)) :
-  RS (Time_envs * CEnv (option job_id)) :=
+           (env: Time_envs) (cenv: Core_env)
+           (ls: list (option (job_id * time) * core_id)) :
+  RS (Time_envs * Core_env) :=
   let h := (fun y x => cond_reschedule_main (fun _ => true)
                                             (fst y) (snd y)
                                             (fst x) (snd x)) 
@@ -858,26 +879,24 @@ Definition reschedule_list
 
 Definition JEnv_cond_preempt_all IM 
            (f: job_id -> bool)  (* preemption condition *)
-           (env: Job_envs) (cenv: Core_envs) :
-  RS (Job_envs * Core_envs) :=
-  let tmenv := JE_time env
-  in let cjenv := CE_job cenv                    
-  in let ww := cond_preempt_all IM f tmenv cjenv 
+           (env: Job_envs) (cenv: Core_env) :
+  RS (Job_envs * Core_env) :=
+  let tmenv := JE_time env                    
+  in let ww := cond_preempt_all IM f tmenv cenv 
   in match ww with 
      | OK _ (tenv1, cenv1) => Ret (JE_time_UD (fun _ => tenv1) env,
-                                   CE_job_UD (fun _ => cenv1) cenv)
+                                   cenv1)
      | _ => Error _ None end.                           
 
 Definition JEnv_preempt_list 
            (PS: job_id -> option bool) (* suspend tag *) 
-           (env: Job_envs) (cenv: Core_envs) (cs: list core_id) :
-  RS (Job_envs * Core_envs) :=
-  let tmenv := JE_time env
-  in let cjenv := CE_job cenv                    
-  in let ww := preempt_list tmenv cjenv cs
+           (env: Job_envs) (cenv: Core_env) (cs: list core_id) :
+  RS (Job_envs * Core_env) :=
+  let tmenv := JE_time env                   
+  in let ww := preempt_list tmenv cenv cs
   in match ww with 
      | OK _ (tenv1, cenv1) => Ret (JE_time_UD (fun _ => tenv1) env,
-                                   CE_job_UD (fun _ => cenv1) cenv)
+                                   cenv1)
      | _ => Error _ None end.                           
                                
 (*
@@ -893,15 +912,14 @@ Definition JEnv_RR_preempt_all
 *)
 
 Definition JEnv_reschedule_list  
-           (env: Job_envs) (cenv: Core_envs)
-           (ls: list (option job_id * core_id)) :
-  RS (Job_envs * Core_envs) :=
-  let tmenv := JE_time env
-  in let cjenv := CE_job cenv                    
-  in let ww := reschedule_list tmenv cjenv ls
+           (env: Job_envs) (cenv: Core_env)
+           (ls: list (option (job_id * time) * core_id)) :
+  RS (Job_envs * Core_env) :=
+  let tmenv := JE_time env                 
+  in let ww := reschedule_list tmenv cenv ls
   in match ww with 
      | OK _ (tenv1, cenv1) => Ret (JE_time_UD (fun _ => tenv1) env,
-                                   CE_job_UD (fun _ => cenv1) cenv)
+                                   cenv1)
      | _ => Error _ None end.                           
 
 
