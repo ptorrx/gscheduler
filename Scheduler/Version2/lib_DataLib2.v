@@ -872,15 +872,37 @@ Definition strongly_blocked_to_suspend IM (res: Res_envs)
                  end
      | _ => None end.     (* error *)         
 *)
-
-Definition task_has_budget (tenv: Task_envs) (t: task_id)
+(*
+Definition task_has_budget (tenv: Task_env) (t: task_id)
            (l: clus_id) : bool :=
   match (findE (TE_budget tenv) t) with
   | Some x => match x l with
               | Some y => if eqb y 0 then false else true
               | _ => true end                                        
   | _ => false end.                                                
+*)
 
+(* the given task is not task-blocked in the given cluster *)
+Definition task_not_blocked_on_core (lenv: Clus_envs)
+           (l: clus_id) (t: task_id) (c: core_id) : bool :=
+  let cs := task2cores (LE_active lenv) t l
+  in InList cs c.                     
+  
+Definition task_blocked_on_core (lenv: Clus_envs)
+           (l: clus_id) (t: task_id) (c: core_id) : bool :=
+  negb (task_not_blocked_on_core lenv l t c).
+
+(* the given task is not task-blocked in the given cluster *)
+Definition aff_task_not_blocked_on_core IM (lenv: Clus_envs)
+           (l: clus_id) (a: aff_id) (t: task_id) (c: core_id) : bool :=
+  let cs := task2affinity_cores IM (LE_active lenv) t l a
+  in InList cs c.                     
+  
+Definition aff_task_blocked_on_core IM (lenv: Clus_envs)
+           (l: clus_id) (a: aff_id) (t: task_id) (c: core_id) : bool :=
+  negb (aff_task_not_blocked_on_core IM lenv l a t c).
+
+(*
 (* the given task is not task-blocked in the given cluster *)
 Definition task_not_blocked_in_location (tenv: Task_envs)
            (l: clus_id) (ci: Clus_info)
@@ -891,7 +913,9 @@ Definition task_blocked_in_location (tenv: Task_envs)
            (l: clus_id) (ci: Clus_info)
            (t: task_id) (a: aff_id) : bool :=
   negb (task_not_blocked_in_location tenv l ci t a).
+*)
 
+(*
 (* to be used in future *)
 Definition task_not_blocked_on_core (ci: Core_info)
            (t: task_id) : bool :=
@@ -902,7 +926,7 @@ Definition task_not_blocked_on_core (ci: Core_info)
 Definition task_blocked_on_core (ci: Core_info)
            (t: task_id) : bool :=
   negb (task_not_blocked_on_core ci t).
-
+*)
 
 (*
 Definition task_blocked_in_cluster (ci: Clus_info)
@@ -919,62 +943,57 @@ blocked *)
 Definition abs2_runnable_in_location_cores IM
            (jaff: Job_info -> aff_id)
            (jclus: Job_info -> clus_id)
-           (tenv: Task_envs) (lenv: Clus_envs)
+           (lenv: Clus_envs)
            (j: job_id) (ji: Job_info) : list core_id :=
-  let cf := Clus_info_map lenv
-  in let l := J_cluster ji
+  let l := J_cluster ji
   in let a := J_affinity ji
-  in let t := job_task (ITasks IM) j                            
-  in match (cf l) with
-     | None => nil
-     | Some x =>                                          
-          if (task_not_blocked_in_location tenv l x t a) then 
-             A_location2cores (IArch IM) l a else nil end. 
+  in let t := job_task (ITasks IM) j
+  in task2affinity_cores IM (LE_active lenv) t l a.
 
+(*
 Definition abs2_runnable_in_location IM
            (jaff: Job_info -> aff_id)
            (jclus: Job_info -> clus_id)
-           (tenv: Task_envs) (lenv: Clus_envs)
+           (lenv: Clus_envs)
            (j: job_id) (ji: Job_info) : option bool :=
   let cf := Clus_info_map lenv
   in let l := J_cluster ji
   in let a := J_affinity ji
   in let t := job_task (ITasks IM) j                            
   in option_Bind (cf l) (fun x =>                             
-          Ret (task_not_blocked_in_location tenv l x t a)).
+          Ret (task_not_blocked_in_location IM l x t a)).
+*)
 
 Definition abs2_runnable_on_core IM
            (jaff: Job_info -> aff_id)
            (jclus: Job_info -> clus_id)
-           (tenv: Task_envs) (lenv: Clus_envs)
+           (lenv: Clus_envs)
            (j: job_id) (ji: Job_info) (c: core_id) : bool :=
-  InList (abs2_runnable_in_location_cores IM jaff jclus tenv lenv j ji) c. 
+  InList (abs2_runnable_in_location_cores IM jaff jclus lenv j ji) c. 
 
 Definition JEnv_abs_runnable_on_core IM
            (jaff: Job_info -> aff_id)
            (jclus: Job_info -> clus_id)
-           (tenv: Task_envs) (lenv: Clus_envs)
+           (lenv: Clus_envs)
            (jenv: Job_envs)
            (c: core_id) (j: job_id) : option bool :=
   option_Bind (Job_info_map jenv j)
-              (fun ji => Ret (abs2_runnable_on_core IM jaff jclus
-                                                    tenv lenv j ji c)).     
+              (fun ji => Ret (abs2_runnable_on_core IM jaff jclus lenv j ji c)).     
   
-Definition runnable_on_core IM (* tm: TimeMod *)
+Definition runnable_on_core IM 
            (jaff: Job_info -> aff_id)
-           (tenv: Task_envs) (lenv: Clus_envs)
+           (lenv: Clus_envs)
            (jenv: Job_envs)
            (c: core_id) (j: job_id) : option bool :=
-  JEnv_abs_runnable_on_core IM jaff J_cluster tenv lenv jenv c j.
+  JEnv_abs_runnable_on_core IM jaff J_cluster lenv jenv c j.
 
 (* XXX: task-blocked, back to the READY QUEUE *)
-Definition not_runnable_on_core IM (* tm: TimeMod *)
+Definition not_runnable_on_core IM 
            (jaff: Job_info -> aff_id)
-           (tenv: Task_envs) (lenv: Clus_envs)
+           (lenv: Clus_envs)
            (jenv: Job_envs)
            (c: core_id) (j: job_id) : option bool :=
-  option_Bind (runnable_on_core IM jaff tenv
-                                lenv jenv c j) (fun x => Ret x).
+  option_Bind (runnable_on_core IM jaff lenv jenv c j) (fun x => Ret x).
 
 
 (*

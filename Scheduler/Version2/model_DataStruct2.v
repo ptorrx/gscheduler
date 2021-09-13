@@ -31,6 +31,10 @@ Record ImmS : Type := IMM {
 
 Definition TC_env := list (task_id * core_id * nat).
 
+Definition TC_full := TC_env.
+
+Definition TC_used := TC_env.
+
 (* cluster extended with mutable data: the active tasks and the
    remaining task budget (used in task budget-based policies such as
    TDMA). The budget is meant to be the same for all the active
@@ -38,16 +42,16 @@ Definition TC_env := list (task_id * core_id * nat).
    time. *)
 Record Clus_envs : Type := L_envs {
   (* 1 *)                                
-  LE_active : LEnv TC_env ;
+  LE_active : LEnv TC_full ;
   (* 2 : task remaining budget *)
-  LE_budget : LEnv TC_env ;
+  LE_budget : LEnv TC_used ;
 }.                            
 
 Record Clus_info : Type := L_info {
   (* 1 *)                                
-  L_active : TC_env ;
+  L_active : TC_full ;
   (* 3 *)
-  L_budget : TC_env ;
+  L_budget : TC_used ;
 }.                            
 
 (* core data: scheduled job and time is has been put on the core *)
@@ -321,6 +325,10 @@ Definition present_jobs (jenv: Job_envs) : list job_id :=
 Definition task2cores (lenv: LEnv TC_env)
            (t: task_id) (l: clus_id) : list core_id :=
   findEE1to2 (findL lenv l) t. 
+
+Definition task2affinity_cores IM (lenv: LEnv TC_env)
+           (t: task_id) (l: clus_id) (a: aff_id) : list core_id :=
+  intersect (task2cores lenv t l) (A_affinity2cores IM a). 
 
 
 (**************************************************************************)
