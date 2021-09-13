@@ -38,7 +38,7 @@ Record ActPol : Type := {
 (*** SCHEDULING POLICIES *********************************************)
 
 Definition TaskPriority : Type := Clus_envs -> Task_env ->
-                                  task_id -> clus_id -> aff_id -> nat. 
+                                  task_id -> clus_id -> nat. 
 
 Definition TaskBudget : Type := Clus_envs -> Task_env ->
                                 task_id -> clus_id -> option nat.
@@ -70,10 +70,12 @@ Definition SuspendPolicy : Type := TJob -> Time_info -> task_id ->
 
 (* computes the core service from the first request to the current
 time (the scheduler activation). 1st time - preceeding activation; 2nd
-time - current time *)
+time - current time. PROBLEM: spinning may induce conflict, therefore
+the service received by a job may actually depend on other jobs
+requests. *)
 Definition ServicePolicy : Type := (* TJob -> Time_info ->
                                    task_id -> *)
-   core_id -> list ReqContent -> time -> time -> duration. 
+   core_id -> job_id -> list ReqInfo -> list LockInfo -> time -> time -> duration. 
 
 
 (***************************************************************)

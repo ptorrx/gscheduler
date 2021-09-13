@@ -133,9 +133,10 @@ Record Tasks : Type := TK {
 (********************************************************************)
 (*** ARRIVAL SEQUENCE COMPONENTS *)
 
-(* Section access request message; resource and timer are oprtional *)
+(* Section access request message; resource and timer are oprtional; b
+is the suspend tag (true: spin, false: yield) *)
 Variant ReqMs := LReq (r: option res_id) 
-                      (s: sec_id) (d: option duration).  
+                      (s: sec_id) (d: option duration) (b: bool).  
 
 (* Release notification message: issued when a lock is released, in
 exiting a critical section. Notice that, given the job, a lock is
@@ -204,8 +205,18 @@ Definition Req : Type := (job_id * option res_id *
 Definition JRDSTEnv : Type -> Type := Env Req.
 
 (* while Req time is system time, here the time parameter is for
-   scheduler time *)
-Definition ReqInfo : Type := (Req * (time * core_id)).
+   scheduler time; bool is the suspend tag *)
+Definition ReqInfo : Type := (Req * (bool * (time * core_id))).
+
+(* spinning section access *)
+Definition SpinReq (r: ReqInfo) : bool :=
+  match r with
+  | (_, _, _, _, (true, _)) => true | _ => false end.
+
+(* yielding section access *)
+Definition YieldReq (r: ReqInfo) : bool :=
+  match r with
+  | (_, _, _, _, (false, _)) => true | _ => false end.
 
 (* conditional (some resource), no timer *)
 Definition SecResReq (r: ReqInfo) : bool :=
@@ -235,17 +246,16 @@ Definition CondReq (r: ReqInfo) : bool :=
 (* unconditional *)
 Definition UncondReq (r: ReqInfo) : bool :=
   match r with
-  | (_, _, None, _, _) => true | _ => false end.
-
+  | (_, _, None, _, _) => SpinReq r | _ => false end.
 
 (* t is the system time *)
 Definition flatten_ReqMs {A: Type} (t: time) (a: A)
-           (c: core_id) (j: job_id) (rm: ReqMs) : (Req * (A * core_id)) :=
+           (c: core_id) (j: job_id) (rm: ReqMs) : (Req * (bool * (A * core_id))) :=
   match rm with
-  | LReq r z d => (j, r, d, (z, t), (a, c)) end.
+  | LReq r z d b => (j, r, d, (z, t), (b, (a, c))) end.
 
 Definition flatten_entry (arr_t sync_t: time) (e: SEntry) :
-   JRDSTEnv (time * core_id) :=
+   JRDSTEnv (bool * (time * core_id)) :=
   match e with
   | SENT c j rqs => map (flatten_ReqMs arr_t sync_t c j) rqs 
   end.

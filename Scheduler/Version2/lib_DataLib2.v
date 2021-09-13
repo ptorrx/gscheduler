@@ -85,9 +85,8 @@ Definition mk_XFEnv IM (tenv: Task_env) (jenv: Job_envs)
 
 Definition job_task_priority (fi: FInfo) : nat :=
   let ji := JInf fi
-  in let l := J_cluster ji
-  in let a := J_affinity ji                   
-  in (TInf fi) l a.                   
+  in let l := J_cluster ji  
+  in (TInf fi) l.                   
 
 
 (************************************************************************)
@@ -131,6 +130,7 @@ Definition compute_new_sched_info
   let vs := job_locks lks j
   in compute_new_sched_info_R tm env vs j.
 
+
 (*********************************************************************)
 
 (* extracts current info (after LPPS update, required); 
@@ -139,7 +139,7 @@ Definition extract_RCSched_info (fi: FInfo) (v: LPPS) : RCSched_info :=
   let u := J_sched (JInf fi) 
   in let tp := job_task_priority fi
   in match (u, v) with
-     | (SJ_info p0 _ n0 s0, CS_info (p1, p2) n) =>    
+     | (SJ_info p0 _ n0, CS_info (p1, p2) n) =>    
          (RCS_info (option_default tp p1) (option_default p0 p2) 
                    (option_default n0 n)) end.
 
@@ -223,13 +223,15 @@ Definition retrieve_new_blocktag (* (senv: Sched_envs) (renv: Res_envs) *)
   let vs := job_locks lks j
   in retrieve_new_blocktag_R vs j.
 
+(*
 Definition current_blocktagP (ls: list LockInfo)
            (j: job_id) (a: bool) : bool :=
   andb a (retrieve_new_blocktag ls j).
+*)
 
 Definition current_blocktag (ls: list LockInfo)
-           (j: job_id) (ji: Job_info) : bool :=
-  current_blocktagP ls j (SJ_blocktag ji).
+           (j: job_id) : bool :=
+  retrieve_new_blocktag ls j.
 
 
 (*********************************************************************)
@@ -245,13 +247,14 @@ Definition compute_current_budget (renv: list LockInfo) (j: job_id)
   transform_budget (SJ_budget ji) (compute_new_budget renv j).    
 
 
-(* retrieves current info (after LPPS update, required); 
-  not used for update. tp - task priority; bdg - computed job budget changes *)
+(* retrieves current info (after LPPS update, so basically keeping
+  unconditional requests into account); not used for update. tp - task
+  priority; bdg - computed job budget changes *)
 Definition current_sched_info_A 
-           (u: Sched_info) (v: LPPS) (tp: nat) (bdg: option time) (s1: bool) :
+           (u: Sched_info) (v: LPPS) (tp: nat) (bdg: option time) :
   Current_info :=
   match (u, v) with
-  | (SJ_info p0 b0 n0 s0, CS_info (p1, p2) n) =>
+  | (SJ_info p0 b0 n0, CS_info (p1, p2) n) =>
     let nb := transform_budget b0 bdg                            
     in (CR_info (option_default tp p1) (option_default p0 p2) nb
                 (option_default n0 n)) end.
@@ -281,9 +284,9 @@ Definition current_sched_info_C (IT: Tasks) (senv: Sched_envs)
      | _ => None end.                              
 
 Definition currentSchedInfoP IT (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (j: job_id) : option Current_info :=
+           (tenv: Task_env) (j: job_id) : option Current_info :=
   current_sched_info_C IT (JE_sched jenv) (JE_cluster jenv)
-                     (JE_csec jenv) (RE_locks renv) (TE_priority tenv) j.
+                     (JE_csec jenv) (RE_locks renv) tenv j.
 
 Definition currentSchedInfo (renv: list LockInfo)
            (j: job_id) (fi: FInfo) : Current_info :=
@@ -302,7 +305,7 @@ Definition computeEphPriority (P: IntegratedPriority)
 
 Definition currentESchedInfoP IT (P: IntegratedPriority)
            (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (j: job_id) : option ECurrent_info :=
+           (tenv: Task_env) (j: job_id) : option ECurrent_info :=
   option_Bind (currentSchedInfoP IT jenv renv tenv j)
               (fun x =>
                  let pp := (CR_task_priority x, CR_job_priority x)
@@ -345,6 +348,7 @@ Definition current_nptag (renv: list LockInfo)
            (j: job_id) (fi: FInfo) : bool :=
   CR_nptag (currentSchedInfo renv j fi).
 
+(*
 Definition current_blocktag (renv: list LockInfo)
            (j: job_id) (fi: FInfo) : bool :=
   CR_blocktag (currentSchedInfo renv j fi).
@@ -354,7 +358,7 @@ Definition current_blocktagP IM (renv: list LockInfo)
   let x := Full_info_map IM tenv jenv j
   in match x with
      | Some y => Some (current_blocktag renv j y) | _ => None end.  
-  
+*)  
 
 Definition current_int_priority (P: IntegratedPriority)
            (renv: Res_envs)
@@ -683,7 +687,7 @@ Definition Locked_resources (renv: REnv (option (job_id * time))) :
 *)
 
 (***********************************************************************)
-
+(*
 (* non-preemptible *)
 Definition non_P_preemptible_OLD IM (res: Res_envs)  
            (tenv: Task_envs) (jenv: Job_envs)
@@ -691,44 +695,49 @@ Definition non_P_preemptible_OLD IM (res: Res_envs)
      match (currentSchedInfoP IM jenv res tenv j) with         
      | Some x => Some (CR_nptag x) 
      | _ => None end.     (* error *)         
+*)
 
+Definition none_or_zero (x: option nat) : bool :=
+  match x with
+  | Some 0 => true
+  | None => true
+  | _ => false end.            
 
 (* non-preemptible *)
 Definition non_P_preemptible IM (res: Res_envs)  
-           (tenv: Task_envs) (jenv: Job_envs)
+           (tenv: Task_env) (jenv: Job_envs)
            (j: job_id) : option bool :=                           
   match (currentSchedInfoP IM jenv res tenv j,
          findE (TJE_budget jenv) j) with         
-     | (Some x, Some y) => Some (andb (CR_nptag x) (ltb 0 (snd y))) 
+     | (Some x, Some y) => Some (andb (CR_nptag x) (none_or_zero (snd y))) 
      | _ => None end.     (* error *)         
 
-Definition non_B_preemptible IM (res: Res_envs)  
-           (tenv: Task_envs) (jenv: Job_envs)
+Definition non_B_preemptible (res: Res_envs)  
+           (jenv: Job_envs)
            (j: job_id) : option bool :=                           
-  match (currentSchedInfoP IM jenv res tenv j,
-         findE (TJE_budget jenv) j) with         
-     | (Some x, Some y) => Some (andb (CR_blocktag x) (ltb 0 (snd y))) 
+  match (findE (TJE_budget jenv) j) with         
+     | Some y => Some (andb (current_blocktag (RE_locks res) j) (none_or_zero (snd y))) 
      | _ => None end.     (* error *)         
 
 Definition non_preemptible IM (res: Res_envs)  
-           (tenv: Task_envs) (jenv: Job_envs)
+           (tenv: Task_env) (jenv: Job_envs)
            (j: job_id) : option bool :=
   Bind2 _ andb (non_P_preemptible IM res tenv jenv j)
-             (non_B_preemptible IM res tenv jenv j).
+             (non_B_preemptible res jenv j).
 
 
 Definition preemptible IM (res: Res_envs)  
-           (tenv: Task_envs) (jenv: Job_envs)
+           (tenv: Task_env) (jenv: Job_envs)
            (j: job_id) : option bool :=
   Lift negb (non_preemptible IM res tenv jenv j).
 
-Definition B_preemptible IM (res: Res_envs)  
-           (tenv: Task_envs) (jenv: Job_envs)
+Definition B_preemptible (res: Res_envs)  
+           (jenv: Job_envs)
            (j: job_id) : option bool :=
-  Lift negb (non_B_preemptible IM res tenv jenv j).
+  Lift negb (non_B_preemptible res jenv j).
 
 Definition P_preemptible IM (res: Res_envs)  
-           (tenv: Task_envs) (jenv: Job_envs)
+           (tenv: Task_env) (jenv: Job_envs)
            (j: job_id) : option bool :=
   Lift negb (non_P_preemptible IM res tenv jenv j).
 
@@ -795,16 +804,16 @@ Definition weakly_blocked (jrenv1: list ReqInfo)
   in let ks := filter (InList ls) xs                        
   in match ks with nil => false | _ => true end.                 
 
-Definition spinning_weakly_blocked IM (res: Res_envs) 
-           (tenv: Task_envs) (jenv: Job_envs)
+Definition spinning_weakly_blocked (res: Res_envs) 
+           (jenv: Job_envs)
            (j: job_id) : option bool :=
   let jrenv1 := RE_reqs res
   in let jrenv2 := RE_locks res                           
   in let bb := Some (weakly_blocked jrenv1 jrenv2 j)
-  in Bind2 _ andb (non_B_preemptible IM res tenv jenv j) bb.
+  in Bind2 _ andb (non_B_preemptible res jenv j) bb.
 
 Definition stuck_blocked IM (res: Res_envs) 
-           (tenv: Task_envs) (jenv: Job_envs)
+           (tenv: Task_env) (jenv: Job_envs)
            (j: job_id) : option bool :=
   let jrenv1 := RE_reqs res
   in let jrenv2 := RE_locks res                           
@@ -812,18 +821,18 @@ Definition stuck_blocked IM (res: Res_envs)
   in Bind2 _ andb (non_preemptible IM res tenv jenv j) bb.
 
 Definition spinning_blocked IM (res: Res_envs) 
-           (tenv: Task_envs) (jenv: Job_envs)
+           (tenv: Task_env) (jenv: Job_envs)
            (j: job_id) : option bool :=
   let jrenv1 := RE_reqs res
   in let jrenv2 := RE_locks res                           
   in let bb := Some (weakly_blocked jrenv1 jrenv2 j)
   in Bind2 _ andb (P_preemptible IM res tenv jenv j)
-        (Bind2 _ andb (non_B_preemptible IM res tenv jenv j) bb).
+        (Bind2 _ andb (non_B_preemptible res jenv j) bb).
 
 (* XXX blocked and can be preempted: TO THE BLOCK QUEUE
   NOTE: last -> active *)
 Definition strongly_blocked IM (res: Res_envs) 
-           (tenv: Task_envs) (jenv: Job_envs)
+           (tenv: Task_env) (jenv: Job_envs)
            (j: job_id) : option bool :=
   let jrenv1 := RE_reqs res
   in let jrenv2 := RE_locks res                           

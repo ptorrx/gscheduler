@@ -55,7 +55,7 @@ Definition Core_info : Type := (option (job_id * time)).
 Definition Core_env : Type := CEnv Core_info.
 
 (* task priority *)
-Definition Task_info : Type := (clus_id -> aff_id -> nat).
+Definition Task_info : Type := (clus_id -> nat).
 Definition Task_env : Type := TEnv Task_info.
 
 
@@ -76,7 +76,7 @@ Record Sched_envs : Type := SJ_envs {
   SJE_nptag : JEnv bool ;
 
   (* 4: blocked behaviour tag: spin / yield *)
-  SJE_blocktag : JEnv bool ;
+(*  SJE_blocktag : JEnv bool ; *)
   }.                              
 
 Record Sched_info : Type := SJ_info {
@@ -86,7 +86,7 @@ Record Sched_info : Type := SJ_info {
 
   SJ_nptag : bool ;
 
-  SJ_blocktag : bool ;
+(*  SJ_blocktag : bool ; *)
   }.                              
 
 
@@ -145,7 +145,7 @@ Record ECurrent_info : Type := ECR_info {
   ECR_integrated_priority : (nat * nat) ;
 
   (* 6: suspend tag *)
-  ECR_blocktag : bool ;
+(*  ECR_blocktag : bool ; *)
 }.
 
 (* computed on the fly *)
@@ -277,16 +277,18 @@ Definition flatten_exit (e: SExit) : list Lock :=
  
 Definition input_Nots (es: exits_type) : list Lock  :=
   concat (map flatten_exit (concat (map snd es))).
-  
+
+(* t1 sys time, t2 sched time *)
 Definition ReqContent : Type :=
-  (time * (time * (option res_id * sec_id * option duration))).
+  (time * (time * (option res_id * sec_id * option duration * bool))).
 
 Definition RReqInfo : Type :=
   (core_id * (job_id * ReqContent)).
 
+(* d is timer, t1 sys time, t2 sched time, b suspend tag *)
 Definition reformat_ReqInfo (x: ReqInfo) : RReqInfo :=
-  match x with | (j, r, d, (s, t1), (t2, c)) =>
-                 (c, (j, (t1, (t2, (r, s, d))))) end.
+  match x with | (j, r, d, (s, t1), (b, (t2, c))) =>
+                 (c, (j, (t1, (t2, (r, s, d, b))))) end.
 
 Definition reformat_ReqInfos (xs : list ReqInfo) : list RReqInfo :=
   map reformat_ReqInfo xs.
@@ -367,61 +369,63 @@ Definition SJE_priority_UD
   (tr: JEnv nat -> JEnv nat)
   (rd: Sched_envs) : Sched_envs :=
   match rd with
-  | SJ_envs x1 x2 x3 x4 => SJ_envs (tr x1) x2 x3 x4 end.  
+  | SJ_envs x1 x2 x3 => SJ_envs (tr x1) x2 x3 end.  
 
 Definition SJE_budget_UD
   (tr: JEnv (option duration) -> JEnv (option duration))
   (rd: Sched_envs) : Sched_envs :=
   match rd with
-  | SJ_envs x1 x2 x3 x4 => SJ_envs x1 (tr x2) x3 x4 end.  
+  | SJ_envs x1 x2 x3 => SJ_envs x1 (tr x2) x3 end.  
 
 Definition SJE_nptag_UD
            (tr: JEnv bool -> JEnv bool)
            (rd: Sched_envs) : Sched_envs :=
   match rd with
-  | SJ_envs x1 x2 x3 x4 => SJ_envs x1 x2 (tr x3) x4 end.  
+  | SJ_envs x1 x2 x3 => SJ_envs x1 x2 (tr x3) end.  
 
+(*
 Definition SJE_blocktag_UD (tr: JEnv bool -> JEnv bool)
            (rd: Sched_envs) : Sched_envs :=
   match rd with
   | SJ_envs x1 x2 x3 x4 => SJ_envs x1 x2 x3 (tr x4) end.  
-
+*)
 
 Definition SJE_priority_MUD {M: Type -> Type} (K: Monad M)
   (tr: JEnv nat -> M (JEnv nat))
   (rd: Sched_envs) : M Sched_envs :=
   match rd with
-  | SJ_envs x1 x2 x3 x4 =>
-    Bind (tr x1) (fun y => Ret (SJ_envs y x2 x3 x4)) end.  
+  | SJ_envs x1 x2 x3 =>
+    Bind (tr x1) (fun y => Ret (SJ_envs y x2 x3)) end.  
 
 Definition SJE_budget_MUD {M: Type -> Type} (K: Monad M)
   (tr: JEnv (option duration) -> M (JEnv (option duration)))
   (rd: Sched_envs) : M Sched_envs :=
   match rd with
-  | SJ_envs x1 x2 x3 x4 =>
-    Bind (tr x2) (fun y => Ret (SJ_envs x1 y x3 x4)) end.  
+  | SJ_envs x1 x2 x3 =>
+    Bind (tr x2) (fun y => Ret (SJ_envs x1 y x3)) end.  
 
 Definition SJE_nptag_MUD {M: Type -> Type} (K: Monad M)
            (tr: JEnv bool -> M (JEnv bool))
            (rd: Sched_envs) : M Sched_envs :=
   match rd with
-  | SJ_envs x1 x2 x3 x4 =>
-    Bind (tr x3) (fun y => Ret (SJ_envs x1 x2 y x4)) end.  
+  | SJ_envs x1 x2 x3 =>
+    Bind (tr x3) (fun y => Ret (SJ_envs x1 x2 y)) end.  
 
+(*
 Definition SJE_blocktag_MUD {M: Type -> Type} (K: Monad M)
            (tr: JEnv bool -> M (JEnv bool))
            (rd: Sched_envs) : M Sched_envs :=
   match rd with
   | SJ_envs x1 x2 x3 x4 =>
     Bind (tr x4) (fun y => Ret (SJ_envs x1 x2 x3 y)) end.  
-
+*)
 
 Definition Sched_info_map (rd: Sched_envs) (i: job_id) : option Sched_info :=
     match rd with
-    | SJ_envs x1 x2 x3 x4 =>
-      match (findE x1 i, findE x2 i, findE x3 i, findE x4 i) with
-                         | (Some y1, Some y2, Some y3, Some y4) =>
-                            Some (SJ_info y1 y2 y3 y4)
+    | SJ_envs x1 x2 x3 =>
+      match (findE x1 i, findE x2 i, findE x3 i) with
+                         | (Some y1, Some y2, Some y3) =>
+                            Some (SJ_info y1 y2 y3)
                          | _ => None end end.          
 
 
@@ -430,13 +434,12 @@ Definition SJE_gen_updateM M (X: Monad M)
            (j: job_id) (li: Sched_info) 
            (rd: Sched_envs) : M Sched_envs :=
   match li with
-  | SJ_info c1 c2 c3 c4 =>
+  | SJ_info c1 c2 c3 =>
     match rd with
-    | SJ_envs x1 x2 x3 x4 => 
-      Bind4 X SJ_envs (F _ _ _ j c1 x1)
+    | SJ_envs x1 x2 x3 => 
+      Bind3 X SJ_envs (F _ _ _ j c1 x1)
                     (F _ _ _ j c2 x2)
                     (F _ _ _ j c3 x3)
-                    (F _ _ _ j c4 x4)
     end
   end.  
 
@@ -459,55 +462,57 @@ Definition Sched_info_env0 (rd: Sched_envs) :
 Definition SJ_priority_UD (tr: nat -> nat)
   (rd: Sched_info) : Sched_info :=
   match rd with
-  | SJ_info x1 x2 x3 x4 => SJ_info (tr x1) x2 x3 x4 end.  
+  | SJ_info x1 x2 x3 => SJ_info (tr x1) x2 x3 end.  
 
 Definition SJ_budget_UD
   (tr: option duration -> option duration)
   (rd: Sched_info) : Sched_info :=
   match rd with
-  | SJ_info x1 x2 x3 x4 => SJ_info x1 (tr x2) x3 x4 end.  
+  | SJ_info x1 x2 x3 => SJ_info x1 (tr x2) x3 end.  
 
 Definition SJ_nptag_UD
   (tr: bool -> bool)
   (rd: Sched_info) : Sched_info :=
   match rd with
-  | SJ_info x1 x2 x3 x4 => SJ_info x1 x2 (tr x3) x4 end.  
+  | SJ_info x1 x2 x3 => SJ_info x1 x2 (tr x3) end.  
 
+(*
 Definition SJ_blocktag_UD
   (tr: bool -> bool)
   (rd: Sched_info) : Sched_info :=
   match rd with
   | SJ_info x1 x2 x3 x4 => SJ_info x1 x2 x3 (tr x4) end.  
-
+ *)
 
 Definition SJ_priority_MUD {M: Type -> Type} (K: Monad M)
   (tr: nat -> M nat)
   (rd: Sched_info) : M Sched_info :=
   match rd with
-  | SJ_info x1 x2 x3 x4 =>
-    Bind (tr x1) (fun y => Ret (SJ_info y x2 x3 x4)) end.  
+  | SJ_info x1 x2 x3 =>
+    Bind (tr x1) (fun y => Ret (SJ_info y x2 x3)) end.  
 
 Definition SJ_budget_MUD {M: Type -> Type} (K: Monad M)
   (tr: option duration -> M (option duration))
   (rd: Sched_info) : M Sched_info :=
   match rd with
-  | SJ_info x1 x2 x3 x4 =>
-    Bind (tr x2) (fun y => Ret (SJ_info x1 y x3 x4)) end.  
+  | SJ_info x1 x2 x3 =>
+    Bind (tr x2) (fun y => Ret (SJ_info x1 y x3)) end.  
 
 Definition SJ_nptag_MUD {M: Type -> Type} (K: Monad M)
   (tr: bool -> M bool)
   (rd: Sched_info) : M Sched_info :=
   match rd with
-  | SJ_info x1 x2 x3 x4 =>
-    Bind (tr x3) (fun y => Ret (SJ_info x1 x2 y x4)) end.  
+  | SJ_info x1 x2 x3 =>
+    Bind (tr x3) (fun y => Ret (SJ_info x1 x2 y)) end.  
 
+(*
 Definition SJ_blocktag_MUD {M: Type -> Type} (K: Monad M)
   (tr: bool -> M bool)
   (rd: Sched_info) : M Sched_info :=
   match rd with
   | SJ_info x1 x2 x3 x4 =>
     Bind (tr x4) (fun y => Ret (SJ_info x1 x2 x3 y)) end.  
-
+*)
 
 (************************************************************************)
 
@@ -719,10 +724,10 @@ Definition JE_delete_one (j: job_id) (rd: Job_envs) : Job_envs :=
     match rd with
     | J_envs x1 x2 x3 x4 x5 x6 =>
       match (x4, x5) with
-      | (SJ_envs v1 v2 v3 v4, TJ_envs w1 w2 w3) =>   
+      | (SJ_envs v1 v2 v3, TJ_envs w1 w2 w3) =>   
       J_envs (deleteE j x1) (deleteE j x2) (deleteE j x3)
              (SJ_envs (deleteE j v1) (deleteE j v2)
-                      (deleteE j v3) (deleteE j v4))
+                      (deleteE j v3))
              (TJ_envs (deleteE j w1) (deleteE j w2)
                       (deleteE j w3))
              (deleteE j x6) end end.
@@ -733,12 +738,12 @@ Definition JE_delete (js: list job_id) (rd: Job_envs) : Job_envs :=
 Definition JE_filter0 (f: Job_envs -> job_id -> bool) (jenv: Job_envs) :
   Job_envs :=
   match jenv with
-  | J_envs x1 x2 x3 (SJ_envs y1 y2 y3 y4)
+  | J_envs x1 x2 x3 (SJ_envs y1 y2 y3)
            (TJ_envs v1 v2 v3)
            x6 =>
     let g := filterE1 (f jenv)
     in J_envs (g _ x1) (g _ x2) (g _ x3)
-              (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4))
+              (SJ_envs (g _ y1) (g _ y2) (g _ y3))
               (TJ_envs (g _ v1) (g _ v2) (g _ v3))
               (g _ x6) end.                
 
@@ -746,12 +751,12 @@ Definition JE_filter IM (f: @State IM -> job_id -> bool) (sst: State) :
   Job_envs :=
   match (ST_jenv sst) with
   | J_envs x1 x2 x3
-           (SJ_envs y1 y2 y3 y4)
+           (SJ_envs y1 y2 y3)
            (TJ_envs v1 v2 v3)
            x6 =>
     let g := filterE1 (f sst)
     in J_envs (g _ x1) (g _ x2) (g _ x3)
-              (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4))
+              (SJ_envs (g _ y1) (g _ y2) (g _ y3))
               (TJ_envs (g _ v1) (g _ v2) (g _ v3))
               (g _ x6) end.                
 
@@ -760,12 +765,12 @@ Definition AJE_filterFP {X: Type} (G: X -> Job_envs)
   Job_envs :=
   match (G sst) with
   | J_envs x1 x2 x3
-           (SJ_envs y1 y2 y3 y4)
+           (SJ_envs y1 y2 y3)
            (TJ_envs v1 v2 v3)
            x6 =>
     let g := filterFPE1 (f sst)
     in J_envs (g _ x1) (g _ x2) (g _ x3)
-              (SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4))
+              (SJ_envs (g _ y1) (g _ y2) (g _ y3))
               (TJ_envs (g _ v1) (g _ v2) (g _ v3))
               (g _ x6) end.                
 
@@ -782,12 +787,12 @@ Definition JE_filterP (IM: ImmS)
   RS Job_envs :=
   match (ST_jenv sst) with
   | J_envs x1 x2 x3 
-           (SJ_envs y1 y2 y3 y4)
+           (SJ_envs y1 y2 y3)
            (TJ_envs v1 v2 v3)
            x6 =>
     let g := filterPE1 (f sst)
     in Bind6 _ J_envs (g _ x1) (g _ x2) (g _ x3)
-              (Bind4 _ SJ_envs (g _ y1) (g _ y2) (g _ y3) (g _ y4))
+              (Bind3 _ SJ_envs (g _ y1) (g _ y2) (g _ y3))
               (Bind3 _ TJ_envs (g _ v1) (g _ v2) (g _ v3))
               (g _ x6) end.                
 
