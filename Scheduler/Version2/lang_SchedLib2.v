@@ -23,48 +23,6 @@ Import ListNotations.
 
 (*********************************************************************)
 (*********************************************************************)
-(***** TIME-0 SCHEDULER INITIALISATION *******************************)
-
-(* MODEL: initialize the model with a task scheduling policy, by
-  updating the task environment. Only needed for the initialisation of
-  the scheduler with task policies (FP, TDMA) and budget policies
-  (TDMA, RR) *) 
-(*
-Definition gen_base_init (P: TaskPolicy) :
-  State -> State :=
-    let f := init_task_envs P         
-    in let g := init_core_envs          
-    in ST_tenv_UD f >c> ST_cenv_UD g.
-       
-Definition TDMA_base_init (P: TaskPolicy) :
-  State -> State :=
-    let F := gen_base_init P          
-    in let h := TDMA_init_clus_envs P 
-    in F >c> (ST_lenv_UD h).
-       
-Definition ST_base_init (M: Model) :
-  State -> State := fun sst =>
-    let TP := model_task_pol M
-    in let P := comp_init_TaskPolicy M sst TP
-    in match TP with
-       | TDMA _ => TDMA_base_init P 
-       | _ => gen_base_init P 
-       end sst.                     
-*)
-
-(*
-Definition MODEL_init_task_policy (M: Model) :
-  State -> State :=
-  fun sst =>
-      let tp := comp_init_TaskPolicy M sst in
-      let f := fun P => map_init_task_info (tp P) in         
-      let g := fun P => map_init_core_info (tp P) in         
-      let h := fun P => map_init_cluster_info (tp P) in         
-      match sst with
-             | SST _ x1 x2 x3 x4 x5 x6 =>
-               SST M (f (task_pspec M sst) x1) x2 (g (task_pspec M sst) x3)
-                   x4 (h (task_pspec M sst) x5) x6 end.    
-*)
 
 (****** POST-INITIALISATION, arrival phase ****************************)
 
@@ -87,7 +45,8 @@ Definition ST_TM_base_update IM (t: duration)
 Definition ST_TM_next_update IM (A: ActPol) (M: ModelData) 
   (sst: State) : State :=
   let tr := fun _ => TM_next_UD 
-                       (fun _ => act_high_bound_pol A IM M sst) (ST_tm sst)
+    (fun _ => (act_high_bound_pol A IM M sst, act_low_bound_pol A IM M sst))
+    (ST_tm sst)
   in ST_tm_UD IM tr sst.                               
 
 (*
@@ -98,11 +57,17 @@ Definition ST_TM_update' (M: Model) (t: duration)
  *)
 
 (* t is the duration of the last slice *)
-Definition TM_time_update (MM: Model) (M: ModelData) (t: duration) :
+Definition TM_sched_time_update (MM: Model) (M: ModelData) (t: duration) :
+  State -> State := fun st => 
+  let IM := model_imms MM                    
+  in ST_TM_base_update IM t st.
+
+Definition TM_act_time_update (MM: Model) (M: ModelData) :
   State -> State := fun st => 
   let IM := model_imms MM
   in let A := model_activation_pol MM                     
-  in let st1 := ST_TM_base_update IM t st in ST_TM_next_update IM A M st1.                             
+  in ST_TM_next_update IM A M st.                             
+
 
 (******** JOB ARRIVAL ***************************************************)
 
@@ -119,162 +84,6 @@ Definition AM_add_new_jobs (M: Model) (MD: ModelData) :
   in let arvs := md_job_arrivals MD
   in let F := update_jenv_with_new_jobs IM P tm arvs
   in ST_jenv_MUD _ IM F sst.
-
-(*  
-fun sst => let P := model_sched_pol M
-        in let tenv := TE_task (ST_tenv sst)
-        in let tm := ST_tm sst                              
-        in ST_jenv_MUD _ (update_jenv_with_new_jobs P tenv
-                                                  (model_core2affinity M)
-                                                  (model_core2cluster M)
-*)                                                
-
-(*
-Definition AM_add_new_jobs (MM: Model) (MD: ModelData)
-  : State -> RS State :=
-  let arvs := job_arrivals MD  
-  in add_new_jobs MM arvs. 
-*)
-
-(*                                    
-     in match sst with
-             | SST x1 x2 x3 x4 x5 x6 =>
-               update_jenv_with_new_jobs P
-                                         (model_core2affinity M)
-                                         (model_core2cluster M)
-                                         (core_migr_pol
-                                            (model_load_balancing_pol M) sst)
-                                         (TM_time x6)
-                                         arvs x2 end.
-
-
-(* Initial update of the job environment, by adding the freshly
-   initialised new arrivals *)
-Definition IAM_add_new_jobs (M: Model) (arvs: arvs_type)
-  (sst: State) : RS State :=
-  let ff := add_new_jobs M arvs 
-  in ST_jenv_MUD _ ff sst. 
-
-Definition AM_add_new_jobs (MM: Model) (MD: ModelData)
-  : State -> RS State :=
-  let arvs := job_arrivals MD  
-  in IAM_add_new_jobs MM arvs. 
-*)
-
-(***** Adding preemptive sections *************************************)
-
-(* TO REINTEGRATE: 
-
-(* add preemptive sections for cooperative preemption (coming from
-   activation events) *)
-
-Definition map_add_preempt_secs (M: Model)
-           (acts: acts_type) (sst: State) :
-  RS JEnv :=
-  Ret (map (fun x => (fst x,
-                 add_preempt_secs acts (SchedTime M sst) (fst x) (snd x)))
-      (job_env M sst)).
-
-Definition IAM_add_preempt_secs (M: Model) (acts: acts_type) : SM0 M :=
-   SST_jenv_update M (map_add_preempt_secs M acts).
-
-Definition AM_add_preempt_secs (M: Model) (MD: ModelData) : SM0 M :=
-  let acts := act_arrivals MD
-  in IAM_add_preempt_secs M acts.                         
-*)
-
-
-(******** TDMA budget manager ***************************************)
-(*
-  updares the TDMA task budgets. 
-  This involves three sequential actions.
-  1. update remaining task budgets
-  2. switch active tasks, if needed (for empty budgets)
-  3. reset empty budgets
-*)
-
-(* 1: TDMA-related: updates remaining task budgets, by subtracting the
-  last slice duration.
- *)
-Definition AM_update_task_rem_budget (M: Model) : State -> State :=
-  SST_lenv_UD (model_imms M) (fun sst => TDMA_update_task_rem_budget
-                                (ST_tm sst) (ST_lenv sst)).
-               
-(*  
-  fun sst => match sst with
-             | SST _ x1 x2 x3 x4 x5 x6 =>
-               Ret0 M (SST M x1 x2 x3 x4
-                         (TDMA_update_task_rem_budget (tmm_LastSlice x6) x5)
-                         x6) end. 
-
-Definition AM_update_task_rem_budget (M: Model) : SM0 M :=
-  fun sst => match sst with
-             | SST _ x1 x2 x3 x4 x5 x6 =>
-               Ret0 M (SST M x1 x2 x3 x4
-                         (TDMA_update_task_rem_budget (tmm_LastSlice x6) x5)
-                         x6) end. 
-*)
-
-(* 2, 3: TDMA-related: switch active task and reset budgets *)
-Definition AM_switch_act_task (M: Model) : State -> State :=
-  fun sst =>
-  let IM := model_imms M
-  in let F := active_task_switch (model_scheduling_pol M)
-  in let tenv := ST_tenv sst                               
-  in ST_lenv_UD IM (fold_abs_cluster_switch_update IM F (ST_tenv sst)) sst.             
-
-(*
-     in let sst1 := ST_lenv_UD IM (fold_abs_cluster_switch_update IM F) sst
-  in ST_lenv_UD IM (fold_replenish_task_budget IM tenv) sst1.             
-*)
-(*
-Definition AM_switch_act_task (* M: Model *) : State -> State :=
-  SST_lenv_cenv_UD (fun sst => TDMA_switch_act_tasks
-                                (ST_tenv sst) (ST_lenv sst) (ST_cenv sst)).
-*)               
-(*
-Definition AM_switch_act_tasks (M: Model) : SM0 M :=
-  fun sst => let ls := mclusters M sst 
-    in match sst with
-             | SST _ x1 x2 x3 x4 x5 x6 =>
-               let pp := map_switch_act_tasks x1 x5 x3 ls
-               in Ret0 M (SST M x1 x2 (snd pp) x4 (fst pp) x6) end. 
-*)
-
-(******* update job remaining budget ************************************)
-
-(* updates the job used budget in the currently executing jobs)*)
-Definition ST_update_job_core_budget (M: Model) : State -> State :=
-  fun sst =>
-    let IM := model_imms M
-    in ST_cenv_UD IM 
-          (Envs_update_core_budget IM (ST_tm sst)) sst.
-
-
-(*
-(* updates the job remaining budget in the currently executing jobs)*)
-Definition Envs_update_job_rem_budget (tm: TimeMod)
-           (cenv: Core_envs) (jenv: Job_envs) : Job_envs :=
-  JE_time_UD (TM_update_job_used_budget tm cenv (JE_sched jenv)) jenv.
-
-Definition ST_update_job_rem_budget (M: Model) : State -> State :=
-  fun sst => 
-    ST_jenv_UD (model_imms M)
-      (Envs_update_job_rem_budget (ST_tm sst) (ST_cenv sst)) sst.
-*)
-
-(*
-Definition QM_update_rem_budget (M: Model) (* cs: list core_id *) :
-  SM0 M :=
-  fun sst => match sst with
-             | SST _ x1 x2 x3 x4 x5 x6 =>
-               let cs := map fst x3 
-               in Ret0 M (SST M x1
-                              (IQM_update_rem_budget cs
-                                (tmm_LastSlice x6) x2
-                                (currently_executing M sst))
-                    x3 x4 x5 x6) end. 
-*)
 
 
 (*** Adding lock requests *********************************************)
@@ -302,25 +111,6 @@ Definition AM_delete_timers (M: Model)
   let IM := model_imms M
   in TL_delete_timers IM sst.                       
 
-(*
-(* updates the job env by adding all the new lock requests *)
-Definition SILM_add_lock_reqs (env: JEnv) (larvs: larvs_type)
-    (prev_t: time) : JEnv := 
-  map (fun x => (fst x, add_lock_reqs larvs prev_t (fst x) (snd x))) env.
-
-(* 1. adding new lock requests to the job environment and updating
-      core received service *)
-Definition ILM_add_lock_reqs (M: Model) (larvs: larvs_type) : SM0 M :=
-  fun sst => match sst with
-             | SST _ x1 x2 x3 x4 x5 x6 =>
-               let t := prev_time M sst 
-           in Ret0 M (SST M x1 (SILM_add_lock_reqs x2 larvs t) 
-                          x3 x4 x5 x6) end.
-
-Definition LM_add_lock_reqs (M: Model) (MD: ModelData) : SM0 M :=
-  let larvs := res_int_arrivals MD
-  in ILM_add_lock_reqs M larvs.                              
-*)
 
 (*** Update core received service ***************************************)
 
