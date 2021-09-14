@@ -55,11 +55,11 @@ Record Clus_info : Type := L_info {
 }.                            
 
 (* core data: scheduled job and time is has been put on the core *)
-Definition Core_info : Type := (option (job_id * time)).
+Definition Core_info : Type := (job_id * time).
 Definition Core_env : Type := CEnv Core_info.
 
 (* task priority *)
-Definition Task_info : Type := (clus_id -> nat).
+Definition Task_info : Type := clus_id -> nat.
 Definition Task_env : Type := TEnv Task_info.
 
 

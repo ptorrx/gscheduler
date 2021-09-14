@@ -66,11 +66,8 @@ Definition XF_info_map IM (tenv: Task_env) (jenv: Job_envs)
   option (Core_info * option (job_id * FInfo)) :=
   let fimp := Full_info_map IM tenv jenv
   in match (findE cenv c) with
-     | Some ci => Some (ci, match ci with
-                            | Some (j, _) => mk_prt_graph fimp j
-                            | _ => None (* no executing job *)
-                            end)         
-     | _ => None (* no core info *)                       
+     | Some ci => Some (ci, mk_prt_graph fimp (fst ci))         
+     | _ => None (* no executing job *)                       
      end.
 
 Definition mk_FEnv IM (tr: Task_env) (jr: Job_envs) : FEnv := 

@@ -40,34 +40,35 @@ Record ActPol : Type := {
 Definition TaskPriority : Type := ImmS -> Clus_envs -> Task_env ->
                                   task_id -> clus_id -> nat. 
 
-Definition TaskBudget : Type := ImmS -> Time_envs -> LEnv TC_env -> LEnv TC_env.
+Definition TaskBudget : Type :=
+  ImmS -> Time_envs -> LEnv TC_env -> LEnv TC_env.
 
 Definition ActiveTaskSwitch : Type := ImmS -> Clus_envs -> Clus_envs.
 
 (* Definition JobPriority : Type := ImmS -> TimeMod ->
                 TJob -> Time_info -> task_id -> clus_id -> nat.  *)
-Definition JobPriority : Type := ImmS -> Job_info -> nat. 
+Definition JobPriority : Type := ImmS -> Job_info -> job_id -> nat. 
 
-Definition JobBudget : Type := ImmS -> TJob -> task_id -> clus_id -> option nat. 
+Definition JobBudget : Type :=
+  ImmS -> TJob -> task_id -> clus_id -> job_id -> option nat. 
+
+Definition JobCluster : Type :=
+  ImmS -> Clus_envs -> TJob -> task_id -> clus_id -> clus_id.
+
+Definition JobAffinity : Type :=
+  ImmS -> TJob -> task_id -> clus_id -> option aff_id -> aff_id.
+
+Definition PreemptPolicy : Type :=
+  ImmS -> TJob -> Time_info -> task_id -> clus_id -> bool. 
 
 (*
 Definition JobBudget : Type := TJob -> task_id -> clus_id ->
                                aff_id -> option nat. 
 *)
 
-Definition JobCluster : Type := ImmS -> Clus_envs -> TJob -> task_id ->
-                                 clus_id -> clus_id.
-
-Definition JobAffinity : Type := ImmS -> TJob -> task_id ->
-                                 clus_id -> option aff_id -> aff_id.
-
-Definition PreemptPolicy : Type := ImmS -> TJob -> Time_info -> task_id ->
-                                 clus_id -> bool. 
-
-
 (* either spins or yields *)  
-Definition SuspendPolicy : Type := ImmS -> ReqInfo -> Time_info -> task_id ->
-                                 core_id -> bool. 
+Definition SuspendPolicy : Type :=
+  ImmS -> Time_info -> ReqInfo -> task_id -> core_id -> bool. 
 
 
 (* computes the core service from the first request to the current
@@ -75,9 +76,7 @@ time (the scheduler activation). 1st time - preceeding activation; 2nd
 time - current time. PROBLEM: spinning may induce conflict, therefore
 the service received by a job may actually depend on other jobs
 requests and locks. so renv needs to be the global one. *)
-Definition ServicePolicy : Type := (* TJob -> Time_info ->
-                                   task_id -> *)
-(*   core_id -> job_id -> list ReqInfo -> list LockInfo -> time -> time -> duration.  *)
+Definition ServicePolicy : Type :=
    ImmS -> Res_envs -> job_id -> core_id -> time -> time -> duration. 
 
 
