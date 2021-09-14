@@ -518,23 +518,23 @@ Definition lock_info_delete_weakly_complete IM (ls: compls_type)
 
 
 
-Definition compute_new_core_service A
-           (F : core_id -> list ReqContent ->
-                time -> time -> duration) 
-           (es: list ReqContent) (curr_t prec_t: time)
-           (c: core_id) : time :=
-  let spd := A_core_speed A (A_core2cluster A c)
-  in let t := option_default 0 (list_minP (map fst es)) 
+Definition compute_new_core_service (IM: ImmS)
+           (F : ServicePolicy) 
+           (es: Res_envs) (curr_t prec_t: time)
+           (j: job_id) (c: core_id) : time :=
+  let spd := A_core_speed IM (A_core2cluster IM c)
+  in let x := F IM es j c prec_t curr_t
+  in spd * x.         
+(*  in let t := option_default 0 (list_minP (map fst es)) 
   in let d1 := t - prec_t
-  in let srv1 := d1 * spd
+  in let srv1 := d1 * spd 
   in let srv2 := F c es prec_t curr_t
   in srv1 + srv2.                            
                       
 
-Definition update_rec_service 
-           (F : core_id -> list ReqContent ->
-                time -> time -> duration) 
-           (renv: list ReqInfo) (curr_t prec_t: time)
+Definition update_rec_service IM 
+           (F : ServicePolicy) 
+           (renv: Res_envs) (curr_t prec_t: time)
            (cenv: Core_env) 
            (c: core_id) (env: JEnv time) : (JEnv time) := 
   match (findE cenv c) with
@@ -543,33 +543,44 @@ Definition update_rec_service
          match mi with  
          | (j, _) => let rs := job_requests renv j
                      in let es := map snd (map snd (reformat_ReqInfos rs))    
-                     in let ns := F c es curr_t prec_t 
+                     in let ns := F IM renv curr_t prec_t 
+           in updateF j (fun x => (ns + x)%nat) env end end.
+*)
+
+Definition update_rec_service IM 
+           (F : ServicePolicy) 
+           (renv: Res_envs) (curr_t prec_t: time)
+           (cenv: Core_env) 
+           (c: core_id) (env: JEnv time) : (JEnv time) := 
+  match (findE cenv c) with
+  | None => env   
+  | Some mi =>   
+         match mi with  
+         | (j, _) => let ns := F IM renv j c curr_t prec_t 
            in updateF j (fun x => (ns + x)%nat) env end end.
 
+
 Definition fold_update_rec_service IM 
-           (F : core_id -> list ReqContent ->
-                time -> time -> duration) 
-           (renv: list ReqInfo) (curr_t prec_t: time)
+           (F : ServicePolicy) 
+           (renv: Res_envs) (curr_t prec_t: time)
            (cenv: Core_env) 
            (env: JEnv time) : JEnv time :=
-  fold_right (update_rec_service F renv curr_t prec_t cenv)
+  fold_right (update_rec_service IM F renv curr_t prec_t cenv)
                env (present_cores IM).
 
 Definition TM_update_rec_service IM
-           (F : core_id -> list ReqContent ->
-                time -> time -> duration) 
+           (F : ServicePolicy) 
            (tm: TimeMod) (renv: Res_envs)           
            (cenv: Core_env)
            (env: Time_envs) : Time_envs :=
   TJE_service_UD
-         (fold_update_rec_service IM F (RE_reqs renv)  
+         (fold_update_rec_service IM F renv   
                                        (TM_time tm)
                                        (TM_previous tm)
                                        cenv) env.
 
 Definition JEnv_update_rec_service IM
-           (F : core_id -> list ReqContent ->
-                time -> time -> duration) 
+           (F : ServicePolicy) 
            (tm: TimeMod) (renv: Res_envs)           
            (cenv: Core_env)
            (env: Job_envs) : Job_envs :=

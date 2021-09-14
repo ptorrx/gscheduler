@@ -115,116 +115,53 @@ Definition AM_delete_timers (M: Model)
 (*** Update core received service ***************************************)
 
 (* updates core-received service *)
-Definition OM_update_rec_service (M: Model) : State -> RS State :=
+Definition OM_update_rec_service (M: Model) : State -> State :=
   fun sst =>
   let IM := model_imms M
   in let F := service_policy (model_scheduling_pol M)                       
-  in ST_jenv_MUD _ IM (JEnv_update_rec_service IM F (ST_tm sst)
+  in ST_jenv_UD IM (JEnv_update_rec_service IM F (ST_tm sst)
                   (ST_renv sst) (ST_cenv sst)) sst.
 
-(*    
-Definition QM_update_core_service (MD: ModelData) : State -> State :=
-  fun sst =>
-    ST_cenv_UD (Envs_update_core_rec_service
-                  (res_int_arrivals MD) (ST_tm sst)) sst.
-*)  
-
-(*
-Definition SIQM_update_core_rec_service (larvs: larvs_type)
-           (prev_t sl_dur: time) (cenv: CEnv) : CEnv :=
-  map (fun x => (fst x, update_core_rec_service larvs prev_t sl_dur
-                                                            (snd x))) cenv.
-
-Definition IQM_update_core_rec_service (M: Model)
-           (larvs: larvs_type) : SM0 M :=
-  fun sst => match sst with
-             | SST _ x1 x2 x3 x4 x5 x6 =>
-               let t := prev_time M sst 
-           in Ret0 M (SST M x1 x2 
-                (SIQM_update_core_rec_service larvs t (tmm_LastSlice x6) x3)
-                                                 x4 x5 x6) end. 
-
-(* updates the received service, in Core_info *)  
-Definition QM_update_core_service (M: Model) (MD: ModelData) : SM0 M :=
-  let larvs := res_int_arrivals MD
-  in IQM_update_core_rec_service M larvs.                              
-*)                                                          
-(*
-Definition LM_add_lock_reqs (M: Model) (larvs: larvs_type) : SM0 M :=
-  fun sst => match sst with
-             | SST _ x1 x2 x3 x4 x5 x6 =>
-               let t := prev_time M sst 
-           in Ret0 M (SST M x1 (ILM_add_lock_reqs x2 larvs t)
-                (ILM_update_core_rec_service larvs t (tmm_LastSlice x6) x3)
-                                                 x4 x5 x6) end. 
-*)
 
 (*** Deleting completed jobs *******************************************)
 
 Definition OM_delete_weakly_complete (M: Model) (D: ModelData) :
-  State -> RS State :=
+  State -> State :=
   fun sst =>  
   let ls := md_complete_jobs D
   in let IM := model_imms M
-  in let jenv := ST_jenv sst                            
-  in let F1 := preempt_weakly_complete IM ls 
+  in let jenv := ST_jenv sst
+  in let tm := ST_tm sst                          
+  in let F1 := preempt_weakly_complete IM ls tm
   in let F2 := lock_info_delete_weakly_complete IM ls jenv 
   in let F3 := req_info_delete_weakly_complete IM ls jenv
   in let F4 := jenv_delete_weakly_complete IM ls
-  in let SF1 := ST_jenv_cenv_MUD _ IM F1
+  in let SF1 := ST_jenv_cenv_UD IM F1
   in let SF2 := ST_renv_UD IM F2
   in let SF3 := ST_renv_UD IM F3
   in let SF4 := ST_jenv_UD IM F4
   in let CF1 := Basics.compose SF2 (Basics.compose SF3 SF4)                     
-  in RS_Bind (SF1 sst) (fun sst1 => OK _ (CF1 sst1)).                                 
+  in CF1 (SF1 sst).
+
 Definition OM_delete_complete (M: Model) (D: ModelData) :
-  State -> RS State :=
+  State -> State :=
   fun sst =>  
   let ls := md_complete_jobs D
+  in let tm := ST_tm sst                          
   in let IM := model_imms M
-  in let F1 := preempt_complete IM ls
+  in let F1 := preempt_complete IM ls tm
   in let F2 := lock_info_delete_complete ls  
   in let F3 := req_info_delete_complete ls 
   in let F4 := jenv_delete_complete ls
-  in let SF1 := ST_jenv_cenv_MUD _ IM F1
+  in let SF1 := ST_jenv_cenv_UD IM F1 
   in let SF2 := ST_renv_UD IM F2
   in let SF3 := ST_renv_UD IM F3
   in let SF4 := ST_jenv_UD IM F4
   in let CF1 := Basics.compose SF2 (Basics.compose SF3 SF4)                     
-  in RS_Bind (SF1 sst) (fun sst1 => OK _ (CF1 sst1)).             
+  in CF1 (SF1 sst).             
 
 
 (****** Update service ********************************************)
-(* NOT NEEDED *)
-(*
-(* 2. update received service in Job_info, following the update in
-   Core_info *)
-Definition Envs_update_job_service (* cs: list core_id *) (cenv: Core_envs) 
-  (jenv: Job_envs) : RS Job_envs :=
-  JE_time_MUD _ (TM_update_job_rec_service cenv) jenv.
-
-Definition ST_update_job_service : (* cs: list core_id *) 
-   State -> RS State :=
-  fun sst => ST_jenv_MUD _ (Envs_update_job_service (ST_cenv sst)) sst.
-*)
-(*
-    match sst with
-             | SST _ x1 env0 cenv x4 x5 x6 =>
-               let cs := map fst cenv 
-               in let env := (fold_update_job_rec_service env0 cenv cs) 
-               in Ret0 M (SST M x1 env cenv x4 x5 x6) end. 
-*)
-(*
-Definition QM_update_service M (* cs: list core_id *) : SM0 M :=
-  fun sst => match sst with
-             | SST _ x1 env0 cenv x4 x5 x6 =>
-               let cs := map fst cenv 
-               in let env := (fold_update_job_rec_service env0 cenv cs) 
-               in Ret0 M (SST M x1 env cenv x4 x5 x6) end. 
-*)
-
-
-
 (***** Preempt out-of-budget jobs (for RR) ****************************)
 
 Definition UM_budget_reset (MM: Model) : State -> State :=
@@ -237,68 +174,31 @@ Definition UM_budget_reset (MM: Model) : State -> State :=
                                                       (ST_jenv sst)     
   in SST_jenv_UD IM F sst.                             
 
-(*
-     RS_Bind (ST_jenv_cenv_MUD _ IM (RR_preempt_and_update_all_W IM ff) sst)
-             (fun sst1 => OK _
-                (ST_jenv_UD IM (PM_enq_and_budget_preempt_update ff tm)
-                                      sst1)).
-*)
-
-(*
-  let F := fun sst => RR_preempt_and_update_enq (ST_tm sst)
-                                        (ST_jenv sst) (ST_cenv sst)     
-  in SST_jenv_cenv_MUD _ F.                             
-*)
-
-(*
-Definition budget_based_update (M: Model) (cs: list core_id) :
-  State M -> RS (JEnv * CEnv) :=
-  fun sst => let JP := model_job_pol M 
-    in match sst with
-              SST _ x1 env0 cenv0 x4 x5 x6  =>
-              preempt_and_update_enq JP (tmm_SchedTime x6)
-                                     env0 cenv0 end. 
-
-Definition IQM_preempt_out_of_budget (M: Model) 
-           (cs: list core_id) : SM0 M :=
-  SST_jenv_cenv_update M (budget_based_update M cs).
-
-Definition QM_preempt_out_of_budget (MM: Model) : SM0 MM :=
-  let cs := model_cores MM
-  in IQM_preempt_out_of_budget MM cs.                   
-*)
   
 (***** Preempt blocked *******************************************)
 
 (* preempt blocked jobs *)
-Definition QM_preempt_strongly_blocked (M: Model) : State -> RS State :=
+Definition QM_preempt_strongly_blocked (M: Model) : State -> State :=
   fun sst =>  
     let IM := model_imms M
     in let renv := ST_renv sst
     in let tenv := ST_tenv sst                       
-    in ST_jenv_cenv_MUD _ IM (preempt_strongly_blocked IM renv tenv) sst.  
+    in ST_jenv_cenv_UD IM
+          (preempt_strongly_blocked IM (ST_tm sst) renv tenv) sst.  
 
-(*  fun sst => ST_cenv_MUD _ (preempt_blocked (ST_jenv sst)) sst.  *)
-
-(*
-           (M: Model) (* cs: list core_id *) :
-  SM0 M :=
-  fun sst => match sst with
-      | SST _ x1 x2 x3 x4 x5 x6 =>
-        let cs := map fst x3         
-        in Ret0 M (SST M x1 x2 (IQM_preempt_blocked x2 x3 cs) x4 x5 x6) end. 
-*)
 
 (***** Preempt task-blocked *******************************************)
 
 (* preempt task-blocked jobs *)
-Definition QM_preempt_task_blocked (M: Model) : State -> RS State :=
+Definition QM_preempt_task_blocked (M: Model) : State -> State :=
   fun sst =>  
     let IM := model_imms M
     in let renv := ST_renv sst
     in let tenv := ST_tenv sst
-    in let lenv := ST_lenv sst                       
-    in ST_jenv_cenv_MUD _ IM (LM_preempt_task_blocked IM renv tenv lenv) sst. 
+    in let lenv := ST_lenv sst
+    in let tm := ST_tm sst                          
+    in ST_jenv_cenv_UD IM
+               (LM_preempt_task_blocked IM tm renv lenv) sst. 
 
 
 (***** Process unconditional reqs ***************************************)
@@ -338,18 +238,20 @@ Definition J_update_task_priority (M: Model) : State -> State :=
   fun sst => 
   let IM := model_imms M
   in let PF := task_priority (model_scheduling_pol M) 
-  in ST_tenv_UD IM (J_update_task_priority IM PF (ST_lenv sst)) sst.                                        
+     in ST_tenv_UD IM (J_update_task_priority IM PF (ST_lenv sst)) sst.
+(*
 Definition J_update_task_full_budget (M: Model) : State -> State :=
   fun sst => 
   let IM := model_imms M
   in let PF := task_budget (model_scheduling_pol M)
-  in ST_tenv_UD IM (J_update_task_full_budget IM PF (ST_lenv sst)) sst.                          
+  in ST_tenv_UD IM (J_update_task_full_budget IM PF (ST_lenv sst)) sst.         *)  
+               
 Definition J_update_job_priority (M: Model) : State -> State :=
   fun sst => 
   let IM := model_imms M
   in let PF := job_priority (model_scheduling_pol M)
   in let tm := ST_tm sst                          
-  in ST_jenv_UD IM (J_update_job_priority IM PF tm) sst.
+  in ST_jenv_UD IM (J_update_job_priority IM PF) sst.
 
 Definition J_update_job_full_budget (M: Model) : State -> State :=
   fun sst => 

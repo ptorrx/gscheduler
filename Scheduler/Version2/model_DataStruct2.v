@@ -1156,6 +1156,14 @@ Definition SST_lenv_cenv_UD IM (tr: State -> (Clus_envs * Core_env))
     let ys := tr rd
     in SST IM x1 (snd ys) x3 (fst ys) x5 x6 end.  
 
+Definition ST_jenv_cenv_UD IM
+      (tr: Job_envs -> Core_env -> (Job_envs * Core_env))
+      (rd: @State IM) : State :=
+  match rd with                            
+  | SST _ x1 x2 x3 x4 x5 x6 =>
+    let ys := tr x3 x2
+    in SST IM x1 (snd ys) (fst ys) x4 x5 x6 end.  
+
 Definition ST_jenv_cenv_MUD {M: Type -> Type} (K: Monad M) IM  
       (tr: Job_envs -> Core_env -> M (Job_envs * Core_env))
       (rd: @State IM) : M State :=
