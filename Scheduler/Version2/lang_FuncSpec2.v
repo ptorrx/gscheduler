@@ -13,15 +13,6 @@ Require Import lib_DataLib2.
 Require Import lib_SchedAuxLib2.
 Require Import lang_SchedLib2.
 
-(*
-Require Import AuxLib.
-Require Import ArrivalData.
-Require Export DataStruct.
-Require Import DataLib.
-Require Import State.
-Require Import SchedAuxLib.
-Require Import SchedLib.
-*)
 Import ListNotations.
 
 Definition GenPriorB (renv: list LockInfo) 
@@ -48,53 +39,6 @@ Definition GenPriorRel (P: IntegratedPriority) (renv: Res_envs)
   in let P2 := GenPrior P renv (fst j2) (snd j2)                   
   in compare2 P1 P2.        
   
-
-(*
-  match x with
-  | JId n => let ji := JInf fi   
-  in AbsP3PriorFI pk (match TP with | NoTP => false | _ => true end) bd
-              (switched_on ji t)
-              (job_current_priority ji)
-              (T_priority (TInf fi) l)
-              (job_base_priority ji)
-              n end.
-
-
-
-
-Variable switched_on : Job_info -> time -> bool.
-
-Definition GenPrior (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
-           (l: clus_id)
-           (x: job_id) (fi: FInfo) : (option nat * option nat * option nat) :=
-  match x with
-  | JId n => let ji := JInf fi   
-  in AbsP3PriorFI pk (match TP with | NoTP => false | _ => true end) bd
-              (switched_on ji t)
-              (job_current_priority ji)
-              (T_priority (TInf fi) l)
-              (job_base_priority ji)
-              n end.
-
-Definition BasePrior := GenPrior BPrior.
-Definition CritPrior := GenPrior CSPrior.
-Definition CurnPrior := GenPrior ACPrior.
-*)  
-
-(*           
-(***** Priority comparison ***********************************************)
-
-Definition GenPriorRel (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
-           (l: clus_id)
-           (j1 j2: (job_id * FInfo)) : comparison :=
-  let P1 := GenPrior pk TP bd t l (fst j1) (snd j1)
-  in let P2 := GenPrior pk TP bd t l (fst j2) (snd j2)                   
-  in PN3Rel P1 P2.
-           
-Definition BasePriorRel := GenPriorRel BPrior.
-Definition CritPriorRel := GenPriorRel CSPrior.
-Definition CurnPriorRel := GenPriorRel ACPrior.
-*)
 (* weak ascending relation (<=) with qsort: R a b ---> ... a, b, ... ;
    in the case of R a a gives true, and therefore qsort does not swap
    the occurrences (the second a goes into the postfix) *)
@@ -114,19 +58,20 @@ Definition GenPriorBRelS (P: IntegratedPriority) (renv: Res_envs)
   | _ => false              
   end.          
 
-Definition Full_info_mapCL IM (tenv: Task_envs) (jenv: Job_envs)
+Definition Full_info_mapCL IM (tenv: Task_env) (jenv: Job_envs)
            (l: clus_id) :
            job_id -> option FInfo :=
   Full_info_map IM tenv (filter_in_cluster l jenv).
 
-Definition mk_FEnvCL IM (tenv: Task_envs) (jenv: Job_envs)
+Definition mk_FEnvCL IM (tenv: Task_env) (jenv: Job_envs)
            (l: clus_id) : FEnv :=
   filterEinL (in_cluster_jobs l jenv) (mk_FEnv IM tenv jenv).
 
+
 (* F to be instantiated with A_cluster2cores *)
 Definition mk_XFEnvCL IM (F: clus_id -> list core_id) 
-                       (tenv: Task_envs) (jenv: Job_envs)
-                       (cenv: Core_envs) (l: clus_id) : XFEnv :=
+                       (tenv: Task_env) (jenv: Job_envs)
+                       (cenv: Core_env) (l: clus_id) : XFEnv :=
   filterEinL (F l) (mk_XFEnv IM tenv jenv cenv).
 
 
@@ -134,9 +79,8 @@ Definition mk_XFEnvCL IM (F: clus_id -> list core_id)
 Definition Abs_Prior_HEq IM 
            (ff: IntegratedPriority -> Res_envs -> 
                 (job_id * FInfo) -> (job_id * FInfo) -> bool)   
-     (*      (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time) *)
            (P: IntegratedPriority) (renv: Res_envs)
-           (tenv: Task_envs) (jenv: Job_envs)
+           (tenv: Task_env) (jenv: Job_envs)
            (l: clus_id) (j1 j2: job_id) : RS bool :=
   let fenv := Full_info_mapCL IM tenv jenv l in
   match (fenv j1, fenv j2) with
@@ -144,20 +88,8 @@ Definition Abs_Prior_HEq IM
   | (Some fi1, Some fi2) => Ret (ff P renv (j1, fi1) (j2, fi2))
    (* error, irrelevant *)
   | _ => Error _ None end.                              
-(*                                
-  | (Some fi, None) => ErrorN (* true *)
-   (* error *)                      
-  | (None, _) => ErrorN (* false *)
-  end.                 
-*)
 
 Definition GenPrior_HEq IM := Abs_Prior_HEq IM GenPriorBRelW. 
-
-(*
-Definition BasePrior_HEq IM := GenPrior_HEq IM BPrior. 
-Definition CritPrior_HEq := GenPrior_HEq CSPrior. 
-Definition CurnPrior_HEq := GenPrior_HEq ACPrior. 
-*)
 
 (* strict descending weak relation (>=) with qsort *)
 Definition GenPriorBRelW_rev (P: IntegratedPriority) (renv: Res_envs)  
@@ -171,7 +103,6 @@ Definition GenPriorBRelW_rev (P: IntegratedPriority) (renv: Res_envs)
    first. priority relation over cores, defined by the priority
    relation between running jobs. idle cores have lowest priority. *)
 Definition XFPriorB_HEq
-      (* (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time) (l: clus_id) *)
         (P: IntegratedPriority) (renv: Res_envs)    
         (c1 c2: (core_id * (Core_info * option (job_id * FInfo)))) : bool :=
   let pj1 := snd (snd c1)
@@ -203,20 +134,20 @@ Definition ClusBRel (P: ClusterPriority) (lenv: Clus_envs)
 (* Sorted environments *)
 
 Definition SortedFEnv IM (P: IntegratedPriority) (renv: Res_envs)  
-           (tenv: Task_envs) (jenv: Job_envs) : FEnv :=
+           (tenv: Task_env) (jenv: Job_envs) : FEnv :=
   qsort (GenPriorBRelW P renv) (mk_FEnv IM tenv jenv).
 
 (* sorted restricted xf environment: we reverse the order, as we want
    to start from lower priorirty cores *)
 Definition SortedFEnvCL IM (P: IntegratedPriority) (renv: Res_envs)  
-           (tenv: Task_envs) (jenv: Job_envs) (l: clus_id) : FEnv :=
+           (tenv: Task_env) (jenv: Job_envs) (l: clus_id) : FEnv :=
   qsort (GenPriorBRelW P renv) (mk_FEnvCL IM tenv jenv l).
 (*  qsort (DPrior_HEqB TP c) (mkFEnvC tenv env c). *)
 
 (* sorted xf environment *)
 Definition SortedXFEnv IM (F: clus_id -> list core_id)
             (P: IntegratedPriority) (renv: Res_envs)  
-           (tenv: Task_envs) (jenv: Job_envs) (cenv: Core_envs)
+           (tenv: Task_env) (jenv: Job_envs) (cenv: Core_env)
            (l: clus_id) : XFEnv :=
   qsort (XFPriorB_HEq P renv) (mk_XFEnvCL IM F tenv jenv cenv l).
   
@@ -226,278 +157,7 @@ Definition SortedClusters IM (P: ClusterPriority) (lenv: Clus_envs) :
   qsort (ClusBRel P lenv) (present_clusters IM).
 
 
-(*
-           (TP: TPSpec) (LP: LockProtocol)
-            (tenv: TEnv) (env: JEnv) 
-            (renv: REnv) (cenv: CEnv) (lenv: LEnv) 
-           (c: cluster_id) : XFEnv :=
-  rev (qsort (XPrior_HEqB TP LP tenv env c) (mkXFEnvC tenv env cenv lenv c)).
-*)
 
-
-(*
-(**** Sorting jobs ***************************************************)
-
-(* sorted full environment *)
-Definition SortedFEnv1 (TP: TPSpec) (tenv: TEnv) (env: JEnv)
-           (c: cluster_id) : FEnv :=
-  qsort (DPrior_HEqB TP c) (mkFEnvC tenv env c).
-
-(* sorted full environment *)
-Definition SortedFEnv (TP: TPSpec) (LP: LockProtocol)
-            (tenv: TEnv) (env: JEnv)
-            (renv: REnv) (lenv: LEnv)
-           (c: cluster_id) : FEnv :=
-  qsort (LP_Prior_HEqB TP LP tenv env c) (mkFEnvC tenv env c).
-
-(* maximum priority job in the environment *)
-Definition max_priority (TP: TPSpec) (tenv: TEnv) (env: JEnv)
-           (c: cluster_id) : option (job_id * FInfo) :=
-  max_prior TP c tenv env (map fst (mkJEnvC env c)).
-
-(* sorted cluster environment *)
-Definition SortedClusters (P: ClusterPol) (lenv: LEnv) : list cluster_id :=
-  qsort (ClstPrior P) (map fst lenv).
-
-
-
-
-
-(*
-(* lifted priority relation with error handling *)
-Definition Abs_Prior_HEq (pk: PriorKind) (TP: TPSpec) (bd: bool) (t: time)
-           (tenv: Task_envs) (jenv: Job_envs)
-           (ff: clus_id -> (job_id * FInfo) -> (job_id * FInfo) -> bool)   
-           (l: clus_id) (j1 j2: job_id) : RS bool :=
-  let fenv := mkFEnvC tenv env c in
-  match (findE fenv j1, findE fenv j2) with
-   (* OK *) 
-  | (Some fi1, Some fi2) => Ret (ff c (j1, fi1) (j2, fi2))
-   (* error, irrelevant *)                                   
-  | (Some fi, None) => ErrorN (* true *)
-   (* error *)                      
-  | (None, _) => ErrorN (* false *)
-  end.                 
-*)
-
-
-(* comparison function on full job infos.
-   total lexicographic order defined on 
-        1. optional task priority, 
-        2. job priority, 
-        3. arrival order, 
-        4. job id order *)
-Definition DPriorRel (TP: TPSpec) (c: clus_id) 
-           (j1 j2: (job_id * FInfo)) : comparison :=
-  AbsP4Rel (match TP with
-            | NoTP => None  
-            | _ => match (switched_prior (JInf (snd j1)),
-                          switched_prior (JInf (snd j2))) with 
-                   | (false, false) =>
-                     Some (fun x => task_priority (TInf (snd x )) c)
-                   | _ => None
-                   end end) 
-           (fun x => job_priority (JInf (snd x)))
-           (fun x => arrival_time (job (JInf (snd x))))
-           (fun x => fst x) j1 j2.
-
-Definition base_DPriorRel (TP: TPSpec) (c: cluster_id) 
-           (j1 j2: (job_id * FInfo)) : comparison :=
-  AbsP4Rel (match TP with
-            | NoTP => None  
-            | _ => match (switched_prior (JInf (snd j1)),
-                          switched_prior (JInf (snd j2))) with 
-                   | (false, false) =>
-                     Some (fun x => task_priority (TInf (snd x )) c)
-                   | _ => None
-                   end end) 
-(*            | _ => Some (fun x => task_priority (TInf (snd x )) c) end) *)
-           (fun x => base_job_priority (JInf (snd x)))
-           (fun x => arrival_time (job (JInf (snd x))))
-           (fun x => fst x) j1 j2.
-
-(* j1 has higher priority than j2 (higher priority = lower value).
-   Higher or equal reduces to higher with DPriorRel. *)
-Definition DPrior_HEqB (TP: TPSpec) (c: cluster_id)     
-           (j1 j2: (job_id * FInfo)) : bool :=
-  match (DPriorRel TP c j1 j2) with
-  | Gt => false
-  | _ => true               
-  end.          
-
-Definition base_DPrior_HEqB (TP: TPSpec) (c: cluster_id)     
-           (j1 j2: (job_id * FInfo)) : bool :=
-  match (base_DPriorRel TP c j1 j2) with
-  | Lt => true
-  | _ => false               
-  end.          
-
-Definition base_DPrior_SHrB (TP: TPSpec) (c: cluster_id)     
-           (j1 j2: (job_id * FInfo)) : bool :=
-  match (base_DPriorRel TP c j1 j2) with
-  | Gt => false
-  | _ => true               
-  end.          
-
-(* select job with highest proprity from list js; None in case js is
-   empty or of error *)
-Fixpoint max_prior (TP: TPSpec) (c: cluster_id)   
-         (tenv: TEnv) (env: JEnv) (js: list job_id) :
-  option (job_id * FInfo) := match js with
-              | nil => None  
-              | x :: xs => let q := Full_info tenv env x in
-                           match (max_prior TP c tenv env xs,
-                                  q) with
-                           | (None, Some y) => Some y
-                            (* error, on q *)                        
-                           | (Some p, None) => Some p
-                            (* error, on q *)                        
-                           | (None, None) => None                         
-                           | (Some p, Some z) =>
-                             match (DPrior_HEqB TP c p z) with
-                             | true => Some p
-                             | false => Some z end
-                           end
-             end.                
-
-(* lifted priority relation with error handling *)
-Definition Abs_Prior_HEq 
-           (tenv: TEnv) (env: JEnv)
-           (ff: cluster_id -> (job_id * FInfo) -> (job_id * FInfo) -> bool)   
-           (c: cluster_id) (j1 j2: job_id) : RS bool :=
-  let fenv := Full_info_map tenv env in
-  match (fenv j1, fenv j2) with
-   (* OK *) 
-  | (Some fi1, Some fi2) => Ret (ff c (j1, fi1) (j2, fi2))
-   (* error, irrelevant *)
-  | _ => Error _ None end.                              
-(*                                
-  | (Some fi, None) => ErrorN (* true *)
-   (* error *)                      
-  | (None, _) => ErrorN (* false *)
-  end.                 
-*)
-
-(* j1 has higher priority than j2 (higher priority = lower value);
-   false in case j1 gives an error *)
-Definition DPrior_HEq (TP: TPSpec)
-           (tenv: TEnv) (env: JEnv) (c: cluster_id)   
-           (j1 j2: job_id) : RS bool :=
-  Abs_Prior_HEq tenv env (DPrior_HEqB TP) c j1 j2.
-
-Definition base_DPrior_HEq (TP: TPSpec)
-           (tenv: TEnv) (env: JEnv) (c: cluster_id)   
-           (j1 j2: job_id) : RS bool :=
-  Abs_Prior_HEq tenv env (base_DPrior_HEqB TP) c j1 j2.
-
-
-(* cluster priority *)
-Definition ClusterPRel (P: ClusterPol) (c1 c2: cluster_id) : comparison :=
-  compareF P c1 c2 (compare c1 c2).
-
-Definition ClstPrior (P: ClusterPol) (c1 c2: cluster_id) : bool :=
-  match (ClusterPRel P c1 c2) with
-  | Gt => false
-  | _ => true
-  end.         
-
-(* priority relation corrected with locking protocol *)
-Definition LP_Prior_HEqB (TP: TPSpec) (LP: LockProtocol)
-           (tenv: TEnv) (env: JEnv) (c: cluster_id)   
-           (j1 j2: (job_id * FInfo)) : bool :=
-  let v := lp_protocol_pre LP (JInf (snd j1)) (JInf (snd j2)) 
-  in let fenv := mkFEnvC tenv env c in
-     match v with
-     | Some w => w
-     | _ => DPrior_HEqB TP c j1 j2 end.            
-
-Definition LP_Prior_HEq (TP: TPSpec) (LP: LockProtocol)
-           (tenv: TEnv) (env: JEnv) (c: cluster_id)   
-           (j1 j2: job_id) : RS bool :=
-  Abs_Prior_HEq tenv env (LP_Prior_HEqB TP LP tenv env) c j1 j2.
-
-(********************************************************************)
-(* Ordering of the cores *)
-
-Definition XFEnv : Type :=
-  list (core_id * (Core_info * option (job_id * FInfo))).
-
-(* for each core id, combines core info and full info *)
-Definition XFull_info (tenv: TEnv) (env: JEnv) (cenv: CEnv) (c: core_id) :
-  option (core_id * (Core_info * option (job_id * FInfo))) :=
-  let fenv := mkFEnv tenv env 
-  in match (findE cenv c) with
-     | Some ci => match (tj_job (tjob ci)) with
-             | Some j => Some (c, (ci, findE2 fenv j))
-             | _ => None end
-     | _ => None end.          
-  
-(* construct the executing full job environment *)
-Definition mkXFEnv (tenv: TEnv) (env: JEnv) (cenv: CEnv) : XFEnv :=
-  unoptionL (map (XFull_info tenv env cenv) (map fst cenv)).
-
-(* restrict xf env to the cores in a cluster *)
-Definition restrict_CEnv (cenv: CEnv) (lenv: LEnv) (c: cluster_id) :
-  CEnv := match (findE lenv c) with
-          | Some li => filter (fun x => inList (cls_cores li) (fst x)) cenv
-          | _ => nil end.                    
-
-(* construct restrict xf environment *)
-Definition mkXFEnvC (tenv: TEnv) (env: JEnv) (cenv: CEnv) (lenv: LEnv)
-           (c: cluster_id) : XFEnv :=
-  let cenv1 := restrict_CEnv cenv lenv c
-  in mkXFEnv tenv env cenv1.                           
-
-(* priority relation over cores, defined by the priority relation
-   between running jobs. idle cores have lowest priority. *)
-Definition XPrior_HEqB (TP: TPSpec) (LP: LockProtocol)
-        (tenv: TEnv) (env: JEnv) (l: cluster_id)   
-        (c1 c2: (core_id * (Core_info * option (job_id * FInfo)))) : bool :=
-  let pj1 := snd (snd c1)
-  in let pj2 := snd (snd c2)
-     in match (pj1, pj2) with
-        | (Some fj1, Some fj2) => LP_Prior_HEqB TP LP tenv env l fj1 fj2
-        | (None, Some _) => false
-        | _ => true end.                      
-
-(* sorted restricted xf environment: we reverse the order, as we want
-   to start from lower priorirty cores *)
-Definition SortedXFEnv1 (TP: TPSpec) (tenv: TEnv) (env: JEnv)
-           (c: cluster_id) : FEnv :=
-  rev (qsort (DPrior_HEqB TP c) (mkFEnvC tenv env c)).
-
-(* sorted xf environment *)
-Definition SortedXFEnv (TP: TPSpec) (LP: LockProtocol)
-            (tenv: TEnv) (env: JEnv) 
-            (renv: REnv) (cenv: CEnv) (lenv: LEnv) 
-           (c: cluster_id) : XFEnv :=
-  rev (qsort (XPrior_HEqB TP LP tenv env c) (mkXFEnvC tenv env cenv lenv c)).
-
-
-(**** Sorting jobs ***************************************************)
-
-(* sorted full environment *)
-Definition SortedFEnv1 (TP: TPSpec) (tenv: TEnv) (env: JEnv)
-           (c: cluster_id) : FEnv :=
-  qsort (DPrior_HEqB TP c) (mkFEnvC tenv env c).
-
-(* sorted full environment *)
-Definition SortedFEnv (TP: TPSpec) (LP: LockProtocol)
-            (tenv: TEnv) (env: JEnv)
-            (renv: REnv) (lenv: LEnv)
-           (c: cluster_id) : FEnv :=
-  qsort (LP_Prior_HEqB TP LP tenv env c) (mkFEnvC tenv env c).
-
-(* maximum priority job in the environment *)
-Definition max_priority (TP: TPSpec) (tenv: TEnv) (env: JEnv)
-           (c: cluster_id) : option (job_id * FInfo) :=
-  max_prior TP c tenv env (map fst (mkJEnvC env c)).
-
-(* sorted cluster environment *)
-Definition SortedClusters (P: ClusterPol) (lenv: LEnv) : list cluster_id :=
-  qsort (ClstPrior P) (map fst lenv).
-
-*)
 (******** Generalised scheduling: basic actions ***********************)
 
 (* Sept 2021, NOTES:
@@ -518,7 +178,6 @@ Definition SortedClusters (P: ClusterPol) (lenv: LEnv) : list cluster_id :=
    3) The budget that may determine preemption needs to be the budget
    before the requests are granted. otherwise, granting a request
    might determine immediate preemption, which is not OK.
-
  *)
 
 Definition job_ResDiff (M: Model)  
@@ -604,7 +263,7 @@ Definition new_reqs2locks (M: Model)
 
 Definition job_TargetCores (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs)
+           (tenv: Task_env) (lenv: Clus_envs)
            (j: job_id) (ji: Job_info) : list core_id :=
   let IM := model_imms M 
   (* here it computes the new locks *)
@@ -621,13 +280,13 @@ Definition job_TargetCores (M: Model)
 
 Definition tagged_job_TargetCores (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env)
            (j: job_id) (ji: Job_info) : (list core_id * bool) :=
 
   let cs := job_TargetCores M tm jenv renv tenv lenv j ji
 
   in let IM := model_imms M 
-  in let pc := job_pinned_to_core IM renv tenv jenv (CE_job cenv) j
+  in let pc := job_pinned_to_core renv jenv cenv j
 
   in match pc with
      | Some x => ([x], false)
@@ -649,14 +308,14 @@ Definition job_TargetCores' (M: Model)
 
 Definition job_SchedulingInfo (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) (fi: FInfo) :
+           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) (fi: FInfo) :
   (list ReqInfo * list LockInfo * list core_id) :=
   (job_ResDiff M tm jenv renv j,
    job_TargetCores M tm jenv renv tenv lenv j (JInf fi)).
 
 Definition SchedulingInfo_env (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) :
+           (tenv: Task_env) (lenv: Clus_envs) :
   JEnv (list ReqInfo * list LockInfo * list core_id) :=
   let fenv := SortedFEnv (model_imms M) (integrated_priority M)
                              renv tenv jenv                    
@@ -664,14 +323,14 @@ Definition SchedulingInfo_env (M: Model)
 
 Definition SchedulingInfo_map (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) :
+           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) :
   option (list ReqInfo * list LockInfo * list core_id) :=
   findE (SchedulingInfo_env M tm jenv renv tenv lenv) j.
 
 (* for a cluster *)
 Definition SchedulingInfoCL_env (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) (l: clus_id) :
+           (tenv: Task_env) (lenv: Clus_envs) (l: clus_id) :
   JEnv (list ReqInfo * list LockInfo * list core_id) :=
   let fenv := SortedFEnvCL (model_imms M) (integrated_priority M)
                              renv tenv jenv l                    
@@ -679,21 +338,21 @@ Definition SchedulingInfoCL_env (M: Model)
 
 Definition SchedulingInfoCL_map (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) (l: clus_id) (j: job_id) :
+           (tenv: Task_env) (lenv: Clus_envs) (l: clus_id) (j: job_id) :
   option (list ReqInfo * list LockInfo * list core_id) :=
   findE (SchedulingInfoCL_env M tm jenv renv tenv lenv l) j.
 
 (* whole lot, cluster-wise *)
 Definition SchedulingInfoCLG_env (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) :
+           (tenv: Task_env) (lenv: Clus_envs) :
   JEnv (list ReqInfo * list LockInfo * list core_id) :=
   let ls := SortedClusters (model_imms M) (cluster_priority M) lenv
   in concat (map (SchedulingInfoCL_env M tm jenv renv tenv lenv) ls).
 
 Definition SchedulingInfoCLG_map (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) :
+           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) :
   option (list ReqInfo * list LockInfo * list core_id) :=
   findE (SchedulingInfoCLG_env M tm jenv renv tenv lenv) j.
 
@@ -702,14 +361,14 @@ Definition SchedulingInfoCLG_map (M: Model)
 
 Definition job_SchedInfo (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) (fi: FInfo) :
+           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) (fi: FInfo) :
   (list ReqInfo * list core_id) :=
   (job_ResDiff_reqs M tm jenv renv j,
    job_TargetCores M tm jenv renv tenv lenv j (JInf fi)).
 
 Definition SchedInfo_env (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) :
+           (tenv: Task_env) (lenv: Clus_envs) :
   JEnv (list ReqInfo * list core_id) :=
   let fenv := SortedFEnv (model_imms M) (integrated_priority M)
                              renv tenv jenv                    
@@ -717,14 +376,14 @@ Definition SchedInfo_env (M: Model)
 
 Definition SchedInfo_map (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) :
+           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) :
   option (list ReqInfo * list core_id) :=
   findE (SchedInfo_env M tm jenv renv tenv lenv) j.
 
 (* for a cluster *)
 Definition SchedInfoCL_env (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) (l: clus_id) :
+           (tenv: Task_env) (lenv: Clus_envs) (l: clus_id) :
   JEnv (list ReqInfo * list core_id) :=
   let fenv := SortedFEnvCL (model_imms M) (integrated_priority M)
                              renv tenv jenv l                    
@@ -732,21 +391,21 @@ Definition SchedInfoCL_env (M: Model)
 
 Definition SchedInfoCL_map (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) (l: clus_id) (j: job_id) :
+           (tenv: Task_env) (lenv: Clus_envs) (l: clus_id) (j: job_id) :
   option (list ReqInfo * list core_id) :=
   findE (SchedInfoCL_env M tm jenv renv tenv lenv l) j.
 
 (* whole lot, cluster-wise *)
 Definition SchedInfoCLG_env (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) :
+           (tenv: Task_env) (lenv: Clus_envs) :
   JEnv (list ReqInfo * list core_id) :=
   let ls := SortedClusters (model_imms M) (cluster_priority M) lenv
   in concat (map (SchedInfoCL_env M tm jenv renv tenv lenv) ls).
 
 Definition SchedInfoCLG_map (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) :
+           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) :
   option (list ReqInfo * list core_id) :=
   findE (SchedInfoCLG_env M tm jenv renv tenv lenv) j.
 
@@ -762,7 +421,7 @@ Definition job_ActivePrior (M: Model) (renv: Res_envs)
 
 Definition job_SchedulingInfo' (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) (fi: FInfo) :
+           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) (fi: FInfo) :
   (list ReqInfo * list LockInfo * list core_id * (nat * nat)) :=
   (job_ResDiff M tm jenv renv j,
    job_TargetCores M tm jenv renv tenv lenv j (JInf fi),
@@ -770,13 +429,13 @@ Definition job_SchedulingInfo' (M: Model)
 
 Definition SchedulingInfo_env' (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) :
+           (tenv: Task_env) (lenv: Clus_envs) :
   JEnv (list ReqInfo * list LockInfo * list core_id * (nat * nat)) :=
   let fenv := mk_FEnv (model_imms M) tenv jenv
   in mapEf2 (job_SchedulingInfo' M tm jenv renv tenv lenv) fenv.                    
 Definition SchedulingInfo_map' (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) (j: job_id) :
+           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) :
   option (list ReqInfo * list LockInfo * list core_id * (nat * nat)) :=
   findE (SchedulingInfo_env' M tm jenv renv tenv lenv) j.
 
@@ -785,7 +444,7 @@ Definition SchedulingInfo_map' (M: Model)
 
 Definition job_SchedInfo_S (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env)
            (j: job_id) (fi: FInfo) :
   (list ReqInfo * list core_id * bool) :=
   let pp := tagged_job_TargetCores M tm jenv renv tenv lenv cenv j (JInf fi)
@@ -793,7 +452,7 @@ Definition job_SchedInfo_S (M: Model)
 
 Definition SchedInfo_S_env (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs) :
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) :
   JEnv (list ReqInfo * list core_id * bool) :=
   let fenv := SortedFEnv (model_imms M) (integrated_priority M)
                              renv tenv jenv                    
@@ -801,14 +460,14 @@ Definition SchedInfo_S_env (M: Model)
 
 Definition SchedInfo_S_map (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs) (j: job_id) :
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) (j: job_id) :
   option (list ReqInfo * list core_id * bool) :=
   findE (SchedInfo_S_env M tm jenv renv tenv lenv cenv) j.
 
 (* for a cluster *)
 Definition SchedInfoCL_S_env (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env)
            (l: clus_id) :
   JEnv (list ReqInfo * list core_id * bool) :=
   let fenv := SortedFEnvCL (model_imms M) (integrated_priority M)
@@ -817,7 +476,7 @@ Definition SchedInfoCL_S_env (M: Model)
 
 Definition SchedInfoCL_S_map (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env)
            (l: clus_id) (j: job_id) :
   option (list ReqInfo * list core_id * bool) :=
   findE (SchedInfoCL_S_env M tm jenv renv tenv lenv cenv l) j.
@@ -825,54 +484,18 @@ Definition SchedInfoCL_S_map (M: Model)
 (* whole lot, cluster-wise *)
 Definition SchedInfoCLG_S_env (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs) :
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) :
   JEnv (list ReqInfo * list core_id * bool) :=
   let ls := SortedClusters (model_imms M) (cluster_priority M) lenv
   in concat (map (SchedInfoCL_S_env M tm jenv renv tenv lenv cenv) ls).
 
 Definition SchedInfoCLG_S_map (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env)
            (j: job_id) :
   option (list ReqInfo * list core_id * bool) :=
   findE (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv) j.
 
-
-(********************************************************************)
-
-(*  NOT GOOD, just for the comments.
- 
-Asgnm_info = CompSet = ResDiff; CoreSet *)
-Definition job_all_info (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs)
-           (j: job_id) (ji: Job_info) :
-  (list ReqInfo * list LockInfo * list core_id) :=
-  let IM := model_imms M
-  in let LL := model_lock_protocol M                    
-  in let AP := section_affinity_policy LL tm jenv renv IM
-    (* OK. needs to be computed, as the lock is being created.  
-       it cannot depend on the existing locks, because it would make
-       the creation depend on the granting process, which is
-       undesirable  *)
-  in let BP := section_budget_policy LL tm jenv renv IM
-    (* OK. needs also to be computed, once and for all. Again, it
-    should not depend on locks *) 
-  in let LP := section_sched_policy LL renv IM
-    (* analogous to BP *)                                      
-  in let t := TM_time tm
-  in let ls := RE_locks renv
-  in let AF := current_affinity ls j  (* this is wrong, it comes from
-  ls, which means the old locks (up to the processing of unconditional
-  requests) *)
-                        
-  in let pp := compute_conditional_reqs_full AP BP LP t renv j
-    (* here it computes the new locks *)                                          
-  in let cs := job_runnable_on_cores IM AF tenv lenv jenv j
-    (* this should be computed from the new locks too. it should not depend 
-    on other jobs locks. *)                                      
-
-  in (pp, cs).
 
 (************************************************************************)
 
@@ -1125,7 +748,7 @@ Definition compatible_locks_union (ls1 ls2: list LockInfo) :
 
 Definition mk_instant_schedules (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
-           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env)
   : list (CEnv job_id * (list ReqInfo *
           option (list LockInfo) * option (list core_id))) :=
   @mk_forestK4L job_id _ _ _
@@ -1143,7 +766,7 @@ Definition mk_instant_schedules (M: Model)
 
 Definition apply_det_policy (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
-           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs)
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env)
   : option (CEnv job_id * (list ReqInfo *
           option (list LockInfo) * option (list core_id))) :=
   let fs := mk_instant_schedules M tm jenv renv tenv lenv cenv
@@ -1217,7 +840,7 @@ Definition mk_forestK5L {J B R L C}
 
 Definition mk_instant_schedules_S (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
-           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs) : 
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : 
     list (CEnv job_id * (list ReqInfo * list LockInfo * list core_id)) :=
   @mk_forestK5L job_id _ _ _ _
                (new_req2lock M tm jenv renv)
@@ -1233,7 +856,7 @@ Definition mk_instant_schedules_S (M: Model)
 
 Definition apply_det_policy_S (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
-           (tenv: Task_envs) (lenv: Clus_envs) (cenv: Core_envs) : 
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : 
     option (CEnv job_id * (list ReqInfo * list LockInfo * list core_id)) :=
   let fs := mk_instant_schedules_S M tm jenv renv tenv lenv cenv
   in let ls := map fst fs                               
@@ -1246,22 +869,23 @@ Definition apply_det_policy_S (M: Model)
      | _ => d end.                
 
 
-Definition opt_upE {A B} (ls: list (A * B)) : list (option B * A) :=
-  map (fun x => (Some (snd x), fst x)) ls.
+Definition opt_upE {A B C} (t: C) (ls: list (A * B)) :
+  list (option (B * C) * A) :=
+  map (fun x => (Some (snd x, t), fst x)) ls.
 
 (* updates core-received service *)
 Definition QM_apply_scheduling (M: Model) :
   @State (model_imms M) -> RS State :=
   fun sst =>
     match sst with
-    | SST tenv jenv cenv lenv renv tm =>
+    | SST tenv cenv jenv lenv renv tm =>
       let lls := apply_det_policy_S M tm jenv renv tenv lenv cenv
       in match lls with
          | (Some (cjs, (reqs, locks, _))) =>
-           RS_Bind (JEnv_reschedule_list jenv cenv (opt_upE cjs))
-                   (fun jcenvs => OK _ (SST (model_imms M) tenv
-                                          (fst jcenvs) (snd jcenvs) lenv
-                                          (R_envs reqs locks) tm))
+           let jcenvs := (JEnv_reschedule_list tm jenv cenv
+                                         (opt_upE (TM_time tm) cjs))
+           in OK _ (SST (model_imms M) tenv (snd jcenvs) (fst jcenvs) lenv
+                                       (R_envs reqs locks) tm)
          | _ => Error _ None end end.          
       
 
@@ -1276,7 +900,7 @@ Definition TM_time_update' (MM: Model) (M: ModelData) (t: duration) :
 
 Definition Job_Arrival_Manager (M: Model) (MD: ModelData)
            (t: time) : SA State :=
-    SLift (TM_time_update M MD t)
+    SLift (TM_sched_time_update M MD t)
     >s> (AM_add_new_jobs M MD).
 
 Definition Lock_Arrival_Manager (M: Model) (MD: ModelData) : SA State :=
@@ -1285,12 +909,12 @@ Definition Lock_Arrival_Manager (M: Model) (MD: ModelData) : SA State :=
     >sl> (AM_delete_timers M).
 
 Definition Observation_Manager (M: Model) (MD: ModelData) : SA State :=
-  OM_update_rec_service M                    
-  >s> OM_delete_complete M MD.
+  SLift (OM_update_rec_service M)                    
+  >sl> OM_delete_complete M MD.
 
 Definition Method_Update_Manager (M: Model) : SA State :=
   SLift (J_update_task_priority M)
-  >sl> J_update_task_full_budget M
+(*  >sl> J_update_task_full_budget M *)
   >sl>  J_update_job_priority M
   >sl>  J_update_job_full_budget M.
                               
@@ -1310,6 +934,44 @@ Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) :
   >s> Method_Update_Manager MM
   >s> Attribute_Update_Manager MM
   >s> Scheduling_Manager MM.                       
+
+
+(********************************************************************)
+(********************************************************************)
+
+(*  NOT GOOD, just for the comments.
+ 
+Asgnm_info = CompSet = ResDiff; CoreSet *)
+Definition job_all_info (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_env) (lenv: Clus_envs)
+           (j: job_id) (ji: Job_info) :
+  (list ReqInfo * list LockInfo * list core_id) :=
+  let IM := model_imms M
+  in let LL := model_lock_protocol M                    
+  in let AP := section_affinity_policy LL tm jenv renv IM
+    (* OK. needs to be computed, as the lock is being created.  
+       it cannot depend on the existing locks, because it would make
+       the creation depend on the granting process, which is
+       undesirable  *)
+  in let BP := section_budget_policy LL tm jenv renv IM
+    (* OK. needs also to be computed, once and for all. Again, it
+    should not depend on locks *) 
+  in let LP := section_sched_policy LL renv IM
+    (* analogous to BP *)                                      
+  in let t := TM_time tm
+  in let ls := RE_locks renv
+  in let AF := current_affinity ls j  (* this is wrong, it comes from
+  ls, which means the old locks (up to the processing of unconditional
+  requests) *)
+                        
+  in let pp := compute_conditional_reqs_full AP BP LP t renv j
+    (* here it computes the new locks *)                                          
+  in let cs := job_runnable_on_cores IM AF tenv lenv jenv j
+    (* this should be computed from the new locks too. it should not depend 
+    on other jobs locks. *)                                      
+
+  in (pp, cs).
 
 
 
