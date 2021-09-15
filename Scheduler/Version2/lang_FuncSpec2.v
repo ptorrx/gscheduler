@@ -922,8 +922,9 @@ Definition Attribute_Update_Manager (M: Model) : SA State :=
   SLift (UM_budget_reset M)
   >sl> QM_process_unconditional_reqs_full M.      
                   
-Definition Scheduling_Manager (M: Model) : SA State :=
-  QM_apply_scheduling M.
+Definition Scheduling_Manager (M: Model) (MD: ModelData) : SA State :=
+  QM_apply_scheduling M
+  >sl> TM_act_time_update M MD.
 
 
 Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) :
@@ -933,7 +934,7 @@ Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) :
   >s> Observation_Manager MM MD
   >s> Method_Update_Manager MM
   >s> Attribute_Update_Manager MM
-  >s> Scheduling_Manager MM.                       
+  >s> Scheduling_Manager MM MD.                       
 
 
 (********************************************************************)

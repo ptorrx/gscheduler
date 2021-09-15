@@ -119,6 +119,9 @@ Record Tasks : Type := TK {
   task_deadline : task_id -> duration ; (* relative deadline *)
   task_cost : task_id -> duration ;   (* worst case execution time *)
 
+  task_default_priority : task_id -> nat ;
+  task_default_budget : task_id -> option nat ;
+ 
   task_NP_bias : task_id -> bool ;
   task_suspend_bias : task_id -> bool ;
   

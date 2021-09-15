@@ -362,22 +362,6 @@ Definition current_int_priority (P: IntegratedPriority)
            (j: job_id) (fi: FInfo) : nat * nat :=
   ECR_integrated_priority (currentESchedInfo P renv j fi).
 
-(*           
-           (tm: TimeMod) (env: Job_envs) (ls: list LockInfo)
-           (j: job_id) (ji: Job_info) : option nat :=
-  CR_budget (J_current_sched_info tm env ls j ji).
-
-Definition J_current_nptag
-           (tm: TimeMod) (env: Job_envs) (ls: list LockInfo)
-           (j: job_id) (ji: Job_info) : bool :=
-  SJ_nptag (J_current_sched_info tm env ls j ji).
-
-Definition J_current_blockbeh
-           (tm: TimeMod) (env: Job_envs) (ls: list LockInfo)
-           (j: job_id) (ji: Job_info) : BlockBeh :=
-  SJ_blockbeh (J_current_sched_info tm env ls j ji).
-*)
-
 
 (** LOCKING PROTOCOL RELATED auxiliary functions ************************)
 
@@ -387,29 +371,12 @@ Definition mk_lock_req_queue (jrenv: list ReqInfo) (r: res_id) :
   let ls1 := EEnv1 (EEnv1 jrenv) 
   in findEE2to1 ls1 (Some r).
 
-(*
-Definition mk_lock_req_queue (jenv1: JEnv TJob) (jenv3: JREnv ReqInfo)
-           (tenv: TEnv Task) : res_id -> list job_id :=
-  fun res =>
-    let ls := filter (fun x => InList
-          (resource_reqs_ji jenv1 jenv3 tenv (fst x)) res) jenv3
-    in map fst ls.                 
-*)
 
 (* maps jobs to locked resources, with granting time *)
 Definition mk_held_locks (jrenv: list LockInfo)
            (j: job_id) : list (res_id * list (sec_id * time)) :=
   let ls1 := map fst jrenv
   in unoptKeyE (findEE1L ls1 j).
-
-(*
-(* maps jobs to locked resources, with granting time *)
-Definition mk_held_locks (renv2: REnv (option (job_id * time)))
-           (j: job_id) : list (res_id * time) :=
-  let ls := unoptE renv2
-  in let hs := filter (fun x => let y := snd x in T_eqb j (fst y)) ls
-  in map (fun x => (fst x, snd (snd x))) hs.                    
-*)
 
 
 (* maps jobs to the list of other jobs they are blocking *)
@@ -421,6 +388,207 @@ Definition mk_concur_jobs (jrenv1: list ReqInfo) (jrenv2: list LockInfo)
   in let rqs := unoptE (EEnvK1 ls2)
   in nodupL _ (concat (map (v_filter_ks rqs) hldlcks)).
                 
+
+(** strongly blocked ********************************************)
+
+Definition locked_resources (jrenv: list LockInfo) : list res_id :=
+  let ls1 := map fst jrenv
+  in let ls2 := map fst ls1                                   
+  in nodupL _ (unoptL (map snd ls2)).
+
+(*
+Definition Locked_resources (renv: REnv (option (job_id * time))) :
+  list res_id :=
+  map fst (filter (fun x => is_some (snd x)) renv).
+*)
+
+(***********************************************************************)
+
+Definition none_or_zero (x: option nat) : bool :=
+  match x with
+  | Some 0 => true
+  | None => true
+  | _ => false end.            
+
+(* non-preemptible *)
+Definition non_P_preemptible IM (res: Res_envs)  
+           (tenv: Task_env) (jenv: Job_envs)
+           (j: job_id) : option bool :=                           
+  match (currentSchedInfoP IM jenv res tenv j,
+         findE (TJE_budget jenv) j) with         
+     | (Some x, Some y) => Some (andb (CR_nptag x) (none_or_zero (snd y))) 
+     | _ => None end.     (* error *)         
+
+Definition non_B_preemptible (res: Res_envs)  
+           (jenv: Job_envs)
+           (j: job_id) : option bool :=                           
+  match (findE (TJE_budget jenv) j) with         
+     | Some y => Some (andb (current_blocktag (RE_locks res) j) (none_or_zero (snd y))) 
+     | _ => None end.     (* error *)         
+
+Definition non_preemptible IM (res: Res_envs)  
+           (tenv: Task_env) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  Bind2 _ andb (non_P_preemptible IM res tenv jenv j)
+             (non_B_preemptible res jenv j).
+
+
+Definition preemptible IM (res: Res_envs)  
+           (tenv: Task_env) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  Lift negb (non_preemptible IM res tenv jenv j).
+
+Definition B_preemptible (res: Res_envs)  
+           (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  Lift negb (non_B_preemptible res jenv j).
+
+Definition P_preemptible IM (res: Res_envs)  
+           (tenv: Task_env) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  Lift negb (non_P_preemptible IM res tenv jenv j).
+
+
+(* was: blocked *)
+Definition requesting (jrenv: list ReqInfo) (j: job_id) : bool :=
+  match (job_requests jrenv j) with nil => false | _ => true end.   
+          
+(*  let ls1 := map fst jrenv
+  in let ls2 := map snd ls1                                   
+  in let xs := unoptL (findEE1to2 ls2 j)   
+  in match xs with nil => false | _ => true end.                 
+*)
+
+(* was: strongly blocked; these jobs are actualy blocked, but may not
+be preempted *)
+Definition weakly_blocked (jrenv1: list ReqInfo)
+           (jrenv2: list LockInfo) (j: job_id) : bool :=
+  let ls := locked_resources jrenv2
+  in let ls1 := map fst jrenv1
+  in let ls2 := map fst ls1                                   
+  in let xs := unoptL (findEE1to2 ls2 j)   
+(*  in let xs := findEE1to2 jrenv1 j *)
+  in let ks := filter (InList ls) xs                        
+  in match ks with nil => false | _ => true end.                 
+
+Definition spinning_weakly_blocked (res: Res_envs) 
+           (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  let jrenv1 := RE_reqs res
+  in let jrenv2 := RE_locks res                           
+  in let bb := Some (weakly_blocked jrenv1 jrenv2 j)
+  in Bind2 _ andb (non_B_preemptible res jenv j) bb.
+
+Definition stuck_blocked IM (res: Res_envs) 
+           (tenv: Task_env) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  let jrenv1 := RE_reqs res
+  in let jrenv2 := RE_locks res                           
+  in let bb := Some (weakly_blocked jrenv1 jrenv2 j)
+  in Bind2 _ andb (non_preemptible IM res tenv jenv j) bb.
+
+Definition spinning_blocked IM (res: Res_envs) 
+           (tenv: Task_env) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  let jrenv1 := RE_reqs res
+  in let jrenv2 := RE_locks res                           
+  in let bb := Some (weakly_blocked jrenv1 jrenv2 j)
+  in Bind2 _ andb (P_preemptible IM res tenv jenv j)
+        (Bind2 _ andb (non_B_preemptible res jenv j) bb).
+
+(* XXX blocked and can be preempted: TO THE BLOCK QUEUE
+  NOTE: last -> active *)
+Definition strongly_blocked IM (res: Res_envs) 
+           (tenv: Task_env) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  let jrenv1 := RE_reqs res
+  in let jrenv2 := RE_locks res                           
+  in let bb := Some (weakly_blocked jrenv1 jrenv2 j)
+  in Bind2 _ andb (preemptible IM res tenv jenv j) bb.
+                                 
+
+(* the given task is not task-blocked in the given cluster *)
+Definition task_not_blocked_on_core (lenv: Clus_envs)
+           (l: clus_id) (t: task_id) (c: core_id) : bool :=
+  let cs := task2cores (LE_active lenv) t l
+  in InList cs c.                     
+  
+Definition task_blocked_on_core (lenv: Clus_envs)
+           (l: clus_id) (t: task_id) (c: core_id) : bool :=
+  negb (task_not_blocked_on_core lenv l t c).
+
+(* the given task is not task-blocked in the given cluster *)
+Definition aff_task_not_blocked_on_core IM (lenv: Clus_envs)
+           (l: clus_id) (a: aff_id) (t: task_id) (c: core_id) : bool :=
+  let cs := task2affinity_cores IM (LE_active lenv) t l a
+  in InList cs c.                     
+  
+Definition aff_task_blocked_on_core IM (lenv: Clus_envs)
+           (l: clus_id) (a: aff_id) (t: task_id) (c: core_id) : bool :=
+  negb (aff_task_not_blocked_on_core IM lenv l a t c).
+
+
+(* OK: returns the cores in the affinity ONLY IF the affinity is not
+blocked *)
+Definition abs2_runnable_in_location_cores IM
+           (jaff: Job_info -> aff_id)
+           (jclus: Job_info -> clus_id)
+           (lenv: Clus_envs)
+           (j: job_id) (ji: Job_info) : list core_id :=
+  let l := J_cluster ji
+  in let a := J_affinity ji
+  in let t := job_task (ITasks IM) j
+  in task2affinity_cores IM (LE_active lenv) t l a.
+
+(*
+Definition abs2_runnable_in_location IM
+           (jaff: Job_info -> aff_id)
+           (jclus: Job_info -> clus_id)
+           (lenv: Clus_envs)
+           (j: job_id) (ji: Job_info) : option bool :=
+  let cf := Clus_info_map lenv
+  in let l := J_cluster ji
+  in let a := J_affinity ji
+  in let t := job_task (ITasks IM) j                            
+  in option_Bind (cf l) (fun x =>                             
+          Ret (task_not_blocked_in_location IM l x t a)).
+*)
+
+Definition abs2_runnable_on_core IM
+           (jaff: Job_info -> aff_id)
+           (jclus: Job_info -> clus_id)
+           (lenv: Clus_envs)
+           (j: job_id) (ji: Job_info) (c: core_id) : bool :=
+  InList (abs2_runnable_in_location_cores IM jaff jclus lenv j ji) c. 
+
+Definition JEnv_abs_runnable_on_core IM
+           (jaff: Job_info -> aff_id)
+           (jclus: Job_info -> clus_id)
+           (lenv: Clus_envs)
+           (jenv: Job_envs)
+           (c: core_id) (j: job_id) : option bool :=
+  option_Bind (Job_info_map jenv j)
+              (fun ji => Ret (abs2_runnable_on_core IM jaff jclus lenv j ji c)).     
+  
+Definition runnable_on_core IM 
+           (jaff: Job_info -> aff_id)
+           (lenv: Clus_envs)
+           (jenv: Job_envs)
+           (c: core_id) (j: job_id) : option bool :=
+  JEnv_abs_runnable_on_core IM jaff J_cluster lenv jenv c j.
+
+(* XXX: task-blocked, back to the READY QUEUE *)
+Definition not_runnable_on_core IM 
+           (jaff: Job_info -> aff_id)
+           (lenv: Clus_envs)
+           (jenv: Job_envs)
+           (c: core_id) (j: job_id) : option bool :=
+  option_Bind (runnable_on_core IM jaff lenv jenv c j) (fun x => Ret x).
+
+
+
+(***********************************************************************)
+
 (*  let ls := interfK1 jrenv j in nodupL _ (remove T_eq_dec j ls). *)
 
 (*
@@ -555,6 +723,50 @@ Definition base_sched_info_B (senv: Sched_envs) (renv: Res_envs)
   base_sched_info_A senv renv tm (J_sched u) (J_csec u). 
 *)
 
+
+(*
+Definition suspend_like IM (res: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=                           
+     match (currentSchedInfoP IM jenv res tenv j) with         
+     | Some x => Some (CR_suspend x) 
+     | _ => None end.     (* error *)         
+
+Definition reenqueue_like IM (res: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=                           
+     match (currentSchedInfoP IM jenv res tenv j) with         
+     | Some x => Some (negb (CR_suspend x)) 
+     | _ => None end.     (* error *)         
+*)
+(*
+Definition PS_preemptible IM (res: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  Bind2 _ andb
+        (P_preemptible IM res tenv jenv j) (suspend_like IM res tenv jenv j).
+ 
+Definition PY_preemptible IM (res: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  Bind2 _ andb
+        (P_preemptible IM res tenv jenv j) (reenqueue_like IM res tenv jenv j).
+ 
+Definition BS_preemptible IM (res: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  Bind2 _ andb
+        (B_preemptible IM res tenv jenv j) (suspend_like IM res tenv jenv j).
+ 
+Definition BR_preemptible IM (res: Res_envs)  
+           (tenv: Task_envs) (jenv: Job_envs)
+           (j: job_id) : option bool :=
+  Bind2 _ andb
+        (B_preemptible IM res tenv jenv j) (reenqueue_like IM res tenv jenv j).
+*)
+
+
+
 (*********************************************************************)
 
 Definition last_sched_info (senv: Sched_envs) (penv: JEnv (LKEnv LPPS))
@@ -604,6 +816,44 @@ Definition currentSchedInfoB (tm: TimeMod) (jenv: Job_envs)
                   (ji: Job_info) : Sched_info :=
    current_sched_info_B tm (JE_sched jenv) ji.        
 *)
+
+
+(*
+(* the given task is not task-blocked in the given cluster *)
+Definition task_not_blocked_in_location (tenv: Task_envs)
+           (l: clus_id) (ci: Clus_info)
+           (t: task_id) (a: aff_id) : bool :=
+  andb (InList (L_active ci t) a) (task_has_budget tenv t l).
+
+Definition task_blocked_in_location (tenv: Task_envs)
+           (l: clus_id) (ci: Clus_info)
+           (t: task_id) (a: aff_id) : bool :=
+  negb (task_not_blocked_in_location tenv l ci t a).
+*)
+
+(*
+(* to be used in future *)
+Definition task_not_blocked_on_core (ci: Core_info)
+           (t: task_id) : bool :=
+  match C_task ci with
+  | Some tsk => T_eqb tsk t
+  | _ => true end.                    
+  
+Definition task_blocked_on_core (ci: Core_info)
+           (t: task_id) : bool :=
+  negb (task_not_blocked_on_core ci t).
+*)
+
+(*
+Definition task_blocked_in_cluster (ci: Clus_info)
+           (t: task_id) : bool :=
+  negb (task_not_blocked_in_cluster ci t).
+*)
+(*
+Definition affinity_ok_for_task (ti: Task_info) (a: aff_id) : bool :=
+  InList (T_affinities ti) a.
+*)
+
 
 (************************************************************************)
 
@@ -670,172 +920,6 @@ Definition switch_on_last (vs: SEnv LPPS) : SEnv LPPS :=
 *)
 
 
-(** strongly blocked ********************************************)
-
-Definition locked_resources (jrenv: list LockInfo) : list res_id :=
-  let ls1 := map fst jrenv
-  in let ls2 := map fst ls1                                   
-  in nodupL _ (unoptL (map snd ls2)).
-
-(*
-Definition Locked_resources (renv: REnv (option (job_id * time))) :
-  list res_id :=
-  map fst (filter (fun x => is_some (snd x)) renv).
-*)
-
-(***********************************************************************)
-(*
-(* non-preemptible *)
-Definition non_P_preemptible_OLD IM (res: Res_envs)  
-           (tenv: Task_envs) (jenv: Job_envs)
-           (j: job_id) : option bool :=                           
-     match (currentSchedInfoP IM jenv res tenv j) with         
-     | Some x => Some (CR_nptag x) 
-     | _ => None end.     (* error *)         
-*)
-
-Definition none_or_zero (x: option nat) : bool :=
-  match x with
-  | Some 0 => true
-  | None => true
-  | _ => false end.            
-
-(* non-preemptible *)
-Definition non_P_preemptible IM (res: Res_envs)  
-           (tenv: Task_env) (jenv: Job_envs)
-           (j: job_id) : option bool :=                           
-  match (currentSchedInfoP IM jenv res tenv j,
-         findE (TJE_budget jenv) j) with         
-     | (Some x, Some y) => Some (andb (CR_nptag x) (none_or_zero (snd y))) 
-     | _ => None end.     (* error *)         
-
-Definition non_B_preemptible (res: Res_envs)  
-           (jenv: Job_envs)
-           (j: job_id) : option bool :=                           
-  match (findE (TJE_budget jenv) j) with         
-     | Some y => Some (andb (current_blocktag (RE_locks res) j) (none_or_zero (snd y))) 
-     | _ => None end.     (* error *)         
-
-Definition non_preemptible IM (res: Res_envs)  
-           (tenv: Task_env) (jenv: Job_envs)
-           (j: job_id) : option bool :=
-  Bind2 _ andb (non_P_preemptible IM res tenv jenv j)
-             (non_B_preemptible res jenv j).
-
-
-Definition preemptible IM (res: Res_envs)  
-           (tenv: Task_env) (jenv: Job_envs)
-           (j: job_id) : option bool :=
-  Lift negb (non_preemptible IM res tenv jenv j).
-
-Definition B_preemptible (res: Res_envs)  
-           (jenv: Job_envs)
-           (j: job_id) : option bool :=
-  Lift negb (non_B_preemptible res jenv j).
-
-Definition P_preemptible IM (res: Res_envs)  
-           (tenv: Task_env) (jenv: Job_envs)
-           (j: job_id) : option bool :=
-  Lift negb (non_P_preemptible IM res tenv jenv j).
-
-(*
-Definition suspend_like IM (res: Res_envs)  
-           (tenv: Task_envs) (jenv: Job_envs)
-           (j: job_id) : option bool :=                           
-     match (currentSchedInfoP IM jenv res tenv j) with         
-     | Some x => Some (CR_suspend x) 
-     | _ => None end.     (* error *)         
-
-Definition reenqueue_like IM (res: Res_envs)  
-           (tenv: Task_envs) (jenv: Job_envs)
-           (j: job_id) : option bool :=                           
-     match (currentSchedInfoP IM jenv res tenv j) with         
-     | Some x => Some (negb (CR_suspend x)) 
-     | _ => None end.     (* error *)         
-*)
-(*
-Definition PS_preemptible IM (res: Res_envs)  
-           (tenv: Task_envs) (jenv: Job_envs)
-           (j: job_id) : option bool :=
-  Bind2 _ andb
-        (P_preemptible IM res tenv jenv j) (suspend_like IM res tenv jenv j).
- 
-Definition PY_preemptible IM (res: Res_envs)  
-           (tenv: Task_envs) (jenv: Job_envs)
-           (j: job_id) : option bool :=
-  Bind2 _ andb
-        (P_preemptible IM res tenv jenv j) (reenqueue_like IM res tenv jenv j).
- 
-Definition BS_preemptible IM (res: Res_envs)  
-           (tenv: Task_envs) (jenv: Job_envs)
-           (j: job_id) : option bool :=
-  Bind2 _ andb
-        (B_preemptible IM res tenv jenv j) (suspend_like IM res tenv jenv j).
- 
-Definition BR_preemptible IM (res: Res_envs)  
-           (tenv: Task_envs) (jenv: Job_envs)
-           (j: job_id) : option bool :=
-  Bind2 _ andb
-        (B_preemptible IM res tenv jenv j) (reenqueue_like IM res tenv jenv j).
-*)
-
-(* was: blocked *)
-Definition requesting (jrenv: list ReqInfo) (j: job_id) : bool :=
-  match (job_requests jrenv j) with nil => false | _ => true end.   
-          
-(*  let ls1 := map fst jrenv
-  in let ls2 := map snd ls1                                   
-  in let xs := unoptL (findEE1to2 ls2 j)   
-  in match xs with nil => false | _ => true end.                 
-*)
-
-(* was: strongly blocked; these jobs are actualy blocked, but may not
-be preempted *)
-Definition weakly_blocked (jrenv1: list ReqInfo)
-           (jrenv2: list LockInfo) (j: job_id) : bool :=
-  let ls := locked_resources jrenv2
-  in let ls1 := map fst jrenv1
-  in let ls2 := map fst ls1                                   
-  in let xs := unoptL (findEE1to2 ls2 j)   
-(*  in let xs := findEE1to2 jrenv1 j *)
-  in let ks := filter (InList ls) xs                        
-  in match ks with nil => false | _ => true end.                 
-
-Definition spinning_weakly_blocked (res: Res_envs) 
-           (jenv: Job_envs)
-           (j: job_id) : option bool :=
-  let jrenv1 := RE_reqs res
-  in let jrenv2 := RE_locks res                           
-  in let bb := Some (weakly_blocked jrenv1 jrenv2 j)
-  in Bind2 _ andb (non_B_preemptible res jenv j) bb.
-
-Definition stuck_blocked IM (res: Res_envs) 
-           (tenv: Task_env) (jenv: Job_envs)
-           (j: job_id) : option bool :=
-  let jrenv1 := RE_reqs res
-  in let jrenv2 := RE_locks res                           
-  in let bb := Some (weakly_blocked jrenv1 jrenv2 j)
-  in Bind2 _ andb (non_preemptible IM res tenv jenv j) bb.
-
-Definition spinning_blocked IM (res: Res_envs) 
-           (tenv: Task_env) (jenv: Job_envs)
-           (j: job_id) : option bool :=
-  let jrenv1 := RE_reqs res
-  in let jrenv2 := RE_locks res                           
-  in let bb := Some (weakly_blocked jrenv1 jrenv2 j)
-  in Bind2 _ andb (P_preemptible IM res tenv jenv j)
-        (Bind2 _ andb (non_B_preemptible res jenv j) bb).
-
-(* XXX blocked and can be preempted: TO THE BLOCK QUEUE
-  NOTE: last -> active *)
-Definition strongly_blocked IM (res: Res_envs) 
-           (tenv: Task_env) (jenv: Job_envs)
-           (j: job_id) : option bool :=
-  let jrenv1 := RE_reqs res
-  in let jrenv2 := RE_locks res                           
-  in let bb := Some (weakly_blocked jrenv1 jrenv2 j)
-  in Bind2 _ andb (preemptible IM res tenv jenv j) bb.
-                                 
 (*
      match (currentSchedInfoP IM jenv res tenv j) with         
      | Some x => match (CR_blockbeh x) with
@@ -879,119 +963,8 @@ Definition task_has_budget (tenv: Task_env) (t: task_id)
   | _ => false end.                                                
 *)
 
-(* the given task is not task-blocked in the given cluster *)
-Definition task_not_blocked_on_core (lenv: Clus_envs)
-           (l: clus_id) (t: task_id) (c: core_id) : bool :=
-  let cs := task2cores (LE_active lenv) t l
-  in InList cs c.                     
-  
-Definition task_blocked_on_core (lenv: Clus_envs)
-           (l: clus_id) (t: task_id) (c: core_id) : bool :=
-  negb (task_not_blocked_on_core lenv l t c).
 
-(* the given task is not task-blocked in the given cluster *)
-Definition aff_task_not_blocked_on_core IM (lenv: Clus_envs)
-           (l: clus_id) (a: aff_id) (t: task_id) (c: core_id) : bool :=
-  let cs := task2affinity_cores IM (LE_active lenv) t l a
-  in InList cs c.                     
-  
-Definition aff_task_blocked_on_core IM (lenv: Clus_envs)
-           (l: clus_id) (a: aff_id) (t: task_id) (c: core_id) : bool :=
-  negb (aff_task_not_blocked_on_core IM lenv l a t c).
-
-(*
-(* the given task is not task-blocked in the given cluster *)
-Definition task_not_blocked_in_location (tenv: Task_envs)
-           (l: clus_id) (ci: Clus_info)
-           (t: task_id) (a: aff_id) : bool :=
-  andb (InList (L_active ci t) a) (task_has_budget tenv t l).
-
-Definition task_blocked_in_location (tenv: Task_envs)
-           (l: clus_id) (ci: Clus_info)
-           (t: task_id) (a: aff_id) : bool :=
-  negb (task_not_blocked_in_location tenv l ci t a).
-*)
-
-(*
-(* to be used in future *)
-Definition task_not_blocked_on_core (ci: Core_info)
-           (t: task_id) : bool :=
-  match C_task ci with
-  | Some tsk => T_eqb tsk t
-  | _ => true end.                    
-  
-Definition task_blocked_on_core (ci: Core_info)
-           (t: task_id) : bool :=
-  negb (task_not_blocked_on_core ci t).
-*)
-
-(*
-Definition task_blocked_in_cluster (ci: Clus_info)
-           (t: task_id) : bool :=
-  negb (task_not_blocked_in_cluster ci t).
-*)
-(*
-Definition affinity_ok_for_task (ti: Task_info) (a: aff_id) : bool :=
-  InList (T_affinities ti) a.
-*)
-
-(* OK: returns the cores in the affinity ONLY IF the affinity is not
-blocked *)
-Definition abs2_runnable_in_location_cores IM
-           (jaff: Job_info -> aff_id)
-           (jclus: Job_info -> clus_id)
-           (lenv: Clus_envs)
-           (j: job_id) (ji: Job_info) : list core_id :=
-  let l := J_cluster ji
-  in let a := J_affinity ji
-  in let t := job_task (ITasks IM) j
-  in task2affinity_cores IM (LE_active lenv) t l a.
-
-(*
-Definition abs2_runnable_in_location IM
-           (jaff: Job_info -> aff_id)
-           (jclus: Job_info -> clus_id)
-           (lenv: Clus_envs)
-           (j: job_id) (ji: Job_info) : option bool :=
-  let cf := Clus_info_map lenv
-  in let l := J_cluster ji
-  in let a := J_affinity ji
-  in let t := job_task (ITasks IM) j                            
-  in option_Bind (cf l) (fun x =>                             
-          Ret (task_not_blocked_in_location IM l x t a)).
-*)
-
-Definition abs2_runnable_on_core IM
-           (jaff: Job_info -> aff_id)
-           (jclus: Job_info -> clus_id)
-           (lenv: Clus_envs)
-           (j: job_id) (ji: Job_info) (c: core_id) : bool :=
-  InList (abs2_runnable_in_location_cores IM jaff jclus lenv j ji) c. 
-
-Definition JEnv_abs_runnable_on_core IM
-           (jaff: Job_info -> aff_id)
-           (jclus: Job_info -> clus_id)
-           (lenv: Clus_envs)
-           (jenv: Job_envs)
-           (c: core_id) (j: job_id) : option bool :=
-  option_Bind (Job_info_map jenv j)
-              (fun ji => Ret (abs2_runnable_on_core IM jaff jclus lenv j ji c)).     
-  
-Definition runnable_on_core IM 
-           (jaff: Job_info -> aff_id)
-           (lenv: Clus_envs)
-           (jenv: Job_envs)
-           (c: core_id) (j: job_id) : option bool :=
-  JEnv_abs_runnable_on_core IM jaff J_cluster lenv jenv c j.
-
-(* XXX: task-blocked, back to the READY QUEUE *)
-Definition not_runnable_on_core IM 
-           (jaff: Job_info -> aff_id)
-           (lenv: Clus_envs)
-           (jenv: Job_envs)
-           (c: core_id) (j: job_id) : option bool :=
-  option_Bind (runnable_on_core IM jaff lenv jenv c j) (fun x => Ret x).
-
+(************************************************************************)
 
 (*
 Definition abs_runnable_on_core IM

@@ -10,14 +10,6 @@ Require Import model_DataStruct2.
 Require Import model_Policies2.
 Require Import lib_DataLib2.
 Require Import lib_SchedAuxLib2.
-(*
-Require Import AuxLib.
-Require Import ArrivalData.
-Require Import DataStruct.
-Require Import DataLib.
-Require Import State.
-Require Import SchedAuxLib.
-*)
 
 Import ListNotations.
 
