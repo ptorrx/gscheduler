@@ -108,7 +108,7 @@ Definition job_locks (jrenv: list LockInfo) (j: job_id) : list LockInfo :=
 
 Definition LPPS_none : LPPS := CS_info (None, None) None.
 
-Fixpoint compute_new_sched_info_R (* (senv: Sched_envs) (renv: Res_envs) *)
+Fixpoint compute_new_sched_info_R 
          (tm: TimeMod) (env: Job_envs) (vs: list LockInfo) (j: job_id) :
   LPPS :=
   match vs with
@@ -119,8 +119,9 @@ Fixpoint compute_new_sched_info_R (* (senv: Sched_envs) (renv: Res_envs) *)
                  | Some F => F tm env
                  | _ => compute_new_sched_info_R tm env ws j end end end.
 
-(* notice the restriction from lks to vs.
-   used for LPPS update *)
+(* notice the restriction from lks to vs.  used for LPPS
+   update. computes the lock-induced LPPS info. to be used with
+   unconditional reqs. *)
 Definition compute_new_sched_info 
          (tm: TimeMod) (env: Job_envs) (lks: list LockInfo) (j: job_id) :
   LPPS :=
@@ -130,8 +131,9 @@ Definition compute_new_sched_info
 
 (*********************************************************************)
 
-(* extracts current info (after LPPS update, required); 
-  not used for update. *)
+(* retrieve current sched info (used after LPPS update); not used for
+  update of stored data. to covers unconditional reqs. Does
+  not deal with budget info. *)
 Definition extract_RCSched_info (fi: FInfo) (v: LPPS) : RCSched_info :=
   let u := J_sched (JInf fi) 
   in let tp := job_task_priority fi
@@ -140,7 +142,8 @@ Definition extract_RCSched_info (fi: FInfo) (v: LPPS) : RCSched_info :=
          (RCS_info (option_default tp p1) (option_default p0 p2) 
                    (option_default n0 n)) end.
 
-(* to the get the 'new' priority *)
+(* to get the current sced info, computing the lock-induced
+   one. to cover unconditional reqs. no budget info. *)
 Definition recompute_RCSched_info 
            (tm: TimeMod) (env: Job_envs) (lks: list LockInfo) (j: job_id)
            (fi: FInfo) : RCSched_info :=
@@ -167,17 +170,36 @@ Definition compute_budget_sum (vs: list (option time)) : option time :=
   | w :: ws => match w with
                | Some x => compute_budget_sum_R vs
                | None => None end end.                                  
-  
-Definition compute_new_budget (renv: list LockInfo) (j: job_id) :
+
+(* computes lock_induced budget change (not the new full
+   budget!). to cover unconditional reqs.  *)
+Definition compute_extra_budget (renv: list LockInfo) (j: job_id) :
   option nat :=
   let jls := job_locks renv j
   in let vs := budget_change_list jls j                     
   in compute_budget_sum vs.                                  
 
-          
+
+(* applies budget transformation *)
+Definition transform_budget (base_b ntr_b: option nat) : option nat :=
+  match (base_b, ntr_b) with
+  | (Some x, Some y) => Some ((x + y)%nat)
+  | (None, Some y) => Some y
+  | _ => None end.    
+
+(* computes budget transformation and applies it *)
+Definition compute_current_budget
+           (renv: list LockInfo) (j: job_id)
+           (ji: Job_info) : option nat :=
+  transform_budget (SJ_budget ji) (compute_extra_budget renv j).    
+
+
 (**** current affinity ***********************************************)
 
-Fixpoint retrieve_new_affinity_R (* (senv: Sched_envs) (renv: Res_envs) *)
+(* affinity is the target affinity: 
+   needs to be computed from all the reqs. *)
+
+Fixpoint retrieve_new_affinity_R 
     (vs: list LockInfo) (j: job_id) : option aff_id :=
   match vs with
   | nil => None
@@ -186,9 +208,11 @@ Fixpoint retrieve_new_affinity_R (* (senv: Sched_envs) (renv: Res_envs) *)
                                       | Some a => Some a
                                       | _ =>
                                         retrieve_new_affinity_R ws j
-                                      end end end.
 
-Definition retrieve_new_affinity (* (senv: Sched_envs) (renv: Res_envs) *)
+                                              end end end.
+
+(* computes lock-induced affinity *)
+Definition retrieve_new_affinity 
            (lks: list LockInfo) (j: job_id) : option aff_id :=
   let vs := job_locks lks j
   in retrieve_new_affinity_R vs j.
@@ -197,6 +221,8 @@ Definition current_affinityP (ls: list LockInfo)
            (j: job_id) (a: aff_id) : aff_id :=
   option_default a (retrieve_new_affinity ls j).
 
+(* computes the current affinity, from the job info one and the
+   lock-induced one. to cover all reqs. *)
 Definition current_affinity (ls: list LockInfo)
            (j: job_id) (ji: Job_info) : aff_id :=
   current_affinityP ls j (J_affinity ji).
@@ -204,21 +230,39 @@ Definition current_affinity (ls: list LockInfo)
 
 (**** blocktag *******************************************************)
 
-Fixpoint retrieve_new_blocktag_R (* (senv: Sched_envs) (renv: Res_envs) *)
+Fixpoint retrieve_new_blocktag_from_locks_R 
     (vs: list LockInfo) (j: job_id) : bool :=
   match vs with
   | nil => true
   | w :: ws => match w  with
                | (_, _, (_, (_, _, b, _))) => match b with
-                                      | false => false
-                                      | _ =>
-                                        retrieve_new_blocktag_R ws j
-                                      end end end.
+                      | false => false
+                      | _ => retrieve_new_blocktag_from_locks_R ws j
+                      end end end.
 
-Definition retrieve_new_blocktag (* (senv: Sched_envs) (renv: Res_envs) *)
+Fixpoint retrieve_new_blocktag_from_reqs_R 
+    (vs: list ReqInfo) (j: job_id) : bool :=
+  match vs with
+  | nil => true
+  | w :: ws => match w  with
+               | (_, (b, _)) => match b with
+                      | false => false
+                      | _ => retrieve_new_blocktag_from_reqs_R ws j
+                      end end end.
+
+
+(* computes new blocktag from the locks. to cover all reqs. *)
+Definition new_blocktag_from_locks 
            (lks: list LockInfo) (j: job_id) : bool :=
   let vs := job_locks lks j
-  in retrieve_new_blocktag_R vs j.
+  in retrieve_new_blocktag_from_locks_R vs j.
+
+(* computes new blocktag from the reqs. to cover all reqs. *)
+Definition new_blocktag_from_reqs 
+           (lks: list ReqInfo) (j: job_id) : bool :=
+  let vs := job_requests lks j
+  in retrieve_new_blocktag_from_reqs_R vs j.
+
 
 (*
 Definition current_blocktagP (ls: list LockInfo)
@@ -226,27 +270,20 @@ Definition current_blocktagP (ls: list LockInfo)
   andb a (retrieve_new_blocktag ls j).
 *)
 
-Definition current_blocktag (ls: list LockInfo)
+Definition current_blocktag (ls: list ReqInfo)
            (j: job_id) : bool :=
-  retrieve_new_blocktag ls j.
+  new_blocktag_from_reqs ls j.
 
 
 (*********************************************************************)
 
-Definition transform_budget (base_b ntr_b: option nat) : option nat :=
-  match (base_b, ntr_b) with
-  | (Some x, Some y) => Some ((x + y)%nat)
-  | (None, Some y) => Some y
-  | _ => None end.    
-
-Definition compute_current_budget (renv: list LockInfo) (j: job_id)
-           (ji: Job_info) : option nat :=
-  transform_budget (SJ_budget ji) (compute_new_budget renv j).    
-
+(* Current info: covers sched info + task priority, as well as LPPS +
+   budget. Depends on locks coming from uncondional reqs *)
 
 (* retrieves current info (after LPPS update, so basically keeping
   unconditional requests into account); not used for update. tp - task
-  priority; bdg - computed job budget changes *)
+  priority; bdg - applies budget changes (bdg) to compute new budget
+  *)
 Definition current_sched_info_A 
            (u: Sched_info) (v: LPPS) (tp: nat) (bdg: option time) :
   Current_info :=
@@ -256,6 +293,10 @@ Definition current_sched_info_A
     in (CR_info (option_default tp p1) (option_default p0 p2) nb
                 (option_default n0 n)) end.
 
+Definition current_sched_info_B 
+         (u: Job_info) (tp: nat) (t: option time) : Current_info := 
+  current_sched_info_A (J_sched u) (J_csec u) tp t. 
+
 (*
 Definition current_sched_info_A (* (senv: Sched_envs) (renv: Res_envs) *)
          (u: Sched_info) (vs: LPPS) : Sched_info :=
@@ -264,17 +305,15 @@ Definition current_sched_info_A (* (senv: Sched_envs) (renv: Res_envs) *)
   | _ => u end.
 *)
 
-Definition current_sched_info_B 
-         (u: Job_info) (tp: nat) (t: option time) : Current_info := 
-  current_sched_info_A (J_sched u) (J_csec u) tp t. 
-
+(* computes current info, indcluding computation of budget changes. 
+   renv includes unconditional reqs. *)
 Definition current_sched_info_C (IT: Tasks) (senv: Sched_envs)
            (cls: JEnv clus_id) (penv: JEnv LPPS) (renv: list LockInfo)
            (tprior: TEnv (clus_id -> nat))
            (j: job_id) : option Current_info :=
   let sf := Sched_info_map senv
   in let tsk := job_task IT j
-  in let cb := compute_new_budget renv j                       
+  in let cb := compute_extra_budget renv j                       
   in match (sf j, findE penv j, findE cls j, findE tprior tsk) with
      | (Some x, Some y, Some c, Some f) =>
        Some (current_sched_info_A x y (f c) cb)
@@ -290,16 +329,22 @@ Definition currentSchedInfo (renv: list LockInfo)
   let ji := JInf fi 
   in current_sched_info_A (J_sched ji) (J_csec ji)
                           (job_task_priority fi)
-                          (compute_new_budget renv j).
+                          (compute_extra_budget renv j).
 
+(******************************************************************)
+
+(* Ephemeral priority *)
 Definition EphPriority : Type := (nat * nat) -> (nat * nat).
 
+(* computed from all the reqs *)
 Definition computeEphPriority (P: IntegratedPriority)
            (renv: list ReqInfo) (j: job_id) : EphPriority :=
   let rs0 := job_requests renv j
   in let rs1 := filter CondReq rs0
   in P rs1.                     
 
+(* renv need to include all reqs and the locks updated with
+   unconditional ones *)
 Definition currentESchedInfoP IT (P: IntegratedPriority)
            (jenv: Job_envs) (renv: Res_envs)
            (tenv: Task_env) (j: job_id) : option ECurrent_info :=
@@ -309,6 +354,8 @@ Definition currentESchedInfoP IT (P: IntegratedPriority)
                  in let epr := computeEphPriority P (RE_reqs renv) j pp   
                  in Some (ECR_info x epr)).    
   
+(* renv need to include all reqs and the locks updated with
+   unconditional ones *)
 Definition currentESchedInfo (P: IntegratedPriority)
            (renv: Res_envs)
            (j: job_id) (fi: FInfo) : ECurrent_info :=
@@ -316,7 +363,7 @@ Definition currentESchedInfo (P: IntegratedPriority)
   in let csi := current_sched_info_A
                      (J_sched ji) (J_csec ji)
                      (job_task_priority fi)
-                     (compute_new_budget (RE_locks renv) j)               
+                     (compute_extra_budget (RE_locks renv) j)               
   in let pp := (CR_task_priority csi, CR_job_priority csi)
   in let epr := computeEphPriority P (RE_reqs renv) j pp   
   in ECR_info csi epr.
@@ -324,6 +371,7 @@ Definition currentESchedInfo (P: IntegratedPriority)
 
 (*********************************************************************)
 
+(* renv includes those coming unconditional reqs *)
 Definition current_T_priority (renv: list LockInfo)
            (j: job_id) (fi: FInfo) : nat :=
   CR_task_priority (currentSchedInfo renv j fi).
@@ -335,7 +383,6 @@ Definition current_J_priority (renv: list LockInfo)
 Definition current_TJ_priority (renv: list LockInfo)
            (j: job_id) (fi: FInfo) : nat * nat :=
   (current_T_priority renv j fi, current_J_priority renv j fi).
-
 
 Definition current_budget (renv: list LockInfo)
            (j: job_id) (fi: FInfo) : option duration :=
@@ -423,8 +470,9 @@ Definition non_B_preemptible (res: Res_envs)
            (jenv: Job_envs)
            (j: job_id) : option bool :=                           
   match (findE (TJE_budget jenv) j) with         
-     | Some y => Some (andb (current_blocktag (RE_locks res) j) (none_or_zero (snd y))) 
-     | _ => None end.     (* error *)         
+  | Some y => Some (andb (current_blocktag (RE_reqs res) j)
+                         (none_or_zero (snd y))) 
+  | _ => None end.     (* error *)         
 
 Definition non_preemptible IM (res: Res_envs)  
            (tenv: Task_env) (jenv: Job_envs)

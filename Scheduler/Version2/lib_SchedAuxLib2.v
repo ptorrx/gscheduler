@@ -442,6 +442,8 @@ Definition preempt_task_blocked (IM: ImmS)
           (flatten_false (no_more_runnable_on_core IM jaff lenv jenv cenv))
            tm jenv cenv.
 
+(* !!!!!!  WRONG: current_affinity needs to be applied to the locks 
+          derived from all reqs*)
 Definition LM_preempt_task_blocked IM (tm: TimeMod) 
            (renv: Res_envs) (lenv: Clus_envs)
            (jenv: Job_envs) (cenv: Core_env) : (Job_envs * Core_env) :=
@@ -768,13 +770,19 @@ Definition TL_delete_timers IM
 (************************************************************************)
 (* processing requests *)
 
+(* req2lock.  Note on spinnning: in case of spinning, no change in
+   affinity, budget and LPPS.  in order to change LPPS and budget, one
+   can use an unconditional req.  affinity should not be change (at
+   least, in case it does not include the current core) *)
 Definition req2lockInfo (A: ReqInfo -> option aff_id)
            (B: ReqInfo -> option duration)
            (P: ReqInfo -> option LocalPol)
            (t: time) (ri: ReqInfo) : LockInfo :=
   match ri with
   | (j, r, d, (s, t1), (b, (t0, c))) =>
-                 (j, r, (s, t1), (d, (A ri, B ri, b, P ri))) end.
+    match b with
+    | true => (j, r, (s, t1), (d, (None, None, b, None)))
+    | false => (j, r, (s, t1), (d, (A ri, B ri, b, P ri))) end end.
     
 Definition map_req2lockInfo (A: ReqInfo -> option aff_id)
            (B: ReqInfo -> option duration)

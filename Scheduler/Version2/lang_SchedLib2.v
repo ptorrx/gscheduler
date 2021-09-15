@@ -13,10 +13,8 @@ Require Import lib_SchedAuxLib2.
 
 Import ListNotations.
 
-(*********************************************************************)
-(*********************************************************************)
 
-(****** POST-INITIALISATION, arrival phase ****************************)
+(****** arrival phase ****************************)
 
 (******* Time manager *********************************************)
 
@@ -156,11 +154,12 @@ Definition OM_delete_complete (M: Model) (D: ModelData) :
 (****** Update service ********************************************)
 (***** Preempt out-of-budget jobs (for RR) ****************************)
 
+(* apply after unconditional reqs have been processed *)
 Definition UM_budget_reset (MM: Model) : State -> State :=
   fun sst =>
   let IM := model_imms MM  
   in let tm := ST_tm sst
-  in let ff := compute_current_budget (RE_locks (ST_renv sst)) 
+  in let ff := compute_current_budget (RE_locks sst) 
 
   in let F := fun sst => JEnv_enqueue_budget_reset ff (ST_tm sst)
                                                       (ST_jenv sst)     
@@ -202,9 +201,9 @@ Definition QM_process_unconditional_reqs (M: Model) :
     in let tm := ST_tm sst
     in let renv := ST_renv sst                                     
     in let jenv := ST_jenv sst                                     
-    in let F1 := section_affinity_policy (model_lock_protocol M)
-    in let F2 := section_budget_policy (model_lock_protocol M)
-    in let F3 := section_sched_policy (model_lock_protocol M)
+    in let F1 := section_affinity_policy M
+    in let F2 := section_budget_policy M
+    in let F3 := section_sched_policy M
     in let FF1 := F1 tm jenv renv IM                  
     in let FF2 := F2 tm jenv renv IM                  
     in let FF3 := F3 renv IM

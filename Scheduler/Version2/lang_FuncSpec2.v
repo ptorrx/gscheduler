@@ -911,17 +911,19 @@ Definition Lock_Arrival_Manager (M: Model) (MD: ModelData) : SA State :=
 Definition Observation_Manager (M: Model) (MD: ModelData) : SA State :=
   SLift (OM_update_rec_service M)                    
   >sl> OM_delete_complete M MD.
+  (* missing: update task budget. *)
 
 Definition Method_Update_Manager (M: Model) : SA State :=
+  (* missing: update activity map *)
   SLift (J_update_task_priority M)
-(*  >sl> J_update_task_full_budget M *)
   >sl>  J_update_job_priority M
   >sl>  J_update_job_full_budget M.
-                              
+
 Definition Attribute_Update_Manager (M: Model) : SA State :=
   SLift (UM_budget_reset M)
   >sl> QM_process_unconditional_reqs_full M.      
-                  
+  (* missing: LPPS update *)
+
 Definition Scheduling_Manager (M: Model) (MD: ModelData) : SA State :=
   QM_apply_scheduling M
   >sl> TM_act_time_update M MD.
