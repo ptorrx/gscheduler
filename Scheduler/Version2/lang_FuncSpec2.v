@@ -857,9 +857,9 @@ Definition mk_forestK5L {J B R L C}
 (* B is PSort *)
 Definition mk_forestK6 {J B R L C}
          (R2L: R -> L)
-         (LLf: B -> list L -> list L -> option (list L))
-         (CCf: B -> C -> list C -> option (list C))
-         (RRf: B -> list R -> list R -> list R)  
+         (LLf: B -> list R -> list R ->
+               list L -> list L -> option (list L) * list R)
+         (CCf: C -> list C -> option (list C))
          (cs0: list C)
          (rs0: list R)
          (ls0: list L)
@@ -871,18 +871,35 @@ Definition mk_forestK6 {J B R L C}
   | nil =>
     match w with
     | (j, (rs, cs, b)) =>
-      let ls := LLf b ls0 (map R2L rs)
+      let pp := LLf b rs0 rs ls0 (map R2L rs)
+      in let ls1 := fst pp
+      in let rs1 := snd pp                 
       in map (fun c => (opt_sched_output
-                          ([(c, j)], (RRf b rs0 rs, ls, CCf c cs0)))) cs end
+                          ([(c, j)], (rs1, ls1, CCf c cs0)))) cs end
    (* ** *)      
    | y :: ys =>            
      match (y, w) with
      | (asgs, (rqs, lks, fcs), (j, (rs, cs, b))) =>
-       let ls := LLf b lks (map R2L rs) (* the locks so far *)  
+       let pp := LLf b rqs rs lks (map R2L rs) (* the locks so far *)  
+       in let ls1 := fst pp
+       in let rs1 := snd pp                 
        in map (fun c => (opt_sched_output
-                    ((c, j) :: asgs, (RRf b rqs rs, ls, CCf c fcs)))) cs    
+                    ((c, j) :: asgs, (rs1, ls1, CCf c fcs)))) cs    
      end
    end.    
+
+
+Definition mk_forestK6L {J B R L C}
+         (R2L: R -> L)
+         (LLf: B -> list R -> list R ->
+               list L -> list L -> option (list L) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (ws: list (J * (list R * list C * B))) :
+  list (list (C * J) * (list R * list L * list C)) :=
+  fold_left (mk_forestK6 R2L LLf CCf cs0 rs0 ls0) ws nil. 
 
 
 (**********************************************************************)
