@@ -40,10 +40,15 @@ Record ActPol : Type := {
 Definition TaskPriority : Type := ImmS -> Clus_envs -> Task_env ->
                                   task_id -> clus_id -> nat. 
 
-Definition TaskBudget : Type :=
-  ImmS -> Time_envs -> LEnv TC_env -> LEnv TC_env.
+(* Definition TaskBudget : Type :=
+  ImmS -> LEnv TC_env -> LEnv TC_env.
+*)
 
 Definition ActiveTaskSwitch : Type := ImmS -> Clus_envs -> Clus_envs.
+
+Definition TaskBudgetUpdate : Type := ImmS -> 
+  TimeMod -> Time_envs -> clus_id -> task_id -> core_id -> nat -> nat.
+
 
 (* Definition JobPriority : Type := ImmS -> TimeMod ->
                 TJob -> Time_info -> task_id -> clus_id -> nat.  *)
@@ -82,7 +87,7 @@ Definition ServicePolicy : Type :=
 
 (***************************************************************)
 
-(* protocol post- : parameters need to allow for the recomputation of
+(* ???? protocol post- : parameters need to allow for the recomputation of
 the basic priority and budget; notice that we need to store the result
 with LPPS, because release notification are going to modify the stack
 and so recomputation is unsafe *)
@@ -108,7 +113,7 @@ Definition BaseIntegratedPriority : Type :=
 
 Definition IntegratedPriority : Type :=  list ReqInfo ->
                                          (nat * nat) -> (nat * nat).
-
+  
 (* order on clusters; explicitly needed only in locking protocols *)
 Definition ClusterPriority : Type := Clus_envs -> clus_id -> nat.
 
@@ -130,7 +135,7 @@ Definition JobClusterMigrate : Type :=
 
 Record SchedPolicies := SP {
    task_priority : TaskPriority ;
-   task_budget : TaskBudget ;
+   task_budget_update : TaskBudgetUpdate ;
    
    active_task_switch : ActiveTaskSwitch ;
 

@@ -752,7 +752,17 @@ Definition env_map_upd_list {K1 K2 V} {X1: BDT K1} {X2: BDT K2}
   Env K1 (K2 -> V) :=  
   fold_right (env_map_upd_one f k1) env ks.
 
+(************************************************************************)
 
+Definition abs_update_TB_cl1 {K1 K2 K3 V} (f: K1 -> K2 -> K3 -> V -> V)
+         (v: K1 * (list (K2 * K3 * V))) : (K1 * (list (K2 * K3 * V))) :=
+  let l := fst v
+  in (l, mapEf2 (fun x => f l (fst x) (snd x)) (snd v)).             
+
+Definition abs_update_TB {K1 K2 K3 V} (f: K1 -> K2 -> K3 -> V -> V)
+           (ls: list (K1 * (list (K2 * K3 * V)))) :
+  list (K1 * (list (K2 * K3 * V))) := 
+  map (abs_update_TB_cl1 f) ls. 
 
 (************************************************************************)
 

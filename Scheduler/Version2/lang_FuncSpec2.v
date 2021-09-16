@@ -922,7 +922,7 @@ Definition Method_Update_Manager (M: Model) : SA State :=
 Definition Attribute_Update_Manager (M: Model) : SA State :=
   SLift (UM_budget_reset M)
   >sl> QM_process_unconditional_reqs_full M.      
-  (* missing: LPPS update *)
+  (* not missing: LPPS update (included in QM) *)
 
 Definition Scheduling_Manager (M: Model) (MD: ModelData) : SA State :=
   QM_apply_scheduling M

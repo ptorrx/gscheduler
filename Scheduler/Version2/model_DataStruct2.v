@@ -29,11 +29,11 @@ Record ImmS : Type := IMM {
 }.
 
 
-Definition TC_env := list (task_id * core_id * nat).
+Definition TC_env (A: Type) := list (task_id * core_id * A).
 
-Definition TC_full := TC_env.
+Definition TC_full := TC_env (option nat).
 
-Definition TC_used := TC_env.
+Definition TC_used := TC_env nat.
 
 (* cluster extended with mutable data: the active tasks and the
    remaining task budget (used in task budget-based policies such as
@@ -322,11 +322,11 @@ Definition ST_present_jobs IM (sst: @State IM) : list job_id :=
 Definition present_jobs (jenv: Job_envs) : list job_id :=
   Keys _ (JE_job jenv).
 
-Definition task2cores (lenv: LEnv TC_env)
+Definition task2cores (lenv: LEnv TC_full)
            (t: task_id) (l: clus_id) : list core_id :=
   findEE1to2 (findL lenv l) t. 
 
-Definition task2affinity_cores IM (lenv: LEnv TC_env)
+Definition task2affinity_cores IM (lenv: LEnv TC_full)
            (t: task_id) (l: clus_id) (a: aff_id) : list core_id :=
   intersect (task2cores lenv t l) (A_affinity2cores IM a). 
 
@@ -335,27 +335,27 @@ Definition task2affinity_cores IM (lenv: LEnv TC_env)
 
 (* Cluster env transformations *)
 
-Definition LE_active_UD (tr: LEnv TC_env -> LEnv TC_env)
+Definition LE_active_UD (tr: LEnv TC_full -> LEnv TC_full)
            (rd: Clus_envs) : Clus_envs :=
   match rd with
   | L_envs x1 x2 => L_envs (tr x1) x2 end.  
 
 Definition LE_budget_UD
-           (tr: LEnv TC_env -> LEnv TC_env)
+           (tr: LEnv TC_used -> LEnv TC_used)
            (rd: Clus_envs) : Clus_envs :=
   match rd with
   | L_envs x1 x2 => L_envs x1 (tr x2) end.  
 
 
 Definition LE_active_MUD {M: Type -> Type} (K: Monad M)
-           (tr: LEnv TC_env -> M (LEnv TC_env))
+           (tr: LEnv TC_full -> M (LEnv TC_full))
            (rd: Clus_envs) : M Clus_envs :=
   match rd with
   | L_envs x1 x2 =>
     Bind (tr x1) (fun y => Ret (L_envs y x2)) end.  
 
 Definition LE_budget_MUD {M: Type -> Type} (K: Monad M)
-           (tr: LEnv TC_env -> M (LEnv TC_env))
+           (tr: LEnv TC_used -> M (LEnv TC_used))
            (rd: Clus_envs) : M Clus_envs :=
   match rd with
   | L_envs x1 x2 =>

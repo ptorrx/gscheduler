@@ -595,12 +595,18 @@ Definition compute_task_priority IM (PF: TaskPriority)
            (lenv: Clus_envs) (tenv: Task_env) (t: task_id) :
   clus_id -> nat := PF IM lenv tenv t.
 
-Definition compute_task_full_budgets IM (PF: TaskBudget)
-           (lenv: Clus_envs) (tmenv: Time_envs) : Clus_envs :=
-  LE_budget_UD (PF IM tmenv) lenv.
-
 Definition compute_active_tasks IM (PF: ActiveTaskSwitch)
            (lenv: Clus_envs) : Clus_envs := PF IM lenv.
+
+Definition compute_task_budget_udate IM (F: TaskBudgetUpdate)
+           (tm: TimeMod) (env: Time_envs) (ls: LEnv TC_used) : LEnv TC_used :=
+  abs_update_TB (F IM tm env) ls.
+   
+(*
+Definition compute_task_budget IM (PF: TaskBudgetUpdate)
+           (lenv: Clus_envs) (tmenv: Time_envs) : Clus_envs :=
+  LE_budget_UD (PF IM tmenv) lenv.
+*)
 
 Definition compute_job_priority IM (PF: JobPriority) 
            (j: job_id) (ji: Job_info) : nat := PF IM ji j.
