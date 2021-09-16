@@ -289,7 +289,9 @@ Definition tagged_job_TargetCores (M: Model)
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env)
            (j: job_id) (ji: Job_info) : (list core_id * PSort) :=
 
-  let cs := job_TargetCores M tm jenv renv tenv lenv j ji
+  let cs := intersect
+      (preemptible_cores M tm renv jenv tenv cenv)
+      (job_TargetCores M tm jenv renv tenv lenv j ji)
 
   in let IM := model_imms M 
   in let pc := job_pinned_to_core IM tm renv tenv jenv cenv j
@@ -451,14 +453,14 @@ Definition job_SchedInfo_S (M: Model)
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env)
            (j: job_id) (fi: FInfo) :
-  (list ReqInfo * list core_id * bool) :=
+  (list ReqInfo * list core_id * PSort) :=
   let pp := tagged_job_TargetCores M tm jenv renv tenv lenv cenv j (JInf fi)
   in (job_ResDiff_reqs M tm jenv renv j, fst pp, snd pp).
 
 Definition SchedInfo_S_env (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) :
-  JEnv (list ReqInfo * list core_id * bool) :=
+  JEnv (list ReqInfo * list core_id * PSort) :=
   let fenv := SortedFEnv (model_imms M) (integrated_priority M)
                              renv tenv jenv                    
   in mapEf2 (job_SchedInfo_S M tm jenv renv tenv lenv cenv) fenv.
@@ -466,7 +468,7 @@ Definition SchedInfo_S_env (M: Model)
 Definition SchedInfo_S_map (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) (j: job_id) :
-  option (list ReqInfo * list core_id * bool) :=
+  option (list ReqInfo * list core_id * PSort) :=
   findE (SchedInfo_S_env M tm jenv renv tenv lenv cenv) j.
 
 (* for a cluster *)
@@ -474,7 +476,7 @@ Definition SchedInfoCL_S_env (M: Model)
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env)
            (l: clus_id) :
-  JEnv (list ReqInfo * list core_id * bool) :=
+  JEnv (list ReqInfo * list core_id * PSort) :=
   let fenv := SortedFEnvCL (model_imms M) (integrated_priority M)
                              renv tenv jenv l                    
   in mapEf2 (job_SchedInfo_S M tm jenv renv tenv lenv cenv) fenv.
@@ -483,14 +485,14 @@ Definition SchedInfoCL_S_map (M: Model)
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env)
            (l: clus_id) (j: job_id) :
-  option (list ReqInfo * list core_id * bool) :=
+  option (list ReqInfo * list core_id * PSort) :=
   findE (SchedInfoCL_S_env M tm jenv renv tenv lenv cenv l) j.
 
 (* whole lot, cluster-wise *)
 Definition SchedInfoCLG_S_env (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) :
-  JEnv (list ReqInfo * list core_id * bool) :=
+  JEnv (list ReqInfo * list core_id * PSort) :=
   let ls := SortedClusters (model_imms M) (cluster_priority M) lenv
   in concat (map (SchedInfoCL_S_env M tm jenv renv tenv lenv cenv) ls).
 
@@ -498,7 +500,7 @@ Definition SchedInfoCLG_S_map (M: Model)
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env)
            (j: job_id) :
-  option (list ReqInfo * list core_id * bool) :=
+  option (list ReqInfo * list core_id * PSort) :=
   findE (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv) j.
 
 
@@ -848,6 +850,42 @@ Definition mk_forestK5L {J B R L C}
   list (list (C * J) * (list R * list L * list C)) :=
   fold_left (mk_forestK5 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
 
+(**********************************************************************)
+
+(*** TO REVISE ***********)
+
+(* B is PSort *)
+Definition mk_forestK6 {J B R L C}
+         (R2L: R -> L)
+         (LLf: B -> list L -> list L -> option (list L))
+         (CCf: B -> C -> list C -> option (list C))
+         (RRf: B -> list R -> list R -> list R)  
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (zs: list (list (C * J) * (list R * list L * list C)))
+         (w: (J * (list R * list C * B))) :
+  list (list (C * J) * (list R * list L * list C)) :=
+  unoptL 
+  match zs with
+  | nil =>
+    match w with
+    | (j, (rs, cs, b)) =>
+      let ls := LLf b ls0 (map R2L rs)
+      in map (fun c => (opt_sched_output
+                          ([(c, j)], (RRf b rs0 rs, ls, CCf c cs0)))) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, (rqs, lks, fcs), (j, (rs, cs, b))) =>
+       let ls := LLf b lks (map R2L rs) (* the locks so far *)  
+       in map (fun c => (opt_sched_output
+                    ((c, j) :: asgs, (RRf b rqs rs, ls, CCf c fcs)))) cs    
+     end
+   end.    
+
+
+(**********************************************************************)
 
 Definition mk_instant_schedules_S (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
