@@ -225,11 +225,11 @@ Definition QM_process_unconditional_reqs_full (M: Model) :
 (***********************************************************************)
 (*** priority and full budgets **************************************)
 
-Definition J_update_task_priority (M: Model) : State -> State :=
+Definition TT_update_task_priority (M: Model) : State -> State :=
   fun sst => 
   let IM := model_imms M
-  in let PF := task_priority (model_scheduling_pol M) 
-     in ST_tenv_UD IM (J_update_task_priority IM PF (ST_lenv sst)) sst.
+  in let PF := task_priority M   
+     in ST_tenv_UD IM (T_update_task_priority IM PF sst) sst.
 (*
 Definition J_update_task_full_budget (M: Model) : State -> State :=
   fun sst => 
@@ -237,18 +237,37 @@ Definition J_update_task_full_budget (M: Model) : State -> State :=
   in let PF := task_budget (model_scheduling_pol M)
   in ST_tenv_UD IM (J_update_task_full_budget IM PF (ST_lenv sst)) sst.         *)  
                
-Definition J_update_job_priority (M: Model) : State -> State :=
+Definition JJ_update_job_priority (M: Model) : State -> State :=
   fun sst => 
   let IM := model_imms M
-  in let PF := job_priority (model_scheduling_pol M)
+  in let PF := job_priority M 
   in let tm := ST_tm sst                          
   in ST_jenv_UD IM (J_update_job_priority IM PF) sst.
 
-Definition J_update_job_full_budget (M: Model) : State -> State :=
+Definition JJ_update_job_full_budget (M: Model) : State -> State :=
   fun sst => 
   let IM := model_imms M
-  in let PF := job_budget (model_scheduling_pol M)
+  in let PF := job_budget M
   in ST_jenv_UD IM (J_update_job_full_budget IM PF) sst.                       
+
+Definition JJ_update_job_nptag (M: Model) : State -> State :=
+  fun sst => 
+  let IM := model_imms M
+  in let PF := job_budget M 
+  in ST_jenv_UD IM (J_update_job_full_budget IM PF) sst.                       
+
+Definition LL_update_active_tasks (M: Model) : State -> State :=
+  fun sst => 
+  let IM := model_imms M
+  in let PF := active_task_switch M 
+  in ST_lenv_UD IM (L_update_active_tasks IM PF) sst.                       
+
+Definition LL_update_task_budgets (M: Model) : State -> State :=
+  fun sst => 
+  let IM := model_imms M
+  in let PF := task_budget_update M 
+  in ST_lenv_UD IM (LE_budget_UD
+           (L_update_task_budgets IM PF (ST_tm sst) (JE_time sst))) sst.                       
 
 (*
 Definition J_update_task_full_budget (M: Model) : State -> State :=

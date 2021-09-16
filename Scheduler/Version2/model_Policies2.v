@@ -63,13 +63,9 @@ Definition JobCluster : Type :=
 Definition JobAffinity : Type :=
   ImmS -> TJob -> task_id -> clus_id -> option aff_id -> aff_id.
 
+(* either P or NP *)
 Definition PreemptPolicy : Type :=
   ImmS -> TJob -> Time_info -> task_id -> clus_id -> bool. 
-
-(*
-Definition JobBudget : Type := TJob -> task_id -> clus_id ->
-                               aff_id -> option nat. 
-*)
 
 (* either spins or yields *)  
 Definition SuspendPolicy : Type :=

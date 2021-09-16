@@ -595,13 +595,6 @@ Definition compute_task_priority IM (PF: TaskPriority)
            (lenv: Clus_envs) (tenv: Task_env) (t: task_id) :
   clus_id -> nat := PF IM lenv tenv t.
 
-Definition compute_active_tasks IM (PF: ActiveTaskSwitch)
-           (lenv: Clus_envs) : Clus_envs := PF IM lenv.
-
-Definition compute_task_budget_udate IM (F: TaskBudgetUpdate)
-           (tm: TimeMod) (env: Time_envs) (ls: LEnv TC_used) : LEnv TC_used :=
-  abs_update_TB (F IM tm env) ls.
-   
 (*
 Definition compute_task_budget IM (PF: TaskBudgetUpdate)
            (lenv: Clus_envs) (tmenv: Time_envs) : Clus_envs :=
@@ -633,13 +626,6 @@ Definition compute_job_suspend_policy IM (PF: SuspendPolicy)
   PF IM (J_job ji) (J_time ji) (job_task IM j) (J_cluster ji).
 *)
 
-Definition SJ_update_task_priority IM (PF: TaskPriority)  
-           (lenv: Clus_envs) (tenv: Task_env) :
-  TEnv (clus_id -> nat) :=
-(*  let jf := Task_info_env0 IM env  *)
-  map (fun x => (x, compute_task_priority IM PF lenv tenv x))
-      (present_tasks IM).
-
 (*
 Definition SJ_update_task_full_budget IM (PF: TaskBudget)  
            (lenv: Clus_envs) (env: Task_envs) :
@@ -662,16 +648,6 @@ Definition SJ_update_job_preempt IM (PF: PreemptPolicy)
            (env: Job_envs) : JEnv bool :=
   let jf := Job_info_env0 env 
   in mapEf2 (compute_job_preempt_policy IM PF) jf.                 
-
-Definition SJ_update_job_affinity IM (PF: JobAffinity) 
-           (env: Job_envs) : JEnv aff_id :=
-  let jf := Job_info_env0 env 
-  in mapEf2 (compute_job_affinity IM PF) jf.                 
-
-Definition SJ_update_job_cluster IM (PF: JobCluster) 
-            (lenv: Clus_envs) (env: Job_envs) : JEnv clus_id :=
-  let jf := Job_info_env0 env 
-  in mapEf2 (compute_job_cluster IM PF lenv) jf.                 
 
 (*
 Definition SJ_update_job_suspend IM (PF: SuspendPolicy) 
@@ -714,6 +690,19 @@ Definition Envs_update_core_budget IM
 *)
 (*********************************************************************)
 
+Definition L_update_active_tasks IM (PF: ActiveTaskSwitch)
+           (lenv: Clus_envs) : Clus_envs := PF IM lenv.
+
+Definition L_update_task_budgets IM (F: TaskBudgetUpdate)
+           (tm: TimeMod) (env: Time_envs) (ls: LEnv TC_used) : LEnv TC_used :=
+  abs_update_TB (F IM tm env) ls.
+
+Definition T_update_task_priority IM (PF: TaskPriority)  
+           (lenv: Clus_envs) (tenv: Task_env) :
+  TEnv (clus_id -> nat) :=
+  map (fun x => (x, compute_task_priority IM PF lenv tenv x))
+      (present_tasks IM).
+
 Definition J_update_job_priority IM (PF: JobPriority) 
            (env: Job_envs) : Job_envs := 
   let ff := SJE_priority_UD (fun _ => SJ_update_job_priority IM PF env)
@@ -723,11 +712,29 @@ Definition J_update_job_full_budget IM (PF: JobBudget)
            (env: Job_envs) : Job_envs :=
   let ff := SJE_budget_UD (fun _ => SJ_update_job_full_budget IM PF env)
   in JE_sched_UD ff env.                          
-  
+
+Definition J_update_nptag IM (PF: PreemptPolicy) 
+           (env: Job_envs) : Job_envs :=
+  let ff := SJE_nptag_UD (fun _ => SJ_update_job_preempt IM PF env)
+  in JE_sched_UD ff env.                          
+
+(*
 Definition J_update_task_priority IM (PF: TaskPriority)  
            (lenv: Clus_envs) (env: Task_env) : Task_env :=
   SJ_update_task_priority IM PF lenv env.
-  
+*)
+
+Definition J_update_job_affinity IM (PF: JobAffinity) 
+           (env: Job_envs) : JEnv aff_id :=
+  let jf := Job_info_env0 env 
+  in mapEf2 (compute_job_affinity IM PF) jf.                 
+
+Definition J_update_job_cluster IM (PF: JobCluster) 
+            (lenv: Clus_envs) (env: Job_envs) : JEnv clus_id :=
+  let jf := Job_info_env0 env 
+  in mapEf2 (compute_job_cluster IM PF lenv) jf.                 
+
+
 (*  TE_priority_UD (fun _ => SJ_update_task_priority IM PF lenv env) env. *)
 (*
 Definition J_update_task_full_budget IM (PF: TaskBudget)  
