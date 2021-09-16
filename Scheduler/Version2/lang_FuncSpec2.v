@@ -904,6 +904,34 @@ Definition mk_forestK6L {J B R L C}
 
 (**********************************************************************)
 
+Definition cond_renv_trafo (ps: PSort) (rs1 rs2: list ReqInfo)
+           (ls1 ls2: list LockInfo) :
+  (option (list LockInfo) * list ReqInfo) :=
+  let rs3 := delete_reqs_eq rs1 rs2
+  in let ls3 := compatible_locks_union ls1 ls2
+  in let pp := (ls3, rs3)                                     
+  in match ps with
+     | P_job => pp
+     | _ => match ls3 with
+            | Some _ => pp
+            | _ => (Some ls2, rs2) end end.              
+
+
+Definition mk_instant_schedules_S (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : 
+    list (CEnv job_id * (list ReqInfo * list LockInfo * list core_id)) :=
+  @mk_forestK6L job_id _ _ _ _
+               (new_req2lock M tm jenv renv)
+               cond_renv_trafo
+               properly_remove_core
+               (preemptible_cores (model_imms M) tm renv jenv tenv cenv)
+               (RE_reqs renv)
+               (RE_locks renv)
+               (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv).
+
+
+(*
 Definition mk_instant_schedules_S (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : 
@@ -917,12 +945,10 @@ Definition mk_instant_schedules_S (M: Model)
                (RE_reqs renv)
                (RE_locks renv)
                (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv).
-
+*)
 
 (******************************************************************)
-
-Definition filter_out_NP 
-
+(*
 Definition mk_forestK5_compl {J B R L C}
          (R2L: R -> L)
          (RRf: B -> list R -> list R -> list R)  
@@ -967,7 +993,7 @@ Definition mk_forestK5L_compl {J B R L C}
          (ws: list (J * (list R * list C * B))) :
   list (list (C * J) * (list R * list L * list C)) :=
   fold_left (mk_forestK5 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
-
+*)
 
 (*******************************************************************)
 
