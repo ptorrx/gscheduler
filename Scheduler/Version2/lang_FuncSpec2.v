@@ -278,21 +278,26 @@ Definition job_TargetCores (M: Model)
   in job_runnable_on_cores IM (fun _ => a2) tenv lenv jenv j.
 
 
+(* here when the job is pinned, it is spin-blocked by a
+   higher-priority job (or an already executing one) that has blocked
+   it. it can be preempted by another higher-priority job, but it can
+   also stay assigned to its pinned core, even if it is blocked. In
+   contrast, cs is the set of the cores where the job can run
+   unblocked. *)
 Definition tagged_job_TargetCores (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env)
-           (j: job_id) (ji: Job_info) : (list core_id * bool) :=
+           (j: job_id) (ji: Job_info) : (list core_id * PSort) :=
 
   let cs := job_TargetCores M tm jenv renv tenv lenv j ji
 
   in let IM := model_imms M 
-  in let pc := job_pinned_to_core renv jenv cenv j
-
+  in let pc := job_pinned_to_core IM tm renv tenv jenv cenv j
+  in let ps := compute_PSort IM tm renv tenv jenv j                                 
   in match pc with
-     | Some x => ([x], false)
-     | _ => (cs, true) end.              
-                            
-  
+     | Some x => ([x], ps)
+     | _ => (cs, ps) end.              
+                              
 (*
 Definition job_ResDiff' (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
@@ -756,7 +761,7 @@ Definition mk_instant_schedules (M: Model)
                delete_reqs_eq
                compatible_locks_union
                properly_remove_core
-               (preemptible_cores (model_imms M) renv jenv tenv cenv)
+               (preemptible_cores (model_imms M) tm renv jenv tenv cenv)
                (RE_reqs renv)
                (RE_locks renv)
                (SchedInfoCLG_env M tm jenv renv tenv lenv).
@@ -782,13 +787,17 @@ Definition apply_det_policy (M: Model)
 
 (*******************************************************************)
 
+(* if the job is spin-blocked (b=false), its reqs are not going to be
+   satisfied even if the job stays on core. (we assume the spin-based
+   lock requests have already been deleted) *)
 Definition cond_delete_reqs (b: bool) (ls renv: list ReqInfo) :
   list ReqInfo := if b then delete_reqs_eq renv ls else renv. 
 
+(* if the job is spin-blocked (b=false), its locks are going to remain
+   unchanged. (we assume the spin-locks have already been added) *)
 Definition cond_compatible_locks_union (b: bool) (ls1 ls2: list LockInfo) :
   option (list LockInfo) :=
   if b then compatible_locks_union ls1 ls2 else Some ls1.
-
 
 Definition opt_sched_output {A B C D}
            (x: (A * (B * option C * option D))) :
@@ -796,7 +805,8 @@ Definition opt_sched_output {A B C D}
   match x with
   | (a, (b, Some c, Some d)) => Some (a, (b, c, d))
   | _ => None end.
-                                  
+
+(* B is boolean *)
 Definition mk_forestK5 {J B R L C}
          (R2L: R -> L)
          (RRf: B -> list R -> list R -> list R)  
@@ -838,6 +848,7 @@ Definition mk_forestK5L {J B R L C}
   list (list (C * J) * (list R * list L * list C)) :=
   fold_left (mk_forestK5 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
 
+
 Definition mk_instant_schedules_S (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : 
@@ -847,10 +858,61 @@ Definition mk_instant_schedules_S (M: Model)
                cond_delete_reqs
                cond_compatible_locks_union
                properly_remove_core
-               (preemptible_cores (model_imms M) renv jenv tenv cenv)
+               (preemptible_cores (model_imms M) tm renv jenv tenv cenv)
                (RE_reqs renv)
                (RE_locks renv)
                (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv).
+
+
+(******************************************************************)
+
+Definition filter_out_NP 
+
+Definition mk_forestK5_compl {J B R L C}
+         (R2L: R -> L)
+         (RRf: B -> list R -> list R -> list R)  
+         (LLf: B -> list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (NPf: J -> option C)
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (zs: list (list (C * J) * (list R * list L * list C)))
+         (w: (J * (list R * list C * B))) :
+  list (list (C * J) * (list R * list L * list C)) :=
+  unoptL 
+  match zs with
+  | nil =>
+    match w with
+    | (j, (rs, cs, b)) =>
+      let ls := LLf b ls0 (map R2L rs)
+      in map (fun c => (opt_sched_output
+                          ([(c, j)], (RRf b rs0 rs, ls, CCf c cs0)))) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, (rqs, lks, fcs), (j, (rs, cs, b))) =>
+       let ls := LLf b lks (map R2L rs) (* the locks so far *)  
+       in map (fun c => (opt_sched_output
+                    ((c, j) :: asgs, (RRf b rqs rs, ls, CCf c fcs)))) cs    
+     end
+   end.    
+
+
+Definition mk_forestK5L_compl {J B R L C}
+         (R2L: R -> L)
+         (RRf: B -> list R -> list R -> list R)  
+         (LLf: B -> list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (NPf: C -> bool)
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (st: list (C * J))
+         (ws: list (J * (list R * list C * B))) :
+  list (list (C * J) * (list R * list L * list C)) :=
+  fold_left (mk_forestK5 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
+
 
 (*******************************************************************)
 

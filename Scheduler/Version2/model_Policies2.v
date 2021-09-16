@@ -101,13 +101,13 @@ Definition SectionSchedPolicy : Type :=
                       ReqInfo -> option LocalPol.
                                                           
 
-(* protocol pre-: here anything goes, really *)
-Definition RequestPriority : Type := list ReqInfo -> option nat.
+(* protocol pre-: depends on the job reqs and its NP tag *)
+Definition RequestPriority : Type := list ReqInfo -> bool -> option nat.
 
-Definition BaseIntegratedPriority : Type :=
+Definition BaseIntegratedPriority : Type := 
   (nat * nat) -> nat -> (nat * nat).
 
-Definition IntegratedPriority : Type :=  list ReqInfo ->
+Definition IntegratedPriority : Type := list ReqInfo -> bool -> 
                                          (nat * nat) -> (nat * nat).
   
 (* order on clusters; explicitly needed only in locking protocols *)
@@ -156,8 +156,8 @@ Record LockingProtocol := LP {
    cluster_priority : ClusterPriority;
 
    integrated_priority : IntegratedPriority :=
-    fun rs p =>
-     match (request_priority rs) with
+    fun rs bs p =>
+     match (request_priority rs bs) with
      | Some x => base_integrated_priority p x
      | _ => p end ;                                     
 }.

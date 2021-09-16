@@ -338,10 +338,10 @@ Definition EphPriority : Type := (nat * nat) -> (nat * nat).
 
 (* computed from all the reqs *)
 Definition computeEphPriority (P: IntegratedPriority)
-           (renv: list ReqInfo) (j: job_id) : EphPriority :=
-  let rs0 := job_requests renv j
-  in let rs1 := filter CondReq rs0
-  in P rs1.                     
+           (renv: list ReqInfo) (b: bool) (j: job_id) : EphPriority :=
+  let rs0 := job_requests renv j 
+  in let rs1 := filter CondReq rs0 
+  in P rs1 b.                     
 
 (* renv need to include all reqs and the locks updated with
    unconditional ones *)
@@ -351,7 +351,8 @@ Definition currentESchedInfoP IT (P: IntegratedPriority)
   option_Bind (currentSchedInfoP IT jenv renv tenv j)
               (fun x =>
                  let pp := (CR_task_priority x, CR_job_priority x)
-                 in let epr := computeEphPriority P (RE_reqs renv) j pp   
+                 in let epr := computeEphPriority P
+                               (RE_reqs renv) (CR_nptag x) j pp   
                  in Some (ECR_info x epr)).    
   
 (* renv need to include all reqs and the locks updated with
@@ -365,7 +366,7 @@ Definition currentESchedInfo (P: IntegratedPriority)
                      (job_task_priority fi)
                      (compute_extra_budget (RE_locks renv) j)               
   in let pp := (CR_task_priority csi, CR_job_priority csi)
-  in let epr := computeEphPriority P (RE_reqs renv) j pp   
+  in let epr := computeEphPriority P (RE_reqs renv) (CR_nptag csi) j pp   
   in ECR_info csi epr.
 
 
@@ -457,45 +458,73 @@ Definition none_or_zero (x: option nat) : bool :=
   | None => true
   | _ => false end.            
 
-(* non-preemptible *)
-Definition non_P_preemptible IM (res: Res_envs)  
+Definition just_rescheduled (tm: TimeMod) (t: option time) : bool :=
+  match t with
+  | Some t1 => T_eqb t1 (TM_time tm)
+  | _ => false end.                   
+
+(* non-preemptible. when this is check is used, the rescheduling time
+   used to compute the remaining budget has already been updated. so,
+   if the job has just run out of budget, the used rescheduling time
+   will equal the current time. This is equally the case, if the job
+   has just been rescheduled. If the reschedulimg time is undefined,
+   it means the job is not on any core (so the question about NP is
+   void) *)
+Definition non_preemptible IM (tm: TimeMod) (res: Res_envs)   
            (tenv: Task_env) (jenv: Job_envs)
            (j: job_id) : option bool :=                           
   match (currentSchedInfoP IM jenv res tenv j,
          findE (TJE_budget jenv) j) with         
-     | (Some x, Some y) => Some (andb (CR_nptag x) (none_or_zero (snd y))) 
-     | _ => None end.     (* error *)         
+  | (Some x, Some y) => Some (andb (CR_nptag x)
+                                   (just_rescheduled tm (snd y))) 
+  | _ => None end.     (* error *)         
 
-Definition non_B_preemptible (res: Res_envs)  
+(* can bre preempted by higher-priority jobs, won't be preempted just
+   for being blocked *)
+Definition non_B_preemptible (tm: TimeMod) (res: Res_envs)  
            (jenv: Job_envs)
            (j: job_id) : option bool :=                           
   match (findE (TJE_budget jenv) j) with         
   | Some y => Some (andb (current_blocktag (RE_reqs res) j)
-                         (none_or_zero (snd y))) 
+                         (just_rescheduled tm (snd y))) 
   | _ => None end.     (* error *)         
 
-Definition non_preemptible IM (res: Res_envs)  
+(*
+Definition non_preemptible IM (tm: TimeMod) (res: Res_envs)  
            (tenv: Task_env) (jenv: Job_envs)
            (j: job_id) : option bool :=
-  Bind2 _ andb (non_P_preemptible IM res tenv jenv j)
-             (non_B_preemptible res jenv j).
+  Bind2 _ andb (non_P_preemptible IM tm res tenv jenv j)
+             (non_B_preemptible tm res jenv j).
 
-
-Definition preemptible IM (res: Res_envs)  
+Definition preemptible IM (tm: TimeMod) (res: Res_envs)  
            (tenv: Task_env) (jenv: Job_envs)
            (j: job_id) : option bool :=
-  Lift negb (non_preemptible IM res tenv jenv j).
+  Lift negb (non_preemptible IM tm res tenv jenv j).
+*)
 
-Definition B_preemptible (res: Res_envs)  
+(* strongly preemptible: will be preempted as soon as gets blocked *)
+Definition B_preemptible (tm: TimeMod) (res: Res_envs)  
            (jenv: Job_envs)
            (j: job_id) : option bool :=
-  Lift negb (non_B_preemptible res jenv j).
+  Lift negb (non_B_preemptible tm res jenv j).
 
-Definition P_preemptible IM (res: Res_envs)  
+(* can be preempted by higher-priority jobs *)
+Definition preemptible IM (tm: TimeMod) (res: Res_envs)  
            (tenv: Task_env) (jenv: Job_envs)
            (j: job_id) : option bool :=
-  Lift negb (non_P_preemptible IM res tenv jenv j).
+  Lift negb (non_preemptible IM tm res tenv jenv j).
 
+
+Variant PSort : Type := NP_job | BNP_job | P_job. 
+
+Definition compute_PSort IM (tm: TimeMod) (res: Res_envs)  
+           (tenv: Task_env) (jenv: Job_envs)
+           (j: job_id) : PSort :=
+  match non_preemptible IM tm res tenv jenv j with
+  | Some true => NP_job
+  | _ => match non_preemptible IM tm res tenv jenv j with
+         | Some true => BNP_job
+         | _ => P_job end end.                 
 
 (* was: blocked *)
 Definition requesting (jrenv: list ReqInfo) (j: job_id) : bool :=
@@ -507,53 +536,55 @@ Definition requesting (jrenv: list ReqInfo) (j: job_id) : bool :=
   in match xs with nil => false | _ => true end.                 
 *)
 
-(* was: strongly blocked; these jobs are actualy blocked, but may not
-be preempted *)
+(* these jobs are actualy blocked, but may not be preempted *)
 Definition weakly_blocked (jrenv1: list ReqInfo)
            (jrenv2: list LockInfo) (j: job_id) : bool :=
   let ls := locked_resources jrenv2
   in let ls1 := map fst jrenv1
   in let ls2 := map fst ls1                                   
   in let xs := unoptL (findEE1to2 ls2 j)   
-(*  in let xs := findEE1to2 jrenv1 j *)
   in let ks := filter (InList ls) xs                        
   in match ks with nil => false | _ => true end.                 
 
-Definition spinning_weakly_blocked (res: Res_envs) 
+(* blocked, spinning, preemptible by higher-priority jobs *)
+Definition spinning_blocked (tm: TimeMod) (res: Res_envs) 
            (jenv: Job_envs)
            (j: job_id) : option bool :=
   let jrenv1 := RE_reqs res
   in let jrenv2 := RE_locks res                           
   in let bb := Some (weakly_blocked jrenv1 jrenv2 j)
-  in Bind2 _ andb (non_B_preemptible res jenv j) bb.
+  in Bind2 _ andb (non_B_preemptible tm res jenv j) bb.
 
-Definition stuck_blocked IM (res: Res_envs) 
+(* blocked, non-preemptible *)
+Definition stuck_blocked IM (tm: TimeMod) (res: Res_envs) 
            (tenv: Task_env) (jenv: Job_envs)
            (j: job_id) : option bool :=
   let jrenv1 := RE_reqs res
   in let jrenv2 := RE_locks res                           
   in let bb := Some (weakly_blocked jrenv1 jrenv2 j)
-  in Bind2 _ andb (non_preemptible IM res tenv jenv j) bb.
+  in Bind2 _ andb (non_preemptible IM tm res tenv jenv j) bb.
 
-Definition spinning_blocked IM (res: Res_envs) 
+(*
+Definition spinning_blocked IM (tm: TimeMod) (res: Res_envs) 
            (tenv: Task_env) (jenv: Job_envs)
            (j: job_id) : option bool :=
   let jrenv1 := RE_reqs res
   in let jrenv2 := RE_locks res                           
   in let bb := Some (weakly_blocked jrenv1 jrenv2 j)
-  in Bind2 _ andb (P_preemptible IM res tenv jenv j)
-        (Bind2 _ andb (non_B_preemptible res jenv j) bb).
+  in Bind2 _ andb (P_preemptible IM tm res tenv jenv j)
+        (Bind2 _ andb (non_B_preemptible tm res jenv j) bb).
+*)
 
 (* XXX blocked and can be preempted: TO THE BLOCK QUEUE
   NOTE: last -> active *)
-Definition strongly_blocked IM (res: Res_envs) 
+Definition strongly_blocked IM (tm: TimeMod) (res: Res_envs) 
            (tenv: Task_env) (jenv: Job_envs)
            (j: job_id) : option bool :=
   let jrenv1 := RE_reqs res
   in let jrenv2 := RE_locks res                           
   in let bb := Some (weakly_blocked jrenv1 jrenv2 j)
-  in Bind2 _ andb (preemptible IM res tenv jenv j) bb.
-                                 
+  in Bind2 _ andb (preemptible IM tm res tenv jenv j) bb.
+                               
 
 (* the given task is not task-blocked in the given cluster *)
 Definition task_not_blocked_on_core (lenv: Clus_envs)

@@ -92,13 +92,39 @@ Fixpoint task_which_cores TS (cenv: CEnv (job_id * time))
                    then (fst c) :: k else k
        end end.         
 
-Definition job_pinned_to_core (res: Res_envs) 
+(* it is spin-blocked, therefore pinned to its core *)
+Definition job_pinned_to_core_SPBL (tm: TimeMod) (res: Res_envs) 
            (jenv: Job_envs)
            (cenv: CEnv (job_id * time)) (j: job_id) :
   option core_id :=
-  option_Bind (spinning_weakly_blocked res jenv j) 
+  option_Bind (spinning_blocked tm res jenv j) 
   (fun x => if x then (job_which_core cenv j) else None).
      
+(* the job has entered some spinnig sections (i.e. it has locked some
+   resource under the spinning approach; it is not necessarily
+   blocked); therefore it is pinned to its core *)
+Definition job_pinned_to_core_SP (tm: TimeMod) (res: Res_envs) 
+           (jenv: Job_envs)
+           (cenv: CEnv (job_id * time)) (j: job_id) :
+  option core_id :=
+  option_Bind (non_B_preemptible tm res jenv j) 
+  (fun x => if x then (job_which_core cenv j) else None).
+     
+Definition job_pinned_to_core_NP IM (tm: TimeMod) (res: Res_envs) 
+           (tenv: Task_env) (jenv: Job_envs)
+           (cenv: CEnv (job_id * time)) (j: job_id) :
+  option core_id :=
+  option_Bind (non_preemptible IM tm res tenv jenv j) 
+  (fun x => if x then (job_which_core cenv j) else None).
+     
+Definition job_pinned_to_core IM (tm: TimeMod) (res: Res_envs) 
+           (tenv: Task_env) (jenv: Job_envs)
+           (cenv: CEnv (job_id * time)) (j: job_id) :
+  option core_id :=
+  Bind (Bind2 _ orb (non_preemptible IM tm res tenv jenv j)
+                         (non_B_preemptible tm res jenv j)) 
+  (fun x => if x then (job_which_core cenv j) else None).
+
 
 (**********************************************************************)
 
@@ -156,14 +182,14 @@ Definition weakly_blocked_jobs (jrenv1: list ReqInfo)
   filter (weakly_blocked jrenv1 jrenv2) (present_jobs env).
 
 Definition strongly_blocked_jobs IM 
-           (renv: Res_envs) (env: Job_envs) (tenv: Task_env) :
+           (tm: TimeMod) (renv: Res_envs) (env: Job_envs) (tenv: Task_env) :
   list job_id :=
-  filterP (strongly_blocked IM renv tenv env) (present_jobs env).
+  filterP (strongly_blocked IM tm renv tenv env) (present_jobs env).
 
 Definition non_preemptible_jobs IM 
-           (renv: Res_envs) (env: Job_envs) (tenv: Task_env) :
+           (tm: TimeMod) (renv: Res_envs) (env: Job_envs) (tenv: Task_env) :
   list job_id :=
-  filterP (non_preemptible IM renv tenv env) (present_jobs env).
+  filterP (non_preemptible IM tm renv tenv env) (present_jobs env).
 
 
 Definition runnable_on_core_jobs IM
@@ -182,15 +208,15 @@ Definition job_runnable_on_cores IM
           (present_cores IM).
   
 Definition non_preemptible_cores (IM: ImmS) 
-           (renv: Res_envs) (env: Job_envs) (tenv: Task_env)
+           (tm: TimeMod) (renv: Res_envs) (env: Job_envs) (tenv: Task_env)
            (cenv: Core_env) : list core_id :=
-  let js := non_preemptible_jobs IM renv env tenv
+  let js := non_preemptible_jobs IM tm renv env tenv
   in unoptL (map (job_which_core cenv) js).
   
-Definition preemptible_cores IM 
+Definition preemptible_cores IM (tm: TimeMod) 
            (renv: Res_envs) (env: Job_envs) (tenv: Task_env)
            (cenv: Core_env) : list core_id :=
-  let ls := non_preemptible_cores IM renv env tenv cenv 
+  let ls := non_preemptible_cores IM tm renv env tenv cenv 
   in filter (fun x => negb (InList ls x)) (present_cores IM). 
 
 Definition zero_budget_cores
@@ -457,7 +483,7 @@ Definition preempt_strongly_blocked (IM: ImmS) (tm: TimeMod)
            (renv: Res_envs) (tenv: Task_env)
            (env: Job_envs) (cenv: Core_env) : (Job_envs * Core_env) :=
   JEnv_cond_preempt_all IM 
-         (flatten_false (strongly_blocked IM renv tenv env)) tm env cenv.
+         (flatten_false (strongly_blocked IM tm renv tenv env)) tm env cenv.
 
 
 (***** Preempt and delete completed ******************************)
