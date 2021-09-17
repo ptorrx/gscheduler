@@ -93,7 +93,8 @@ Definition Scheduler_B (M: Model) (arv: Arrival_seq) (t: time) :
 
 (********************************************************************)
 
-Definition activation_cond (M: Model) (sst: @State (model_imms M)) (md: ModelData) (t: time) : bool :=
+Definition activation_cond (M: Model) (sst: @State (model_imms M))
+           (md: ModelData) (t: time) : bool :=
   let pp := TM_next sst
   in let t1 := fst pp
   in let t2 := snd pp
@@ -111,10 +112,10 @@ Definition activation_cond (M: Model) (sst: @State (model_imms M)) (md: ModelDat
 Definition modelframe_step (M: Model) (arv: Arrival_seq) (t1: time) 
          (md: ModelData) (sst: @State (model_imms M)) : RS (ModelFrame M) := 
    let md1 := add_instant_events arv t1 md                 
-   in match md_acts md1 with
-      | nil => OK _ (md1, sst)
-      | _ => RS_Bind (SchedStateUpdate M md1 t1 sst) 
-                     (fun y => OK _ (InitModelData, y))
+   in match activation_cond M sst md1 t1 with
+      | false => OK _ (md1, sst)
+      | true => RS_Bind (SchedStateUpdate M md1 t1 sst) 
+                        (fun y => OK _ (InitModelData, y))
       end.                 
  
 Fixpoint modelframe_rec (M: Model) (arv: Arrival_seq) (t d: time) 
