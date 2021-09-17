@@ -93,6 +93,21 @@ Definition Scheduler_B (M: Model) (arv: Arrival_seq) (t: time) :
 
 (********************************************************************)
 
+Definition activation_cond (M: Model) (sst: @State (model_imms M)) (md: ModelData) (t: time) : bool :=
+  let pp := TM_next sst
+  in let t1 := fst pp
+  in let t2 := snd pp
+  in match (ltb t t1) with
+     | true => false
+     | false => match (ltb t t2) with
+                | true => match md_acts md with
+                          | nil => false
+                          | _ => true
+                          end
+                | false => true
+                end
+     end.             
+                    
 Definition modelframe_step (M: Model) (arv: Arrival_seq) (t1: time) 
          (md: ModelData) (sst: @State (model_imms M)) : RS (ModelFrame M) := 
    let md1 := add_instant_events arv t1 md                 
