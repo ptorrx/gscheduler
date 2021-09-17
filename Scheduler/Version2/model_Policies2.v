@@ -113,6 +113,9 @@ Definition IntegratedPriority : Type := list ReqInfo -> bool ->
 (* order on clusters; explicitly needed only in locking protocols *)
 Definition ClusterPriority : Type := Clus_envs -> clus_id -> nat.
 
+Definition FilterSpinReqs : Type :=
+  time -> list LockInfo -> list ReqInfo -> list ReqInfo.
+
 (**********************************************************************)
 (*
 Definition ActiveTaskSwitch : Type := 
@@ -136,7 +139,7 @@ Record SchedPolicies := SP {
    active_task_switch : ActiveTaskSwitch ;
 
    job_affinity : JobAffinity ;
-   cluster_affinity : JobCluster ;
+   job_cluster : JobCluster ;
 
    job_priority : JobPriority ;
    job_budget : JobBudget ;
@@ -155,6 +158,8 @@ Record LockingProtocol := LP {
    section_sched_policy : SectionSchedPolicy ;
    cluster_priority : ClusterPriority;
 
+   filter_spin_reqs : FilterSpinReqs ;
+   
    integrated_priority : IntegratedPriority :=
     fun rs bs p =>
      match (request_priority rs bs) with

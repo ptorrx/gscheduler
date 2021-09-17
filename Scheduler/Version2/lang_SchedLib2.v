@@ -210,6 +210,24 @@ Definition QM_process_unconditional_reqs (M: Model) :
     in ST_renv_UD IM (process_unconditional_reqs FF1 FF2 FF3
                                                  (TM_time tm)) sst.
 
+Definition QM_process_spinning_reqs (M: Model) :
+  State -> State :=
+  fun sst =>
+    let IM := model_imms M
+    in let tm := ST_tm sst
+    in let renv := ST_renv sst                                     
+    in let jenv := ST_jenv sst
+    in let F0 := filter_spin_reqs M                          
+    in let F1 := section_affinity_policy M
+    in let F2 := section_budget_policy M
+    in let F3 := section_sched_policy M
+    in let FF1 := F1 tm jenv renv IM                  
+    in let FF2 := F2 tm jenv renv IM                  
+    in let FF3 := F3 renv IM
+    in ST_renv_UD IM (partially_process_spinning_reqs F0 FF1 FF2 FF3
+                                                 (TM_time tm)) sst.
+
+
 Definition QM_update_LPPS (M: Model) :
   State -> State := fun sst =>
     let IM := model_imms M
@@ -219,7 +237,8 @@ Definition QM_update_LPPS (M: Model) :
                       
 Definition QM_process_unconditional_reqs_full (M: Model) :
   State -> State := fun sst =>
-  QM_update_LPPS M (QM_process_unconditional_reqs M sst).
+  QM_update_LPPS M (QM_process_spinning_reqs M
+                                     (QM_process_unconditional_reqs M sst)).
 
 
 (***********************************************************************)
@@ -268,6 +287,17 @@ Definition LL_update_task_budgets (M: Model) : State -> State :=
   in let PF := task_budget_update M 
   in ST_lenv_UD IM (LE_budget_UD
            (L_update_task_budgets IM PF (ST_tm sst) (JE_time sst))) sst.                       
+Definition JJ_update_job_affinity (M: Model) : State -> State :=
+  fun sst => 
+  let IM := model_imms M
+  in let PF := job_affinity M
+  in ST_jenv_UD IM (J_update_job_affinity IM PF) sst.                       
+
+Definition JJ_update_job_cluster (M: Model) : State -> State :=
+  fun sst => 
+  let IM := model_imms M
+  in let PF := job_cluster M
+  in ST_jenv_UD IM (J_update_job_cluster IM PF (ST_lenv sst)) sst.                       
 
 (*
 Definition J_update_task_full_budget (M: Model) : State -> State :=

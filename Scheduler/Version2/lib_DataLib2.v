@@ -479,8 +479,9 @@ Definition non_preemptible IM (tm: TimeMod) (res: Res_envs)
                                    (just_rescheduled tm (snd y))) 
   | _ => None end.     (* error *)         
 
-(* can bre preempted by higher-priority jobs, won't be preempted just
-   for being blocked *)
+(* can be preempted by higher-priority jobs, won't be preempted just
+   for being blocked. Notice that the blocktag is set so that it is
+   true iff all the unsatisfied reqs are spinning reqs. *)
 Definition non_B_preemptible (tm: TimeMod) (res: Res_envs)  
            (jenv: Job_envs)
            (j: job_id) : option bool :=                           

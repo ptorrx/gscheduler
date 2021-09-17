@@ -1041,15 +1041,11 @@ Definition TM_time_update' (MM: Model) (M: ModelData) (t: duration) :
    fun sst => OK _ (TM_time_update MM M t sst).
 *)
 
-Definition Job_Arrival_Manager (M: Model) (MD: ModelData)
+Definition Arrival_Manager (M: Model) (MD: ModelData)
            (t: time) : SA State :=
     SLift (TM_sched_time_update M MD t)
-    >s> (AM_add_new_jobs M MD).
-
-Definition Lock_Arrival_Manager (M: Model) (MD: ModelData) : SA State :=
-    SLift (AM_add_lock_reqs M MD)
-    >sl> (AM_release_locks M MD)
-    >sl> (AM_delete_timers M).
+    >s> (AM_add_new_jobs M MD)
+    >sl> AM_add_lock_reqs M MD.  
 
 Definition Observation_Manager (M: Model) (MD: ModelData) : SA State :=
   SLift (OM_update_rec_service M)                    
@@ -1058,14 +1054,23 @@ Definition Observation_Manager (M: Model) (MD: ModelData) : SA State :=
 
 Definition Method_Update_Manager (M: Model) : SA State :=
   SLift (TT_update_task_priority M)
-  >sl> LL_update_active_tasks M     
-  >sl> JJ_update_job_priority M
-  >sl> JJ_update_job_full_budget M.
+  >sl> LL_update_active_tasks M
+  >sl> JJ_update_job_cluster M
+  >sl> JJ_update_job_affinity M                            
+  >sl> JJ_update_job_full_budget M
+  >sl> JJ_update_job_nptag M.                               
 
+(* budget update and reset needs to precede priority update *)
 Definition Attribute_Update_Manager (M: Model) : SA State :=
   SLift (UM_budget_reset M)
-  >sl> QM_process_unconditional_reqs_full M.      
-  (* not missing: LPPS update (included in QM) *)
+  >sl> JJ_update_job_priority M.
+
+Definition Lock_Manager (M: Model) (MD: ModelData) : SA State :=
+  SLift (QM_process_unconditional_reqs M)
+  >sl> (QM_process_spinning_reqs M)      
+  >sl> (AM_release_locks M MD)
+  >sl> (AM_delete_timers M)       
+  >sl> QM_update_LPPS M.      
 
 Definition Scheduling_Manager (M: Model) (MD: ModelData) : SA State :=
   QM_apply_scheduling M
@@ -1074,11 +1079,11 @@ Definition Scheduling_Manager (M: Model) (MD: ModelData) : SA State :=
 
 Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) :
   SA State :=
-  Job_Arrival_Manager MM MD t
-  >s> Lock_Arrival_Manager MM MD
+  Arrival_Manager MM MD t
   >s> Observation_Manager MM MD
   >s> Method_Update_Manager MM
   >s> Attribute_Update_Manager MM
+  >s> Lock_Manager MM MD
   >s> Scheduling_Manager MM MD.                       
 
 

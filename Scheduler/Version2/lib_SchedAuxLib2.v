@@ -682,6 +682,17 @@ Definition SJ_update_job_suspend IM (PF: SuspendPolicy)
   in mapEf2 (compute_job_suspend_policy IM PF) jf.                 
 *)
 
+Definition J0_update_job_affinity IM (PF: JobAffinity) 
+           (env: Job_envs) : JEnv aff_id :=
+  let jf := Job_info_env0 env 
+  in mapEf2 (compute_job_affinity IM PF) jf.                 
+
+Definition J0_update_job_cluster IM (PF: JobCluster) 
+            (lenv: Clus_envs) (env: Job_envs) : JEnv clus_id :=
+  let jf := Job_info_env0 env 
+  in mapEf2 (compute_job_cluster IM PF lenv) jf.                 
+
+
 (*********** Computation of budgets and priorities *****)
 
 (******* update job remaining budget ************************************)
@@ -751,15 +762,11 @@ Definition J_update_task_priority IM (PF: TaskPriority)
 *)
 
 Definition J_update_job_affinity IM (PF: JobAffinity) 
-           (env: Job_envs) : JEnv aff_id :=
-  let jf := Job_info_env0 env 
-  in mapEf2 (compute_job_affinity IM PF) jf.                 
-
+           (env: Job_envs) : Job_envs :=
+  JE_aff_UD (fun _ => J0_update_job_affinity IM PF env) env.                          
 Definition J_update_job_cluster IM (PF: JobCluster) 
-            (lenv: Clus_envs) (env: Job_envs) : JEnv clus_id :=
-  let jf := Job_info_env0 env 
-  in mapEf2 (compute_job_cluster IM PF lenv) jf.                 
-
+           (lenv: Clus_envs) (env: Job_envs) : Job_envs :=
+  JE_cluster_UD (fun _ => J0_update_job_cluster IM PF lenv env) env.                          
 
 (*  TE_priority_UD (fun _ => SJ_update_task_priority IM PF lenv env) env. *)
 (*
@@ -831,7 +838,7 @@ Definition map_req2lockInfo (A: ReqInfo -> option aff_id)
 
 (* ???? PROBLEM: SOME CONFUSION BETWEEN COMPUTATION AND RETRIEVING.
        affinity should be computed from ALL the locks.
-       similarly for blocktag. budget and shced info (local pol) are
+       similarly for blocktag. budget and sched info (local pol) are
        computed from the unconditional requests. *)
 Definition process_unconditional_reqs 
            (A: ReqInfo -> option aff_id)
@@ -841,6 +848,19 @@ Definition process_unconditional_reqs
   let rs := filter UncondReq (RE_reqs renv)
   in let ls := map_req2lockInfo A B P t rs
   in let renv1 := RE_reqs_UD (delete_reqs (map fst rs)) renv
+  in RE_locks_UD (fun ys => ls ++ ys) renv1.                               
+
+
+Definition partially_process_spinning_reqs
+           (F: time -> list LockInfo -> list ReqInfo -> list ReqInfo)
+           (A: ReqInfo -> option aff_id)
+           (B: ReqInfo -> option duration)
+           (P: ReqInfo -> option LocalPol)
+           (t: time) (renv: Res_envs) : Res_envs :=
+  let rs := filter SpinReq (RE_reqs renv)
+  in let rs1 := F t (RE_locks renv) rs                 
+  in let ls := map_req2lockInfo A B P t rs1
+  in let renv1 := RE_reqs_UD (delete_reqs (map fst rs1)) renv
   in RE_locks_UD (fun ys => ls ++ ys) renv1.                               
 
 
