@@ -278,6 +278,31 @@ Definition job_TargetCores (M: Model)
   in job_runnable_on_cores IM (fun _ => a2) tenv lenv jenv j.
 
 
+Definition job_target_affinity (M: Model) (renv: Res_envs) 
+           (tm: TimeMod) (jenv: Job_envs) 
+           (j: job_id) (ji: Job_info) : aff_id :=
+  (* here it computes the new locks *)
+  let ls := job_ResDiff_locks M tm jenv renv j 
+
+  (* the fall-back affinity, computed from ji and the old locks*)               
+  in let a1 := current_affinity (RE_locks renv) j ji 
+
+  (* the target affinity, computed from a1 and the new locks *)  
+  in current_affinityP ls j a1.
+
+(* in progress *)
+Definition abs_job_TargetCores (M: Model)
+           (F: TimeMod -> Job_envs -> job_id -> Job_info -> aff_id)
+           (tm: TimeMod) (jenv: Job_envs) 
+           (tenv: Task_env) (lenv: Clus_envs)
+           (j: job_id) : list core_id :=
+  match (Job_info_map jenv j) with
+  | None => nil   
+  | Some ji =>
+    let a := F tm jenv j ji  
+    in job_runnable_on_cores M (fun _ => a) tenv lenv jenv j end.
+
+
 (* here when the job is pinned, it is spin-blocked by a
    higher-priority job (or an already executing one) that has blocked
    it. it can be preempted by another higher-priority job, but it can
@@ -299,7 +324,15 @@ Definition tagged_job_TargetCores (M: Model)
   in match pc with
      | Some x => ([x], ps)
      | _ => (cs, ps) end.              
-                              
+
+Definition tagged_job_TargetCores_P (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env)
+           (j: job_id) : list core_id :=
+  match Job_info_map jenv j with
+  | Some ji => fst (tagged_job_TargetCores M tm jenv renv tenv lenv cenv j ji)
+  | _ => nil end.                                    
+
 (*
 Definition job_ResDiff' (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
@@ -852,7 +885,7 @@ Definition mk_forestK5L {J B R L C}
 
 (**********************************************************************)
 
-(*** TO REVISE ***********)
+(*** REVISED ***********)
 
 (* B is PSort *)
 Definition mk_forestK6 {J B R L C}

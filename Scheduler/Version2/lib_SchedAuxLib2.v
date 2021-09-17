@@ -67,10 +67,10 @@ Definition JEnv_in_cluster (l: clus_id) (env: Job_envs) (j: job_id) :
    task-blocked. In the latter case, the job is just waiting for
    preemption. In case it is requesting, it is waiting either for
    resource allocation or preemption. *)
-Definition on_core_jobs (cenv: CEnv (option (job_id * time))) :
-  list job_id := map fst (mapP snd cenv).
+Definition on_core_jobs (cenv: CEnv (job_id * time)) :
+  list job_id := map fst (map snd cenv).
 
-Definition on_core (cenv: CEnv (option (job_id * time))) (j: job_id) :
+Definition on_core (cenv: CEnv (job_id * time)) (j: job_id) :
   bool := InList (on_core_jobs cenv) j.
 
 Fixpoint job_which_core (cenv: CEnv (job_id * time))
