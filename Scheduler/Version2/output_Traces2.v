@@ -87,9 +87,34 @@ Fixpoint add_interval_events_B (M: Model) (arv: Arrival_seq) (t d: time)
                   OK _ (add_instant_events arv t1 InitModelData, y))
               end) end.                 
 
-Definition Scheduler (M: Model) (arv: Arrival_seq) (t: time) :
+Definition Scheduler_B (M: Model) (arv: Arrival_seq) (t: time) :
   RS (ModelFrame M) :=
   add_interval_events_B M arv 0 t InitModelData (InitSchedState M).
+
+(********************************************************************)
+
+Definition modelframe_step (M: Model) (arv: Arrival_seq) (t1: time) 
+         (md: ModelData) (sst: @State (model_imms M)) : RS (ModelFrame M) := 
+   let md1 := add_instant_events arv t1 md                 
+   in match md_acts md1 with
+      | nil => OK _ (md1, sst)
+      | _ => RS_Bind (SchedStateUpdate M md1 t1 sst) 
+                     (fun y => OK _ (InitModelData, y))
+      end.                 
+ 
+Fixpoint modelframe_rec (M: Model) (arv: Arrival_seq) (t d: time) 
+         (md: ModelData) : @State (model_imms M) -> RS (ModelFrame M) :=
+  let t1 := t + d
+  in let F := modelframe_step M arv t1
+  in match d with
+     | 0 => F md 
+     | S n => fun sst => RS_Bind (modelframe_rec M arv t n md sst)
+                                 (fun rc => F (fst rc) (snd rc))
+     end.
+
+Definition Scheduler (M: Model) (arv: Arrival_seq) (t: time) :
+  RS (ModelFrame M) :=
+  modelframe_rec M arv 0 t InitModelData (InitSchedState M).
 
 
 (*
