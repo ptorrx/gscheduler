@@ -35,6 +35,29 @@ Definition has_gteq_priority {M: Model} (sst: @State M) (j1 j2: job_id) :
   Prop.
 Admitted.
 
+Definition needs_res {M: Model} (sst: @State M) (j: job_id) (r: res_id) :
+  Prop.
+Admitted.
+
+Definition has_res {M: Model} (sst: @State M) (j: job_id) (r: res_id) :
+  Prop.
+Admitted.
+
+Definition has_res_since {M: Model} (sst: @State M)
+           (j: job_id) (r: res_id) (t: time) :
+  Prop.
+Admitted.
+
+
+Definition is_blocked_by {M: Model} (sst: @State M) (j1 j2: job_id) : Prop :=
+  exists r: res_id, needs_res sst j1 r /\ has_res sst j2 r.
+
+Definition has_been_blocked_by {M: Model} (sst: @State M)
+           (j1 j2: job_id) : Prop :=
+  exists (r: res_id) (t: time),
+    needs_res sst j1 r /\ has_res_since sst j2 r t /\ t < TM_time sst.
+
+
 (* PROBLEM: too many dependencies, all due to affinity  *)
 Definition can_run_on_core {M: Model} (sst: @State M)
            (j: job_id) (c: core_id) : Prop :=
@@ -46,11 +69,15 @@ Definition can_run_on_core {M: Model} (sst: @State M)
 Definition Soundness (M: Model) (sst: @State M) (j: job_id) : Prop :=
   let t := TM_time sst
   in not (is_running sst j) ->
-     forall c: core_id, can_run_on_core sst j c ->
+     (forall c: core_id, can_run_on_core sst j c ->
          exists j': job_id,                
                         (is_running_on_core sst j c) /\
                         (has_gteq_priority sst j' j \/
-                         is_not_preemptible sst j').                         
+                         is_not_preemptible sst j'))
+     \/ exists j': job_id, is_blocked_by sst j j' /\
+                           (has_gteq_priority sst j' j \/
+                            has_been_blocked_by sst j j'). 
+                          
 
 
 (****************************)
