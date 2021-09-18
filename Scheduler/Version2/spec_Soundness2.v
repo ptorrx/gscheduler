@@ -71,7 +71,7 @@ Definition Soundness (M: Model) (sst: @State M) (j: job_id) : Prop :=
   in not (is_running sst j) ->
      (forall c: core_id, can_run_on_core sst j c ->
          exists j': job_id,                
-                        (is_running_on_core sst j c) /\
+                        (is_running_on_core sst j' c) /\
                         (has_gteq_priority sst j' j \/
                          is_not_preemptible sst j'))
      \/ exists j': job_id, is_blocked_by sst j j' /\

@@ -937,6 +937,30 @@ Definition mk_forestK6L {J B R L C}
 
 (**********************************************************************)
 
+Definition AbsSoundness {J B R L C}
+         (R2L: R -> L)
+         (LLf: B -> list R -> list R ->
+               list L -> list L -> option (list L) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (ws: list (J * (list R * list C * B)))
+         (sst: (list (C * J) * (list R * list L * list C)))
+         (j: J) : Prop :=
+    not (abs_is_running sst j) ->
+    forall c: C, abs_can_run_on_core ws j c ->
+       exists j': J,
+         (abs_is_running_on_core sst j' c) /\
+         (abs_has_gteq_priority ws j' j \/
+          abs_is_not_preemptible ws j'))
+     \/ exists j': J, abs_is_blocked_by ws ls0 j j' /\
+                           (abs_has_gteq_priority ws j' j \/
+                            abs_has_been_blocked_by ws ls0 j j'). 
+  
+
+(**********************************************************************)
+
 Definition cond_renv_trafo (ps: PSort) (rs1 rs2: list ReqInfo)
            (ls1 ls2: list LockInfo) :
   (option (list LockInfo) * list ReqInfo) :=
@@ -958,7 +982,8 @@ Definition mk_instant_schedules_S (M: Model)
                (new_req2lock M tm jenv renv)
                cond_renv_trafo
                properly_remove_core
-               (preemptible_cores (model_imms M) tm renv jenv tenv cenv)
+               (present_cores M)
+            (*   (preemptible_cores (model_imms M) tm renv jenv tenv cenv) *)
                (RE_reqs renv)
                (RE_locks renv)
                (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv).
