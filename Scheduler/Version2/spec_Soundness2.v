@@ -79,7 +79,6 @@ Definition Soundness (M: Model) (sst: @State M) (j: job_id) : Prop :=
                             has_been_blocked_by sst j j'). 
                           
 
-
 (****************************)
 
 Definition is_blocked (M: Model) (sst: SchedState M) (j: job_id) : Prop :=
