@@ -937,6 +937,35 @@ Definition mk_forestK6L {J B R L C}
 
 (**********************************************************************)
 
+Definition abs_is_running {J R L C} {X: BDT J}
+           (sst: (list (C * J) * (list R * list L * list C)))
+           (j: J) : bool :=
+  let ls := fst sst
+  in InList (map snd ls) j.
+
+Fixpoint is_before {J} {X: BDT J} (ls: list J) (j1 j2: J) : bool :=
+  match ls with
+  | nil => true
+  | x :: xs => if T_eqb x j1 then true
+               else if T_eqb x j2 then false
+                    else is_before xs j1 j2 end.            
+
+Definition abs_has_gteq_priority {J R C B} {X: BDT J}
+           (ws: list (J * (list R * list C * B)))
+           (j1 j2: J) : bool :=
+  is_before (map fst ws) j1 j2.
+
+Definition abs_is_not_preemptible {J R C B} {X: BDT J}
+           (ff: B -> bool)
+           (ws: list (J * (list R * list C * B)))
+           (j: J) : bool :=
+  match findE ws j with
+  | None => false
+  | Some x => ff (snd x) end.             
+
+
+
+
 Definition AbsSoundness {J B R L C}
          (R2L: R -> L)
          (LLf: B -> list R -> list R ->
@@ -945,6 +974,7 @@ Definition AbsSoundness {J B R L C}
          (cs0: list C)
          (rs0: list R)
          (ls0: list L)
+         (ff: B -> bool)
          (ws: list (J * (list R * list C * B)))
          (sst: (list (C * J) * (list R * list L * list C)))
          (j: J) : Prop :=
@@ -953,7 +983,7 @@ Definition AbsSoundness {J B R L C}
        exists j': J,
          (abs_is_running_on_core sst j' c) /\
          (abs_has_gteq_priority ws j' j \/
-          abs_is_not_preemptible ws j'))
+          abs_is_not_preemptible ff ws j')
      \/ exists j': J, abs_is_blocked_by ws ls0 j j' /\
                            (abs_has_gteq_priority ws j' j \/
                             abs_has_been_blocked_by ws ls0 j j'). 
