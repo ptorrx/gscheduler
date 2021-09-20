@@ -458,9 +458,9 @@ Definition none_or_zero (x: option nat) : bool :=
   | None => true
   | _ => false end.            
 
-Definition just_rescheduled (tm: TimeMod) (t: option time) : bool :=
-  match t with
-  | Some t1 => T_eqb t1 (TM_time tm)
+Definition just_rescheduled (curr_t: time) (bdg_t: option time) : bool :=
+  match bdg_t with
+  | Some t1 => T_eqb t1 curr_t
   | _ => false end.                   
 
 (* non-preemptible. when this is check is used, the rescheduling time
@@ -476,7 +476,7 @@ Definition non_preemptible IM (tm: TimeMod) (res: Res_envs)
   match (currentSchedInfoP IM jenv res tenv j,
          findE (TJE_budget jenv) j) with         
   | (Some x, Some y) => Some (andb (CR_nptag x)
-                                   (just_rescheduled tm (snd y))) 
+                                   (just_rescheduled (TM_time tm) (snd y))) 
   | _ => None end.     (* error *)         
 
 (* can be preempted by higher-priority jobs, won't be preempted just
@@ -487,7 +487,7 @@ Definition non_B_preemptible (tm: TimeMod) (res: Res_envs)
            (j: job_id) : option bool :=                           
   match (findE (TJE_budget jenv) j) with         
   | Some y => Some (andb (current_blocktag (RE_reqs res) j)
-                         (just_rescheduled tm (snd y))) 
+                         (just_rescheduled (TM_time tm) (snd y))) 
   | _ => None end.     (* error *)         
 
 (*

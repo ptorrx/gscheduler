@@ -1081,6 +1081,25 @@ Definition cond_renv_trafo (ps: PSort) (rs1 rs2: list ReqInfo)
             | Some _ => pp
             | _ => (Some ls2, rs2) end end.              
 
+Print PSort.
+Check job_locks.
+Check job_requests.
+
+Definition inst_is_not_preemptible (ps: PSort) : bool :=
+  match ps with
+  | NP_job => true
+  | _ => false end.              
+
+Definition base_already_running (t: time)
+           (env: JEnv (time * option nat)) (j: job_id) : bool :=
+  match (findE env j) with 
+  | Some x => negb (just_rescheduled t (snd x))
+  | _ => false end.                 
+
+Definition already_running (tm: TimeMod)
+           (env: Job_envs) (j: job_id) : bool :=
+  base_already_running (TM_time tm) (TJE_budget env) j.              
+
 
 Definition mk_instant_schedules_S (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
@@ -1096,6 +1115,23 @@ Definition mk_instant_schedules_S (M: Model)
                (RE_locks renv)
                (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv).
 
+Definition InstSoudness_statement (M: Model)
+           (X1: BDT PSort) (X2: BDT LockInfo)
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : Prop :=
+  @AbsSoudness_statement job_id PSort ReqInfo LockInfo core_id
+                         _ X1 _ X2 _                      
+               (new_req2lock M tm jenv renv)
+               cond_renv_trafo
+               properly_remove_core
+               (present_cores M)
+               (RE_reqs renv)
+               (RE_locks renv)
+               inst_is_not_preemptible
+               job_requests
+               job_locks
+               (already_running tm jenv)
+               (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv).
 
 (*
 Definition mk_instant_schedules_S (M: Model)  

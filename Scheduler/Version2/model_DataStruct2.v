@@ -201,7 +201,7 @@ Record Job_info : Type := J_info {
 
 Record TimeMod : Type := TM {
 (* 1: clock *)
-  TM_time : instant ;
+  TM_time :> instant ;
 
 (* 2: preceding slice duration *)
   TM_last : duration ;
