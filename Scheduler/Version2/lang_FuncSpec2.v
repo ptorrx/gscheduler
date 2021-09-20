@@ -982,7 +982,7 @@ Definition abs_is_not_preemptible {J R C B} {X: BDT J}
   | None => false
   | Some x => ff (snd x) end.             
 
-Definition abs_is_blocked_by {J R C B L1 L2}
+Definition block_list {J R C B L1 L2}
          {X1: BDT J} {X2: BDT L1}
          (R2L: R -> (L1 * L2))
          (rs0: list R)
@@ -990,7 +990,7 @@ Definition abs_is_blocked_by {J R C B L1 L2}
          (ff1: list R -> J -> list R)
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ws: list (J * (list R * list C * B)))
-         (j1 j2: J) : bool :=
+         (j1 j2: J) : list L1 :=
   let ls11 := map R2L (ff1 rs0 j1)
   in let ls12 := ff2 ls0 j1               
   in let ls21 := map R2L (ff1 rs0 j2)
@@ -1001,12 +1001,40 @@ Definition abs_is_blocked_by {J R C B L1 L2}
        in let ls23 := map R2L (fst (fst xi2))
        in let lsA := ls11 ++ ls12 ++ ls13
        in let lsB := ls21 ++ ls22 ++ ls23                      
-       in match (intersect (map fst lsA) (map fst lsB)) with
-          | nil => false
-          | _ => true end
-     | _ => false end.
+          in (intersect (map fst lsA) (map fst lsB))
+     | _ => nil          
+     end.
+
+Definition abs_is_blocked_by {J R C B L1 L2}
+         {X1: BDT J} {X2: BDT L1}
+         (R2L: R -> (L1 * L2))
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ws: list (J * (list R * list C * B)))
+         (j1 j2: J) : bool :=
+  let xs := block_list R2L rs0 ls0 ff1 ff2 ws j1 j2
+  in match xs with
+     | _ :: _ => true  
+     | nil => false end.
 
 Definition abs_has_been_blocked_by {J R C B L1 L2} {X1: BDT J}
+           {X2: BDT L1}
+         (R2L: R -> (L1 * L2))
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff3: list L1 -> bool)
+         (ws: list (J * (list R * list C * B)))
+         (j1 j2: J) : bool :=
+  let ls := block_list R2L rs0 ls0 ff1 ff2 ws j1 j2
+  in ff3 ls.
+ 
+(* WRONG *)
+(*
+Definition abs_has_been_blocked_by_BAD {J R C B L1 L2} {X1: BDT J}
            {X2: BDT L1}
          (R2L: R -> (L1 * L2))
          (rs0: list R)
@@ -1017,7 +1045,8 @@ Definition abs_has_been_blocked_by {J R C B L1 L2} {X1: BDT J}
          (ws: list (J * (list R * list C * B)))
          (j1 j2: J) : bool :=
   andb (abs_is_blocked_by R2L rs0 ls0 ff1 ff2 ws j1 j2) (ff3 j2). 
-
+*)
+                      
 Definition abs_can_run_on_core {J R C B} {X1: BDT J} {X2: BDT C}  
          (ws: list (J * (list R * list C * B)))
          (j: J) (c: C) : bool :=
@@ -1043,7 +1072,7 @@ Definition AbsSoundness {J B R L1 L2 C} {X1: BDT J} {X2: BDT C}
          (ff0: B -> bool)
          (ff1: list R -> J -> list R)
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff3: J -> bool)
+         (ff3: list L1 -> bool)
          (ws: list (J * (list R * list C * B)))
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
          (j: J) : Prop :=
@@ -1072,7 +1101,7 @@ Definition AbsSoudness_statement {J B R L1 L2 C}
          (ff0: B -> bool)
          (ff1: list R -> J -> list R)
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff3: J -> bool)
+         (ff3: list L1 -> bool)
          (ws: list (J * (list R * list C * B))) : Prop :=
   let ssts := mk_forestK6L R2L LLf CCf cs0 rs0 ls0 ws
   in forall sst, In sst ssts -> 
@@ -1132,6 +1161,11 @@ Definition already_running (tm: TimeMod)
            (env: Job_envs) (j: job_id) : bool :=
   base_already_running (TM_time tm) (TJE_budget env) j.              
 
+Definition already_held_lock (tm: TimeMod)
+           (lenv: list Lock) : bool :=  
+  let ls := map snd (map snd lenv)
+  in let t1 := list_min ls              
+  in ltb t1 (TM_time tm).
 
 Definition mk_instant_schedules_S (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
@@ -1160,7 +1194,7 @@ Definition InstSoudness_statement (M: Model)
                inst_is_not_preemptible
                job_requests
                job_locks
-               (already_running tm jenv)
+               (already_held_lock tm)
                (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv).
 
 (*
