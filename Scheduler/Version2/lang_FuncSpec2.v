@@ -972,13 +972,13 @@ Definition abs_is_not_preemptible {J R C B} {X: BDT J}
   | None => false
   | Some x => ff (snd x) end.             
 
-Definition abs_is_blocked_by {J R C B L}
-         {X1: BDT J} {X2: BDT L}
-         (R2L: R -> L)
+Definition abs_is_blocked_by {J R C B L1 L2}
+         {X1: BDT J} {X2: BDT L1}
+         (R2L: R -> (L1 * L2))
          (rs0: list R)
-         (ls0: list L)
+         (ls0: list (L1 * L2))
          (ff1: list R -> J -> list R)
-         (ff2: list L -> J -> list L)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ws: list (J * (list R * list C * B)))
          (j1 j2: J) : bool :=
   let ls11 := map R2L (ff1 rs0 j1)
@@ -991,17 +991,18 @@ Definition abs_is_blocked_by {J R C B L}
        in let ls23 := map R2L (fst (fst xi2))
        in let lsA := ls11 ++ ls12 ++ ls13
        in let lsB := ls21 ++ ls22 ++ ls23                      
-       in match (intersect lsA lsB) with
+       in match (intersect (map fst lsA) (map fst lsB)) with
           | nil => false
           | _ => true end
      | _ => false end.
 
-Definition abs_has_been_blocked_by {J R C B L} {X1: BDT J} {X2: BDT L}
-         (R2L: R -> L)
+Definition abs_has_been_blocked_by {J R C B L1 L2} {X1: BDT J}
+           {X2: BDT L1}
+         (R2L: R -> (L1 * L2))
          (rs0: list R)
-         (ls0: list L)
+         (ls0: list (L1 * L2))
          (ff1: list R -> J -> list R)
-         (ff2: list L -> J -> list L)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ff3: J -> bool)
          (ws: list (J * (list R * list C * B)))
          (j1 j2: J) : bool :=
@@ -1019,20 +1020,22 @@ Definition abs_is_pending {J R C B} {X1: BDT J}
          (j: J) : bool :=           
   InList (map fst ws) j.  
 
-Definition AbsSoundness {J B R L C} {X1: BDT J} {X2: BDT C} {X3: BDT L}
-         (R2L: R -> L)
+Definition AbsSoundness {J B R L1 L2 C} {X1: BDT J} {X2: BDT C}
+           {X3: BDT L1}
+         (R2L: R -> (L1 * L2))
          (LLf: B -> list R -> list R ->
-               list L -> list L -> option (list L) * list R)
+               list (L1 * L2) -> list (L1 * L2) ->
+               option (list (L1 * L2)) * list R)
          (CCf: C -> list C -> option (list C))
          (cs0: list C)
          (rs0: list R)
-         (ls0: list L)
+         (ls0: list (L1 * L2))
          (ff0: B -> bool)
          (ff1: list R -> J -> list R)
-         (ff2: list L -> J -> list L)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ff3: J -> bool)
          (ws: list (J * (list R * list C * B)))
-         (sst: (list (C * J) * (list R * list L * list C)))
+         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
          (j: J) : Prop :=
     not (abs_is_running sst j = true) ->
     forall c: C, abs_can_run_on_core ws j c = true ->
@@ -1044,8 +1047,30 @@ Definition AbsSoundness {J B R L C} {X1: BDT J} {X2: BDT C} {X3: BDT L}
                            (abs_has_gteq_priority ws j' j = true \/
                             abs_has_been_blocked_by R2L rs0 ls0 ff1 ff2 ff3
                                                     ws j j' = true). 
-  
 
+
+Definition AbsSoudness_statement {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: B -> list R -> list R ->
+               list (L1 * L2) -> list (L1 * L2) ->
+               option (list (L1 * L2)) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff0: B -> bool)
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff3: J -> bool)
+         (ws: list (J * (list R * list C * B))) : Prop :=
+  let ssts := mk_forestK6L R2L LLf CCf cs0 rs0 ls0 ws
+  in forall sst, In sst ssts -> 
+      forall j: J, abs_is_pending ws j = true ->
+                   AbsSoundness R2L LLf CCf cs0 rs0 ls0
+                                  ff0 ff1 ff2 ff3 ws sst j.             
+
+(*
 Definition AbsSoudness_statement {J B R L C}
       {X1: BDT J} {X2: BDT B} {X3: BDT R} {X4: BDT L} {X5: BDT C}
          (R2L: R -> L)
@@ -1061,11 +1086,11 @@ Definition AbsSoudness_statement {J B R L C}
          (ff3: J -> bool)
          (ws: list (J * (list R * list C * B))) : Prop :=
   let ssts := mk_forestK6L R2L LLf CCf cs0 rs0 ls0 ws
-  in forall sst, InList ssts sst = true -> 
+  in forall sst, In ssts sst = true -> 
       forall j: J, abs_is_pending ws j = true ->
                    AbsSoundness R2L LLf CCf cs0 rs0 ls0
                                   ff0 ff1 ff2 ff3 ws sst j.             
-
+*)
 
 (**********************************************************************)
 
@@ -1081,9 +1106,6 @@ Definition cond_renv_trafo (ps: PSort) (rs1 rs2: list ReqInfo)
             | Some _ => pp
             | _ => (Some ls2, rs2) end end.              
 
-Print PSort.
-Check job_locks.
-Check job_requests.
 
 Definition inst_is_not_preemptible (ps: PSort) : bool :=
   match ps with
@@ -1116,11 +1138,9 @@ Definition mk_instant_schedules_S (M: Model)
                (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv).
 
 Definition InstSoudness_statement (M: Model)
-           (X1: BDT PSort) (X2: BDT LockInfo)
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : Prop :=
-  @AbsSoudness_statement job_id PSort ReqInfo LockInfo core_id
-                         _ X1 _ X2 _                      
+  @AbsSoudness_statement job_id PSort ReqInfo Lock _ core_id _ _ _    
                (new_req2lock M tm jenv renv)
                cond_renv_trafo
                properly_remove_core
