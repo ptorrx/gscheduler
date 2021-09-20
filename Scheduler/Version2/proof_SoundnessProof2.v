@@ -3,20 +3,78 @@ Require Import ListSet.
 Require Import PeanoNat.
 Require Import List.
 
-Require Import AuxLib.
-Require Import ArrivalData.
-Require Import DataStruct.
-Require Import DataLib.
-Require Import State.
-Require Import SchedAuxLib.
-Require Import SchedLib.
-Require Import FuncSpec.
-Require Import FuncSpecAlt.
-Require Import FuncSpecTop.
-Require Import Traces.
-Require Import Soundness.
+Require Import utils_BaseAux2.
+Require Import utils_EnvAux2.
+Require Import utils_Compare2.
+Require Import input_ArrivalData2.
+Require Import model_DataStruct2.
+Require Import model_Policies2.
+Require Import lib_DataLib2.
+Require Import lib_SchedAuxLib2.
+Require Import lang_SchedLib2.
+Require Import lang_FuncSpec2.
+Require Import output_Traces2.
+Require Import spec_Soundness2.
 
 Import ListNotations.
+
+Definition GeneralizeListProp {S} (P: S -> Prop) (stts: list S) : Prop :=
+  (forall stts0, (forall s: S, In s stts0 -> In s stts) ->
+               forall s: S, In s stts0 -> P s) ->
+  (forall s: S, In s stts -> P s).
+
+Lemma GeneralizeListProp_lemma {S} (P: S -> Prop) (ls: list S) :
+  GeneralizeListProp P ls.
+  unfold GeneralizeListProp.
+  intros.
+  eapply H; eauto.
+Qed.  
+
+Lemma AbsSoundness_lemma {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: B -> list R -> list R ->
+               list (L1 * L2) -> list (L1 * L2) ->
+               option (list (L1 * L2)) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff0: B -> bool)
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff3: list L1 -> bool)
+         (ws: list (J * (list R * list C * B))) :
+  AbsSoundness_statement R2L LLf CCf cs0 rs0 ls0 ff0 ff1 ff2 ff3 ws.
+Proof.
+  unfold AbsSoundness_statement.
+  remember (mk_forestK6L R2L LLf CCf cs0 rs0 ls0 ws) as stts.
+  eapply (@GeneralizeListProp_lemma
+            (list (C * J) * (list R * list (L1 * L2) * list C))
+            (fun sst => forall j : J,
+              abs_is_pending ws j = true ->
+              AbsSoundness R2L LLf CCf cs0 rs0 ls0 ff0 ff1 ff2 ff3 ws sst j)).
+  intros.  
+  induction stts0.
+  inversion H0.
+  simpl in H0.
+  destruct H0.
+  inversion H0; subst.
+  admit.
+  
+  eapply IHstts0.
+  clear IHstts0.
+  clear H1.
+  intros.
+  eapply H; eauto.
+  simpl.
+  right; auto.
+  auto.
+Admitted.
+  
+
+
+(********************************************************************)
 
 Definition HrPrior {M: Model} (sst: SchedState M) (c: cluster_id)
            (j1 j2: job_id) : Prop :=
