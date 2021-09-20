@@ -84,8 +84,30 @@ Definition Soundness (M: Model) (sst: @State M) (j: job_id) : Prop :=
                             has_been_blocked_by sst j j'). 
                           
 
+Definition Soundness_statement (M: Model) (sst: @State M) :
+  Prop :=
+  forall j: job_id, In j (present_jobs sst) ->
+                    Soundness M sst j.
+
+Definition QM_apply_scheduling_OK (M: Model) (sst: @State M) :
+  Prop :=
+  forall sst1, OK _ sst1 = QM_apply_scheduling M sst ->
+               Soundness_statement M sst1.
+
+Definition SchedStateUpdate_OK (MM: Model) (MD: ModelData) (t: time)  
+           (sst: @State MM) : Prop :=
+  forall sst1, OK _ sst1 = SchedStateUpdate MM MD t sst ->
+               Soundness_statement MM sst1.
+  
+Definition Scheduler_OK (MM: Model) (arv: Arrival_seq) (t: time) : Prop :=
+  forall mfr, OK _ mfr = Scheduler MM arv t ->
+               Soundness_statement MM (snd mfr).
+  
+
+
 (****************************)
 
+(*
 Definition is_blocked (M: Model) (sst: SchedState M) (j: job_id) : Prop :=
   forall x: Job_info, findE (job_env M sst) j = Some x ->
                       blocked x = true.
@@ -469,4 +491,6 @@ Admitted.
 *)
 
 
+
+*)
 

@@ -1088,7 +1088,7 @@ Definition AbsSoundness {J B R L1 L2 C} {X1: BDT J} {X2: BDT C}
                                                     ws j j' = true). 
 
 
-Definition AbsSoudness_statement {J B R L1 L2 C}
+Definition AbsSoundness_statement {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
          (LLf: B -> list R -> list R ->
@@ -1184,7 +1184,7 @@ Definition mk_instant_schedules_S (M: Model)
 Definition InstSoudness_statement (M: Model)
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : Prop :=
-  @AbsSoudness_statement job_id PSort ReqInfo Lock _ core_id _ _ _    
+  @AbsSoundness_statement job_id PSort ReqInfo Lock _ core_id _ _ _    
                (new_req2lock M tm jenv renv)
                cond_renv_trafo
                properly_remove_core
