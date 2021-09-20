@@ -426,6 +426,25 @@ Definition mk_held_locks (jrenv: list LockInfo)
   let ls1 := map fst jrenv
   in unoptKeyE (findEE1L ls1 j).
 
+Definition job_requires_res (renv: list ReqInfo) (j: job_id) (r: res_id) :
+  bool :=
+  let ls := map fst (job_requests renv j)
+  in let rs :=
+         unoptL (map (fun x => match x with (_, pr, _, _) => pr end) ls)
+  in InList rs r.              
+
+Definition job_holds_res (renv: list LockInfo) (j: job_id) (r: res_id) :
+  bool :=
+  let ls := map fst (mk_held_locks renv j)
+  in InList ls r.              
+
+Definition job_holds_res_since (renv: list LockInfo) (j: job_id)
+           (r: res_id) : option time :=
+  let ls := mk_held_locks renv j
+  in match (findE ls r) with
+     | Some xs => Some (list_min (map snd xs))
+     | _ => None end.                     
+
 
 (* maps jobs to the list of other jobs they are blocking *)
 Definition mk_concur_jobs (jrenv1: list ReqInfo) (jrenv2: list LockInfo)
@@ -436,7 +455,6 @@ Definition mk_concur_jobs (jrenv1: list ReqInfo) (jrenv2: list LockInfo)
   in let rqs := unoptE (EEnvK1 ls2)
   in nodupL _ (concat (map (v_filter_ks rqs) hldlcks)).
                 
-
 (** strongly blocked ********************************************)
 
 Definition locked_resources (jrenv: list LockInfo) : list res_id :=

@@ -49,6 +49,16 @@ Definition GenPriorBRelW (P: IntegratedPriority) (renv: Res_envs)
   | _ => true               
   end.          
 
+Definition GenPriorBRelW_P IM (P: IntegratedPriority) (tenv: Task_env)
+           (jenv: Job_envs) (renv: Res_envs) 
+           (j1 j2: job_id) : bool :=
+  let fenv := Full_info_map IM tenv jenv 
+  in match (fenv j1, fenv j2) with
+     | (Some xi1, Some xi2) =>
+       GenPriorBRelW P renv (j1, xi1) (j2, xi2)
+     | _ => false end.                
+  
+
 (* strict ascending relation (<) with qsort; causes unnecessary
 swapping on equal values *)
 Definition GenPriorBRelS (P: IntegratedPriority) (renv: Res_envs)  

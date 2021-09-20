@@ -32,22 +32,27 @@ Definition is_not_preemptible {M: Model} (sst: @State M) (j: job_id) :
       non_preemptible M tm renv tenv jenv j = Some true end.
 
 Definition has_gteq_priority {M: Model} (sst: @State M) (j1 j2: job_id) :
-  Prop.
-Admitted.
+  Prop :=
+  GenPriorBRelW_P M (integrated_priority M)
+                  (ST_tenv sst) (ST_jenv sst) (ST_renv sst) j1 j2 = true.
+
+(*
+  let fenv := Full_info_map M (ST_tenv sst) (ST_jenv sst)
+  in match (fenv j1, fenv j2) with
+     | (Some xi1, Some xi2) =>
+       GenPriorBRelW (integrated_priority M) (ST_renv sst) (j1, xi1) (j2, xi2)
+     | _ => false end.                
+*)
 
 Definition needs_res {M: Model} (sst: @State M) (j: job_id) (r: res_id) :
-  Prop.
-Admitted.
-
+  Prop := job_requires_res (RE_reqs sst) j r = true.
+                   
 Definition has_res {M: Model} (sst: @State M) (j: job_id) (r: res_id) :
-  Prop.
-Admitted.
+  Prop := job_holds_res (RE_locks sst) j r = true.
 
 Definition has_res_since {M: Model} (sst: @State M)
            (j: job_id) (r: res_id) (t: time) :
-  Prop.
-Admitted.
-
+  Prop := job_holds_res_since (RE_locks sst) j r = Some t.
 
 Definition is_blocked_by {M: Model} (sst: @State M) (j1 j2: job_id) : Prop :=
   exists r: res_id, needs_res sst j1 r /\ has_res sst j2 r.
