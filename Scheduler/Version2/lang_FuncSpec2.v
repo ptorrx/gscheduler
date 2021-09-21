@@ -145,8 +145,7 @@ Definition ClusBRel (P: ClusterPriority) (lenv: Clus_envs)
   end.         
 
 (***********************************************************************)
-
-(* Sorted environments *)
+(*** Sorted environments ************************************)
 
 Definition SortedFEnv IM (P: IntegratedPriority) (renv: Res_envs)  
            (tenv: Task_env) (jenv: Job_envs) : FEnv :=
@@ -304,7 +303,7 @@ Definition job_target_affinity (M: Model) (renv: Res_envs)
   (* the target affinity, computed from a1 and the new locks *)  
   in current_affinityP ls j a1.
 
-(* in progress *)
+(* in progress... *)
 Definition abs_job_TargetCores (M: Model)
            (F: TimeMod -> Job_envs -> job_id -> Job_info -> aff_id)
            (tm: TimeMod) (jenv: Job_envs) 
@@ -347,154 +346,9 @@ Definition tagged_job_TargetCores_P (M: Model)
   | Some ji => fst (tagged_job_TargetCores M tm jenv renv tenv lenv cenv j ji)
   | _ => nil end.                                    
 
-(*
-Definition job_ResDiff' (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (j: job_id) (fi: FInfo) :
-  (list ReqInfo * list LockInfo) := job_ResDiff M tm jenv renv j.
-
-Definition job_TargetCores' (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_envs) (lenv: Clus_envs)
-           (j: job_id) (fi: FInfo) : list core_id :=
-  job_TargetCores M tm jenv renv tenv lenv j (JInf fi).
-*)
-
-Definition job_SchedulingInfo (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) (fi: FInfo) :
-  (list ReqInfo * list LockInfo * list core_id) :=
-  (job_ResDiff M tm jenv renv j,
-   job_TargetCores M tm jenv renv tenv lenv j (JInf fi)).
-
-Definition SchedulingInfo_env (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_env) (lenv: Clus_envs) :
-  JEnv (list ReqInfo * list LockInfo * list core_id) :=
-  let fenv := SortedFEnv (model_imms M) (integrated_priority M)
-                             renv tenv jenv                    
-  in mapEf2 (job_SchedulingInfo M tm jenv renv tenv lenv) fenv.
-
-Definition SchedulingInfo_map (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) :
-  option (list ReqInfo * list LockInfo * list core_id) :=
-  findE (SchedulingInfo_env M tm jenv renv tenv lenv) j.
-
-(* for a cluster *)
-Definition SchedulingInfoCL_env (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_env) (lenv: Clus_envs) (l: clus_id) :
-  JEnv (list ReqInfo * list LockInfo * list core_id) :=
-  let fenv := SortedFEnvCL (model_imms M) (integrated_priority M)
-                             renv tenv jenv l                    
-  in mapEf2 (job_SchedulingInfo M tm jenv renv tenv lenv) fenv.
-
-Definition SchedulingInfoCL_map (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_env) (lenv: Clus_envs) (l: clus_id) (j: job_id) :
-  option (list ReqInfo * list LockInfo * list core_id) :=
-  findE (SchedulingInfoCL_env M tm jenv renv tenv lenv l) j.
-
-(* whole lot, cluster-wise *)
-Definition SchedulingInfoCLG_env (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_env) (lenv: Clus_envs) :
-  JEnv (list ReqInfo * list LockInfo * list core_id) :=
-  let ls := SortedClusters (model_imms M) (cluster_priority M) lenv
-  in concat (map (SchedulingInfoCL_env M tm jenv renv tenv lenv) ls).
-
-Definition SchedulingInfoCLG_map (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) :
-  option (list ReqInfo * list LockInfo * list core_id) :=
-  findE (SchedulingInfoCLG_env M tm jenv renv tenv lenv) j.
-
 
 (**************************************************************************)
-
-Definition job_SchedInfo (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) (fi: FInfo) :
-  (list ReqInfo * list core_id) :=
-  (job_ResDiff_reqs M tm jenv renv j,
-   job_TargetCores M tm jenv renv tenv lenv j (JInf fi)).
-
-Definition SchedInfo_env (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_env) (lenv: Clus_envs) :
-  JEnv (list ReqInfo * list core_id) :=
-  let fenv := SortedFEnv (model_imms M) (integrated_priority M)
-                             renv tenv jenv                    
-  in mapEf2 (job_SchedInfo M tm jenv renv tenv lenv) fenv.
-
-Definition SchedInfo_map (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) :
-  option (list ReqInfo * list core_id) :=
-  findE (SchedInfo_env M tm jenv renv tenv lenv) j.
-
-(* for a cluster *)
-Definition SchedInfoCL_env (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_env) (lenv: Clus_envs) (l: clus_id) :
-  JEnv (list ReqInfo * list core_id) :=
-  let fenv := SortedFEnvCL (model_imms M) (integrated_priority M)
-                             renv tenv jenv l                    
-  in mapEf2 (job_SchedInfo M tm jenv renv tenv lenv) fenv.
-
-Definition SchedInfoCL_map (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_env) (lenv: Clus_envs) (l: clus_id) (j: job_id) :
-  option (list ReqInfo * list core_id) :=
-  findE (SchedInfoCL_env M tm jenv renv tenv lenv l) j.
-
-(* whole lot, cluster-wise *)
-Definition SchedInfoCLG_env (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_env) (lenv: Clus_envs) :
-  JEnv (list ReqInfo * list core_id) :=
-  let ls := SortedClusters (model_imms M) (cluster_priority M) lenv
-  in concat (map (SchedInfoCL_env M tm jenv renv tenv lenv) ls).
-
-Definition SchedInfoCLG_map (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) :
-  option (list ReqInfo * list core_id) :=
-  findE (SchedInfoCLG_env M tm jenv renv tenv lenv) j.
-
-
-(**************************************************************************)
-
-
-(* NOT USEFUL *)
-
-Definition job_ActivePrior (M: Model) (renv: Res_envs) 
-           (x: job_id) (fi: FInfo) : (nat * nat) :=
-   GenPrior (integrated_priority M) renv x fi.
-
-Definition job_SchedulingInfo' (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) (fi: FInfo) :
-  (list ReqInfo * list LockInfo * list core_id * (nat * nat)) :=
-  (job_ResDiff M tm jenv renv j,
-   job_TargetCores M tm jenv renv tenv lenv j (JInf fi),
-   job_ActivePrior M renv j fi).
-
-Definition SchedulingInfo_env' (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_env) (lenv: Clus_envs) :
-  JEnv (list ReqInfo * list LockInfo * list core_id * (nat * nat)) :=
-  let fenv := mk_FEnv (model_imms M) tenv jenv
-  in mapEf2 (job_SchedulingInfo' M tm jenv renv tenv lenv) fenv.                    
-Definition SchedulingInfo_map' (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
-           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) :
-  option (list ReqInfo * list LockInfo * list core_id * (nat * nat)) :=
-  findE (SchedulingInfo_env' M tm jenv renv tenv lenv) j.
-
-
-(**************************************************************************)
+(***** Abstract runqueues *********************************************)
 
 Definition job_SchedInfo_S (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
@@ -552,210 +406,11 @@ Definition SchedInfoCLG_S_map (M: Model)
 
 
 (************************************************************************)
-
-Fixpoint mk_allpaths {A} (ls: list (list A)) : list (list A) := 
-  match ls with
-  | nil => nil
-  | xs :: xxs => let frst := mk_allpaths xxs
-                 in concat (map (fun y => map (fun k => y :: k) frst) xs) end.
-
-Definition mk_allpathsF {A} (ls: list (list A)) : list (list A) :=  
-  fold_right (fun xs frst =>
-                concat (map (fun y => map (fun k => y :: k) frst) xs)) nil ls.
-
-Fixpoint mk_allpathsJ {J A} (ls: list (J * list A)) : (list (list (J * A))) :=
-  match ls with
-  | nil => nil
-  | pp :: xxs => let frst := mk_allpathsJ xxs
-      in let j := fst pp
-      in let xs := snd pp                                   
-      in concat (map (fun y => map (fun k => (j, y) :: k) frst) xs) end.
-
-
-Definition fold_leftP {A B}
-           (f: A -> B -> option A) (ls: list B) (a: A) : option A :=
-  let f1 := fun x y => match x with
-                       | Some z => f z y
-                       | None => None end in
-  fold_left f1 ls (Some a).
-
-
-Definition mk_allpathsK0 {J R L C}
-         (R2L: R -> L)
-         (LLf: list L -> list L -> list L)
-         (CCf: C -> option (list C) -> option (list C))
-         (cs0: list C) 
-         (zs: list (list (J * C) * option (list C) * list L))
-         (w: (J * list C * list R)) :
-  list (list (J * C) * option (list C) * list L) :=
-  match zs with
-  | nil =>
-    match w with
-    | (j, cs, rs) =>
-      let ls := map R2L rs (* the locks for j *)  
-      in map (fun c => ([(j, c)], CCf c (Some cs0), ls)) cs end
-   (* ** *)      
-   | y :: ys =>            
-     match (y, w) with
-     | (asgs, fcs, lks, (j, cs, rs)) =>
-       let ls := map R2L rs ++ lks (* the locks so far *)  
-       in map (fun c => ((j, c) :: asgs, CCf c fcs, ls)) cs end
-   end.    
-
-Definition mk_allpathsK1 {J R L C}
-         (R2L: R -> L)
-         (LLf: list L -> option (list L) -> option (list L))
-         (CCf: C -> option (list C) -> option (list C))
-         (cs0: list C) 
-         (zs: list (list (J * C) * option (list C) * option (list L)))
-         (w: (J * list C * list R)) :
-  list (list (J * C) * option (list C) * option (list L)) :=
-  match zs with
-  | nil =>
-    match w with
-    | (j, cs, rs) =>
-      let ls := map R2L rs 
-      in map (fun c => ([(j, c)], CCf c (Some cs0), Some ls)) cs end
-   (* ** *)      
-   | y :: ys =>            
-     match (y, w) with
-     | (asgs, Some fcs, Some lks, (j, cs, rs)) =>
-       let ls := map R2L rs ++ lks (* the locks so far *)  
-       in map (fun c => ((j, c) :: asgs, CCf c (Some fcs), Some ls)) cs
-     | _ => zs    
-     end
-   end.    
-
-Definition mk_allpathsK2 {J R L C}
-         (R2L: R -> L)
-         (LLf: list L -> list L -> option (list L))
-         (CCf: C -> list C -> option (list C))
-         (cs0: list C)
-         (ls0: list L)
-         (zs: list (list (J * C) * option (list C) * option (list L)))
-         (w: (J * list C * list R)) :
-  list (list (J * C) * option (list C) * option (list L)) :=
-  match zs with
-  | nil =>
-    match w with
-    | (j, cs, rs) =>
-      let ls := LLf ls0 (map R2L rs)  
-      in map (fun c => ([(j, c)], CCf c cs0, ls)) cs end
-   (* ** *)      
-   | y :: ys =>            
-     match (y, w) with
-     | (asgs, Some fcs, Some lks, (j, cs, rs)) =>
-       let ls := LLf lks (map R2L rs) (* the locks so far *)  
-       in map (fun c => ((j, c) :: asgs, CCf c fcs, ls)) cs
-     | _ => zs    
-     end
-   end.    
-
-Definition mk_allpathsK2L {J R L C}
-         (R2L: R -> L)
-         (LLf: list L -> list L -> option (list L))
-         (CCf: C -> list C -> option (list C))
-         (cs0: list C)
-         (ls0: list L)
-         (ws: list (J * list C * list R)) :
-  list (list (J * C) * option (list C) * option (list L)) :=
-  fold_left (mk_allpathsK2 R2L LLf CCf cs0 ls0) ws nil. 
-
-
-Definition mk_allpathsK3 {J R L C}
-         (R2L: R -> L)
-         (RRf: list R -> list R -> list R)  
-         (LLf: list L -> list L -> option (list L))
-         (CCf: C -> list C -> option (list C))
-         (cs0: list C)
-         (rs0: list R)
-         (ls0: list L)
-         (zs: list (list (J * C) * option (list C) *
-                    option (list L) * list R))
-         (w: (J * list C * list R)) :
-  list (list (J * C) * option (list C) * option (list L) * list R) :=
-  match zs with
-  | nil =>
-    match w with
-    | (j, cs, rs) =>
-      let ls := LLf ls0 (map R2L rs)  
-      in map (fun c => ([(j, c)], CCf c cs0, ls, RRf rs0 rs)) cs end
-   (* ** *)      
-   | y :: ys =>            
-     match (y, w) with
-     | (asgs, Some fcs, Some lks, rqs, (j, cs, rs)) =>
-       let ls := LLf lks (map R2L rs) (* the locks so far *)  
-       in map (fun c => ((j, c) :: asgs, CCf c fcs, ls, RRf rqs rs)) cs
-     | _ => zs    
-     end
-   end.    
-
-Definition mk_allpathsK3L {J R L C}
-         (R2L: R -> L)
-         (RRf: list R -> list R -> list R)  
-         (LLf: list L -> list L -> option (list L))
-         (CCf: C -> list C -> option (list C))
-         (cs0: list C)
-         (rs0: list R)
-         (ls0: list L)
-         (ws: list (J * list C * list R)) :
-  list (list (J * C) * option (list C) * option (list L) * list R) :=
-  fold_left (mk_allpathsK3 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
-
-
-Definition mk_allpathsK4 {J R L C}
-         (R2L: R -> L)
-         (RRf: list R -> list R -> list R)  
-         (LLf: list L -> list L -> option (list L))
-         (CCf: C -> list C -> option (list C))
-         (cs0: list C)
-         (rs0: list R)
-         (ls0: list L)
-         (zs: list (list (C * J) * (list R *
-                    option (list L) * option (list C))))
-         (w: (J * (list R * list C))) :
-  list (list (C * J) * (list R * option (list L) * option (list C))) :=
-  match zs with
-  | nil =>
-    match w with
-    | (j, (rs, cs)) =>
-      let ls := LLf ls0 (map R2L rs)  
-      in map (fun c => ([(c, j)], (RRf rs0 rs, ls, CCf c cs0))) cs end
-   (* ** *)      
-   | y :: ys =>            
-     match (y, w) with
-     | (asgs, (rqs, Some lks, Some fcs), (j, (rs, cs))) =>
-       let ls := LLf lks (map R2L rs) (* the locks so far *)  
-       in map (fun c => ((c, j) :: asgs, (RRf rqs rs, ls, CCf c fcs))) cs
-     | _ => zs    
-     end
-   end.    
-
-Definition mk_allpathsK4L {J R L C}
-         (R2L: R -> L)
-         (RRf: list R -> list R -> list R)  
-         (LLf: list L -> list L -> option (list L))
-         (CCf: C -> list C -> option (list C))
-         (cs0: list C)
-         (rs0: list R)
-         (ls0: list L)
-         (ws: list (J * (list R * list C))) :
-  list (list (C * J) * (list R * option (list L) * option (list C))) :=
-  fold_left (mk_allpathsK4 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
-
-
-Definition proper_deletion {A} {X: BDT A}
-           (a: A) (ls: list A) : option (list A) :=
-  if (InList ls a) then Some (remove T_eq_dec a ls) else None.  
+(*** Auxiliary functions *********************************************)
 
 Definition properly_remove_core :
   core_id -> list core_id -> option (list core_id) :=
   proper_deletion.
-
-(*
-Definition OK_locks (ls: list LockInfo) : list (option res_id * list job_id) :=
- EEnvK2L (map fst ls). 
-*)
 
 Fixpoint OK_locks_R (ls: list (option res_id * list job_id)) : bool :=
      match ls with
@@ -774,42 +429,6 @@ Definition compatible_locks_union (ls1 ls2: list LockInfo) :
   option (list LockInfo) :=
   let ls := ls1 ++ ls2
   in if (OK_locks ls) then Some ls else None.
-
-Definition mk_instant_schedules (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
-           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env)
-  : list (CEnv job_id * (list ReqInfo *
-          option (list LockInfo) * option (list core_id))) :=
-  @mk_allpathsK4L job_id _ _ _
-               (new_req2lock M tm jenv renv)
-               delete_reqs_eq
-               compatible_locks_union
-               properly_remove_core
-               (preemptible_cores (model_imms M) tm renv jenv tenv cenv)
-               (RE_reqs renv)
-               (RE_locks renv)
-               (SchedInfoCLG_env M tm jenv renv tenv lenv).
-
-
-(*******************************************************************)
-
-Definition apply_det_policy (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
-           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env)
-  : option (CEnv job_id * (list ReqInfo *
-          option (list LockInfo) * option (list core_id))) :=
-  let fs := mk_instant_schedules M tm jenv renv tenv lenv cenv
-  in let ls := map fst fs                               
-  in let x := model_det_pol M jenv ls
-  in let d := match fs with
-                   | nil => None | v :: _ => Some v end   
-  in match x with
-     | Some y => if InList ls y then findE2 fs y else d
-                   
-     | _ => d end.                
-
-
-(*******************************************************************)
 
 (* if the job is spin-blocked (b=false), its reqs are not going to be
    satisfied even if the job stays on core. (we assume the spin-based
@@ -830,49 +449,9 @@ Definition opt_sched_output {A B C D}
   | (a, (b, Some c, Some d)) => Some (a, (b, c, d))
   | _ => None end.
 
-(* B is boolean *)
-Definition mk_allpathsK5 {J B R L C}
-         (R2L: R -> L)
-         (RRf: B -> list R -> list R -> list R)  
-         (LLf: B -> list L -> list L -> option (list L))
-         (CCf: C -> list C -> option (list C))
-         (cs0: list C)
-         (rs0: list R)
-         (ls0: list L)
-         (zs: list (list (C * J) * (list R * list L * list C)))
-         (w: (J * (list R * list C * B))) :
-  list (list (C * J) * (list R * list L * list C)) :=
-  unoptL 
-  match zs with
-  | nil =>
-    match w with
-    | (j, (rs, cs, b)) =>
-      let ls := LLf b ls0 (map R2L rs)
-      in map (fun c => (opt_sched_output
-                          ([(c, j)], (RRf b rs0 rs, ls, CCf c cs0)))) cs end
-   (* ** *)      
-   | y :: ys =>            
-     match (y, w) with
-     | (asgs, (rqs, lks, fcs), (j, (rs, cs, b))) =>
-       let ls := LLf b lks (map R2L rs) (* the locks so far *)  
-       in map (fun c => (opt_sched_output
-                    ((c, j) :: asgs, (RRf b rqs rs, ls, CCf c fcs)))) cs    
-     end
-   end.    
-
-Definition mk_allpathsK5L {J B R L C}
-         (R2L: R -> L)
-         (RRf: B -> list R -> list R -> list R)  
-         (LLf: B -> list L -> list L -> option (list L))
-         (CCf: C -> list C -> option (list C))
-         (cs0: list C)
-         (rs0: list R)
-         (ls0: list L)
-         (ws: list (J * (list R * list C * B))) :
-  list (list (C * J) * (list R * list L * list C)) :=
-  fold_left (mk_allpathsK5 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
 
 (**********************************************************************)
+(*** Main algorithm **************)
 
 (* Favourite algorithm. B is PSort *)
 Definition mk_allpathsK6 {J B R L C}
@@ -938,14 +517,6 @@ Definition abs_is_running_on_core {J R L C} {X: BDT J} {X1: BDT C}
   in match findE ls j with
      | Some x => T_eqb x c
      | _ => false end.                      
-
-
-Fixpoint is_before {J} {X: BDT J} (ls: list J) (j1 j2: J) : bool :=
-  match ls with
-  | nil => true
-  | x :: xs => if T_eqb x j1 then true
-               else if T_eqb x j2 then false
-                    else is_before xs j1 j2 end.            
 
 Definition abs_has_gteq_priority {J R C B} {X: BDT J}
            (ws: list (J * (list R * list C * B)))
@@ -1235,6 +806,380 @@ Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) :
 (********************************************************************)
 (********************************************************************)
 
+(*** SUPERSEDED ******************************)
+
+Definition job_SchedulingInfo (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) (fi: FInfo) :
+  (list ReqInfo * list LockInfo * list core_id) :=
+  (job_ResDiff M tm jenv renv j,
+   job_TargetCores M tm jenv renv tenv lenv j (JInf fi)).
+
+Definition SchedulingInfo_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_env) (lenv: Clus_envs) :
+  JEnv (list ReqInfo * list LockInfo * list core_id) :=
+  let fenv := SortedFEnv (model_imms M) (integrated_priority M)
+                             renv tenv jenv                    
+  in mapEf2 (job_SchedulingInfo M tm jenv renv tenv lenv) fenv.
+
+Definition SchedulingInfo_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) :
+  option (list ReqInfo * list LockInfo * list core_id) :=
+  findE (SchedulingInfo_env M tm jenv renv tenv lenv) j.
+
+(* for a cluster *)
+Definition SchedulingInfoCL_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_env) (lenv: Clus_envs) (l: clus_id) :
+  JEnv (list ReqInfo * list LockInfo * list core_id) :=
+  let fenv := SortedFEnvCL (model_imms M) (integrated_priority M)
+                             renv tenv jenv l                    
+  in mapEf2 (job_SchedulingInfo M tm jenv renv tenv lenv) fenv.
+
+Definition SchedulingInfoCL_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_env) (lenv: Clus_envs) (l: clus_id) (j: job_id) :
+  option (list ReqInfo * list LockInfo * list core_id) :=
+  findE (SchedulingInfoCL_env M tm jenv renv tenv lenv l) j.
+
+(* whole lot, cluster-wise *)
+Definition SchedulingInfoCLG_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_env) (lenv: Clus_envs) :
+  JEnv (list ReqInfo * list LockInfo * list core_id) :=
+  let ls := SortedClusters (model_imms M) (cluster_priority M) lenv
+  in concat (map (SchedulingInfoCL_env M tm jenv renv tenv lenv) ls).
+
+Definition SchedulingInfoCLG_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) :
+  option (list ReqInfo * list LockInfo * list core_id) :=
+  findE (SchedulingInfoCLG_env M tm jenv renv tenv lenv) j.
+
+
+(**************************************************************************)
+
+Definition job_SchedInfo (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) (fi: FInfo) :
+  (list ReqInfo * list core_id) :=
+  (job_ResDiff_reqs M tm jenv renv j,
+   job_TargetCores M tm jenv renv tenv lenv j (JInf fi)).
+
+Definition SchedInfo_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_env) (lenv: Clus_envs) :
+  JEnv (list ReqInfo * list core_id) :=
+  let fenv := SortedFEnv (model_imms M) (integrated_priority M)
+                             renv tenv jenv                    
+  in mapEf2 (job_SchedInfo M tm jenv renv tenv lenv) fenv.
+
+Definition SchedInfo_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) :
+  option (list ReqInfo * list core_id) :=
+  findE (SchedInfo_env M tm jenv renv tenv lenv) j.
+
+(* for a cluster *)
+Definition SchedInfoCL_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_env) (lenv: Clus_envs) (l: clus_id) :
+  JEnv (list ReqInfo * list core_id) :=
+  let fenv := SortedFEnvCL (model_imms M) (integrated_priority M)
+                             renv tenv jenv l                    
+  in mapEf2 (job_SchedInfo M tm jenv renv tenv lenv) fenv.
+
+Definition SchedInfoCL_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_env) (lenv: Clus_envs) (l: clus_id) (j: job_id) :
+  option (list ReqInfo * list core_id) :=
+  findE (SchedInfoCL_env M tm jenv renv tenv lenv l) j.
+
+(* whole lot, cluster-wise *)
+Definition SchedInfoCLG_env (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_env) (lenv: Clus_envs) :
+  JEnv (list ReqInfo * list core_id) :=
+  let ls := SortedClusters (model_imms M) (cluster_priority M) lenv
+  in concat (map (SchedInfoCL_env M tm jenv renv tenv lenv) ls).
+
+Definition SchedInfoCLG_map (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) :
+  option (list ReqInfo * list core_id) :=
+  findE (SchedInfoCLG_env M tm jenv renv tenv lenv) j.
+
+
+(* NOT USEFUL *)
+
+Definition job_ActivePrior (M: Model) (renv: Res_envs) 
+           (x: job_id) (fi: FInfo) : (nat * nat) :=
+   GenPrior (integrated_priority M) renv x fi.
+
+Definition job_SchedulingInfo' (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) (fi: FInfo) :
+  (list ReqInfo * list LockInfo * list core_id * (nat * nat)) :=
+  (job_ResDiff M tm jenv renv j,
+   job_TargetCores M tm jenv renv tenv lenv j (JInf fi),
+   job_ActivePrior M renv j fi).
+
+Definition SchedulingInfo_env' (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_env) (lenv: Clus_envs) :
+  JEnv (list ReqInfo * list LockInfo * list core_id * (nat * nat)) :=
+  let fenv := mk_FEnv (model_imms M) tenv jenv
+  in mapEf2 (job_SchedulingInfo' M tm jenv renv tenv lenv) fenv.                    
+Definition SchedulingInfo_map' (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
+           (tenv: Task_env) (lenv: Clus_envs) (j: job_id) :
+  option (list ReqInfo * list LockInfo * list core_id * (nat * nat)) :=
+  findE (SchedulingInfo_env' M tm jenv renv tenv lenv) j.
+
+
+(*** SUPERSEDED, NOT USED *******************************)
+
+Definition mk_allpathsK0 {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L)
+         (CCf: C -> option (list C) -> option (list C))
+         (cs0: list C) 
+         (zs: list (list (J * C) * option (list C) * list L))
+         (w: (J * list C * list R)) :
+  list (list (J * C) * option (list C) * list L) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, cs, rs) =>
+      let ls := map R2L rs (* the locks for j *)  
+      in map (fun c => ([(j, c)], CCf c (Some cs0), ls)) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, fcs, lks, (j, cs, rs)) =>
+       let ls := map R2L rs ++ lks (* the locks so far *)  
+       in map (fun c => ((j, c) :: asgs, CCf c fcs, ls)) cs end
+   end.    
+
+Definition mk_allpathsK1 {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> option (list L) -> option (list L))
+         (CCf: C -> option (list C) -> option (list C))
+         (cs0: list C) 
+         (zs: list (list (J * C) * option (list C) * option (list L)))
+         (w: (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L)) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, cs, rs) =>
+      let ls := map R2L rs 
+      in map (fun c => ([(j, c)], CCf c (Some cs0), Some ls)) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, Some fcs, Some lks, (j, cs, rs)) =>
+       let ls := map R2L rs ++ lks (* the locks so far *)  
+       in map (fun c => ((j, c) :: asgs, CCf c (Some fcs), Some ls)) cs
+     | _ => zs    
+     end
+   end.    
+
+Definition mk_allpathsK2 {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (ls0: list L)
+         (zs: list (list (J * C) * option (list C) * option (list L)))
+         (w: (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L)) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, cs, rs) =>
+      let ls := LLf ls0 (map R2L rs)  
+      in map (fun c => ([(j, c)], CCf c cs0, ls)) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, Some fcs, Some lks, (j, cs, rs)) =>
+       let ls := LLf lks (map R2L rs) (* the locks so far *)  
+       in map (fun c => ((j, c) :: asgs, CCf c fcs, ls)) cs
+     | _ => zs    
+     end
+   end.    
+
+Definition mk_allpathsK2L {J R L C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (ls0: list L)
+         (ws: list (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L)) :=
+  fold_left (mk_allpathsK2 R2L LLf CCf cs0 ls0) ws nil. 
+
+
+Definition mk_allpathsK3 {J R L C}
+         (R2L: R -> L)
+         (RRf: list R -> list R -> list R)  
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (zs: list (list (J * C) * option (list C) *
+                    option (list L) * list R))
+         (w: (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L) * list R) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, cs, rs) =>
+      let ls := LLf ls0 (map R2L rs)  
+      in map (fun c => ([(j, c)], CCf c cs0, ls, RRf rs0 rs)) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, Some fcs, Some lks, rqs, (j, cs, rs)) =>
+       let ls := LLf lks (map R2L rs) (* the locks so far *)  
+       in map (fun c => ((j, c) :: asgs, CCf c fcs, ls, RRf rqs rs)) cs
+     | _ => zs    
+     end
+   end.    
+
+Definition mk_allpathsK3L {J R L C}
+         (R2L: R -> L)
+         (RRf: list R -> list R -> list R)  
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (ws: list (J * list C * list R)) :
+  list (list (J * C) * option (list C) * option (list L) * list R) :=
+  fold_left (mk_allpathsK3 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
+
+
+Definition mk_allpathsK4 {J R L C}
+         (R2L: R -> L)
+         (RRf: list R -> list R -> list R)  
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (zs: list (list (C * J) * (list R *
+                    option (list L) * option (list C))))
+         (w: (J * (list R * list C))) :
+  list (list (C * J) * (list R * option (list L) * option (list C))) :=
+  match zs with
+  | nil =>
+    match w with
+    | (j, (rs, cs)) =>
+      let ls := LLf ls0 (map R2L rs)  
+      in map (fun c => ([(c, j)], (RRf rs0 rs, ls, CCf c cs0))) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, (rqs, Some lks, Some fcs), (j, (rs, cs))) =>
+       let ls := LLf lks (map R2L rs) (* the locks so far *)  
+       in map (fun c => ((c, j) :: asgs, (RRf rqs rs, ls, CCf c fcs))) cs
+     | _ => zs    
+     end
+   end.    
+
+Definition mk_allpathsK4L {J R L C}
+         (R2L: R -> L)
+         (RRf: list R -> list R -> list R)  
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (ws: list (J * (list R * list C))) :
+  list (list (C * J) * (list R * option (list L) * option (list C))) :=
+  fold_left (mk_allpathsK4 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
+
+Definition mk_instant_schedules (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env)
+  : list (CEnv job_id * (list ReqInfo *
+          option (list LockInfo) * option (list core_id))) :=
+  @mk_allpathsK4L job_id _ _ _
+               (new_req2lock M tm jenv renv)
+               delete_reqs_eq
+               compatible_locks_union
+               properly_remove_core
+               (preemptible_cores (model_imms M) tm renv jenv tenv cenv)
+               (RE_reqs renv)
+               (RE_locks renv)
+               (SchedInfoCLG_env M tm jenv renv tenv lenv).
+
+Definition apply_det_policy (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env)
+  : option (CEnv job_id * (list ReqInfo *
+          option (list LockInfo) * option (list core_id))) :=
+  let fs := mk_instant_schedules M tm jenv renv tenv lenv cenv
+  in let ls := map fst fs                               
+  in let x := model_det_pol M jenv ls
+  in let d := match fs with
+                   | nil => None | v :: _ => Some v end   
+  in match x with
+     | Some y => if InList ls y then findE2 fs y else d
+                   
+     | _ => d end.                
+
+(**********************************************************)
+
+(* B is boolean *)
+Definition mk_allpathsK5 {J B R L C}
+         (R2L: R -> L)
+         (RRf: B -> list R -> list R -> list R)  
+         (LLf: B -> list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (zs: list (list (C * J) * (list R * list L * list C)))
+         (w: (J * (list R * list C * B))) :
+  list (list (C * J) * (list R * list L * list C)) :=
+  unoptL 
+  match zs with
+  | nil =>
+    match w with
+    | (j, (rs, cs, b)) =>
+      let ls := LLf b ls0 (map R2L rs)
+      in map (fun c => (opt_sched_output
+                          ([(c, j)], (RRf b rs0 rs, ls, CCf c cs0)))) cs end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, (rqs, lks, fcs), (j, (rs, cs, b))) =>
+       let ls := LLf b lks (map R2L rs) (* the locks so far *)  
+       in map (fun c => (opt_sched_output
+                    ((c, j) :: asgs, (RRf b rqs rs, ls, CCf c fcs)))) cs    
+     end
+   end.    
+
+Definition mk_allpathsK5L {J B R L C}
+         (R2L: R -> L)
+         (RRf: B -> list R -> list R -> list R)  
+         (LLf: B -> list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (ws: list (J * (list R * list C * B))) :
+  list (list (C * J) * (list R * list L * list C)) :=
+  fold_left (mk_allpathsK5 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
+
+
+(************************************************************)
 (*  NOT GOOD, just for the comments.
  
 Asgnm_info = CompSet = ResDiff; CoreSet *)

@@ -72,27 +72,6 @@ Definition ModelFrame (M: Model) : Type := ModelData * @State (model_imms M).
 Definition InitModelFrame (M: Model) : ModelFrame M :=
   (InitModelData, InitSchedState M).
 
-Fixpoint add_interval_events_B (M: Model) (arv: Arrival_seq) (t d: time) 
-         (md: ModelData) : @State (model_imms M) -> RS (ModelFrame M) :=
-  match d with
-  | 0 => fun sst => OK _ (md, sst) 
-  | S n => fun sst => RS_Bind (add_interval_events_B M arv t n md sst)
-          (fun rc => let md1 := fst rc in let sst1 := snd rc
-           in let t1 := t + d        
-           in match md_acts md1 with
-              | nil => 
-                OK _ (add_instant_events arv t1 md1, sst1)
-              | _ => RS_Bind (SchedStateUpdate M md1 t1 sst1) 
-                (fun y =>
-                  OK _ (add_instant_events arv t1 InitModelData, y))
-              end) end.                 
-
-Definition Scheduler_B (M: Model) (arv: Arrival_seq) (t: time) :
-  RS (ModelFrame M) :=
-  add_interval_events_B M arv 0 t InitModelData (InitSchedState M).
-
-(********************************************************************)
-
 Definition activation_cond (M: Model) (sst: @State (model_imms M))
            (md: ModelData) (t: time) : bool :=
   let pp := TM_next sst
@@ -128,9 +107,35 @@ Fixpoint modelframe_rec (M: Model) (arv: Arrival_seq) (t d: time)
                                  (fun rc => F (fst rc) (snd rc))
      end.
 
+(*** The deterministic scheduler *)
 Definition Scheduler (M: Model) (arv: Arrival_seq) (t: time) :
   RS (ModelFrame M) :=
   modelframe_rec M arv 0 t InitModelData (InitSchedState M).
+
+
+(******************************************************************)
+(******************************************************************)
+
+(*** SUPERSEDED *********************************************)
+
+Fixpoint add_interval_events_B (M: Model) (arv: Arrival_seq) (t d: time) 
+         (md: ModelData) : @State (model_imms M) -> RS (ModelFrame M) :=
+  match d with
+  | 0 => fun sst => OK _ (md, sst) 
+  | S n => fun sst => RS_Bind (add_interval_events_B M arv t n md sst)
+          (fun rc => let md1 := fst rc in let sst1 := snd rc
+           in let t1 := t + d        
+           in match md_acts md1 with
+              | nil => 
+                OK _ (add_instant_events arv t1 md1, sst1)
+              | _ => RS_Bind (SchedStateUpdate M md1 t1 sst1) 
+                (fun y =>
+                  OK _ (add_instant_events arv t1 InitModelData, y))
+              end) end.                 
+
+Definition Scheduler_B (M: Model) (arv: Arrival_seq) (t: time) :
+  RS (ModelFrame M) :=
+  add_interval_events_B M arv 0 t InitModelData (InitSchedState M).
 
 
 (*

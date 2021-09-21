@@ -314,12 +314,6 @@ Definition countE2 {A B} (ls: list (A * list (nat * list B))) :
 
 (********************************************************************)
 
-Definition option_bool_flatten (x: option bool) : bool :=
-  match x with
-  | None => false
-  | Some b => b
-  end.              
-
 Definition fold_rightP {A B}
            (f: B -> A -> option A) (a: A) (ls: list B) : option A :=
   let f1 := fun x y => match y with
@@ -333,6 +327,29 @@ Definition fold_rightRS {A B}
                        | OK _ z => f x z
                        | Error _ _ => Error _ None end in
   fold_right f1 (OK _ a) ls.
+
+Definition fold_rightRSP {A B} (f: B -> A -> RS (option A)) (a: A)
+           (ls: list B) : RS (option A) :=
+  let f1 := fun x y => match y with
+                       | OK _ (Some z) => f x z
+                       | OK _ None => Ret None
+                       | Error _ _ => Error _ None end
+  in fold_right f1 (OK _ (Some a)) ls.
+
+Definition fold_leftP {A B}
+           (f: A -> B -> option A) (ls: list B) (a: A) : option A :=
+  let f1 := fun x y => match x with
+                       | Some z => f z y
+                       | None => None end in
+  fold_left f1 ls (Some a).
+
+(********************************************************************)
+
+Definition option_bool_flatten (x: option bool) : bool :=
+  match x with
+  | None => false
+  | Some b => b
+  end.              
 
 Definition filterE {K V: Type} (f: K -> bool)
            (env: Env K V) : Env K V :=
@@ -402,6 +419,17 @@ Definition v_delete_entry {K A} {X: BDT K} (j: K) (ls: list (A * K))  :
   list (A * K) :=
   filterE2 (fun x => negb (T_eqb j x)) ls.
 
+Definition proper_deletion {A} {X: BDT A}
+           (a: A) (ls: list A) : option (list A) :=
+  if (InList ls a) then Some (remove T_eq_dec a ls) else None.  
+
+Fixpoint is_before {J} {X: BDT J} (ls: list J) (j1 j2: J) : bool :=
+  match ls with
+  | nil => true
+  | x :: xs => if T_eqb x j1 then true
+               else if T_eqb x j2 then false
+                    else is_before xs j1 j2 end.            
+
 
 (*******************************************************************)
 
@@ -470,14 +498,6 @@ Definition fold_rightRSP1 {A B} (f: B -> A -> RS1 (option A)) (a: A)
            y with | OK _ (_, Some z) => f x z | OK _ (_, None) => Ret1
            None | Error _ _ => Error1 end in fold_right f1 (OK1 (Some
            a)) ls.  *)
-
-Definition fold_rightRSP {A B} (f: B -> A -> RS (option A)) (a: A)
-           (ls: list B) : RS (option A) :=
-  let f1 := fun x y => match y with
-                       | OK _ (Some z) => f x z
-                       | OK _ None => Ret None
-                       | Error _ _ => Error _ None end
-  in fold_right f1 (OK _ (Some a)) ls.
 
 (* Fixpoint fold_leftRS1 {A B} (f: A -> B -> RS1 A) (ls: list B) (a:
 A) : RS1 A := match ls with | nil => OK1 a | x :: xs => match f a x
@@ -763,6 +783,26 @@ Definition abs_update_TB {K1 K2 K3 V} (f: K1 -> K2 -> K3 -> V -> V)
            (ls: list (K1 * (list (K2 * K3 * V)))) :
   list (K1 * (list (K2 * K3 * V))) := 
   map (abs_update_TB_cl1 f) ls. 
+
+(************************************************************************)
+
+Fixpoint mk_allpaths {A} (ls: list (list A)) : list (list A) := 
+  match ls with
+  | nil => nil
+  | xs :: xxs => let frst := mk_allpaths xxs
+                 in concat (map (fun y => map (fun k => y :: k) frst) xs) end.
+
+Definition mk_allpathsF {A} (ls: list (list A)) : list (list A) :=  
+  fold_right (fun xs frst =>
+                concat (map (fun y => map (fun k => y :: k) frst) xs)) nil ls.
+
+Fixpoint mk_allpathsJ {J A} (ls: list (J * list A)) : (list (list (J * A))) :=
+  match ls with
+  | nil => nil
+  | pp :: xxs => let frst := mk_allpathsJ xxs
+      in let j := fst pp
+      in let xs := snd pp                                   
+      in concat (map (fun y => map (fun k => (j, y) :: k) frst) xs) end.
 
 (************************************************************************)
 
