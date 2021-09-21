@@ -48,7 +48,7 @@ Lemma AbsSoundness_lemma {J B R L1 L2 C}
   AbsSoundness_statement R2L LLf CCf cs0 rs0 ls0 ff0 ff1 ff2 ff3 ws.
 Proof.
   unfold AbsSoundness_statement.
-  remember (mk_forestK6L R2L LLf CCf cs0 rs0 ls0 ws) as stts.
+  remember (mk_allpathsK6L R2L LLf CCf cs0 rs0 ls0 ws) as stts.
   eapply (@GeneralizeListProp_lemma
             (list (C * J) * (list R * list (L1 * L2) * list C))
             (fun sst => forall j : J,

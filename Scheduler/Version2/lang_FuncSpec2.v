@@ -15,6 +15,9 @@ Require Import lang_SchedLib2.
 
 Import ListNotations.
 
+(************************************************************************)
+(** Priorities and priority relations ******************)
+
 Definition GenPriorB (renv: list LockInfo) 
            (x: job_id) (fi: FInfo) : (nat * nat) :=
     current_TJ_priority renv x fi.
@@ -39,7 +42,8 @@ Definition GenPriorRel (P: IntegratedPriority) (renv: Res_envs)
   in let P2 := GenPrior P renv (fst j2) (snd j2)                   
   in compare2 P1 P2.        
   
-(* weak ascending relation (<=) with qsort: R a b ---> ... a, b, ... ;
+(* info-based favourite relation.
+   weak ascending relation (<=) wrt qsort: R a b ---> ... a, b, ... ;
    in the case of R a a gives true, and therefore qsort does not swap
    the occurrences (the second a goes into the postfix) *)
 Definition GenPriorBRelW (P: IntegratedPriority) (renv: Res_envs) 
@@ -49,6 +53,7 @@ Definition GenPriorBRelW (P: IntegratedPriority) (renv: Res_envs)
   | _ => true               
   end.          
 
+(* env-based version of the favourite relation *)
 Definition GenPriorBRelW_P IM (P: IntegratedPriority) (tenv: Task_env)
            (jenv: Job_envs) (renv: Res_envs) 
            (j1 j2: job_id) : bool :=
@@ -167,7 +172,7 @@ Definition SortedClusters IM (P: ClusterPriority) (lenv: Clus_envs) :
   qsort (ClusBRel P lenv) (present_clusters IM).
 
 
-
+(***********************************************************************)
 (******** Generalised scheduling: basic actions ***********************)
 
 (* Sept 2021, NOTES:
@@ -176,19 +181,18 @@ Definition SortedClusters IM (P: ClusterPriority) (lenv: Clus_envs) :
    lock requests made by that job. It needs to compute also the set of
    locks that is assigned to the job if the requests are
    granted. These locks are then added to the lock list. It is then
-   important that the computation of a ResDiff does not depend on the
+   desirable that the computation of a ResDiff neither depends on the
    lock list, since this is going to change after granting a request,
    nor on the processor state (core envs).
 
    2) the CoreSet is computed based on the target affinity (the
-   affinity of the job after the requests are granted). It is therefore
-   important that the target affinity does not depend on the lock
-   list. 
+   affinity of the job after the requests are granted). It is
+   therefore desirable that the target affinity does not depend on the
+   lock list.
 
    3) The budget that may determine preemption needs to be the budget
    before the requests are granted. otherwise, granting a request
-   might determine immediate preemption, which is not OK.
- *)
+   might determine immediate preemption, which is not OK.  *)
 
 Definition job_ResDiff (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
@@ -549,32 +553,24 @@ Definition SchedInfoCLG_S_map (M: Model)
 
 (************************************************************************)
 
-Fixpoint mk_forest {A} (ls: list (list A)) : list (list A) := 
+Fixpoint mk_allpaths {A} (ls: list (list A)) : list (list A) := 
   match ls with
   | nil => nil
-  | xs :: xxs => let frst := mk_forest xxs
+  | xs :: xxs => let frst := mk_allpaths xxs
                  in concat (map (fun y => map (fun k => y :: k) frst) xs) end.
 
-Definition mk_forestF {A} (ls: list (list A)) : list (list A) :=  
+Definition mk_allpathsF {A} (ls: list (list A)) : list (list A) :=  
   fold_right (fun xs frst =>
                 concat (map (fun y => map (fun k => y :: k) frst) xs)) nil ls.
 
-Fixpoint mk_forestJ {J A} (ls: list (J * list A)) : (list (list (J * A))) :=
+Fixpoint mk_allpathsJ {J A} (ls: list (J * list A)) : (list (list (J * A))) :=
   match ls with
   | nil => nil
-  | pp :: xxs => let frst := mk_forestJ xxs
+  | pp :: xxs => let frst := mk_allpathsJ xxs
       in let j := fst pp
       in let xs := snd pp                                   
       in concat (map (fun y => map (fun k => (j, y) :: k) frst) xs) end.
 
-(*
-Fixpoint mk_forestH {J A B C}
-         (ls: list (J * list A * list B * list C)) :
-  (list (list (J * A) * list B * list C)).
-Admitted.
-
-Check fold_left.
-*)
 
 Definition fold_leftP {A B}
            (f: A -> B -> option A) (ls: list B) (a: A) : option A :=
@@ -583,25 +579,8 @@ Definition fold_leftP {A B}
                        | None => None end in
   fold_left f1 ls (Some a).
 
-(*
-Definition mk_forestK0try {J R L C}
-         (R2L: R -> L)
-         (LLf: list L -> list L -> list L)
-         (CCf: C -> list C -> list C)
-         (* cs0: all the cores *)
-         (cs0: list C) 
-         (* each element of zs gives: the core assignments so far, the
-               free cores so far, the locks so far *)
-         (zs: list (list (J * C) * (option (list C)) * list L))
-         (* w: a job, the cores it can run on, its requests *)
-         (w: (J * list C * list R)) :
-     (* maps the job to the cores it can run on, checking that the free
-     cores so far are defined *)
-     list (list (J * C) * (option (list C)) * list L).
-Admitted. 
-*)
 
-Definition mk_forestK0 {J R L C}
+Definition mk_allpathsK0 {J R L C}
          (R2L: R -> L)
          (LLf: list L -> list L -> list L)
          (CCf: C -> option (list C) -> option (list C))
@@ -623,7 +602,7 @@ Definition mk_forestK0 {J R L C}
        in map (fun c => ((j, c) :: asgs, CCf c fcs, ls)) cs end
    end.    
 
-Definition mk_forestK1 {J R L C}
+Definition mk_allpathsK1 {J R L C}
          (R2L: R -> L)
          (LLf: list L -> option (list L) -> option (list L))
          (CCf: C -> option (list C) -> option (list C))
@@ -647,7 +626,7 @@ Definition mk_forestK1 {J R L C}
      end
    end.    
 
-Definition mk_forestK2 {J R L C}
+Definition mk_allpathsK2 {J R L C}
          (R2L: R -> L)
          (LLf: list L -> list L -> option (list L))
          (CCf: C -> list C -> option (list C))
@@ -672,7 +651,7 @@ Definition mk_forestK2 {J R L C}
      end
    end.    
 
-Definition mk_forestK2L {J R L C}
+Definition mk_allpathsK2L {J R L C}
          (R2L: R -> L)
          (LLf: list L -> list L -> option (list L))
          (CCf: C -> list C -> option (list C))
@@ -680,10 +659,10 @@ Definition mk_forestK2L {J R L C}
          (ls0: list L)
          (ws: list (J * list C * list R)) :
   list (list (J * C) * option (list C) * option (list L)) :=
-  fold_left (mk_forestK2 R2L LLf CCf cs0 ls0) ws nil. 
+  fold_left (mk_allpathsK2 R2L LLf CCf cs0 ls0) ws nil. 
 
 
-Definition mk_forestK3 {J R L C}
+Definition mk_allpathsK3 {J R L C}
          (R2L: R -> L)
          (RRf: list R -> list R -> list R)  
          (LLf: list L -> list L -> option (list L))
@@ -711,7 +690,7 @@ Definition mk_forestK3 {J R L C}
      end
    end.    
 
-Definition mk_forestK3L {J R L C}
+Definition mk_allpathsK3L {J R L C}
          (R2L: R -> L)
          (RRf: list R -> list R -> list R)  
          (LLf: list L -> list L -> option (list L))
@@ -721,10 +700,10 @@ Definition mk_forestK3L {J R L C}
          (ls0: list L)
          (ws: list (J * list C * list R)) :
   list (list (J * C) * option (list C) * option (list L) * list R) :=
-  fold_left (mk_forestK3 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
+  fold_left (mk_allpathsK3 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
 
 
-Definition mk_forestK4 {J R L C}
+Definition mk_allpathsK4 {J R L C}
          (R2L: R -> L)
          (RRf: list R -> list R -> list R)  
          (LLf: list L -> list L -> option (list L))
@@ -752,7 +731,7 @@ Definition mk_forestK4 {J R L C}
      end
    end.    
 
-Definition mk_forestK4L {J R L C}
+Definition mk_allpathsK4L {J R L C}
          (R2L: R -> L)
          (RRf: list R -> list R -> list R)  
          (LLf: list L -> list L -> option (list L))
@@ -762,7 +741,7 @@ Definition mk_forestK4L {J R L C}
          (ls0: list L)
          (ws: list (J * (list R * list C))) :
   list (list (C * J) * (list R * option (list L) * option (list C))) :=
-  fold_left (mk_forestK4 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
+  fold_left (mk_allpathsK4 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
 
 
 Definition proper_deletion {A} {X: BDT A}
@@ -801,7 +780,7 @@ Definition mk_instant_schedules (M: Model)
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env)
   : list (CEnv job_id * (list ReqInfo *
           option (list LockInfo) * option (list core_id))) :=
-  @mk_forestK4L job_id _ _ _
+  @mk_allpathsK4L job_id _ _ _
                (new_req2lock M tm jenv renv)
                delete_reqs_eq
                compatible_locks_union
@@ -852,7 +831,7 @@ Definition opt_sched_output {A B C D}
   | _ => None end.
 
 (* B is boolean *)
-Definition mk_forestK5 {J B R L C}
+Definition mk_allpathsK5 {J B R L C}
          (R2L: R -> L)
          (RRf: B -> list R -> list R -> list R)  
          (LLf: B -> list L -> list L -> option (list L))
@@ -881,7 +860,7 @@ Definition mk_forestK5 {J B R L C}
      end
    end.    
 
-Definition mk_forestK5L {J B R L C}
+Definition mk_allpathsK5L {J B R L C}
          (R2L: R -> L)
          (RRf: B -> list R -> list R -> list R)  
          (LLf: B -> list L -> list L -> option (list L))
@@ -891,14 +870,12 @@ Definition mk_forestK5L {J B R L C}
          (ls0: list L)
          (ws: list (J * (list R * list C * B))) :
   list (list (C * J) * (list R * list L * list C)) :=
-  fold_left (mk_forestK5 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
+  fold_left (mk_allpathsK5 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
 
 (**********************************************************************)
 
-(*** REVISED ***********)
-
-(* B is PSort *)
-Definition mk_forestK6 {J B R L C}
+(* Favourite algorithm. B is PSort *)
+Definition mk_allpathsK6 {J B R L C}
          (R2L: R -> L)
          (LLf: B -> list R -> list R ->
                list L -> list L -> option (list L) * list R)
@@ -932,7 +909,7 @@ Definition mk_forestK6 {J B R L C}
    end.    
 
 
-Definition mk_forestK6L {J B R L C}
+Definition mk_allpathsK6L {J B R L C}
          (R2L: R -> L)
          (LLf: B -> list R -> list R ->
                list L -> list L -> option (list L) * list R)
@@ -942,10 +919,11 @@ Definition mk_forestK6L {J B R L C}
          (ls0: list L)
          (ws: list (J * (list R * list C * B))) :
   list (list (C * J) * (list R * list L * list C)) :=
-  fold_left (mk_forestK6 R2L LLf CCf cs0 rs0 ls0) ws nil. 
+  fold_left (mk_allpathsK6 R2L LLf CCf cs0 rs0 ls0) ws nil. 
 
 
 (**********************************************************************)
+(*** Abstract specification *****************************)
 
 Definition abs_is_running {J R L C} {X: BDT J}
            (sst: (list (C * J) * (list R * list L * list C)))
@@ -1031,22 +1009,7 @@ Definition abs_has_been_blocked_by {J R C B L1 L2} {X1: BDT J}
          (j1 j2: J) : bool :=
   let ls := block_list R2L rs0 ls0 ff1 ff2 ws j1 j2
   in ff3 ls.
- 
-(* WRONG *)
-(*
-Definition abs_has_been_blocked_by_BAD {J R C B L1 L2} {X1: BDT J}
-           {X2: BDT L1}
-         (R2L: R -> (L1 * L2))
-         (rs0: list R)
-         (ls0: list (L1 * L2))
-         (ff1: list R -> J -> list R)
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff3: J -> bool)
-         (ws: list (J * (list R * list C * B)))
-         (j1 j2: J) : bool :=
-  andb (abs_is_blocked_by R2L rs0 ls0 ff1 ff2 ws j1 j2) (ff3 j2). 
-*)
-                      
+                       
 Definition abs_can_run_on_core {J R C B} {X1: BDT J} {X2: BDT C}  
          (ws: list (J * (list R * list C * B)))
          (j: J) (c: C) : bool :=
@@ -1103,35 +1066,16 @@ Definition AbsSoundness_statement {J B R L1 L2 C}
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ff3: list L1 -> bool)
          (ws: list (J * (list R * list C * B))) : Prop :=
-  let ssts := mk_forestK6L R2L LLf CCf cs0 rs0 ls0 ws
+  let ssts := mk_allpathsK6L R2L LLf CCf cs0 rs0 ls0 ws
   in forall sst, In sst ssts -> 
       forall j: J, abs_is_pending ws j = true ->
                    AbsSoundness R2L LLf CCf cs0 rs0 ls0
                                   ff0 ff1 ff2 ff3 ws sst j.             
 
-(*
-Definition AbsSoudness_statement {J B R L C}
-      {X1: BDT J} {X2: BDT B} {X3: BDT R} {X4: BDT L} {X5: BDT C}
-         (R2L: R -> L)
-         (LLf: B -> list R -> list R ->
-               list L -> list L -> option (list L) * list R)
-         (CCf: C -> list C -> option (list C))
-         (cs0: list C)
-         (rs0: list R)
-         (ls0: list L)
-         (ff0: B -> bool)
-         (ff1: list R -> J -> list R)
-         (ff2: list L -> J -> list L)
-         (ff3: J -> bool)
-         (ws: list (J * (list R * list C * B))) : Prop :=
-  let ssts := mk_forestK6L R2L LLf CCf cs0 rs0 ls0 ws
-  in forall sst, In ssts sst = true -> 
-      forall j: J, abs_is_pending ws j = true ->
-                   AbsSoundness R2L LLf CCf cs0 rs0 ls0
-                                  ff0 ff1 ff2 ff3 ws sst j.             
-*)
 
 (**********************************************************************)
+(*** concrete instantiation of the main abstract algorithm 
+  and of the abstract spec ******************)
 
 Definition cond_renv_trafo (ps: PSort) (rs1 rs2: list ReqInfo)
            (ls1 ls2: list LockInfo) :
@@ -1167,11 +1111,12 @@ Definition already_held_lock (tm: TimeMod)
   in let t1 := list_min ls              
   in ltb t1 (TM_time tm).
 
+(* concrete algorithm (abstract algorithm instantiation) *)
 Definition mk_instant_schedules_S (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : 
     list (CEnv job_id * (list ReqInfo * list LockInfo * list core_id)) :=
-  @mk_forestK6L job_id _ _ _ _
+  @mk_allpathsK6L job_id _ _ _ _
                (new_req2lock M tm jenv renv)
                cond_renv_trafo
                properly_remove_core
@@ -1181,6 +1126,7 @@ Definition mk_instant_schedules_S (M: Model)
                (RE_locks renv)
                (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv).
 
+(* concrete specification *)
 Definition InstSoudness_statement (M: Model)
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : Prop :=
@@ -1197,71 +1143,9 @@ Definition InstSoudness_statement (M: Model)
                (already_held_lock tm)
                (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv).
 
-(*
-Definition mk_instant_schedules_S (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
-           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : 
-    list (CEnv job_id * (list ReqInfo * list LockInfo * list core_id)) :=
-  @mk_forestK5L job_id _ _ _ _
-               (new_req2lock M tm jenv renv)
-               cond_delete_reqs
-               cond_compatible_locks_union
-               properly_remove_core
-               (preemptible_cores (model_imms M) tm renv jenv tenv cenv)
-               (RE_reqs renv)
-               (RE_locks renv)
-               (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv).
-*)
 
-(******************************************************************)
-(*
-Definition mk_forestK5_compl {J B R L C}
-         (R2L: R -> L)
-         (RRf: B -> list R -> list R -> list R)  
-         (LLf: B -> list L -> list L -> option (list L))
-         (CCf: C -> list C -> option (list C))
-         (NPf: J -> option C)
-         (cs0: list C)
-         (rs0: list R)
-         (ls0: list L)
-         (zs: list (list (C * J) * (list R * list L * list C)))
-         (w: (J * (list R * list C * B))) :
-  list (list (C * J) * (list R * list L * list C)) :=
-  unoptL 
-  match zs with
-  | nil =>
-    match w with
-    | (j, (rs, cs, b)) =>
-      let ls := LLf b ls0 (map R2L rs)
-      in map (fun c => (opt_sched_output
-                          ([(c, j)], (RRf b rs0 rs, ls, CCf c cs0)))) cs end
-   (* ** *)      
-   | y :: ys =>            
-     match (y, w) with
-     | (asgs, (rqs, lks, fcs), (j, (rs, cs, b))) =>
-       let ls := LLf b lks (map R2L rs) (* the locks so far *)  
-       in map (fun c => (opt_sched_output
-                    ((c, j) :: asgs, (RRf b rqs rs, ls, CCf c fcs)))) cs    
-     end
-   end.    
-
-
-Definition mk_forestK5L_compl {J B R L C}
-         (R2L: R -> L)
-         (RRf: B -> list R -> list R -> list R)  
-         (LLf: B -> list L -> list L -> option (list L))
-         (CCf: C -> list C -> option (list C))
-         (NPf: C -> bool)
-         (cs0: list C)
-         (rs0: list R)
-         (ls0: list L)
-         (st: list (C * J))
-         (ws: list (J * (list R * list C * B))) :
-  list (list (C * J) * (list R * list L * list C)) :=
-  fold_left (mk_forestK5 R2L RRf LLf CCf cs0 rs0 ls0) ws nil. 
-*)
-
-(*******************************************************************)
+(************************************************************************)
+(*** Deterministic algorithm ***************************************)
 
 Definition apply_det_policy_S (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
@@ -1282,7 +1166,7 @@ Definition opt_upE {A B C} (t: C) (ls: list (A * B)) :
   list (option (B * C) * A) :=
   map (fun x => (Some (snd x, t), fst x)) ls.
 
-(* updates core-received service *)
+(* main deterministic algorithm *)
 Definition QM_apply_scheduling (M: Model) :
   @State (model_imms M) -> RS State :=
   fun sst =>
@@ -1299,13 +1183,7 @@ Definition QM_apply_scheduling (M: Model) :
       
 
 (****************************************************************************)
-
-(********************************************************************)
-(*
-Definition TM_time_update' (MM: Model) (M: ModelData) (t: duration) :
-  SA State := 
-   fun sst => OK _ (TM_time_update MM M t sst).
-*)
+(*** Scheduler routine ***********************************************)
 
 Definition Arrival_Manager (M: Model) (MD: ModelData)
            (t: time) : SA State :=
@@ -1355,6 +1233,7 @@ Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) :
 
 (********************************************************************)
 (********************************************************************)
+(********************************************************************)
 
 (*  NOT GOOD, just for the comments.
  
@@ -1392,6 +1271,13 @@ Definition job_all_info (M: Model)
 
 
 
+(********************************************************************)
+(*
+Definition TM_time_update' (MM: Model) (M: ModelData) (t: duration) :
+  SA State := 
+   fun sst => OK _ (TM_time_update MM M t sst).
+*)
+
 (*
 SchedInfoCLG_env (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs)
@@ -1417,7 +1303,7 @@ new_req2lock (M: Model)
 *)
 
 (*
-Definition mk_forestK1 {J R L C}
+Definition mk_allpathsK1 {J R L C}
          (R2L: R -> L)
          (LLf: list L -> option (list L) -> option (list L))
          (CCf: C -> option (list C) -> option (list C))
@@ -1439,7 +1325,7 @@ Definition mk_forestK1 {J R L C}
        in map (fun c => ((j, c) :: asgs, CCf c fcs, ls)) cs end
    end.    
 
-Definition mk_forestK1 {J R L C}
+Definition mk_allpathsK1 {J R L C}
          (R2L: R -> L)
          (LLf: list L -> option (list L) -> option (list L))
          (CCf: C -> option (list C) -> option (list C))
@@ -1464,7 +1350,7 @@ Definition mk_forestK1 {J R L C}
    end.    
 
 
-Definition mk_forestK2 {J R L C}
+Definition mk_allpathsK2 {J R L C}
          (R2L: R -> L)
          (LLf: list L -> option (list L) -> option (list L))
          (CCf: C -> option (list C) -> option (list C))
@@ -1487,7 +1373,7 @@ Definition mk_forestK2 {J R L C}
    end.    
 
 
-Definition mk_forestK0 {J R L C}
+Definition mk_allpathsK0 {J R L C}
          (R2L: R -> L)
          (LLf: list L -> list L -> list L)
          (CCf: C -> list C -> list C)
@@ -1513,7 +1399,7 @@ Definition mk_forestK0 {J R L C}
               | (_, cs2) =>    
 
 
-Fixpoint mk_forestK {J R L C}
+Fixpoint mk_allpathsK {J R L C}
          (R2L: R -> L)
          (LLf: list L -> list L -> list L)
          (CCf: C -> list C -> list C) 
@@ -1521,7 +1407,7 @@ Fixpoint mk_forestK {J R L C}
   (list (list (J * C) * list L * list C)) :=
  match ls with
   | nil => nil
-  | pp :: xxs => let frst := mk_forestJ xxs
+  | pp :: xxs => let frst := mk_allpathsJ xxs
      in match pp with
      | (j, rqs, lks, cs) =>                                                  
       in concat (map (fun y => map (fun k => (j, y) :: k) frst) xs) end.
@@ -1532,7 +1418,7 @@ Fixpoint mk_forestK {J R L C}
   :=
   match ls with
   | nil => nil
-  | pp :: xxs => let frst := mk_forestJ xxs
+  | pp :: xxs => let frst := mk_allpathsJ xxs
       in let j := fst pp
       in let xs := snd pp                                   
       in concat (map (fun y => map (fun k => (j, y) :: k) frst) xs) end.
@@ -1540,7 +1426,7 @@ Fixpoint mk_forestK {J R L C}
 
 
 (* A = list (list core_id), B = list LockInfo *)
-Fixpoint mk_forest {A B C}
+Fixpoint mk_allpaths {A B C}
          (f1: A -> list B -> list B) (f2: A -> list C -> list C)
          (ls: list (list A) * list B * list C) :
   (list (list A) * list B * list C) :=
@@ -1549,7 +1435,7 @@ Fixpoint mk_forest {A B C}
   
   match ls with
   | nil => nil
-  | xs :: xxs => let frst := mk_forest xxs
+  | xs :: xxs => let frst := mk_allpaths xxs
                  in concat (map (fun y => map (fun k => y :: k) frst) xs) end.                     
 *)
 
