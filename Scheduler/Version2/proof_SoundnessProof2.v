@@ -59,8 +59,8 @@ Proof.
   simpl in H0.
   inversion H0.
 
-  
-  
+
+(* not needed *)  
   eapply (@GeneralizeListProp_lemma
             (list (C * J) * (list R * list (L1 * L2) * list C))
             (fun sst => forall j : J,
