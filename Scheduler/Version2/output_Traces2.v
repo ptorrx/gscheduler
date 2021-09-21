@@ -17,6 +17,7 @@ Require Import lang_FuncSpec2.
 Import ListNotations.
 
 (**********************************************************************)
+(*** Arrival sequences *********)
 
 (* Prosa-style arrival sequence (enhanced with locking events) *)
 Definition Arrival_seq : Type := time -> list Event.
@@ -63,6 +64,7 @@ Fixpoint add_interval_events_A (arv: Arrival_seq) (t d: time)
 Parameter InitSchedState : forall M: Model, @State (model_imms M).
 
 Definition InitModelData : ModelData := MD nil nil nil nil nil.
+
 
 (**** Traces **********************************************************)
 (*** Model Frame Traces **)

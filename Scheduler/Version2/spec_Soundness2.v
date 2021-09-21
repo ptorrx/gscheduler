@@ -36,14 +36,6 @@ Definition has_gteq_priority {M: Model} (sst: @State M) (j1 j2: job_id) :
   GenPriorBRelW_P M (integrated_priority M)
                   (ST_tenv sst) (ST_jenv sst) (ST_renv sst) j1 j2 = true.
 
-(*
-  let fenv := Full_info_map M (ST_tenv sst) (ST_jenv sst)
-  in match (fenv j1, fenv j2) with
-     | (Some xi1, Some xi2) =>
-       GenPriorBRelW (integrated_priority M) (ST_renv sst) (j1, xi1) (j2, xi2)
-     | _ => false end.                
-*)
-
 Definition needs_res {M: Model} (sst: @State M) (j: job_id) (r: res_id) :
   Prop := job_requires_res (RE_reqs sst) j r = true.
                    
@@ -71,6 +63,7 @@ Definition can_run_on_core {M: Model} (sst: @State M)
     let cs := tagged_job_TargetCores_P M tm jenv renv tenv lenv cenv j
     in InList cs c = true end.                                   
 
+(*** Main state-level specification ***)
 Definition Soundness (M: Model) (sst: @State M) (j: job_id) : Prop :=
   let t := TM_time sst
   in not (is_running sst j) ->
@@ -83,12 +76,12 @@ Definition Soundness (M: Model) (sst: @State M) (j: job_id) : Prop :=
                            (has_gteq_priority sst j' j \/
                             has_been_blocked_by sst j j'). 
                           
-
 Definition Soundness_statement (M: Model) (sst: @State M) :
   Prop :=
   forall j: job_id, In j (present_jobs sst) ->
                     Soundness M sst j.
 
+(*** Main update-state specification (no known preconditions...) ***)
 Definition QM_apply_scheduling_OK (M: Model) (sst: @State M) :
   Prop :=
   forall sst1, OK _ sst1 = QM_apply_scheduling M sst ->
@@ -98,14 +91,14 @@ Definition SchedStateUpdate_OK (MM: Model) (MD: ModelData) (t: time)
            (sst: @State MM) : Prop :=
   forall sst1, OK _ sst1 = SchedStateUpdate MM MD t sst ->
                Soundness_statement MM sst1.
-  
+
+(*** Main scheduler spcification ***)
 Definition Scheduler_OK (MM: Model) (arv: Arrival_seq) (t: time) : Prop :=
   forall mfr, OK _ mfr = Scheduler MM arv t ->
                Soundness_statement MM (snd mfr).
   
 
-
-(****************************)
+(**********************************************************************)
 
 (*
 Definition is_blocked (M: Model) (sst: SchedState M) (j: job_id) : Prop :=
