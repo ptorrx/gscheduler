@@ -48,7 +48,19 @@ Lemma AbsSoundness_lemma {J B R L1 L2 C}
   AbsSoundness_statement R2L LLf CCf cs0 rs0 ls0 ff0 ff1 ff2 ff3 ws.
 Proof.
   unfold AbsSoundness_statement.
+  intros.
   remember (mk_allpathsK6L R2L LLf CCf cs0 rs0 ls0 ws) as stts.
+  unfold mk_allpathsK6L in Heqstts.
+
+  induction ws.
+  unfold AbsSoundness.
+  intros.
+  unfold abs_is_pending in H0.
+  simpl in H0.
+  inversion H0.
+
+  
+  
   eapply (@GeneralizeListProp_lemma
             (list (C * J) * (list R * list (L1 * L2) * list C))
             (fun sst => forall j : J,
@@ -60,6 +72,13 @@ Proof.
   simpl in H0.
   destruct H0.
   inversion H0; subst.
+  clear IHstts0.
+  specialize (H s).
+  assert (In s (s :: stts0)) as k.
+  simpl.
+  left; auto.
+  specialize (H k).
+  clear H2 k.
   admit.
   
   eapply IHstts0.
