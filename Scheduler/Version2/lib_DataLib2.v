@@ -541,7 +541,7 @@ Definition compute_PSort IM (tm: TimeMod) (res: Res_envs)
            (j: job_id) : PSort :=
   match non_preemptible IM tm res tenv jenv j with
   | Some true => NP_job
-  | _ => match non_preemptible IM tm res tenv jenv j with
+  | _ => match non_B_preemptible tm res jenv j with
          | Some true => BNP_job
          | _ => P_job end end.                 
 
