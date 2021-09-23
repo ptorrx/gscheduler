@@ -501,6 +501,63 @@ Definition mk_allpathsK6L {J B R L C}
   fold_left (mk_allpathsK6 R2L LLf CCf cs0 rs0 ls0) ws nil. 
 
 
+(***********************************************************************)
+
+(* Favourite algorithm. B is PSort *)
+Definition mk_allpathsK7 {J B R L C} {X: BDT J}
+         (R2L: R -> L)
+         (LLf: B -> list R -> list R ->
+               list L -> list L -> option (list L) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (nps: list (J * C))
+         (zs: list (list (C * J) * (list R * list L * list C)))
+         (w: (J * (list R * list C * B))) :
+  list (list (C * J) * (list R * list L * list C)) :=
+  unoptL 
+  match zs with
+  | nil =>
+    match w with
+    | (j, (rs, cs, b)) =>
+      let pp := LLf b rs0 rs ls0 (map R2L rs)
+      in let ls1 := fst pp
+      in let rs1 := snd pp                 
+      in match (findE nps j) with
+         | None => map (fun c => (opt_sched_output
+                                    ([(c, j)], (rs1, ls1, CCf c cs0)))) cs
+         | Some c => [(opt_sched_output ([(c, j)], (rs1, ls1, Some cs0)))] 
+         end end
+   (* ** *)      
+   | y :: ys =>            
+     match (y, w) with
+     | (asgs, (rqs, lks, fcs), (j, (rs, cs, b))) =>
+       let pp := LLf b rqs rs lks (map R2L rs) (* the locks so far *)  
+       in let ls1 := fst pp
+       in let rs1 := snd pp                 
+          in match (findE nps j) with
+             | None => map (fun c => (opt_sched_output
+                              ((c, j) :: asgs, (rs1, ls1, CCf c fcs)))) cs
+             | Some c => [(opt_sched_output ((c, j) :: asgs,
+                                             (rs1, ls1, Some cs0)))]     
+     end end
+   end.    
+
+Definition mk_allpathsK7L {J B R L C} {X: BDT J}
+         (R2L: R -> L)
+         (LLf: B -> list R -> list R ->
+               list L -> list L -> option (list L) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B))) :
+  list (list (C * J) * (list R * list L * list C)) :=
+  fold_left (mk_allpathsK7 R2L LLf CCf cs0 rs0 ls0 nps) ws nil. 
+
+
 (**********************************************************************)
 (*** Abstract specification *****************************)
 
@@ -648,6 +705,10 @@ Definition AbsSoundness_statement {J B R L1 L2 C}
 (*** concrete instantiation of the main abstract algorithm 
   and of the abstract spec ******************)
 
+(* deals with lock requests. P job: either it can satisfy all the
+   reqs, or returns None for locks. NP job: returns unchanged if not
+   satisfiable. This guarantees that NP jobs won't be preempted (only
+   None triggers premption) *)
 Definition cond_renv_trafo (ps: PSort) (rs1 rs2: list ReqInfo)
            (ls1 ls2: list LockInfo) :
   (option (list LockInfo) * list ReqInfo) :=
@@ -659,7 +720,6 @@ Definition cond_renv_trafo (ps: PSort) (rs1 rs2: list ReqInfo)
      | _ => match ls3 with
             | Some _ => pp
             | _ => (Some ls2, rs2) end end.              
-
 
 Definition inst_is_not_preemptible (ps: PSort) : bool :=
   match ps with

@@ -30,6 +30,287 @@ Lemma GeneralizeListProp_lemma {S} (P: S -> Prop) (ls: list S) :
   eapply H; eauto.
 Qed.  
 
+(**********************************************************************)
+
+
+Definition AbsSoundness_prefixN {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: B -> list R -> list R ->
+               list (L1 * L2) -> list (L1 * L2) ->
+               option (list (L1 * L2)) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff0: B -> bool)
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff3: list L1 -> bool)
+         (ws: list (J * (list R * list C * B))) (n: nat) : Prop :=
+  let ls := map fst ws 
+  in let ssts := mk_allpathsK6L R2L LLf CCf cs0 rs0 ls0 ws
+  in forall sst, In sst ssts -> 
+      forall j: J, InList (firstn n ls) j = true ->
+                   AbsSoundness R2L LLf CCf cs0 rs0 ls0
+                                  ff0 ff1 ff2 ff3 ws sst j.             
+
+Definition AbsSoundness_prefixA {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: B -> list R -> list R ->
+               list (L1 * L2) -> list (L1 * L2) ->
+               option (list (L1 * L2)) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff0: B -> bool)
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff3: list L1 -> bool)
+         (ws: list (J * (list R * list C * B)))
+         (sst: (list (C * J) * (list R * list (L1 * L2) * list C))) : Prop :=
+  let ls := map fst ws 
+  in forall j: J, InList ls j = true ->
+                   AbsSoundness R2L LLf CCf cs0 rs0 ls0
+                                  ff0 ff1 ff2 ff3 ws sst j.             
+
+Definition AbsSoundness_prefixAN {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: B -> list R -> list R ->
+               list (L1 * L2) -> list (L1 * L2) ->
+               option (list (L1 * L2)) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff0: B -> bool)
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff3: list L1 -> bool)
+         (ws: list (J * (list R * list C * B))) 
+         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (n: nat) : Prop :=
+  let ls := map fst ws 
+  in forall j: J, InList (firstn n ls) j = true ->
+                   AbsSoundness R2L LLf CCf cs0 rs0 ls0
+                                  ff0 ff1 ff2 ff3 ws sst j.             
+
+Definition AbsSoundness_AN {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: B -> list R -> list R ->
+               list (L1 * L2) -> list (L1 * L2) ->
+               option (list (L1 * L2)) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff0: B -> bool)
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff3: list L1 -> bool)
+         (ws: list (J * (list R * list C * B))) (n: nat) : Prop :=
+  let ssts := mk_allpathsK6L R2L LLf CCf cs0 rs0 ls0 ws
+  in forall sst, In sst ssts -> 
+  AbsSoundness_prefixAN R2L LLf CCf cs0 rs0 ls0 ff0 ff1 ff2 ff3 ws sst n.
+
+Definition AbsSoundness_prefixAN_step {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: B -> list R -> list R ->
+               list (L1 * L2) -> list (L1 * L2) ->
+               option (list (L1 * L2)) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff0: B -> bool)
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff3: list L1 -> bool)
+         (ws: list (J * (list R * list C * B)))
+         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (n: nat) : Prop :=
+  let F := AbsSoundness_prefixAN R2L LLf CCf cs0 rs0 ls0
+                                 ff0 ff1 ff2 ff3 ws sst
+  in F n -> F (S n).                              
+
+Definition AbsSoundness_AN_step_1 {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: B -> list R -> list R ->
+               list (L1 * L2) -> list (L1 * L2) ->
+               option (list (L1 * L2)) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff0: B -> bool)
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff3: list L1 -> bool)
+         (ws: list (J * (list R * list C * B))) (n: nat) : Prop :=
+  let F := AbsSoundness_AN R2L LLf CCf cs0 rs0 ls0
+                           ff0 ff1 ff2 ff3 ws 
+  in F n -> F (S n).                              
+
+Definition AbsSoundness_AN_step_2 {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: B -> list R -> list R ->
+               list (L1 * L2) -> list (L1 * L2) ->
+               option (list (L1 * L2)) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff0: B -> bool)
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff3: list L1 -> bool)
+         (ws: list (J * (list R * list C * B))) (n: nat) : Prop :=
+  
+  (forall sst : list (C * J) * (list R * list (L1 * L2) * list C),
+   In sst (mk_allpathsK6L R2L LLf CCf cs0 rs0 ls0 ws) ->
+   AbsSoundness_prefixAN R2L LLf CCf cs0 rs0 ls0 ff0 ff1 ff2 ff3 ws sst n ->
+   AbsSoundness_prefixAN R2L LLf CCf cs0 rs0 ls0 ff0 ff1 ff2 ff3 ws sst (S n)).
+
+
+Definition AbsSoundness_AN_step_3 {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: B -> list R -> list R ->
+               list (L1 * L2) -> list (L1 * L2) ->
+               option (list (L1 * L2)) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff0: B -> bool)
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff3: list L1 -> bool)
+         (ws: list (J * (list R * list C * B)))
+         (ji: (J * (list R * list C * B))) : Prop :=
+
+  let j1 := fst ji
+  in let ws1 := ws ++ [ji]                 
+  in forall sst : list (C * J) * (list R * list (L1 * L2) * list C),
+     In sst (mk_allpathsK6L R2L LLf CCf cs0 rs0 ls0 ws1) ->
+     (forall j : J,
+       InList (map fst ws) j = true ->
+       AbsSoundness R2L LLf CCf cs0 rs0 ls0 ff0 ff1 ff2 ff3 ws sst j) ->
+      AbsSoundness R2L LLf CCf cs0 rs0 ls0 ff0 ff1 ff2 ff3 ws sst j1. 
+
+Lemma AbsSoundness_AN_step_3_lemma {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: B -> list R -> list R ->
+               list (L1 * L2) -> list (L1 * L2) ->
+               option (list (L1 * L2)) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff0: B -> bool)
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff3: list L1 -> bool)
+         (ws: list (J * (list R * list C * B)))
+         (ji: (J * (list R * list C * B))) :
+  AbsSoundness_AN_step_3 R2L LLf CCf cs0 rs0 ls0
+                         ff0 ff1 ff2 ff3 ws ji.
+
+  unfold AbsSoundness_AN_step_3.
+  unfold mk_allpathsK6L.
+  induction ws.
+  simpl.
+  intros.
+  admit.
+
+  simpl.
+  intros.
+  
+  
+
+
+Lemma AbsSoundness_AN_step_2_lemma {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: B -> list R -> list R ->
+               list (L1 * L2) -> list (L1 * L2) ->
+               option (list (L1 * L2)) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff0: B -> bool)
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff3: list L1 -> bool)
+         (ws: list (J * (list R * list C * B))) (n: nat) :
+  AbsSoundness_AN_step_2 R2L LLf CCf cs0 rs0 ls0
+                         ff0 ff1 ff2 ff3 ws n.
+  unfold AbsSoundness_AN_step_2.
+  unfold AbsSoundness_prefixAN.
+  
+  
+
+
+
+     AbsSoundness_statement R2L LLf CCf cs0 rs0 ls0 ff0
+                           ff1 ff2 ff3 ws1 sst ->
+     AbsSoundness R2L LLf CCf cs0 rs0 ls0 ff0 ff1 ff2 ff3 sst j.
+
+  
+
+Lemma AbsSoundness_AN_step_1_lemma {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: B -> list R -> list R ->
+               list (L1 * L2) -> list (L1 * L2) ->
+               option (list (L1 * L2)) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff0: B -> bool)
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff3: list L1 -> bool)
+         (ws: list (J * (list R * list C * B))) (n: nat) :
+  AbsSoundness_AN_step R2L LLf CCf cs0 rs0 ls0
+                       ff0 ff1 ff2 ff3 ws n.
+  unfold AbsSoundness_AN_step.
+  unfold AbsSoundness_AN.
+  unfold AbsSoundness_prefixAN.
+
+
+
+
+  
+  
+(forall sst : list (C * J) * (list R * list (L1 * L2) * list C),
+   In sst (mk_allpathsK6L R2L LLf CCf cs0 rs0 ls0 ws) ->
+   forall j : J,
+   InList (firstn n (map fst ws)) j = true ->
+   AbsSoundness R2L LLf CCf cs0 rs0 ls0 ff0 ff1 ff2 ff3 ws sst j) ->
+  forall sst : list (C * J) * (list R * list (L1 * L2) * list C),
+  In sst (mk_allpathsK6L R2L LLf CCf cs0 rs0 ls0 ws) ->
+  forall j : J,
+  InList (firstn (S n) (map fst ws)) j = true ->
+  AbsSoundness R2L LLf CCf cs0 rs0 ls0 ff0 ff1 ff2 ff3 ws sst j
+
+
+  
+
+
+          
+
+
 Lemma AbsSoundness_lemma {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
