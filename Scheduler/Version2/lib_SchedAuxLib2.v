@@ -891,7 +891,7 @@ Definition compute_conditional_reqs_full
            (P: ReqInfo -> option LocalPol)
            (t: time) (renv: Res_envs) (j: job_id) :
   (list ReqInfo * list LockInfo) :=
-  let rs := filterE NonSilentReq (job_requests (RE_reqs renv) j)
+  let rs := filter NonSilentReq (job_requests (RE_reqs renv) j)
   in let ls := map_req2lockInfo A B P t rs
   in (rs, ls).                               
 

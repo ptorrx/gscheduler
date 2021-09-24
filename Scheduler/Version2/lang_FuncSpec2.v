@@ -502,7 +502,7 @@ Definition mk_allpathsK6L {J B R L C}
 
 (***********************************************************************)
 
-Definition gen_schedule_job_aux {J B R L C} {X: BDT J}  
+Definition schedule_job_aux {J B R L C} {X: BDT J}  
          (R2L: R -> L)
          (LLf: B -> list R -> list R ->
                list L -> list L -> option (list L) * list R)
@@ -528,7 +528,7 @@ Definition gen_schedule_job_aux {J B R L C} {X: BDT J}
       
 
 (* Favourite algorithm. B is PSort *)
-Definition gen_schedule_job {J B R L C} {X: BDT J}
+Definition schedule_job {J B R L C} {X: BDT J}
          (R2L: R -> L)
          (LLf: B -> list R -> list R ->
                list L -> list L -> option (list L) * list R)
@@ -543,15 +543,31 @@ Definition gen_schedule_job {J B R L C} {X: BDT J}
   unoptL 
   match zs with
   | nil =>
-    gen_schedule_job_aux R2L LLf CCf cs0 rs0 ls0 nil nps w
+    schedule_job_aux R2L LLf CCf cs0 rs0 ls0 nil nps w
   | y :: ys =>            
      match y with
      | (asgs, (rqs, lks, fcs)) =>
-       gen_schedule_job_aux R2L LLf CCf fcs rqs lks asgs nps w
+       schedule_job_aux R2L LLf CCf fcs rqs lks asgs nps w
      end
   end.     
-                            
-Definition fold_gen_schedule_jobs {J B R L C} {X: BDT J}
+
+
+Definition fold_schedule_job {J B R L C} {X: BDT J}
+         (R2L: R -> L)
+         (LLf: B -> list R -> list R ->
+               list L -> list L -> option (list L) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B)))
+         (pr: list (list (C * J) * (list R * list L * list C))) :
+  list (list (C * J) * (list R * list L * list C)) :=
+  fold_left (schedule_job R2L LLf CCf cs0 rs0 ls0 nps) ws pr. 
+
+
+Definition mk_schedule_jobs {J B R L C} {X: BDT J}
          (R2L: R -> L)
          (LLf: B -> list R -> list R ->
                list L -> list L -> option (list L) * list R)
@@ -562,7 +578,7 @@ Definition fold_gen_schedule_jobs {J B R L C} {X: BDT J}
          (nps: list (J * C))
          (ws: list (J * (list R * list C * B))) :
   list (list (C * J) * (list R * list L * list C)) :=
-  fold_left (gen_schedule_job R2L LLf CCf cs0 rs0 ls0 nps) ws nil. 
+  fold_schedule_job R2L LLf CCf cs0 rs0 ls0 nps ws nil.
 
 
 (**********************************************************************)
@@ -720,7 +736,7 @@ Definition AbsSoundness_statement {J B R L1 L2 C}
          (ff3: list L1 -> bool)
          (nps: list (J * C))         
          (ws: list (J * (list R * list C * B))) : Prop :=
-  let ssts := fold_gen_schedule_jobs R2L LLf CCf cs0 rs0 ls0 nps ws
+  let ssts := mk_schedule_jobs R2L LLf CCf cs0 rs0 ls0 nps ws
   in forall sst, In sst ssts -> 
       forall j: J, abs_is_pending ws j = true ->
                    AbsSoundness R2L LLf CCf cs0 rs0 ls0
@@ -778,7 +794,7 @@ Definition mk_instant_schedules_S (M: Model)
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : 
     list (CEnv job_id * (list ReqInfo * list LockInfo * list core_id)) :=
-  @fold_gen_schedule_jobs job_id _ _ _ _ _ 
+  @mk_schedule_jobs job_id _ _ _ _ _ 
                (new_req2lock M tm jenv renv)
                cond_renv_trafo
                properly_remove_core
