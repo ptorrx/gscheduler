@@ -496,15 +496,40 @@ Definition mk_allpathsK6L {J B R L C}
          (cs0: list C)
          (rs0: list R)
          (ls0: list L)
-         (ws: list (J * (list R * list C * B))) :
+                  (ws: list (J * (list R * list C * B))) :
   list (list (C * J) * (list R * list L * list C)) :=
   fold_left (mk_allpathsK6 R2L LLf CCf cs0 rs0 ls0) ws nil. 
 
 
 (***********************************************************************)
 
+Definition gen_schedule_job_aux {J B R L C} {X: BDT J}  
+         (R2L: R -> L)
+         (LLf: B -> list R -> list R ->
+               list L -> list L -> option (list L) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (asgs: list (C * J))
+         (nps: list (J * C))
+         (w: (J * (list R * list C * B))) :
+  list (option (list (C * J) * (list R * list L * list C))) :=
+     match w with
+     | (j, (rs, cs, b)) =>
+       let pp := LLf b rs0 rs ls0 (map R2L rs) (* the locks so far *)  
+       in let ls1 := fst pp
+       in let rs1 := snd pp                 
+          in match (findE nps j) with
+             | None => map (fun c => (opt_sched_output
+                              ((c, j) :: asgs, (rs1, ls1, CCf c cs0)))) cs
+             | Some c => [(opt_sched_output ((c, j) :: asgs,
+                                             (rs1, ls1, Some cs0)))]     
+           end end.
+      
+
 (* Favourite algorithm. B is PSort *)
-Definition mk_allpathsK7 {J B R L C} {X: BDT J}
+Definition gen_schedule_job {J B R L C} {X: BDT J}
          (R2L: R -> L)
          (LLf: B -> list R -> list R ->
                list L -> list L -> option (list L) * list R)
@@ -519,32 +544,15 @@ Definition mk_allpathsK7 {J B R L C} {X: BDT J}
   unoptL 
   match zs with
   | nil =>
-    match w with
-    | (j, (rs, cs, b)) =>
-      let pp := LLf b rs0 rs ls0 (map R2L rs)
-      in let ls1 := fst pp
-      in let rs1 := snd pp                 
-      in match (findE nps j) with
-         | None => map (fun c => (opt_sched_output
-                                    ([(c, j)], (rs1, ls1, CCf c cs0)))) cs
-         | Some c => [(opt_sched_output ([(c, j)], (rs1, ls1, Some cs0)))] 
-         end end
-   (* ** *)      
-   | y :: ys =>            
-     match (y, w) with
-     | (asgs, (rqs, lks, fcs), (j, (rs, cs, b))) =>
-       let pp := LLf b rqs rs lks (map R2L rs) (* the locks so far *)  
-       in let ls1 := fst pp
-       in let rs1 := snd pp                 
-          in match (findE nps j) with
-             | None => map (fun c => (opt_sched_output
-                              ((c, j) :: asgs, (rs1, ls1, CCf c fcs)))) cs
-             | Some c => [(opt_sched_output ((c, j) :: asgs,
-                                             (rs1, ls1, Some cs0)))]     
-     end end
-   end.    
-
-Definition mk_allpathsK7L {J B R L C} {X: BDT J}
+    gen_schedule_job_aux R2L LLf CCf cs0 rs0 ls0 nil nps w
+  | y :: ys =>            
+     match y with
+     | (asgs, (rqs, lks, fcs)) =>
+       gen_schedule_job_aux R2L LLf CCf fcs rqs lks asgs nps w
+     end
+  end.     
+                            
+Definition fold_gen_schedule_jobs {J B R L C} {X: BDT J}
          (R2L: R -> L)
          (LLf: B -> list R -> list R ->
                list L -> list L -> option (list L) * list R)
@@ -555,7 +563,7 @@ Definition mk_allpathsK7L {J B R L C} {X: BDT J}
          (nps: list (J * C))
          (ws: list (J * (list R * list C * B))) :
   list (list (C * J) * (list R * list L * list C)) :=
-  fold_left (mk_allpathsK7 R2L LLf CCf cs0 rs0 ls0 nps) ws nil. 
+  fold_left (gen_schedule_job R2L LLf CCf cs0 rs0 ls0 nps) ws nil. 
 
 
 (**********************************************************************)
@@ -580,13 +588,23 @@ Definition abs_has_gteq_priority {J R C B} {X: BDT J}
            (j1 j2: J) : bool :=
   is_before (map fst ws) j1 j2.
 
-Definition abs_is_not_preemptible {J R C B} {X: BDT J}
+(* WRONG - does not ensure non-preemption *)
+Definition abs_is_not_preemptible_WRONG {J R C B} {X: BDT J}
            (ff: B -> bool)
            (ws: list (J * (list R * list C * B)))
            (j: J) : bool :=
   match findE ws j with
   | None => false
-  | Some x => ff (snd x) end.             
+  | Some x => ff (snd x) end.
+
+(* OK - requires global pre-computation of non-preemptible jobs, to
+   obtain ws *)
+Definition abs_is_not_preemptible {J C} {X: BDT J}
+           (ws: list (J * C))
+           (j: J) : bool :=
+  match findE ws j with
+  | None => false
+  | Some x => true end.
 
 Definition block_list {J R C B L1 L2}
          {X1: BDT J} {X2: BDT L1}
@@ -597,16 +615,19 @@ Definition block_list {J R C B L1 L2}
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ws: list (J * (list R * list C * B)))
          (j1 j2: J) : list L1 :=
-  let ls11 := map R2L (ff1 rs0 j1)
-  in let ls12 := ff2 ls0 j1               
-  in let ls21 := map R2L (ff1 rs0 j2)
+  (* locks from new reqs of j1 - why? *)
+(*  let ls11 := map R2L (ff1 rs0 j1)  
+    in let ls21 := map R2L (ff1 rs0 j2) in *)
+  (* old locks of j1 *)                
+  let ls12 := ff2 ls0 j1               
   in let ls22 := ff2 ls0 j2               
   in match (findE ws j1, findE ws j2) with
      | (Some xi1, Some xi2) =>
+       (* locks from new reqs of j1 - OK *)
        let ls13 := map R2L (fst (fst xi1))
        in let ls23 := map R2L (fst (fst xi2))
-       in let lsA := ls11 ++ ls12 ++ ls13
-       in let lsB := ls21 ++ ls22 ++ ls23                      
+       in let lsA := ls12 ++ ls13
+       in let lsB := ls22 ++ ls23                      
           in (intersect (map fst lsA) (map fst lsB))
      | _ => nil          
      end.
@@ -625,6 +646,10 @@ Definition abs_is_blocked_by {J R C B L1 L2}
      | _ :: _ => true  
      | nil => false end.
 
+(* ff3 is just to say that the locks in the block list have been
+   acquired by the blocking job (j2) at previous activations. This
+   could be refied, by saying that they have been acquired before the
+   blocking requests (by j1) were made.  *)
 Definition abs_has_been_blocked_by {J R C B L1 L2} {X1: BDT J}
            {X2: BDT L1}
          (R2L: R -> (L1 * L2))
@@ -660,10 +685,11 @@ Definition AbsSoundness {J B R L1 L2 C} {X1: BDT J} {X2: BDT C}
          (cs0: list C)
          (rs0: list R)
          (ls0: list (L1 * L2))
-         (ff0: B -> bool)
+   (*      (ff0: B -> bool) *)
          (ff1: list R -> J -> list R)
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ff3: list L1 -> bool)
+         (nps: list (J * C))
          (ws: list (J * (list R * list C * B)))
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
          (j: J) : Prop :=
@@ -672,7 +698,7 @@ Definition AbsSoundness {J B R L1 L2 C} {X1: BDT J} {X2: BDT C}
        exists j': J,
          (abs_is_running_on_core sst j' c = true) /\
          (abs_has_gteq_priority ws j' j = true \/
-          abs_is_not_preemptible ff0 ws j' = true)
+          abs_is_not_preemptible nps j' = true)
      \/ exists j': J, abs_is_blocked_by R2L rs0 ls0 ff1 ff2 ws j j' = true /\
                            (abs_has_gteq_priority ws j' j = true \/
                             abs_has_been_blocked_by R2L rs0 ls0 ff1 ff2 ff3
@@ -689,16 +715,17 @@ Definition AbsSoundness_statement {J B R L1 L2 C}
          (cs0: list C)
          (rs0: list R)
          (ls0: list (L1 * L2))
-         (ff0: B -> bool)
+(*         (ff0: B -> bool)  *)
          (ff1: list R -> J -> list R)
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ff3: list L1 -> bool)
+         (nps: list (J * C))         
          (ws: list (J * (list R * list C * B))) : Prop :=
-  let ssts := mk_allpathsK6L R2L LLf CCf cs0 rs0 ls0 ws
+  let ssts := fold_gen_schedule_jobs R2L LLf CCf cs0 rs0 ls0 nps ws
   in forall sst, In sst ssts -> 
       forall j: J, abs_is_pending ws j = true ->
                    AbsSoundness R2L LLf CCf cs0 rs0 ls0
-                                  ff0 ff1 ff2 ff3 ws sst j.             
+                                  ff1 ff2 ff3 nps ws sst j.             
 
 
 (**********************************************************************)
@@ -721,7 +748,8 @@ Definition cond_renv_trafo (ps: PSort) (rs1 rs2: list ReqInfo)
             | Some _ => pp
             | _ => (Some ls2, rs2) end end.              
 
-Definition inst_is_not_preemptible (ps: PSort) : bool :=
+(* useless: does not ensure NP behaviour *)
+Definition inst_is_not_preemptible_OLD (ps: PSort) : bool :=
   match ps with
   | NP_job => true
   | _ => false end.              
@@ -736,10 +764,14 @@ Definition already_running (tm: TimeMod)
            (env: Job_envs) (j: job_id) : bool :=
   base_already_running (TM_time tm) (TJE_budget env) j.              
 
+(* TO BE CHECKED: this says that all the blocking locks were obtained
+   before the current activation. possible alternative: replace
+   list_max with list_min, to say that at least one was obtained
+   before. However, the latter seems unreasonably weak. *)
 Definition already_held_lock (tm: TimeMod)
            (lenv: list Lock) : bool :=  
   let ls := map snd (map snd lenv)
-  in let t1 := list_min ls              
+  in let t1 := list_max ls              
   in ltb t1 (TM_time tm).
 
 (* concrete algorithm (abstract algorithm instantiation) *)
@@ -747,7 +779,7 @@ Definition mk_instant_schedules_S (M: Model)
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : 
     list (CEnv job_id * (list ReqInfo * list LockInfo * list core_id)) :=
-  @mk_allpathsK6L job_id _ _ _ _
+  @fold_gen_schedule_jobs job_id _ _ _ _ _ 
                (new_req2lock M tm jenv renv)
                cond_renv_trafo
                properly_remove_core
@@ -755,23 +787,25 @@ Definition mk_instant_schedules_S (M: Model)
             (*   (preemptible_cores (model_imms M) tm renv jenv tenv cenv) *)
                (RE_reqs renv)
                (RE_locks renv)
+               (non_preemptible_cores2 M tm renv jenv tenv cenv)
                (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv).
 
 (* concrete specification *)
 Definition InstSoudness_statement (M: Model)
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : Prop :=
-  @AbsSoundness_statement job_id PSort ReqInfo Lock _ core_id _ _ _    
+  @AbsSoundness_statement job_id PSort ReqInfo Lock _ core_id _ _ _   
                (new_req2lock M tm jenv renv)
                cond_renv_trafo
                properly_remove_core
                (present_cores M)
                (RE_reqs renv)
                (RE_locks renv)
-               inst_is_not_preemptible
+             (*  inst_is_not_preemptible *)
                job_requests
                job_locks
                (already_held_lock tm)
+               (non_preemptible_cores2 M tm renv jenv tenv cenv)
                (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv).
 
 
