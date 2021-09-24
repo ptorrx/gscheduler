@@ -507,12 +507,12 @@ Definition schedule_job_aux {J B R L C} {X: BDT J}
          (LLf: B -> list R -> list R ->
                list L -> list L -> option (list L) * list R)
          (CCf: C -> list C -> option (list C))
+         (nps: list (J * C))
+         (w: (J * (list R * list C * B)))
          (cs0: list C)
          (rs0: list R)
          (ls0: list L)
-         (asgs: list (C * J))
-         (nps: list (J * C))
-         (w: (J * (list R * list C * B))) :
+         (asgs: list (C * J)) :
   list (option (list (C * J) * (list R * list L * list C))) :=
      match w with
      | (j, (rs, cs, b)) =>
@@ -540,16 +540,15 @@ Definition schedule_job {J B R L C} {X: BDT J}
          (zs: list (list (C * J) * (list R * list L * list C)))
          (w: (J * (list R * list C * B))) :
   list (list (C * J) * (list R * list L * list C)) :=
-  unoptL 
-  match zs with
-  | nil =>
-    schedule_job_aux R2L LLf CCf cs0 rs0 ls0 nil nps w
-  | y :: ys =>            
-     match y with
-     | (asgs, (rqs, lks, fcs)) =>
-       schedule_job_aux R2L LLf CCf fcs rqs lks asgs nps w
-     end
-  end.     
+  let F := schedule_job_aux R2L LLf CCf nps w
+  in unoptL 
+     match zs with
+     | nil => F cs0 rs0 ls0 nil 
+     | y :: ys =>            
+       match y with
+       | (asgs, (rqs, lks, fcs)) => F fcs rqs lks asgs 
+       end
+     end.     
 
 
 Definition fold_schedule_job {J B R L C} {X: BDT J}

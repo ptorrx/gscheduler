@@ -230,8 +230,38 @@ Definition AbsSoundness_AN_step_4 {J B R L1 L2 C}
      In sst (fold_schedule_job R2L LLf CCf cs0 rs0 ls0 nps ws1 prf) ->
      (forall j : J,
        InList (map fst ws) j = true ->
+       AbsSoundness R2L LLf CCf cs0 rs0 ls0 ff1 ff2 ff3 nps ws1 sst j) ->
+      AbsSoundness R2L LLf CCf cs0 rs0 ls0 ff1 ff2 ff3 nps ws1 sst j1. 
+
+
+(*
+Definition AbsSoundness_AN_step_5 {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: B -> list R -> list R ->
+               list (L1 * L2) -> list (L1 * L2) ->
+               option (list (L1 * L2)) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff3: list L1 -> bool)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B)))
+         (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (ji: (J * (list R * list C * B))) : Prop :=
+
+  let j1 := fst ji
+  in let ws1 := ws ++ [ji]                 
+  in forall sst : list (C * J) * (list R * list (L1 * L2) * list C),
+     In sst (schedule_job R2L LLf CCf cs0 rs0 ls0 nps prf ji) ->
+     (forall j : J,
+       InList (map fst ws) j = true ->
        AbsSoundness R2L LLf CCf cs0 rs0 ls0 ff1 ff2 ff3 nps ws sst j) ->
       AbsSoundness R2L LLf CCf cs0 rs0 ls0 ff1 ff2 ff3 nps ws sst j1. 
+*)
 
 
 Lemma fold_schedule_job_aux1_lemma {J B R L1 L2 C}
@@ -252,10 +282,17 @@ Lemma fold_schedule_job_aux1_lemma {J B R L1 L2 C}
          (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
          (ji: (J * (list R * list C * B))) :
   
+  (fold_schedule_job R2L LLf CCf cs0 rs0 ls0 nps (ws ++ [ji]) prf) =
+  schedule_job R2L LLf CCf cs0 rs0 ls0 nps 
+     (fold_schedule_job R2L LLf CCf cs0 rs0 ls0 nps ws prf) ji.
+Admitted.
+
+(*
   (fold_left (schedule_job R2L LLf CCf cs0 rs0 ls0 nps) (ws ++ [ji]) prf) =
   schedule_job R2L LLf CCf cs0 rs0 ls0 nps 
      (fold_left (schedule_job R2L LLf CCf cs0 rs0 ls0 nps) ws prf) ji.
 Admitted.
+*)
 
 Lemma AbsSoundness_AN_step_4_lemma {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
@@ -278,11 +315,34 @@ Lemma AbsSoundness_AN_step_4_lemma {J B R L1 L2 C}
                          ff1 ff2 ff3 nps ws prf ji.
 
   unfold AbsSoundness_AN_step_4.
-  unfold fold_schedule_job.
 
   rewrite fold_schedule_job_aux1_lemma.
 
+  intros.
+  unfold AbsSoundness.
+  intros.
+  
+  remember (fold_schedule_job R2L LLf CCf cs0 rs0 ls0 nps ws prf) as schedsf.
+  
+  unfold schedule_job in H.
+  destruct schedsf.
+  unfold schedule_job_aux in H.
+  
+  destruct ji as [jX ppX].
+  destruct ppX as [qqX bX].
+  destruct qqX as [rsX csX].
+
+  destruct (findE nps jX).
+  simpl in H.
+
+  admit.
+
+  simpl in H.
+  
 (* ... *)  
+
+  unfold schedule_job. 
+  unfold AbsSoundness.
   
   simpl.
   induction ws.
