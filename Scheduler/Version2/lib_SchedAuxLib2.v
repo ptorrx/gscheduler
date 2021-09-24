@@ -865,7 +865,10 @@ Definition process_unconditional_reqs
   in let renv1 := RE_reqs_UD (delete_reqs (map fst rs)) renv
   in RE_locks_UD (fun ys => ls ++ ys) renv1.                               
 
-
+(* F is OK: it allows for deciding globally between competing
+   spin-reqs. Notice that spin reqs always win against supe-reqs,
+   because they don't need to wait for the scheduler. 
+   should SILENT reqs. *)
 Definition partially_process_spinning_reqs
            (F: time -> list LockInfo -> list ReqInfo -> list ReqInfo)
            (A: ReqInfo -> option aff_id)
@@ -878,15 +881,17 @@ Definition partially_process_spinning_reqs
   in let renv1 := RE_reqs_UD (delete_reqs (map fst rs1)) renv
   in RE_locks_UD (fun ys => ls ++ ys) renv1.                               
 
-
-(* IMPORTANT *)
+(* IMPORTANT: we need to filter out (unsatisfied) silent requests,
+   which are not going to be granted by the scheduler. On the other
+   hand, non-silent spinning request are processed by the
+   scheduler. *)
 Definition compute_conditional_reqs_full 
            (A: ReqInfo -> option aff_id)
            (B: ReqInfo -> option duration)
            (P: ReqInfo -> option LocalPol)
            (t: time) (renv: Res_envs) (j: job_id) :
   (list ReqInfo * list LockInfo) :=
-  let rs := job_requests (RE_reqs renv) j
+  let rs := filterE NonSilentReq (job_requests (RE_reqs renv) j)
   in let ls := map_req2lockInfo A B P t rs
   in (rs, ls).                               
 

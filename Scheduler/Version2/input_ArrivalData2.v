@@ -216,6 +216,11 @@ Definition SpinReq (r: ReqInfo) : bool :=
   match r with
   | (_, _, _, _, (true, _)) => true | _ => false end.
 
+(* spinning section access *)
+Definition NonSilentReq (r: ReqInfo) : bool :=
+  match r with
+  | (_, _, _, _, (false, _)) => true | _ => false end.
+
 (* yielding section access *)
 Definition YieldReq (r: ReqInfo) : bool :=
   match r with

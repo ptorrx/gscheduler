@@ -215,7 +215,6 @@ Definition job_ResDiff (M: Model)
   ls, which means the old locks (up to the processing of unconditional
   requests) *)
 *)
-
   (* here it computes the new locks *)                       
   in compute_conditional_reqs_full AP BP LP t renv j.
 
