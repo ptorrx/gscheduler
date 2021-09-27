@@ -384,7 +384,40 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   remember (fold_schedule_job R2L LLf CCf cs0 rs0 ls0 nps ws prf) as schedsf.
   
   unfold schedule_job in H.
+
+  remember ji as ji1.
+  destruct ji1 as [jX ppX].
+  destruct ppX as [qqX bX].
+  destruct qqX as [rsX csX].
+  
+  remember sst as sst1.
+  destruct sst1 as [cj3 pp3].
+  destruct pp3 as [pp3 cs3].
+  destruct pp3 as [req3 lock3].
+  
   destruct schedsf.
+  
+  (* ji is the first job *)         
+  simpl in H.
+  remember (findE nps jX) as jXnp.
+  
+  (*** is the core an NP executing one? *)
+  destruct jXnp.
+  (* ji is NP, absurd from H2 - revise LLf parameter, split it into two *)
+  simpl in H.
+  unfold abs_is_running in H2; simpl in H2.
+  admit.
+  
+  (* ji is not NP *)         
+  
+  (* case 1: LLf -> None => there is a locking job *)
+
+  (* case 2: CCf -> None => then c must have already been allocated.
+     here an induction hyp might be needed. for example, in sst, the
+     allocated cores and the free ones must equal the present ones. *)
+  
+  
+  unfold schedule_job_aux in H.
   (* *)
   unfold schedule_job_aux in H.
   
