@@ -502,6 +502,9 @@ Definition mk_allpathsK6L {J B R L C}
 
 (***********************************************************************)
 
+(* here cs0 rs0 ls0 are for the PREVIOUS assignment. the result is a
+   list of assignments of cores to jobs (a list of possible shcedules,
+   or processor states) *)
 Definition schedule_job_aux {J B R L C} {X: BDT J}  
          (R2L: R -> L)
          (LLf: B -> list R -> list R ->
@@ -526,8 +529,10 @@ Definition schedule_job_aux {J B R L C} {X: BDT J}
                                              (rs1, ls1, Some cs0)))]     
            end end.
       
-
-(* Favourite algorithm. B is PSort *)
+(* Favourite algorithm. B instantiates to PSort. zs is the processor
+   state so far. w is a job from the runqueue. here cs0 rs0 ls0 are
+   for the INITIAL assignment (i.e. w is the first job of the ordered
+   list). case analysis on the previous state. *)
 Definition schedule_job {J B R L C} {X: BDT J}
          (R2L: R -> L)
          (LLf: B -> list R -> list R ->
@@ -544,13 +549,18 @@ Definition schedule_job {J B R L C} {X: BDT J}
   in unoptL 
      match zs with
      | nil => F cs0 rs0 ls0 nil 
-     | y :: ys =>            
-       match y with
-       | (asgs, (rqs, lks, fcs)) => F fcs rqs lks asgs 
-       end
+     | ys => concat (map (fun y => match y with (asgs, (rqs, lks, fcs)) =>
+                               F fcs rqs lks asgs end) ys)
      end.     
 
+(*     | y :: ys =>            
+       match y with
+       | (asgs, (rqs, lks, fcs)) => F fcs rqs lks asgs 
+       end 
+   map (match y with (asgs, (rqs, lks, fcs)) => F fcs rqs lks asgs end) ys. 
+*)
 
+(* fold_left: recurse on the runqueue ws *)
 Definition fold_schedule_job {J B R L C} {X: BDT J}
          (R2L: R -> L)
          (LLf: B -> list R -> list R ->

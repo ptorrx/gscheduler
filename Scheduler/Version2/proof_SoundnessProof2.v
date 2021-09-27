@@ -233,6 +233,65 @@ Definition AbsSoundness_AN_step_4 {J B R L1 L2 C}
        AbsSoundness R2L LLf CCf cs0 rs0 ls0 ff1 ff2 ff3 nps ws1 sst j) ->
       AbsSoundness R2L LLf CCf cs0 rs0 ls0 ff1 ff2 ff3 nps ws1 sst j1. 
 
+(**********************************************************************)
+
+Definition LocAbsSoundness {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: B -> list R -> list R ->
+               list (L1 * L2) -> list (L1 * L2) ->
+               option (list (L1 * L2)) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff3: list L1 -> bool)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B))) 
+         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (j: J) (c: C) : Prop :=
+    not (abs_is_running sst j = true) ->
+    abs_can_run_on_core ws j c = true ->
+       exists j': J,
+         (abs_is_running_on_core sst j' c = true) /\
+         (abs_has_gteq_priority ws j' j = true \/
+          abs_is_not_preemptible nps j' = true)
+     \/ exists j': J, abs_is_blocked_by R2L rs0 ls0 ff1 ff2 ws j j' = true /\
+                           (abs_has_gteq_priority ws j' j = true \/
+                            abs_has_been_blocked_by R2L rs0 ls0 ff1 ff2 ff3
+                                                    ws j j' = true). 
+
+Definition LocAbsSoundness_step {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: B -> list R -> list R ->
+               list (L1 * L2) -> list (L1 * L2) ->
+               option (list (L1 * L2)) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff3: list L1 -> bool)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B)))
+         (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (ji: (J * (list R * list C * B))) : Prop :=
+
+  let j1 := fst ji
+  in let ws1 := ws ++ [ji]
+  in let cs1 := snd (fst (snd ji))                 
+  in forall sst : list (C * J) * (list R * list (L1 * L2) * list C),
+     In sst (fold_schedule_job R2L LLf CCf cs0 rs0 ls0 nps ws1 prf) ->
+     (forall j : J,
+       InList (map fst ws) j = true ->
+       AbsSoundness R2L LLf CCf cs0 rs0 ls0 ff1 ff2 ff3 nps ws1 sst j) ->
+     forall c, InList cs1 c = true ->
+      LocAbsSoundness R2L LLf CCf cs0 rs0 ls0 ff1 ff2 ff3 nps ws1 sst j1 c. 
+
 
 (*
 Definition AbsSoundness_AN_step_5 {J B R L1 L2 C}
@@ -293,6 +352,58 @@ Admitted.
      (fold_left (schedule_job R2L LLf CCf cs0 rs0 ls0 nps) ws prf) ji.
 Admitted.
 *)
+
+Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: B -> list R -> list R ->
+               list (L1 * L2) -> list (L1 * L2) ->
+               option (list (L1 * L2)) * list R)
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff3: list L1 -> bool)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B)))
+         (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (ji: (J * (list R * list C * B))) :
+  LocAbsSoundness_step R2L LLf CCf cs0 rs0 ls0
+                         ff1 ff2 ff3 nps ws prf ji.
+
+  unfold LocAbsSoundness_step.
+
+  rewrite fold_schedule_job_aux1_lemma.
+
+  intros.
+  unfold LocAbsSoundness.
+  intros.
+  
+  remember (fold_schedule_job R2L LLf CCf cs0 rs0 ls0 nps ws prf) as schedsf.
+  
+  unfold schedule_job in H.
+  destruct schedsf.
+  (* *)
+  unfold schedule_job_aux in H.
+  
+  destruct ji as [jX ppX].
+  destruct ppX as [qqX bX].
+  destruct qqX as [rsX csX].
+
+  (*** is the core an NP executing one? *)
+  destruct (findE nps jX).
+  (* it is not (if it was, absurd from H2) *)
+  simpl in H.
+  
+
+  admit.
+
+  simpl in H.
+  
+(* ... *)  
+
 
 Lemma AbsSoundness_AN_step_4_lemma {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
