@@ -448,14 +448,27 @@ Definition opt_sched_output {A B C D}
   | (a, (b, Some c, Some d)) => Some (a, (b, c, d))
   | _ => None end.
 
-Definition cond_opt_sched_output {A B C D}
-           (xs: (list A * (B * option C * option D))) (y: A) :
-  (list A * (B * C * D)) :=
-  match xs with
-  | (vs, (b, Some c, Some d)) => (y :: vs, (b, c, d))
-  | _ => xs end.
-
-
+Definition cond_opt_sched_output {A R L C} (b: bool) 
+           (xs: list A) (rs0 rs1: R) (ls0: L) 
+           (ls: option L) (cs0: C) (cs: option C) (y: A) :
+  (list A * (R * L * C)) :=
+  match (b, ls, cs) with
+  | (_, Some ls1, Some cs1) => (y :: xs, (rs1, ls1, cs1))
+  | (false, None, Some cs1) => (y :: xs, (rs0, ls0, cs1))          
+  | (_, _) => (xs, (rs0, ls0, cs0))
+  end.              
+   
+(*
+Definition cond_opt_sched_output {A R L C} (b: bool) (xc: option C)
+           (xs: list A) (rs0 rs1: R) (ls0: L) (cs0: C)
+           (ls: option L) (cs: option C) (y: A) :
+  (list A * (R * L * C)) :=
+  match (xc, b, ls, cs) with
+  | (_, _, Some ls1, Some cs1) => (y :: xs, (rs1, ls1, cs1))
+  | (false, None, Some cs1) => (y :: xs, (rs0, ls0, cs1))          
+  | (_, _) => (xs, (rs0, ls0, cs0))
+  end.              
+*)
 
 (**********************************************************************)
 (*** Main algorithm **************)
@@ -522,6 +535,73 @@ Definition schedule_job_aux {J B R L C} {X: BDT J}
          (rs0: list R)
          (ls0: list L)
          (asgs: list (C * J)) :
+  list (list (C * J) * (list R * list L * list C)) :=
+  (* rs are the job w reqs, ls the corresponding locks *)
+  match w with
+     | (j, (rs, cs, b)) =>
+       let ls := map R2L rs
+       in let pp := LLf rs0 rs ls0 ls   
+       in let ls1 := fst pp
+       in let rs1 := snd pp
+       in let ls1np := option_default ls0 ls1                                  
+          in match (findE nps j) with
+               (* preemptible *)
+             | None =>
+               let F := fun c0 =>
+                          cond_opt_sched_output (BBf b) asgs rs rs1 ls ls1
+                                                cs0 (CCf c0 cs0) (c0, j)
+               in map F cs                         
+               (* non-preemptible *)     
+             | Some c => [((c, j) :: asgs, (rs1, ls1np, cs0))]     
+           end end.
+
+
+Definition schedule_job_aux' {J B R L C} {X: BDT J}  
+         (R2L: R -> L)
+         (RRf: list R -> list R -> list R)  
+         (LLf: list L -> list L -> option (list L))
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool) 
+         (nps: list (J * C))
+         (w: (J * (list R * list C * B)))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (asgs: list (C * J)) :
+  list (option (list (C * J) * (list R * list L * list C))) :=
+     match w with
+     | (j, (rs, cs, b)) =>
+       let ls1 := LLf ls0 (map R2L rs) (* the locks so far *)  
+       in let rs1 := RRf rs0 rs 
+       in let ls1np := option_default ls0 ls1                                  
+          in match (findE nps j) with
+               (* preemptible *)
+             | None =>
+               let F := fun ls' => (fun c => (opt_sched_output
+                             ((c, j) :: asgs, (rs1, ls', CCf c cs0))))
+               in match BBf b with
+                   (* suspend beh *)          
+                  | true => map (F ls1) cs
+                   (* spin lock beh *)             
+                  | false => map (F (Some ls1np)) cs               
+                  end
+               (* non-preemptible *)     
+             | Some c => [Some ((c, j) :: asgs, (rs1, ls1np, cs0))]     
+           end end.
+
+
+Definition schedule_job_aux_OLD3 {J B R L C} {X: BDT J}  
+         (R2L: R -> L)
+         (LLf: list R -> list R ->
+               list L -> list L -> option (list L) * list R) 
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool) 
+         (nps: list (J * C))
+         (w: (J * (list R * list C * B)))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (asgs: list (C * J)) :
   list (option (list (C * J) * (list R * list L * list C))) :=
      match w with
      | (j, (rs, cs, b)) =>
@@ -545,7 +625,7 @@ Definition schedule_job_aux {J B R L C} {X: BDT J}
            end end.
 
 
-Definition schedule_job_aux' {J B R L C} {X: BDT J}  
+Definition schedule_job_aux_OLD4 {J B R L C} {X: BDT J}  
          (R2L: R -> L)
          (RRf: list R -> list R -> list R)  
          (LLf: list L -> list L -> option (list L))
@@ -598,8 +678,7 @@ Definition schedule_job {J B R L C} {X: BDT J}
          (w: (J * (list R * list C * B))) :
   list (list (C * J) * (list R * list L * list C)) :=
   let F := schedule_job_aux R2L LLf CCf BBf nps w
-  in unoptL 
-     match zs with
+  in match zs with
      | nil => F cs0 rs0 ls0 nil 
      | ys => concat (map (fun y => match y with (asgs, (rqs, lks, fcs)) =>
                                F fcs rqs lks asgs end) ys)

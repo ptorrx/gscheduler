@@ -418,12 +418,12 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   admit.
 
   (* 1.2.1.2. ji is blocked (see Heqlrs1). this should not be
-  possible, becasue ji is the first job. contradiction follows from
+  possible, becasue ji is the first job. WRONG: contradiction follows from
   H (empty list). *)
   admit.
 
   (* 1.2.2. ji is spin-locking. It must be either (CCf c cs0) is Some
-  _ (absurd from H2), or it is None (then H is absurd) *)
+  _ (absurd from H2), WRONG: or it is None (then H is absurd) *)
   admit.
 
   (* 2. ji is not the first job *)         
