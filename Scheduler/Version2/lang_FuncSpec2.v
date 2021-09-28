@@ -448,6 +448,14 @@ Definition opt_sched_output {A B C D}
   | (a, (b, Some c, Some d)) => Some (a, (b, c, d))
   | _ => None end.
 
+Definition cond_opt_sched_output {A B C D}
+           (xs: (list A * (B * option C * option D))) (y: A) :
+  (list A * (B * C * D)) :=
+  match xs with
+  | (vs, (b, Some c, Some d)) => (y :: vs, (b, c, d))
+  | _ => xs end.
+
+
 
 (**********************************************************************)
 (*** Main algorithm **************)
