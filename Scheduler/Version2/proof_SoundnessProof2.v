@@ -228,28 +228,6 @@ Definition AbsSoundness_AN_step_4 {J B R L1 L2 C}
 
 (**********************************************************************)
 
-Definition LocAbsSoundness {J B R L1 L2 C}
-      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
-         (R2L: R -> (L1 * L2))
-         (rs0: list R)
-         (ls0: list (L1 * L2))
-         (ff1: list R -> J -> list R)
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff3: list L1 -> bool)
-         (nps: list (J * C))
-         (ws: list (J * (list R * list C * B))) 
-         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (j: J) (c: C) : Prop :=
-    not (abs_is_running sst j = true) ->
-    abs_can_run_on_core ws j c = true ->
-       exists j': J,
-         (abs_is_running_on_core sst j' c = true) /\
-         (abs_has_gteq_priority ws j' j = true \/
-          abs_is_not_preemptible nps j' = true)
-     \/ exists j': J, abs_is_blocked_by R2L rs0 ls0 ff1 ff2 ws j j' = true /\
-                           (abs_has_gteq_priority ws j' j = true \/
-                            abs_has_been_blocked_by R2L rs0 ls0 ff1 ff2 ff3
-                                                    ws j j' = true). 
 
 Definition LocAbsSoundness_step {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
