@@ -260,7 +260,7 @@ Definition LocAbsSoundness_step_OLD {J B R L1 L2 C}
       LocAbsSoundness R2L rs0 ls0 ff1 ff2 ff3 nps ws1 sst j1 c. 
 
 
-Definition LocAbsSoundness_step {J B R L1 L2 C}
+Definition AbsSoundness_step {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
          (LLf: list R -> list R ->
@@ -343,6 +343,149 @@ Lemma fold_schedule_job_aux1_lemma {J B R L1 L2 C}
   schedule_job R2L LLf CCf BBf cs0 rs0 ls0 nps 
      (fold_schedule_job R2L LLf CCf BBf cs0 rs0 ls0 nps ws prf) ji.
 Admitted.
+
+
+Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: list R -> list R ->
+               list (L1 * L2) -> list (L1 * L2) ->
+               option (list (L1 * L2)) * list R)
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool)
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff3: list L1 -> bool)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B)))
+         (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (ji: (J * (list R * list C * B))) :
+  AbsSoundness_step R2L LLf CCf BBf cs0 rs0 ls0
+                         ff1 ff2 ff3 nps ws prf ji.
+
+  unfold AbsSoundness_step.
+
+  rewrite fold_schedule_job_aux1_lemma.
+
+  unfold AbsSoundnessE.
+  intros.
+  split.
+  unfold AbsSoundness.
+  intros.
+  
+  remember (fold_schedule_job R2L LLf CCf BBf cs0 rs0 ls0 nps ws prf)
+    as schedsf.
+  
+  unfold schedule_job in H.
+
+  remember ji as ji1.
+  destruct ji1 as [jX ppX].
+  destruct ppX as [qqX bX].
+  destruct qqX as [rsX csX].
+  
+  remember sst as sst1.
+  destruct sst1 as [cj3 pp3].
+  destruct pp3 as [pp3 cs3].
+  destruct pp3 as [req3 lock3].
+  
+  destruct schedsf; simpl in H.
+  
+  (* 1. ji is the first job *)         
+  remember (findE nps jX) as jXnp. 
+  
+  (*** is the core an NP executing one? *)
+  destruct jXnp.
+  
+  (* 1.1. ji is NP, absurd from H1 *)
+  simpl in H.
+  unfold abs_is_running in H1; simpl in H1.
+  admit.
+  
+  (* 1.2. ji is not NP *)         
+  remember (BBf bX) as bX1.
+  remember (LLf rs0 rsX ls0 (map R2L rsX)) as lrs1.
+  destruct lrs1 as [plk1 rqs1].
+  simpl in H.
+
+  destruct bX1.
+  (* 1.2.1. ji is not spin-locking *) 
+
+  destruct plk1.
+  (* 1.2.1.1. ji is not blocked *)
+
+  (* by H2, c is in csX. Then if (CCf c cs0) is Some _, contradiction
+  follows from H1. Otherwise, c must be already assigned - but this
+  cannot be here, because ji is the first job of the list (so,
+  destruction of 'CCf c0 cs0' cannot give None).  need a NoDupl
+  assumption for H2. *)
+  unfold abs_can_run_on_core in H2.
+  simpl in H2.
+  admit.
+
+  (* 1.2.1.2. ji is blocked (see Heqlrs1). Then it must have already been. 
+  *)
+  admit.
+
+  (* 1.2.2. ji is spin-locking. this means it's running, as there
+  aren't higher-riority jobs, so 'CCf c0 cs0' cannot give None (and
+  absurd follows from H2) *)
+  admit.
+
+  (* 2. ji is not the first job *)         
+  remember (findE nps jX) as jXnp. 
+  
+  (*** is the core an NP executing one? *)
+  destruct jXnp.
+
+  (* 2.1. ji is NP, absurd from H1 *)
+  simpl in H.
+  unfold abs_is_running in H1; simpl in H1.
+  admit.
+
+  (* 2.2. ji is not NP *)
+  remember (BBf bX) as bX1.
+
+  remember p as sst6.
+  destruct sst6 as [cj6 pp6].
+  destruct pp6 as [pp6 cs6].
+  destruct pp6 as [req6 lock6].
+
+  simpl in H.
+  remember (LLf req6 rsX lock6 (map R2L rsX)) as lrs6.
+  destruct lrs6 as [plk6 rqs6].
+  simpl in H.
+
+  destruct bX1.
+  (* 2.2.1. ji is not spin-locking *) 
+  
+  destruct plk6.
+  (* 2.2.1.1. ji is not blocked *)
+
+  simpl in H.
+  
+  (* by H3, c is in csX. Then if (CCf c cs6) is Some _, contradiction
+  follows from H2. Otherwise, c must be already assigned. *)
+  admit.
+
+  (* 2.2.1.2. ji is blocked (see Heqlrs1). *)
+  simpl in H.
+  admit.
+  
+  (* 2.2.2. ji is spin-locking. It must be either (CCf c cs0) is Some
+  _ (absurd from H2), or it is None (then H is absurd) *)
+  admit.
+
+  admit.
+  
+Admitted.  
+  
+
+
+
+(***************************************************************)
 
 (*
   (fold_left (schedule_job R2L LLf CCf cs0 rs0 ls0 nps) (ws ++ [ji]) prf) =
