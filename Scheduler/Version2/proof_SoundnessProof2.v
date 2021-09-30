@@ -260,7 +260,7 @@ Definition LocAbsSoundness_step_OLD {J B R L1 L2 C}
       LocAbsSoundness R2L rs0 ls0 ff1 ff2 ff3 nps ws1 sst j1 c. 
 
 
-Definition AbsSoundness_step {J B R L1 L2 C}
+Definition AbsSoundness_step1 {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
          (LLf: list R -> list R ->
@@ -288,6 +288,38 @@ Definition AbsSoundness_step {J B R L1 L2 C}
        InList (map fst ws) j = true ->
        AbsSoundnessE R2L cs0 rs0 ls0 ff1 ff2 ff3 nps ws1 sst j) ->
      AbsSoundnessE R2L cs0 rs0 ls0 ff1 ff2 ff3 nps ws1 sst j1. 
+
+
+Definition AbsSoundness_step {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: list R -> list R ->
+               list (L1 * L2) -> list (L1 * L2) ->
+               option (list (L1 * L2)) * list R)
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool)
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff3: list L1 -> bool)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B)))
+         (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (ji: (J * (list R * list C * B))) : Prop :=
+
+  let j1 := fst ji
+  in let ws1 := ws ++ [ji]
+  in let cs1 := snd (fst (snd ji))                 
+     in forall sst : list (C * J) * (list R * list (L1 * L2) * list C),
+        In sst0 prf ->    
+        In sst (schedule_job R2L LLf CCf BBf cs0 rs0 ls0 nps sst0 ji) ->
+        (forall j : J,
+          InList (map fst ws) j = true ->
+          AbsSoundness R2L cs0 rs0 ls0 ff1 ff2 ff3 nps ws1 sst j
+          /\ AbsCoreSoundness cs0 nps ws sst0) ->
+       AbsSoundness R2L cs0 rs0 ls0 ff1 ff2 ff3 nps ws1 sst j1. 
 
 
 (*
@@ -483,8 +515,13 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   admit.
 
   (* prove LocAbsCoreSoundness *)
+  unfold LocAbsCoreSoundness.
+  intros.
+  
+  
   admit.
 
+  (* discharge final obligations *)
   exact ff1.
   exact ff2.
   exact ff3.

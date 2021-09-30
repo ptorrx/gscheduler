@@ -721,6 +721,15 @@ Definition LocAbsCoreSoundness {J R L C B}
       \/ InList acs c = true 
       \/ InList npcs c = true).
 
+Definition AbsCoreSoundness {J R L C B}
+      {X1: BDT J} {X5: BDT C}
+         (cs0: list C)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B))) 
+         (sst: (list (C * J) * (list R * list L * list C))) : Prop :=
+  forall c: C, LocAbsCoreSoundness cs0 nps ws sst c.
+
+
 Definition LocAbsSoundnessE {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
@@ -751,7 +760,7 @@ Definition AbsSoundnessE {J B R L1 L2 C}
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
          (j: J) : Prop :=
   AbsSoundness R2L rs0 ls0 ff1 ff2 ff3 nps ws sst j /\
-  (forall c: C, LocAbsCoreSoundness cs0 nps ws sst c).
+  AbsCoreSoundness cs0 nps ws sst.
 
 
 Definition AbsSoundness_statement {J B R L1 L2 C}
