@@ -706,11 +706,10 @@ Definition AbsSoundness {J B R L1 L2 C}
                             abs_has_been_blocked_by R2L rs0 ls0 ff1 ff2 ff3
                                                     ws j j' = true). 
 
-Definition LocAbsCoreSoundness {J R L C B}
+Definition LocAbsCoreSoundness {J R L C}
       {X1: BDT J} {X5: BDT C}
          (cs0: list C)
          (nps: list (J * C))
-         (ws: list (J * (list R * list C * B))) 
          (sst: (list (C * J) * (list R * list L * list C)))
          (c: C) : Prop :=
   let fcs := snd (snd sst)
@@ -721,13 +720,12 @@ Definition LocAbsCoreSoundness {J R L C B}
       \/ InList acs c = true 
       \/ InList npcs c = true).
 
-Definition AbsCoreSoundness {J R L C B}
+Definition AbsCoreSoundness {J R L C}
       {X1: BDT J} {X5: BDT C}
          (cs0: list C)
          (nps: list (J * C))
-         (ws: list (J * (list R * list C * B))) 
          (sst: (list (C * J) * (list R * list L * list C))) : Prop :=
-  forall c: C, LocAbsCoreSoundness cs0 nps ws sst c.
+  forall c: C, LocAbsCoreSoundness cs0 nps sst c.
 
 
 Definition LocAbsSoundnessE {J B R L1 L2 C}
@@ -744,7 +742,7 @@ Definition LocAbsSoundnessE {J B R L1 L2 C}
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
          (j: J) (c: C) : Prop :=
   LocAbsSoundness R2L rs0 ls0 ff1 ff2 ff3 nps ws sst j c /\
-  LocAbsCoreSoundness cs0 nps ws sst c.
+  LocAbsCoreSoundness cs0 nps sst c.
 
 Definition AbsSoundnessE {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
@@ -760,7 +758,7 @@ Definition AbsSoundnessE {J B R L1 L2 C}
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
          (j: J) : Prop :=
   AbsSoundness R2L rs0 ls0 ff1 ff2 ff3 nps ws sst j /\
-  AbsCoreSoundness cs0 nps ws sst.
+  AbsCoreSoundness cs0 nps sst.
 
 
 Definition AbsSoundness_statement {J B R L1 L2 C}
