@@ -468,7 +468,7 @@ Definition cond_opt_sched_output {A R L C} (b: bool) (xc: option C)
 
 
 (* here cs0 rs0 ls0 are for the PREVIOUS assignment. the result is a
-   list of assignments of cores to jobs (a list of possible shcedules,
+   list of assignments of cores to jobs (a list of possible schedules,
    or processor states) *)
 Definition schedule_job_aux {J B R L C} {X: BDT J}  
          (R2L: R -> L)

@@ -391,9 +391,10 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   destruct pp3 as [pp3 cs3].
   destruct pp3 as [req3 lock3].
   
-  destruct schedsf; simpl in H.
+  destruct schedsf. 
   
-  (* 1. ji is the first job *)         
+  (* 1. ji is the first job *)
+  simpl in H.
   remember (findE nps jX) as jXnp. 
   
   (*** is the core an NP executing one? *)
@@ -425,8 +426,8 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   simpl in H2.
   admit.
 
-  (* 1.2.1.2. ji is blocked (see Heqlrs1). Then it must have already been. 
-  *)
+  (* 1.2.1.2. ji is blocked (see Heqlrs1). Then it must be blocked by
+  some older job.  *)
   admit.
 
   (* 1.2.2. ji is spin-locking. this means it's running, as there
@@ -434,8 +435,10 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   absurd follows from H2) *)
   admit.
 
-  (* 2. ji is not the first job *)         
-  remember (findE nps jX) as jXnp. 
+  (* 2. ji is not the first job *)
+  unfold schedule_job_aux in H.
+  remember (findE nps jX) as jXnp.
+  remember (p :: schedsf) as schedsf1.
   
   (*** is the core an NP executing one? *)
   destruct jXnp.
@@ -466,20 +469,26 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
 
   simpl in H.
   
-  (* by H3, c is in csX. Then if (CCf c cs6) is Some _, contradiction
-  follows from H2. Otherwise, c must be already assigned. *)
+  (* by H2, c is in csX. Then if (CCf c0 fcs) is Some _, contradiction
+  follows from H1. Otherwise, c must be already assigned. *)
   admit.
 
-  (* 2.2.1.2. ji is blocked (see Heqlrs1). *)
+  (* 2.2.1.2. ji is blocked (see Heqlrs6). It must be blocked either
+  by a higher-priority job or by an older one *)
   simpl in H.
   admit.
   
-  (* 2.2.2. ji is spin-locking. It must be either (CCf c cs0) is Some
-  _ (absurd from H2), or it is None (then H is absurd) *)
+  (* 2.2.2. ji is spin-locking. It must be either (CCf c0 fcs) is Some
+  _ (absurd from H1), or it is None (then c must be already assigned) *)
   admit.
 
+  (* prove LocAbsCoreSoundness *)
   admit.
-  
+
+  exact ff1.
+  exact ff2.
+  exact ff3.
+
 Admitted.  
   
 
