@@ -230,6 +230,10 @@ Definition nodupE {K V} {X: BDT K} (env: Env K V) : Env K V :=
   let ls := nodupL X (map fst env) in
   unoptE (map (fun x => (x, findE env x)) ls).
 
+Definition nodupECond {K V} {X: BDT K} (env: Env K V) : bool :=
+  let ls := nodupL X (map fst env)
+  in T_eqb ls (nodupL X ls).
+
 (* environment packaged with equality class and no-duplicates env *)
 Record Envr (K V: Type) : Type := ENV {
   bdt : BDT K ;
