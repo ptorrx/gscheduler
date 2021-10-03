@@ -697,10 +697,10 @@ Definition LocAbsSoundness {J B R L1 L2 C}
          (j: J) (c: C) : Prop :=
     not (abs_is_running sst j = true) ->
     abs_can_run_on_core ws j c = true ->
-       exists j': J,
+       (exists j': J,
          (abs_is_running_on_core sst j' c = true) /\
          (abs_has_gteq_priority ws j' j = true \/
-          abs_is_not_preemptible nps j' = true)
+          abs_is_not_preemptible nps j' = true))
      \/ exists j': J, abs_is_blocked_by R2L rs0 ls0 ff1 ff2 ws j j' = true /\
                            (abs_has_gteq_priority ws j' j = true \/
                             abs_has_been_blocked_by R2L rs0 ls0 ff1 ff2 ff3
@@ -720,10 +720,10 @@ Definition AbsSoundness {J B R L1 L2 C}
          (j: J) : Prop :=
     not (abs_is_running sst j = true) ->
     forall c: C, abs_can_run_on_core ws j c = true ->
-       exists j': J,
+       (exists j': J,
          (abs_is_running_on_core sst j' c = true) /\
          (abs_has_gteq_priority ws j' j = true \/
-          abs_is_not_preemptible nps j' = true)
+          abs_is_not_preemptible nps j' = true))
      \/ exists j': J, abs_is_blocked_by R2L rs0 ls0 ff1 ff2 ws j j' = true /\
                            (abs_has_gteq_priority ws j' j = true \/
                             abs_has_been_blocked_by R2L rs0 ls0 ff1 ff2 ff3

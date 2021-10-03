@@ -499,6 +499,7 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
          (cs0: list C)
          (rs0: list R)
          (ls0: list (L1 * L2))
+         (CCf_cond: forall c, In c cs0 -> CCf c cs0 <> None)
          (ff1: list R -> J -> list R)
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ff3: list L1 -> bool)
@@ -571,7 +572,7 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   (* 1.2.1.1.1. ji is not blocked *)
 
   (* by H3, c is in csX. Then if (CCf c0 cs0) is Some _, contradiction
-  follows from H1. Otherwise, c must be already assigned - but this
+  follows from H2. Otherwise, c must be already assigned - but this
   cannot be here, because ji is the first job of the list (so,
   destruction of 'CCf c0 cs0' cannot give None). need a NoDupl
   assumption for H3. *)
@@ -588,10 +589,41 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
 
   (* NOTE: add    In c cs0 -> CCf c cs0 = Some _  *)
 
-(***********)
+  remember (CCf c cs0) as cscnd.
+  destruct cscnd.
+
+  simpl in H0.
+  unfold abs_is_running in H2; simpl in H2.
+  destruct H0.
+  inversion H0; subst.
+  simpl in H2.
+  destruct (T_eq_dec jX jX).
+  intuition.
+  intuition.
+  intuition.
+
+  assert (CCf c cs0 <> None) as k2.
+  eapply CCf_cond; eauto.
+  intuition.
   
-  (* 1.2.1.2. ji is blocked (see Heqlrs1). Then it must be blocked by
+  (* 1.2.1.1.2. ji is blocked (see Heqlrs1). Then it must be blocked by
   some older job. *)
+  right.
+
+  econstructor.
+  split.
+
+  unfold abs_is_blocked_by.
+  simpl.
+  unfold block_list.
+
+  setoid_rewrite findE_nodup_concat_aux_lemma.
+  simpl.
+
+(* PROBLEM with bas_is_blocked_by: in this case we should only
+consider blocking locks, not requests *)
+
+  
   admit.
 
   (* 1.2.2. ji is spin-locking. this means it's running, as there
