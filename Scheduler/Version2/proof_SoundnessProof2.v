@@ -620,9 +620,9 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   setoid_rewrite findE_nodup_concat_aux_lemma.
   simpl.
 
-(* PROBLEM with bas_is_blocked_by: in this case we should only
-consider blocking locks, not requests *)
-
+(* PROBLEM with abs_is_blocked_by: in this case we should only
+   consider blocking locks, not requests *)
+  
   
   admit.
 

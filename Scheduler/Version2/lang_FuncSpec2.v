@@ -429,18 +429,47 @@ Definition compatible_locks_union (ls1 ls2: list LockInfo) :
   let ls := ls1 ++ ls2
   in if (OK_locks ls) then Some ls else None.
 
-(* if the job is spin-blocked (b=false), its reqs are not going to be
+(****)
+
+Fixpoint all_eq (j: job_id) (js: list job_id) : option job_id :=
+  match js with
+  | nil => None
+  | y :: ys => if T_eqb j y then all_eq j ys else Some y end.           
+
+Fixpoint OK_locks_R1 (ls: list (option res_id * list job_id))
+  (j: job_id) : option job_id :=
+     match ls with
+     | nil => None
+     | x :: xs => let bb := OK_locks_R1 xs j  
+       in match (fst x) with
+          | None => bb
+          | Some r => match (findE ls (fst x)) with
+                      | Some ls => all_eq j ls 
+                      | _ => bb end end end.                         
+ 
+Definition OK_locks1 (ls: list LockInfo) (j: job_id) : bool :=
+ let vs := EEnvK2L (map fst ls) in OK_locks_R vs.
+
+Definition compatible_locks_union1 (ls1 ls2: list LockInfo) (j: job_id) :
+  option (list LockInfo) :=
+  let ls := ls1 ++ ls2
+  in if (OK_locks1 ls j) then Some ls else None.
+
+(* NOT USED !!!!!!!!!
+   if the job is spin-blocked (b=false), its reqs are not going to be
    satisfied even if the job stays on core. (we assume the spin-based
    lock requests have already been deleted) *)
 Definition cond_delete_reqs (b: bool) (ls renv: list ReqInfo) :
   list ReqInfo := if b then delete_reqs_eq renv ls else renv. 
 
-(* if the job is spin-blocked (b=false), its locks are going to remain
+(* NOT USED !!!!!!!!!!
+   if the job is spin-blocked (b=false), its locks are going to remain
    unchanged. (we assume the spin-locks have already been added) *)
 Definition cond_compatible_locks_union (b: bool) (ls1 ls2: list LockInfo) :
   option (list LockInfo) :=
   if b then compatible_locks_union ls1 ls2 else Some ls1.
 
+(* OK. b = false: job is non-preemptible *)
 Definition cond_opt_sched_output {A R L C} (b: bool) 
            (xs: list A) (rs0 rs1: R) (ls0: L) 
            (ls: option L) (cs0: C) (cs: option C) (y: A) :
@@ -473,7 +502,7 @@ Definition cond_opt_sched_output {A R L C} (b: bool) (xc: option C)
 Definition schedule_job_auxC {J B R L C} {X1: BDT J} {X2: BDT C} 
          (R2L: R -> L)
          (LLf: list R -> list R ->
-               list L -> list L -> option (list L) * list R) 
+               list L -> list L -> J -> option (list L) * list R) 
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool) 
          (nps: list (J * C))
@@ -487,7 +516,7 @@ Definition schedule_job_auxC {J B R L C} {X1: BDT J} {X2: BDT C}
   match w with
      | (j, (rs, cs, b)) =>
        let ls := map R2L rs
-       in let pp := LLf rs0 rs ls0 ls   
+       in let pp := LLf rs0 rs ls0 ls j   
        in let ls1 := fst pp
        in let rs1 := snd pp
        in let ls1np := option_default ls0 ls1
@@ -513,7 +542,7 @@ Definition schedule_job_auxC {J B R L C} {X1: BDT J} {X2: BDT C}
 Definition schedule_jobC {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list R -> list R ->
-               list L -> list L -> option (list L) * list R)
+               list L -> list L -> J -> option (list L) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -537,7 +566,7 @@ Definition schedule_jobC {J B R L C} {X1: BDT J} {X2: BDT C}
 Definition schedule_job {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list R -> list R ->
-               list L -> list L -> option (list L) * list R)
+               list L -> list L -> J -> option (list L) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -554,7 +583,7 @@ Definition schedule_job {J B R L C} {X1: BDT J} {X2: BDT C}
 Definition fold_schedule_job {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list R -> list R ->
-               list L -> list L -> option (list L) * list R)
+               list L -> list L -> J -> option (list L) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -570,7 +599,7 @@ Definition fold_schedule_job {J B R L C} {X1: BDT J} {X2: BDT C}
 Definition mk_schedule_jobs {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list R -> list R ->
-               list L -> list L -> option (list L) * list R)
+               list L -> list L -> J -> option (list L) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -623,10 +652,9 @@ Definition block_list {J R C B L1 L2}
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ws: list (J * (list R * list C * B)))
          (j1 j2: J) : list L1 :=
-  (* locks from new reqs of j1 - why? *)
-(*  let ls11 := map R2L (ff1 rs0 j1)  
-    in let ls21 := map R2L (ff1 rs0 j2) in *)
-  (* old locks of j1 *)                
+  (* old locks of j1 and j2; this should include locks assigned in the
+     current activation, if j2 is scheduled (thus higher-priority than
+     j1) *)                
   let ls12 := ff2 ls0 j1               
   in let ls22 := ff2 ls0 j2               
   in match (findE ws j1, findE ws j2) with
@@ -788,7 +816,7 @@ Definition AbsSoundness_statement {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
          (LLf: list R -> list R ->
-               list (L1 * L2) -> list (L1 * L2) ->
+               list (L1 * L2) -> list (L1 * L2) -> J -> 
                option (list (L1 * L2)) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
@@ -820,6 +848,15 @@ Definition cond_renv_P_trafo (rs1 rs2: list ReqInfo)
   (option (list LockInfo) * list ReqInfo) :=
   let rs3 := delete_reqs_eq rs1 rs2
   in let ls3 := compatible_locks_union ls1 ls2
+  in match ls3 with
+     | Some _ => (ls3, rs3)
+     | _ => (None, rs1) end.               
+
+Definition cond_renv_P_trafo1 (rs1 rs2: list ReqInfo)
+           (ls1 ls2: list LockInfo) (j: job_id) :
+  (option (list LockInfo) * list ReqInfo) :=
+  let rs3 := delete_reqs_eq rs1 rs2
+  in let ls3 := compatible_locks_union1 ls1 ls2 j
   in match ls3 with
      | Some _ => (ls3, rs3)
      | _ => (None, rs1) end.               
@@ -858,7 +895,7 @@ Definition mk_instant_schedules_S (M: Model)
     list (CEnv job_id * (list ReqInfo * list LockInfo * list core_id)) :=
   @mk_schedule_jobs job_id _ _ _ _ _ _ 
                (new_req2lock M tm jenv renv)
-               cond_renv_P_trafo
+               cond_renv_P_trafo1
                properly_remove_core
                inst_is_not_preemptible
                (present_cores M)
@@ -874,7 +911,7 @@ Definition InstSoudness_statement (M: Model)
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : Prop :=
   @AbsSoundness_statement job_id PSort ReqInfo Lock _ core_id _ _ _   
                (new_req2lock M tm jenv renv)
-               cond_renv_P_trafo
+               cond_renv_P_trafo1
                properly_remove_core
                inst_is_not_preemptible 
                (present_cores M)
@@ -1014,7 +1051,7 @@ Definition schedule_job_aux_OLD {J B R L C} {X: BDT J}
                                              (rs1, ls1, Some cs0)))]     
            end end.
 
-
+(* NOT USED !!!!!!!!!!!!! *)
 Definition cond_renv_NP_trafo_base {R L}
            (F: list R -> list R ->
                list L -> list L ->
@@ -1168,6 +1205,7 @@ Definition cond_renv_trafo_OLD (ps: PSort) (rs1 rs2: list ReqInfo)
             | Some _ => pp
             | _ => (Some ls2, rs2) end end.              
 
+(* NOT USED !!!!!!!!!! *)
 Definition cond_renv_NP_trafo
            (rs1 rs2: list ReqInfo)
            (ls1 ls2: list LockInfo) :
