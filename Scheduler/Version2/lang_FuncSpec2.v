@@ -481,7 +481,17 @@ Definition cond_opt_sched_output {J R L C} (b: bool)
   | (false, inr _, Some cs1) => (y :: xs, (rs0, ls0, cs1))          
   | (_, _) => (xs, (rs0, ls0, cs0))
   end.              
-   
+
+Definition cond_opt_sched_output2 {J R L C} (cs0: list C)
+           (b: bool) (pj: option J) (pcs: option (list C))
+           (xs: list (C * J)) (rs: R) (ls: L) (y: C * J) :
+  (list (C * J) * (R * L * list C)) :=
+  match (b, pj, pcs) with
+  | (_, None, Some cs1) => (y :: xs, (rs, ls, cs1))
+  | (false, Some j, Some cs1) => (y :: xs, (rs, ls, cs1))          
+  | (_, _) => (xs, (rs, ls, cs0))
+  end.              
+
 (*
 Definition cond_opt_sched_output {A R L C} (b: bool) (xc: option C)
            (xs: list A) (rs0 rs1: R) (ls0: L) (cs0: C)
@@ -501,6 +511,64 @@ Definition cond_opt_sched_output {A R L C} (b: bool) (xc: option C)
 (* here cs0 rs0 ls0 are for the PREVIOUS assignment. the result is a
    list of assignments of cores to jobs (a list of possible schedules,
    or processor states) *)
+Definition schedule_job_auxC2 {J B R L C} {X1: BDT J} {X2: BDT C} 
+  (*       (ff1: list R -> J -> list R)
+         (ff2: list L -> J -> list L)
+         (ints: list L -> list L -> list L) *)
+         (* old locks *)
+         (ls000: list L)
+         (R2L: R -> L)
+         (LLf: (* compatible_locks_union1 *) 
+               list L -> list L -> J -> (list L + J)) 
+         (RRf: (* compatible_locks_union1 *) 
+               list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool) 
+         (nps: list (J * C))
+         (w: (J * (list R * list C * B)))
+         (* unassigned cores so far *)
+         (cs0: list C)
+         (* unsatisfied request so far *)
+         (rs0: list R)
+         (* locks already assigned at current activation *)
+         (ls0: list L)
+         (asgs: list (C * J)) (c: C) :
+   option (list (C * J) * (list R * list L * list C)) :=
+  (* rs are the job w reqs, ls the corresponding locks *)
+  match w with
+  | (j, (rs, cs, b)) =>
+       (* new locks requested by j *)   
+       let ls := map R2L rs
+       (* old locks not held by j *)              
+    (*   in let lsNJ := ff2 ls000 j  *)
+       in let FF :=
+           match (LLf ls (ls000 ++ ls0) j) with
+           | inl ls1 => (RRf rs0 rs, ls0 ++ ls1, None) 
+           | inr j1 => (rs0, ls0, Some j1)  
+           end 
+(*       in let pp := LLf rs0 rs ls0 ls j   
+       in let pls1 := fst pp
+       in let rs1 := snd pp
+       in let ls1np := match pls1 with
+                       | inl ls1 => ls1
+                       | inr _ => ls0 end  *)
+       in match (InList cs c) with
+          | false => None     
+          | true =>
+            match FF with
+            | (new_rs, new_ls, pbj) =>               
+              match (findE nps j) with
+                (* preemptible *)
+              | None =>
+                Some (cond_opt_sched_output2 cs0 (BBf b) pbj (CCf c cs0)
+                                             asgs new_rs new_ls (c, j))                         
+                (* non-preemptible *)     
+              | Some c1 => Some ((c1, j) :: asgs, (new_rs, new_ls, cs0))     
+           end end end end.
+
+
+(****)
+
 Definition schedule_job_auxC {J B R L C} {X1: BDT J} {X2: BDT C} 
          (R2L: R -> L)
          (LLf: list R -> list R ->
@@ -647,10 +715,12 @@ Definition abs_is_not_preemptible {J C} {X: BDT J}
   | None => false
   | Some x => true end.
 
+
+(* j1 and j2 block each other *)
 Definition block_list {J R C B L1 L2}
          {X1: BDT J} {X2: BDT L1}
          (R2L: R -> (L1 * L2))
-         (rs0: list R)
+ (*        (rs0: list R) (* redundant *) *)
          (ls0: list (L1 * L2))
          (ff1: list R -> J -> list R)
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
@@ -663,14 +733,40 @@ Definition block_list {J R C B L1 L2}
   in let ls22 := ff2 ls0 j2               
   in match (findE ws j1, findE ws j2) with
      | (Some xi1, Some xi2) =>
-       (* locks from new reqs of j1 - OK *)
+       (* locks from new reqs of j1 *)
        let ls13 := map R2L (fst (fst xi1))
+       (* locks from new reqs of j2 *)
        in let ls23 := map R2L (fst (fst xi2))
        in let lsA := ls12 ++ ls13
        in let lsB := ls22 ++ ls23                      
           in (intersect (map fst lsA) (map fst lsB))
      | _ => nil          
      end.
+
+(* j1 is blocked by j2 *)
+Definition asym_block_list {J R C B L1 L2}
+         {X1: BDT J} {X2: BDT L1}
+         (R2L: R -> (L1 * L2))
+  (*      (rs0: list R)  (* redundant *) *)
+         (ls0: list (L1 * L2))
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ws: list (J * (list R * list C * B)))
+         (j1 j2: J) : list L1 :=
+  (* old locks of j1 and j2; this should include locks assigned in the
+     current activation, if j2 is scheduled (thus higher-priority than
+     j1) *)                
+  let ls12 := ff2 ls0 j1               
+  in let ls22 := ff2 ls0 j2               
+  in match (findE ws j1, findE ws j2) with
+     | (Some xi1, Some xi2) =>
+       (* locks from new reqs of j1 *)
+       let ls13 := map R2L (fst (fst xi1))
+       in let lsA := ls12 ++ ls13             
+          in (intersect (map fst lsA) (map fst ls22))
+     | _ => nil          
+     end.
+
 
 Definition abs_is_blocked_by {J R C B L1 L2}
          {X1: BDT J} {X2: BDT L1}
@@ -681,7 +777,7 @@ Definition abs_is_blocked_by {J R C B L1 L2}
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ws: list (J * (list R * list C * B)))
          (j1 j2: J) : bool :=
-  let xs := block_list R2L rs0 ls0 ff1 ff2 ws j1 j2
+  let xs := block_list R2L ls0 ff1 ff2 ws j1 j2
   in match xs with
      | _ :: _ => true  
      | nil => false end.
@@ -700,7 +796,7 @@ Definition abs_has_been_blocked_by {J R C B L1 L2}
          (ff3: list L1 -> bool)
          (ws: list (J * (list R * list C * B)))
          (j1 j2: J) : bool :=
-  let ls := block_list R2L rs0 ls0 ff1 ff2 ws j1 j2
+  let ls := block_list R2L ls0 ff1 ff2 ws j1 j2
   in ff3 ls.
                        
 Definition abs_can_run_on_core {J R C B} {X1: BDT J} {X2: BDT C}  
