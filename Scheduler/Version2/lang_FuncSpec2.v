@@ -447,13 +447,15 @@ Fixpoint OK_locks_R1 (ls: list (option res_id * list job_id))
                       | Some ls => all_eq j ls 
                       | _ => bb end end end.                         
  
-Definition OK_locks1 (ls: list LockInfo) (j: job_id) : bool :=
- let vs := EEnvK2L (map fst ls) in OK_locks_R vs.
+Definition OK_locks1 (ls: list LockInfo) (j: job_id) : option job_id :=
+ let vs := EEnvK2L (map fst ls) in OK_locks_R1 vs j.
 
 Definition compatible_locks_union1 (ls1 ls2: list LockInfo) (j: job_id) :
-  option (list LockInfo) :=
+  (list LockInfo + job_id) :=
   let ls := ls1 ++ ls2
-  in if (OK_locks1 ls j) then Some ls else None.
+  in match (OK_locks1 ls j) with
+     | None => inl ls
+     | Some j1 => inr j1 end.
 
 (* NOT USED !!!!!!!!!
    if the job is spin-blocked (b=false), its reqs are not going to be
@@ -470,13 +472,13 @@ Definition cond_compatible_locks_union (b: bool) (ls1 ls2: list LockInfo) :
   if b then compatible_locks_union ls1 ls2 else Some ls1.
 
 (* OK. b = false: job is non-preemptible *)
-Definition cond_opt_sched_output {A R L C} (b: bool) 
-           (xs: list A) (rs0 rs1: R) (ls0: L) 
-           (ls: option L) (cs0: C) (cs: option C) (y: A) :
-  (list A * (R * L * C)) :=
+Definition cond_opt_sched_output {J R L C} (b: bool) 
+           (xs: list (C * J)) (rs0 rs1: R) (ls0: L) 
+           (ls: L + J) (cs0: list C) (cs: option (list C)) (y: C * J) :
+  (list (C * J) * (R * L * list C)) :=
   match (b, ls, cs) with
-  | (_, Some ls1, Some cs1) => (y :: xs, (rs1, ls1, cs1))
-  | (false, None, Some cs1) => (y :: xs, (rs0, ls0, cs1))          
+  | (_, inl ls1, Some cs1) => (y :: xs, (rs1, ls1, cs1))
+  | (false, inr _, Some cs1) => (y :: xs, (rs0, ls0, cs1))          
   | (_, _) => (xs, (rs0, ls0, cs0))
   end.              
    
@@ -502,7 +504,7 @@ Definition cond_opt_sched_output {A R L C} (b: bool) (xc: option C)
 Definition schedule_job_auxC {J B R L C} {X1: BDT J} {X2: BDT C} 
          (R2L: R -> L)
          (LLf: list R -> list R ->
-               list L -> list L -> J -> option (list L) * list R) 
+               list L -> list L -> J -> (list L + J) * list R) 
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool) 
          (nps: list (J * C))
@@ -517,9 +519,11 @@ Definition schedule_job_auxC {J B R L C} {X1: BDT J} {X2: BDT C}
      | (j, (rs, cs, b)) =>
        let ls := map R2L rs
        in let pp := LLf rs0 rs ls0 ls j   
-       in let ls1 := fst pp
+       in let pls1 := fst pp
        in let rs1 := snd pp
-       in let ls1np := option_default ls0 ls1
+       in let ls1np := match pls1 with
+                       | inl ls1 => ls1
+                       | inr _ => ls0 end
        in match (InList cs c) with
           | false => None     
           | true =>      
@@ -527,7 +531,7 @@ Definition schedule_job_auxC {J B R L C} {X1: BDT J} {X2: BDT C}
                (* preemptible *)
              | None =>
                let F := fun c0 =>
-                          cond_opt_sched_output (BBf b) asgs rs rs1 ls ls1
+                          cond_opt_sched_output (BBf b) asgs rs rs1 ls pls1
                                                 cs0 (CCf c0 cs0) (c0, j)
                in Some (F c)                         
                (* non-preemptible *)     
@@ -542,7 +546,7 @@ Definition schedule_job_auxC {J B R L C} {X1: BDT J} {X2: BDT C}
 Definition schedule_jobC {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list R -> list R ->
-               list L -> list L -> J -> option (list L) * list R)
+               list L -> list L -> J -> (list L + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -566,7 +570,7 @@ Definition schedule_jobC {J B R L C} {X1: BDT J} {X2: BDT C}
 Definition schedule_job {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list R -> list R ->
-               list L -> list L -> J -> option (list L) * list R)
+               list L -> list L -> J -> (list L + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -583,7 +587,7 @@ Definition schedule_job {J B R L C} {X1: BDT J} {X2: BDT C}
 Definition fold_schedule_job {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list R -> list R ->
-               list L -> list L -> J -> option (list L) * list R)
+               list L -> list L -> J -> (list L + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -599,7 +603,7 @@ Definition fold_schedule_job {J B R L C} {X1: BDT J} {X2: BDT C}
 Definition mk_schedule_jobs {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list R -> list R ->
-               list L -> list L -> J -> option (list L) * list R)
+               list L -> list L -> J -> (list L + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -817,7 +821,7 @@ Definition AbsSoundness_statement {J B R L1 L2 C}
          (R2L: R -> (L1 * L2))
          (LLf: list R -> list R ->
                list (L1 * L2) -> list (L1 * L2) -> J -> 
-               option (list (L1 * L2)) * list R)
+               (list (L1 * L2) + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -854,12 +858,12 @@ Definition cond_renv_P_trafo (rs1 rs2: list ReqInfo)
 
 Definition cond_renv_P_trafo1 (rs1 rs2: list ReqInfo)
            (ls1 ls2: list LockInfo) (j: job_id) :
-  (option (list LockInfo) * list ReqInfo) :=
+  ((list LockInfo + job_id) * list ReqInfo) :=
   let rs3 := delete_reqs_eq rs1 rs2
-  in let ls3 := compatible_locks_union1 ls1 ls2 j
-  in match ls3 with
-     | Some _ => (ls3, rs3)
-     | _ => (None, rs1) end.               
+  in let pls3 := compatible_locks_union1 ls1 ls2 j
+  in match pls3 with
+     | inl ls3 => (pls3, rs3)
+     | inr _ => (pls3, rs1) end.               
 
 
 (* useless: does not ensure NP behaviour *)

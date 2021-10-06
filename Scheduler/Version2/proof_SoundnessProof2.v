@@ -96,7 +96,7 @@ Definition AbsSoundness_AN {J B R L1 L2 C}
          (R2L: R -> (L1 * L2))
          (LLf: list R -> list R ->
                list (L1 * L2) -> list (L1 * L2) ->
-               J -> option (list (L1 * L2)) * list R)
+               J -> (list (L1 * L2) + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -133,7 +133,7 @@ Definition AbsSoundness_AN_step_1 {J B R L1 L2 C}
          (R2L: R -> (L1 * L2))
          (LLf: list R -> list R ->
                list (L1 * L2) -> list (L1 * L2) ->
-               J -> option (list (L1 * L2)) * list R)
+               J -> (list (L1 * L2) + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -153,7 +153,7 @@ Definition AbsSoundness_AN_step_2 {J B R L1 L2 C}
          (R2L: R -> (L1 * L2))
          (LLf: list R -> list R ->
                list (L1 * L2) -> list (L1 * L2) ->
-               J -> option (list (L1 * L2)) * list R)
+               J -> (list (L1 * L2) + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -175,7 +175,7 @@ Definition AbsSoundness_AN_step_3 {J B R L1 L2 C}
          (R2L: R -> (L1 * L2))
          (LLf: list R -> list R ->
                list (L1 * L2) -> list (L1 * L2) ->
-               J -> option (list (L1 * L2)) * list R)
+               J -> (list (L1 * L2) + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -203,7 +203,7 @@ Definition AbsSoundness_AN_step_4 {J B R L1 L2 C}
          (R2L: R -> (L1 * L2))
          (LLf: list R -> list R ->
                list (L1 * L2) -> list (L1 * L2) ->
-               J -> option (list (L1 * L2)) * list R)
+               J -> (list (L1 * L2) + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -233,7 +233,7 @@ Definition nodup_preserve_step {J B R L1 L2 C}
          (R2L: R -> (L1 * L2))
          (LLf: list R -> list R ->
                list (L1 * L2) -> list (L1 * L2) ->
-               J -> option (list (L1 * L2)) * list R)
+               J -> (list (L1 * L2) + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -258,7 +258,7 @@ Definition AbsSoundness_preserve {J B R L1 L2 C}
          (R2L: R -> (L1 * L2))
          (LLf: list R -> list R ->
                list (L1 * L2) -> list (L1 * L2) ->
-               J -> option (list (L1 * L2)) * list R)
+               J -> (list (L1 * L2) + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -286,7 +286,7 @@ Definition LocAbsSoundness_preserve {J B R L1 L2 C}
          (R2L: R -> (L1 * L2))
          (LLf: list R -> list R ->
                list (L1 * L2) -> list (L1 * L2) ->
-               J -> option (list (L1 * L2)) * list R)
+               J -> (list (L1 * L2) + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -314,7 +314,7 @@ Definition AbsCoreSoundness_step {J B R L1 L2 C}
          (R2L: R -> (L1 * L2))
          (LLf: list R -> list R ->
                list (L1 * L2) -> list (L1 * L2) ->
-               J -> option (list (L1 * L2)) * list R)
+               J -> (list (L1 * L2) + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -335,7 +335,7 @@ Definition AbsSoundness_step {J B R L1 L2 C}
          (R2L: R -> (L1 * L2))
          (LLf: list R -> list R ->
                list (L1 * L2) -> list (L1 * L2) ->
-               J -> option (list (L1 * L2)) * list R)
+               J -> (list (L1 * L2) + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -367,7 +367,7 @@ Definition LocAbsSoundness_step {J B R L1 L2 C}
          (R2L: R -> (L1 * L2))
          (LLf: list R -> list R ->
                list (L1 * L2) -> list (L1 * L2) ->
-               J -> option (list (L1 * L2)) * list R)
+               J -> (list (L1 * L2) + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -403,7 +403,7 @@ Lemma nodup_preserve_step_lemma {J B R L1 L2 C}
          (R2L: R -> (L1 * L2))
          (LLf: list R -> list R ->
                list (L1 * L2) -> list (L1 * L2) ->
-               J -> option (list (L1 * L2)) * list R)
+               J -> (list (L1 * L2) + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -422,7 +422,7 @@ Lemma LocAbsSoundness_preserve_lemma {J B R L1 L2 C}
          (R2L: R -> (L1 * L2))
          (LLf: list R -> list R ->
                list (L1 * L2) -> list (L1 * L2) ->
-               J -> option (list (L1 * L2)) * list R)
+               J -> (list (L1 * L2) + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -444,7 +444,7 @@ Lemma AbsCoreSoundness_step_lemma {J B R L1 L2 C}
          (R2L: R -> (L1 * L2))
          (LLf: list R -> list R ->
                list (L1 * L2) -> list (L1 * L2) ->
-               J -> option (list (L1 * L2)) * list R)
+               J -> (list (L1 * L2) + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -462,7 +462,7 @@ Lemma fold_schedule_job_aux1_lemma {J B R L1 L2 C}
          (R2L: R -> (L1 * L2))
          (LLf: list R -> list R ->
                list (L1 * L2) -> list (L1 * L2) ->
-               J -> option (list (L1 * L2)) * list R)
+               J -> (list (L1 * L2) + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -493,7 +493,7 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
          (R2L: R -> (L1 * L2))
          (LLf: list R -> list R ->
                list (L1 * L2) -> list (L1 * L2) ->
-               J -> option (list (L1 * L2)) * list R)
+               J -> (list (L1 * L2) + J) * list R)
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
@@ -610,7 +610,7 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   some older job. *)
   right.
 
-  econstructor.
+  econstructor 1 with (x:=j).
   split.
 
   unfold abs_is_blocked_by.
