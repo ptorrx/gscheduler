@@ -562,6 +562,32 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
 
   (* 1.1.1.  c is in csX *)
   destruct (InList csX c).
+  simpl in H0.
+
+  destruct (LLf (map R2L rsX) (ls0 ++ []) jX).
+  simpl in H0.
+  destruct H0.
+  inversion H0; subst.
+  simpl in H2.
+  destruct (T_eq_dec jX jX).
+  intuition.
+  intuition.
+  intuition.
+
+  simpl in H0.
+  destruct H0.
+  inversion H0; subst.
+  simpl in H2.
+  destruct (T_eq_dec jX jX).
+  intuition.
+  intuition.
+  intuition.
+
+  simpl in H0.
+  intuition.
+  
+(*  
+  
   admit.
 
   (* 1.1.2.  c is not in csX *)
@@ -572,6 +598,8 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   intuition.
   (* admit. *)
 *)  
+
+*)
 
   (* 1.2. ji is not NP *)         
   remember (BBf bX) as bX1.
