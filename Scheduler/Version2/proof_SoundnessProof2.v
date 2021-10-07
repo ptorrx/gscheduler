@@ -603,6 +603,17 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
 
   (* 1.2. ji is not NP *)         
   remember (BBf bX) as bX1.
+
+  (* 1.1.1.  c is in csX *)
+  destruct (InList csX c).
+
+  remember (LLf (map R2L rsX) (ls0 ++ []) jX) as lrs1.
+  destruct lrs1 as [plk1 rqs1 | ].
+  (* nothing is blocking *)
+  
+
+  (****)
+  
   remember (LLf rs0 rsX ls0 (map R2L rsX) jX) as lrs1.
   destruct lrs1 as [plk1 rqs1].
   simpl in H0.
