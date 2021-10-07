@@ -823,6 +823,7 @@ Definition block_list {J R C B L1 L2}
      | _ => nil          
      end.
 
+(*
 (* j1 is blocked by j2 *)
 Definition asym_block_list {J R C B L1 L2}
          {X1: BDT J} {X2: BDT L1}
@@ -846,18 +847,78 @@ Definition asym_block_list {J R C B L1 L2}
           in (intersect (map fst lsA) (map fst ls22))
      | _ => nil          
      end.
+*)
 
+(* j1 is blocked by j2 *)
+Definition past_block_list {J R C B L1 L2}
+         {X1: BDT J} {X2: BDT L1}
+         (R2L: R -> (L1 * L2))
+         (ls0: list (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ws: list (J * (list R * list C * B)))
+         (j1 j2: J) : list L1 :=
+  (* old locks of j1 and j2; this should include locks assigned in the
+     current activation, if j2 is scheduled (thus higher-priority than
+     j1) *)                
+  let ls_old_J := ff2 ls0 j1               
+  in let ls_old_NJ := ff2 ls0 j2               
+  in match (findE ws j1) with
+     | (Some xi1) =>
+       (* locks from new reqs of j1 *)
+       let ls_new_J := map R2L (fst (fst xi1))
+       in let ls_J := ls_old_J ++ ls_new_J            
+          in (intersect (map fst ls_J) (map fst ls_old_NJ))
+     | _ => nil          
+     end.
 
-Definition abs_is_blocked_by {J R C B L1 L2}
+Definition new_block_list {J R C B L1 L2}
+         {X1: BDT J} {X2: BDT L1}
+         (R2L: R -> (L1 * L2))
+         (ls0: list (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff4: L1 -> J)
+         (ws: list (J * (list R * list C * B)))
+         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (j1 j2: J) : list L1 :=
+  (* old locks of j1 and j2; this should include locks assigned in the
+     current activation, if j2 is scheduled (thus higher-priority than
+     j1) *)                
+  let ls_old_J := ff2 ls0 j1
+  in let ls_all := snd (fst (snd sst))
+  in let ls_J2 := filter (fun x => T_eqb (ff4 (fst x)) j2) ls_all    
+  in match (findE ws j1) with
+     | (Some xi1) =>
+       (* locks from new reqs of j1 *)
+       let ls_new_J := map R2L (fst (fst xi1))                  
+       in let ls_J := ls_old_J ++ ls_new_J            
+          in (intersect (map fst ls_J) (map fst ls_J2))
+     | _ => nil          
+     end.
+
+(************************)
+(*
+  let ls_old_J := ff2 ls0 j1
+  in let jenv := EEnvK1 sst                    
+  in match (findE ws j1, findE jenv j2) with
+     | (Some xi1, Some yi2) =>
+       (* locks from new reqs of j1 *)
+       let ls_new_J := map R2L (fst (fst xi1))
+       in let ls_new_NJ := snd (fst yi2)                    
+       in let ls_J := ls_old_J ++ ls_new_J            
+          in (intersect (map fst ls_J) (map fst ls_new_NJ))
+     | _ => nil          
+     end.
+*)
+
+Definition abs_has_been_blocked_by {J R C B L1 L2}
          {X1: BDT J} {X2: BDT L1}
          (R2L: R -> (L1 * L2))
          (rs0: list R)
          (ls0: list (L1 * L2))
-         (ff1: list R -> J -> list R)
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ws: list (J * (list R * list C * B)))
          (j1 j2: J) : bool :=
-  let xs := block_list R2L ls0 ff1 ff2 ws j1 j2
+  let xs := past_block_list R2L ls0 ff2 ws j1 j2
   in match xs with
      | _ :: _ => true  
      | nil => false end.
@@ -866,18 +927,22 @@ Definition abs_is_blocked_by {J R C B L1 L2}
    acquired by the blocking job (j2) at previous activations. This
    could be refied, by saying that they have been acquired before the
    blocking requests (by j1) were made.  *)
-Definition abs_has_been_blocked_by {J R C B L1 L2}
+Definition abs_is_blocked_by_hpj {J R C B L1 L2}
            {X1: BDT J} {X2: BDT L1}
          (R2L: R -> (L1 * L2))
          (rs0: list R)
          (ls0: list (L1 * L2))
-         (ff1: list R -> J -> list R)
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff3: list L1 -> bool)
+         (ff4: L1 -> J)
          (ws: list (J * (list R * list C * B)))
+         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
          (j1 j2: J) : bool :=
-  let ls := block_list R2L ls0 ff1 ff2 ws j1 j2
-  in ff3 ls.
+  let xs := new_block_list R2L ls0 ff2 ff4 ws sst j1 j2
+  in andb (is_before (map fst ws) j2 j1)
+     (match xs with
+      | _ :: _ => true  
+      | nil => false end).
+
                        
 Definition abs_can_run_on_core {J R C B} {X1: BDT J} {X2: BDT C}  
          (ws: list (J * (list R * list C * B)))
@@ -896,9 +961,8 @@ Definition LocAbsSoundness {J B R L1 L2 C}
          (R2L: R -> (L1 * L2))
          (rs0: list R)
          (ls0: list (L1 * L2))
-         (ff1: list R -> J -> list R)
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff3: list L1 -> bool)
+         (ff4: L1 -> J)
          (nps: list (J * C))
          (ws: list (J * (list R * list C * B))) 
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
@@ -909,21 +973,27 @@ Definition LocAbsSoundness {J B R L1 L2 C}
          (abs_is_running_on_core sst j' c = true) /\
          (abs_has_gteq_priority ws j' j = true \/
           abs_is_not_preemptible nps j' = true))
-     \/ exists j': J, abs_is_blocked_by R2L rs0 ls0 ff1 ff2 ws j j' = true /\
+       \/ (exists j': J,
+        abs_is_blocked_by_hpj R2L rs0 ls0 ff2 ff4 ws sst j j' = true
+        \/ abs_has_been_blocked_by R2L rs0 ls0 ff2 ws j j' = true). 
+
+
+(*
+       \/ exists j': J, abs_is_blocked_by R2L rs0 ls0 ff1 ff2 ws j j' = true /\
                            (abs_has_gteq_priority ws j' j = true \/
                             abs_has_been_blocked_by R2L rs0 ls0 ff1 ff2 ff3
                                                     ws j j' = true). 
+*)
 
 Definition AbsSoundness {J B R L1 L2 C}
            {X1: BDT J} {X2: BDT C} {X3: BDT L1}
          (R2L: R -> (L1 * L2))
          (rs0: list R)
          (ls0: list (L1 * L2))
-         (ff1: list R -> J -> list R)
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff3: list L1 -> bool)
+         (ff4: L1 -> J)
          (nps: list (J * C))
-         (ws: list (J * (list R * list C * B)))
+         (ws: list (J * (list R * list C * B))) 
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
          (j: J) : Prop :=
     not (abs_is_running sst j = true) ->
@@ -932,10 +1002,10 @@ Definition AbsSoundness {J B R L1 L2 C}
          (abs_is_running_on_core sst j' c = true) /\
          (abs_has_gteq_priority ws j' j = true \/
           abs_is_not_preemptible nps j' = true))
-     \/ exists j': J, abs_is_blocked_by R2L rs0 ls0 ff1 ff2 ws j j' = true /\
-                           (abs_has_gteq_priority ws j' j = true \/
-                            abs_has_been_blocked_by R2L rs0 ls0 ff1 ff2 ff3
-                                                    ws j j' = true). 
+       \/ (exists j': J,
+        abs_is_blocked_by_hpj R2L rs0 ls0 ff2 ff4 ws sst j j' = true
+        \/ abs_has_been_blocked_by R2L rs0 ls0 ff2 ws j j' = true). 
+
 
 Definition LocAbsCoreSoundness {J R L C}
       {X1: BDT J} {X5: BDT C}
@@ -965,14 +1035,13 @@ Definition LocAbsSoundnessE {J B R L1 L2 C}
          (cs0: list C)
          (rs0: list R)
          (ls0: list (L1 * L2))
-         (ff1: list R -> J -> list R)
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff3: list L1 -> bool)
+         (ff4: L1 -> J)
          (nps: list (J * C))
          (ws: list (J * (list R * list C * B))) 
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
          (j: J) (c: C) : Prop :=
-  LocAbsSoundness R2L rs0 ls0 ff1 ff2 ff3 nps ws sst j c /\
+  LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst j c /\
   LocAbsCoreSoundness cs0 nps sst c.
 
 Definition AbsSoundnessE {J B R L1 L2 C}
@@ -981,38 +1050,36 @@ Definition AbsSoundnessE {J B R L1 L2 C}
          (cs0: list C)
          (rs0: list R)
          (ls0: list (L1 * L2))
-         (ff1: list R -> J -> list R)
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff3: list L1 -> bool)
+         (ff4: L1 -> J)
          (nps: list (J * C))
          (ws: list (J * (list R * list C * B))) 
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
          (j: J) : Prop :=
-  AbsSoundness R2L rs0 ls0 ff1 ff2 ff3 nps ws sst j /\
+  AbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst j /\
   AbsCoreSoundness cs0 nps sst.
 
 
 Definition AbsSoundness_statement {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
-         (LLf: list R -> list R ->
-               list (L1 * L2) -> list (L1 * L2) -> J -> 
-               (list (L1 * L2) + J) * list R)
+         (LLf: list (L1 * L2) -> list (L1 * L2) ->
+               J -> (list (L1 * L2) + J)) 
+         (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
          (cs0: list C)
          (rs0: list R)
          (ls0: list (L1 * L2))
-         (ff1: list R -> J -> list R)
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff3: list L1 -> bool)
+         (ff4: L1 -> J)
          (nps: list (J * C))         
          (ws: list (J * (list R * list C * B))) : Prop :=
-  let ssts := mk_schedule_jobs R2L LLf CCf BBf cs0 rs0 ls0 nps ws
+  let ssts := mk_schedule_jobs R2L LLf RRf CCf BBf cs0 rs0 ls0 nps ws
   in forall sst, In sst ssts -> 
       forall j: J, abs_is_pending ws j = true ->
                    AbsSoundness R2L rs0 ls0
-                                  ff1 ff2 ff3 nps ws sst j.             
+                                  ff2 ff4 nps ws sst j.             
 
 
 (**********************************************************************)
@@ -1075,10 +1142,14 @@ Definition mk_instant_schedules_S (M: Model)
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : 
     list (CEnv job_id * (list ReqInfo * list LockInfo * list core_id)) :=
   @mk_schedule_jobs job_id _ _ _ _ _ _ 
-               (new_req2lock M tm jenv renv)
-               cond_renv_P_trafo1
+                    (new_req2lock M tm jenv renv)
+                    compatible_locks_union1
+                    delete_reqs_eq
+                    properly_remove_core
+                    inst_is_not_spinning 
+              (* cond_renv_P_trafo1
                properly_remove_core
-               inst_is_not_preemptible
+               inst_is_not_preemptible *)
                (present_cores M)
             (*   (preemptible_cores (model_imms M) tm renv jenv tenv cenv) *)
                (RE_reqs renv)
@@ -1091,16 +1162,22 @@ Definition InstSoudness_statement (M: Model)
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : Prop :=
   @AbsSoundness_statement job_id PSort ReqInfo Lock _ core_id _ _ _   
-               (new_req2lock M tm jenv renv)
+                    (new_req2lock M tm jenv renv)
+                    compatible_locks_union1
+                    delete_reqs_eq
+                    properly_remove_core
+                    inst_is_not_spinning 
+(*
+                          (new_req2lock M tm jenv renv)
                cond_renv_P_trafo1
                properly_remove_core
                inst_is_not_preemptible 
+*)
                (present_cores M)
                (RE_reqs renv)
                (RE_locks renv)
-               job_requests
                job_locks
-               (already_held_lock tm)
+               (fun x => fst (fst x))
                (non_preemptible_cores2 M tm renv jenv tenv cenv)
                (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv).
 
