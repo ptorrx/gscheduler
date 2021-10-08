@@ -507,6 +507,64 @@ Lemma findE_nodup_concat_aux_lemma {K V} {X: BDT K}
 Admitted.
 
 
+Lemma small_step_lemma0 {J B R L C} {X1: BDT J} {X2: BDT C}
+          (P: option (list (C * J) * (list R * list L * list C)) ->
+               J -> C -> Prop)
+         (R2L: R -> L)
+         (LLf: list L -> list L -> J -> (list L + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool)
+         (ls000: list L) 
+         (nps: list (J * C))
+         (****)
+         (w: (J * (list R * list C * B)))
+         (c: C)         
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (asgs: list (C * J)) :
+  let sst0 := Some (asgs, (rs0, ls0, cs0))      
+  in let sst1 := 
+    schedule_job_auxC2 R2L LLf RRf CCf BBf nps ls000 w c cs0 rs0 ls0 asgs
+  in let j := fst w
+  in P sst0 j c -> P sst1 j c.
+Admitted.
+
+(***************************)
+Lemma small_step_lemma {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X2: BDT C}
+         (R2L: R -> L1 * L2)
+         (LLf: list (L1 * L2) -> list (L1 * L2) ->
+               J -> (list (L1 * L2) + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff4: L1 -> J)
+         (ls000: list (L1 * L2)) 
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B))) 
+         (****)
+         (w: (J * (list R * list C * B)))
+         (c: C)         
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (asgs: list (C * J)) :
+  let sst0 := (asgs, (rs0, ls0, cs0))
+  in let P := LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws                
+  in let psst1 := 
+    schedule_job_auxC2 R2L LLf RRf CCf BBf nps ls000 w c cs0 rs0 ls0 asgs
+  in let j := fst w
+  in forall sst1, psst1 = Some sst1 ->
+     P sst0 j c -> P sst1 j c.
+Admitted.
+
+
+  
+  
+
 Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
@@ -761,12 +819,9 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
 
 (**** WORK ON THIS ***************)
   
-Lemma
-  let F := schedule_job_auxC2 R2L LLf RRf CCf BBf nps ls000 w c
-  in P y -> 
-     match y with (asgs, (rqs, lks, fcs)) =>
-                               P (F fcs rqs lks asgs) end.
-    
+
+
+  
 (*************************************)
   
   unfold schedule_jobC2 in H0.
