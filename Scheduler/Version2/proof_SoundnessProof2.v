@@ -506,6 +506,501 @@ Lemma findE_nodup_concat_aux_lemma {K V} {X: BDT K}
   findE ls k = Some v.
 Admitted.
 
+
+Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: list (L1 * L2) -> list (L1 * L2) ->
+               J -> (list (L1 * L2) + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool)
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff4: L1 -> J)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B)))
+         (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (ji: (J * (list R * list C * B))) (c: C) :
+  
+  LocAbsSoundness_step R2L LLf RRf CCf BBf cs0 rs0 ls0
+                       ff2 ff4 nps ws prf ji c.
+  
+  unfold LocAbsSoundness_step.
+
+  intros K K0 K1.
+  unfold LocAbsSoundness.
+  intros sst0 sst1 H H0 H1 H2 H3.
+    
+  unfold schedule_job in H0.
+
+  remember ji as ji1.
+  destruct ji1 as [jX ppX].
+  destruct ppX as [qqX bX].
+  destruct qqX as [rsX csX].
+
+  rename sst1 into sst.
+  remember sst as sst1.
+  destruct sst1 as [cj3 pp3].
+  destruct pp3 as [pp3 cs3].
+  destruct pp3 as [req3 lock3].
+
+  rename prf into schedsf.
+
+  (* first job or a following one? *)
+  destruct schedsf. 
+  
+  (******** 1. ji is the first job *)
+  simpl in H0.
+  remember (InList csX c) as acX.
+  remember (findE nps jX) as jXnp. 
+
+  rewrite app_nil_r in H0.
+  
+  (* core is good or not for the job? *)
+  destruct acX.
+
+  (****** 1.1. core is good *)
+  simpl in H0.
+  remember (LLf (map R2L rsX) ls0 jX) as rsatX.
+  
+  (* is the core an NP executing one? *)
+  destruct jXnp.
+  
+  (****** 1.1.1. jX is NP, absurd from H2 *)
+  simpl in H0.
+  unfold abs_is_running in H2; simpl in H2.
+
+  (* are the reqs satisfiable or is the job blocked? *)
+  destruct rsatX as [ls1 | j1].
+
+  (****** 1.1.1.1. reqs are satisfied *)
+  
+  simpl in H0.
+
+  (* processing In *)
+  destruct H0.
+  {- inversion H0; subst.
+     simpl in H2.
+     destruct (T_eq_dec jX jX).
+     intuition.
+     intuition.
+  }   
+  {- intuition. }
+
+  (****** 1.1.1.2. reqs are not satisfied - jX blocked by j1 *)
+  
+  simpl in H0.
+
+  (* processing In *)
+  destruct H0.
+  {- inversion H0; subst.
+     simpl in H2.
+     destruct (T_eq_dec jX jX).
+     intuition.
+     intuition.
+  }   
+  {- intuition. }
+
+  (****** 1.1.2. jX is not NP *)
+  
+  simpl in H0.
+
+  (* are the reqs satisfiable or is the job blocked? *)
+  destruct rsatX as [ls1 | j1].
+
+  (****** 1.1.2.1. reqs are satisfied *)
+  
+  simpl in H0.
+
+  (* processing In *)
+  destruct H0.
+  Focus 2.
+  intuition.
+  
+  unfold cond_opt_sched_output2 in H0.
+  
+  remember (BBf bX) as spinC.
+  remember (CCf c cs0) as ccfX.
+
+  (* is the job not spinning? *)
+  destruct spinC.
+
+  (***** 1.1.2.1.1.  the job is not spinning *)
+
+  (* is the core available? *)
+  destruct ccfX.
+
+  (***** 1.1.2.1.1.1.  the core is available *)
+  simpl in H0.
+  inversion H0; subst. 
+
+  (* processing H2 to get contradiction *)
+  unfold abs_is_running in H2.
+  simpl in H2.
+  destruct (T_eq_dec jX jX).
+  intuition.
+  intuition.
+
+  (***** 1.1.2.1.1.2.  the core is not available. then there has to be
+  a job that is already scheduled there. *)
+  inversion H0; subst. 
+
+  (* K1: c is in cs3; then, under the intended interpretation of CCf, 
+     HeqccfX is absurd.  
+  *)
+
+  admit.
+
+  (***** 1.1.2.1.2.  the job is spinning *)
+
+  (* is the core available? *)
+  destruct ccfX.
+
+  (***** 1.1.2.1.2.1.  the core is available *)
+  simpl in H0.
+  inversion H0; subst. 
+
+  (* processing H2 to get contradiction *)
+  unfold abs_is_running in H2.
+  simpl in H2.
+  destruct (T_eq_dec jX jX).
+  intuition.
+  intuition.
+
+  (***** 1.1.2.1.2.2.  the core is not available. then there has to be
+  a job that is already scheduled there. *)
+  inversion H0; subst. 
+
+  (* K1: c is in cs3; then, under the intended interpretation of CCf, 
+     HeqccfX is absurd.  
+  *)
+
+  admit.
+
+  (****** 1.1.2.2. reqs are not satisfied, the job is blocked by j1 *)
+  
+  simpl in H0.
+
+  (* processing In *)
+  destruct H0.
+  Focus 2.
+  intuition.
+
+  unfold cond_opt_sched_output2 in H0.
+  
+  remember (BBf bX) as spinC.
+  remember (CCf c cs0) as ccfX.
+  
+  (* is the job not spinning? *)
+  destruct spinC.
+
+  (***** 1.1.2.2.1.  the job is not spinning *)
+
+  inversion H0; subst.
+  
+  (* is the core available? we don't need to ask; the job is blocked
+   and it is not spinning, so the local condition does not matter, we
+   just need the global one - that is, there is a blocking job, and
+   this is j1; moreoever, jX is the first job, so j1 needs to have
+   acquired the locks before the current activation. *)
+  right.
+  econstructor 1 with (x:=j1).
+  right.
+
+  unfold abs_has_been_blocked_by.
+  simpl.
+  unfold past_block_list.
+  
+  setoid_rewrite findE_nodup_concat_aux_lemma.
+  simpl.
+
+  (* the conclusion needs to follow from HeqrsatX *) 
+  admit.
+
+  admit.
+
+  (***** 1.1.2.2.2.  the job is spinning *)
+
+  (* is the core available? *)
+  destruct ccfX.
+
+  (***** 1.1.2.2.2.1.  the core is available *)
+  simpl in H0.
+  inversion H0; subst. 
+
+  (* processing H2 to get contradiction *)
+  unfold abs_is_running in H2.
+  simpl in H2.
+  destruct (T_eq_dec jX jX).
+  intuition.
+  intuition.
+
+  (***** 1.1.2.2.2.2.  the core is not available. then there has to be
+  a job that is already scheduled there. *)
+  inversion H0; subst. 
+
+  (* K1: c is in cs3; then, under the intended interpretation of CCf, 
+     HeqccfX is absurd.  
+  *)
+
+  admit.
+  
+  (****** 1.2. core is not good for job *)
+  simpl in H0.
+  intuition.
+
+  (******** 2. ji is a following job *)
+
+  remember p as pp1.
+  destruct p as [cjZ ppZ].
+  destruct ppZ as [ppZ csZ].
+  destruct ppZ as [rsZ lsZ].
+
+(**** WORK ON THIS ***************)
+  
+Lemma
+  let F := schedule_job_auxC2 R2L LLf RRf CCf BBf nps ls000 w c
+  in P y -> 
+     match y with (asgs, (rqs, lks, fcs)) =>
+                               P (F fcs rqs lks asgs) end.
+    
+(*************************************)
+  
+  unfold schedule_jobC2 in H0.
+  unfold schedule_job_auxC2 in H0.
+  
+  remember (InList csX c) as acX.
+  
+  (* core is good or not for the job? *)
+  destruct acX.
+
+  Focus 2.
+  (* H0 boils down to absurd (In _ nil)  *)
+  admit.
+
+  
+  
+  (****** 2.1. core is good *)
+  simpl in H0.
+  inversion Heqpp1; subst.
+  simpl in H0.
+
+  remember (findE nps jX) as jXnp. 
+  
+  (* is the core an NP executing one? *)
+  destruct jXnp.
+  simpl in H0.
+  
+  (****** 1.1.1. jX is NP, absurd from H2 *)
+  simpl in H0.
+  unfold abs_is_running in H2; simpl in H2.
+
+  (* are the reqs satisfiable or is the job blocked? *)
+  destruct rsatX as [ls1 | j1].
+  
+  
+  
+
+  
+
+  
+
+(* PROBLEM with abs_is_blocked_by: in this case we should only
+   consider blocking locks, not requests *)
+   
+
+  
+  
+  
+
+
+  
+  (***** 1.1.2.1.1.2.  the core is not available. then there has to be
+  a job that is already scheduled there. *)
+  
+  
+  remember (findE nps jX) as jXnp. 
+
+  rewrite app_nil_r in H0.
+  
+  (* core is available or not for the job? *)
+  destruct acX.
+
+  (****** 1.1. core is available *)
+  simpl in H0.
+  remember (LLf (map R2L rsX) ls0 jX) as rsatX.
+
+
+
+  
+  
+  {- inversion H0; subst.
+     simpl in H2.
+     destruct (T_eq_dec jX jX).
+     intuition.
+     intuition.
+  }   
+  {- intuition. }
+
+
+  
+(*  
+  
+  admit.
+
+  (* 1.1.2.  c is not in csX *)
+  admit.
+  
+(*  destruct H0.
+  inversion H; subst.
+  intuition.
+  (* admit. *)
+*)  
+
+*)
+
+  (* 1.2. ji is not NP *)         
+  remember (BBf bX) as bX1.
+
+  (* 1.1.1.  c is in csX *)
+  destruct (InList csX c).
+
+  remember (LLf (map R2L rsX) (ls0 ++ []) jX) as lrs1.
+  destruct lrs1 as [plk1 rqs1 | ].
+  (* nothing is blocking *)
+  
+
+  (****)
+  
+  remember (LLf rs0 rsX ls0 (map R2L rsX) jX) as lrs1.
+  destruct lrs1 as [plk1 rqs1].
+  simpl in H0.
+
+  (* 1.2.1.  c in csX *)
+  destruct (InList csX c).
+   
+  destruct bX1.
+  (* 1.2.1.1. ji is not spin-locking *) 
+
+  destruct plk1.
+  (* 1.2.1.1.1. ji is not blocked *)
+
+  (* by H3, c is in csX. Then if (CCf c0 cs0) is Some _, contradiction
+  follows from H2. Otherwise, c must be already assigned - but this
+  cannot be here, because ji is the first job of the list (so,
+  destruction of 'CCf c0 cs0' cannot give None). need a NoDupl
+  assumption for H3. *)
+  unfold abs_can_run_on_core in H3. simpl in H3.
+
+  assert (findE (ws ++ [(jX, (rsX, csX, bX))]) jX =
+          Some (rsX, csX, bX)) as k1. 
+  eapply findE_nodup_concat_aux_lemma; eauto.
+
+  rewrite k1 in H3.
+  simpl in H3.
+
+  unfold cond_opt_sched_output in H0.
+
+  (* NOTE: add    In c cs0 -> CCf c cs0 = Some _  *)
+
+  remember (CCf c cs0) as cscnd.
+  destruct cscnd.
+
+  simpl in H0.
+  unfold abs_is_running in H2; simpl in H2.
+  destruct H0.
+  inversion H0; subst.
+  simpl in H2.
+  destruct (T_eq_dec jX jX).
+  intuition.
+  intuition.
+  intuition.
+
+  assert (CCf c cs0 <> None) as k2.
+  eapply CCf_cond; eauto.
+  intuition.
+  
+  (* 1.2.1.1.2. ji is blocked (see Heqlrs1). Then it must be blocked by
+  some older job. *)
+  right.
+
+  econstructor 1 with (x:=j).
+  split.
+
+  unfold abs_is_blocked_by.
+  simpl.
+  unfold block_list.
+
+  setoid_rewrite findE_nodup_concat_aux_lemma.
+  simpl.
+
+(* PROBLEM with abs_is_blocked_by: in this case we should only
+   consider blocking locks, not requests *)
+  
+  
+  admit.
+
+  (* 1.2.2. ji is spin-locking. this means it's running, as there
+  aren't higher-riority jobs, so 'CCf c0 cs0' cannot give None (and
+  absurd follows from H2) *)
+  admit.
+
+  (* 2. ji is not the first job *)
+  unfold schedule_job_aux in H0.
+  remember (findE nps jX) as jXnp.
+  remember (p :: schedsf) as schedsf1.
+  
+  (*** is the core an NP executing one? *)
+  destruct jXnp.
+
+  (* 2.1. ji is NP, absurd from H2 *)
+  simpl in H0.
+  unfold abs_is_running in H2; simpl in H2.
+  admit.
+
+  (* 2.2. ji is not NP *)
+  remember (BBf bX) as bX1.
+
+  remember p as sst6.
+  destruct sst6 as [cj6 pp6].
+  destruct pp6 as [pp6 cs6].
+  destruct pp6 as [req6 lock6].
+
+  simpl in H0.
+  remember (LLf req6 rsX lock6 (map R2L rsX)) as lrs6.
+  destruct lrs6 as [plk6 rqs6].
+  simpl in H0.
+
+  destruct bX1.
+  (* 2.2.1. ji is not spin-locking *) 
+  
+  destruct plk6.
+  (* 2.2.1.1. ji is not blocked *)
+
+  simpl in H0.
+  
+  (* by H3, c is in csX. Then if (CCf c0 fcs) is Some _, contradiction
+  follows from H2. Otherwise, c must be already assigned. *)
+  admit.
+
+  (* 2.2.1.2. ji is blocked (see Heqlrs6). It must be blocked either
+  by a higher-priority job or by an older one *)
+  simpl in H0.
+  admit.
+  
+  (* 2.2.2. ji is spin-locking. It must be either (CCf c0 fcs) is Some
+  _ (absurd from H2), or it is None (then c must be already assigned) *)
+  admit.
+
+Admitted.  
+  
+
+
+
+
 Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
@@ -549,7 +1044,7 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   rename prf into schedsf.
   destruct schedsf. 
   
-  (* 1. ji is the first job *)
+  (******** 1. ji is the first job *)
   simpl in H0.
   remember (findE nps jX) as jXnp. 
   
