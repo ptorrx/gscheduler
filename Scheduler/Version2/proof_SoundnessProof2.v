@@ -558,13 +558,46 @@ Lemma small_step_lemma {J B R L1 L2 C}
     schedule_job_auxC2 R2L LLf RRf CCf BBf nps ls000 w c cs0 rs0 ls0 asgs
   in let j := fst w
   in forall sst1, psst1 = Some sst1 ->
-     P sst0 j c -> P sst1 j c.
+                  P sst0 j c -> P sst1 j c.
+  unfold LocAbsSoundness.
+  intros.
+  unfold schedule_job_auxC2 in H.
+  destruct w as [j1 pp].
+  destruct pp as [pp b1].
+  destruct pp as [rs1 cs1].
+  
+  remember (InList cs1 c) as ac1.
+  remember (findE nps j1) as j1np.
+  remember (LLf (map R2L rs1) (ls000 ++ ls0) j1) as allc1.
+  
+  destruct ac1.
+  destruct j1np.
+  admit.
+
+  destruct allc1.
+  admit.
+
+  admit.
+
+  inversion H.
+Admitted.
+  
+
+Lemma map_lemma {A} (P: A -> Prop) (F: A -> A) (stlist: list A) (st: A) :
+        (forall st1, P st1 -> P (F st1)) -> 
+        (forall st0, In st0 stlist -> P st0) -> 
+        In st (map F stlist) -> P st.
+Admitted.
+  
+Lemma map_option_lemma {A} (P: A -> Prop) (F: A -> option A)
+        (stlist: list A) (st: A) :
+  (forall st1, P st1 ->
+               match (F st1) with | Some x => P x | _ => True end) -> 
+  (forall st0, In st0 stlist -> P st0) -> 
+  In st (unoptL (map F stlist)) -> P st.
 Admitted.
 
-
   
-  
-
 Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
@@ -819,9 +852,23 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
 
 (**** WORK ON THIS ***************)
   
+  unfold schedule_jobC2 in H0.
+  eapply map_option_lemma with (stlist := (pp1 :: schedsf))
+                               (st := (cj3, (req3, lock3, cs3)))
+                               (F := (fun y :
+                list (C * J) * (list R * list (L1 * L2) * list C) =>
+                let (asgs, y0) := y in
+                let (y1, fcs) := y0 in
+                let (rqs, lks) := y1 in
+                schedule_job_auxC2 R2L LLf RRf CCf BBf nps ls0
+                 (jX, (rsX, csX, bX)) c fcs rqs lks asgs)); eauto.
 
+  intros.
 
+(****)
   
+  eapply small_step_lemma.  
+
 (*************************************)
   
   unfold schedule_jobC2 in H0.
