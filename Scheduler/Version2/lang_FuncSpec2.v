@@ -560,7 +560,7 @@ Definition schedule_job_auxC2 {J B R L C} {X1: BDT J} {X2: BDT C}
             | (new_rs, new_ls, pbj) =>               
               match (findE nps j) with
                 (* preemptible *)
-              | None =>  (* BBf b = true iff all reqs are spin reqs *)
+              | None =>  (* BBf b = false iff all reqs are spin reqs *)
                 Some (cond_opt_sched_output2 cs0 (BBf b) pbj (CCf c cs0)
                                              asgs new_rs new_ls (c, j)) 
                 (* non-preemptible *)     

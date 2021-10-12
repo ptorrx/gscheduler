@@ -583,13 +583,13 @@ Lemma small_step_lemma {J B R L1 L2 C}
 Admitted.
   
 
-Lemma map_lemma {A} (P: A -> Prop) (F: A -> A) (stlist: list A) (st: A) :
+Lemma map_lemma0 {A} (P: A -> Prop) (F: A -> A) (stlist: list A) (st: A) :
         (forall st1, P st1 -> P (F st1)) -> 
         (forall st0, In st0 stlist -> P st0) -> 
         In st (map F stlist) -> P st.
 Admitted.
   
-Lemma map_option_lemma {A} (P: A -> Prop) (F: A -> option A)
+Lemma map_option_lemma0 {A} (P: A -> Prop) (F: A -> option A)
         (stlist: list A) (st: A) :
   (forall st1, P st1 ->
                match (F st1) with | Some x => P x | _ => True end) -> 
@@ -597,7 +597,73 @@ Lemma map_option_lemma {A} (P: A -> Prop) (F: A -> option A)
   In st (unoptL (map F stlist)) -> P st.
 Admitted.
 
+
+Lemma map_lemma {A} (P: A -> Prop) (F: A -> A) (stlist: list A) (st: A) :
+        (forall st0 st1, In st0 stlist -> st1 = F st0 -> P st0) -> 
+        (forall st, In st (map F stlist) -> P st).
+Admitted.
   
+Lemma map_option_lemma1 {A} (P: A -> Prop) (F: A -> option A)
+        (stlist: list A) (st: A) :
+  (forall st0 st1, In st0 stlist -> Some st1 = F st0 -> P st0) -> 
+  (forall st, In st (unoptL (map F stlist)) -> P st).
+Admitted.
+
+Lemma map_option_lemma {A} (P: A -> Prop) (F: A -> option A)
+        (stlist: list A) (st1: A) :
+      In st1 (unoptL (map F stlist))
+      -> (exists st0, In st0 stlist /\ Some st1 = F st0).
+Admitted.
+
+
+(*
+Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: list (L1 * L2) -> list (L1 * L2) ->
+               J -> (list (L1 * L2) + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool)
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff4: L1 -> J)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B)))
+         (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (ji: (J * (list R * list C * B))) (c: C) :
+  
+  LocAbsSoundness_step R2L LLf RRf CCf BBf cs0 rs0 ls0
+                       ff2 ff4 nps ws prf ji c.
+  
+  unfold LocAbsSoundness_step.
+
+  intros K K0 K1.
+  unfold LocAbsSoundness.
+  intros sst0 sst1 H H0 H1 H2 H3.
+    
+(*  unfold schedule_job in H0. *)
+
+  remember ji as ji1.
+  destruct ji1 as [jX ppX].
+  destruct ppX as [qqX bX].
+  destruct qqX as [rsX csX].
+
+  rename sst1 into sst.
+  remember sst as sst1.
+  destruct sst1 as [cj3 pp3].
+  destruct pp3 as [pp3 cs3].
+  destruct pp3 as [req3 lock3].
+
+  rename prf into schedsf.
+
+  (* first job or a following one? *)
+  destruct schedsf. 
+*)
+
+
 Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
@@ -843,29 +909,73 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   simpl in H0.
   intuition.
 
-  (******** 2. ji is a following job *)
+  (******** 2. ji is one of the following jobs *)
 
+  simpl in H2, H3. simpl.
+(*
   remember p as pp1.
   destruct p as [cjZ ppZ].
   destruct ppZ as [ppZ csZ].
   destruct ppZ as [rsZ lsZ].
+*)
 
 (**** WORK ON THIS ***************)
   
   unfold schedule_jobC2 in H0.
-  eapply map_option_lemma with (stlist := (pp1 :: schedsf))
-                               (st := (cj3, (req3, lock3, cs3)))
-                               (F := (fun y :
-                list (C * J) * (list R * list (L1 * L2) * list C) =>
-                let (asgs, y0) := y in
-                let (y1, fcs) := y0 in
-                let (rqs, lks) := y1 in
-                schedule_job_auxC2 R2L LLf RRf CCf BBf nps ls0
-                 (jX, (rsX, csX, bX)) c fcs rqs lks asgs)); eauto.
+  simpl in H1. simpl.
+  eapply map_option_lemma in H0.
 
-  intros.
+  destruct H0 as [st0 H0].
+  destruct H0 as [J1 J2].
+  
+  remember st0 as st1.
+  destruct st0 as [cjZ ppZ].
+  destruct ppZ as [ppZ csZ].
+  destruct ppZ as [rsZ lsZ].
+  rewrite Heqst1 in J2.
+  simpl in J2.
+  
+  remember (InList csX c) as incs.
+  remember (LLf (map R2L rsX) (ls0 ++ lsZ) jX) as llfs.
+  remember (findE nps jX) as fsp.
+
+  destruct incs.
+  destruct fsp.
+  destruct llfs.
+
+  admit.
+  admit.
+
+  destruct llfs.
+  unfold cond_opt_sched_output2 in J2.
+
+  destruct (CCf c csZ).
+  destruct (BBf bX).
+  admit.
+  admit.
+
+(** PROBLEM?? *)  
+  
 
 (****)
+
+  destruct st1 as [asgs y0].
+  destruct y0 as [y1 fcs].
+  destruct y1 as [rqs lks].
+
+  unfold schedule_job_auxC2.
+
+  remember (InList csX c) as incs.
+  remember (LLf (map R2L rsX) (ls0 ++ lks) jX) as llfs.
+  remember (findE nps jX) as fsp.
+
+  destruct incs.
+  simpl in H4, H3; simpl.
+  
+  destruct fsp.
+  destruct llfs.
+  
+  
   
   eapply small_step_lemma.  
 
