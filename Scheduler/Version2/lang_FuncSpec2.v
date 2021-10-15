@@ -492,6 +492,22 @@ Definition cond_opt_sched_output2 {J R L C} (cs0: list C)
   | (_, _) => (xs, (rs, ls, cs0))
   end.              
 
+
+(* b: not spinning; pj: blocking job; pcs: free cores after new
+   allocation (compatible deletion).  returns allocation y with new
+   reqs rs and locks ls, when the compatible deletion is defined and
+   either there is no blocking job, or the given job is spinning *)
+Definition cond_opt_sched_output3 {J R L C} 
+           (b: bool) (pj: option J) (pcs: option (list C))
+           (rs: R) (ls: L) (y: C * J) :
+  option ((C * J) * (R * L * list C)) :=
+  match (b, pj, pcs) with
+  | (_, None, Some cs1) => Some (y, (rs, ls, cs1))
+  | (false, Some j, Some cs1) => Some (y, (rs, ls, cs1))          
+  | (_, _) => None
+  end.              
+
+
 (*
 Definition cond_opt_sched_output {A R L C} (b: bool) (xc: option C)
            (xs: list A) (rs0 rs1: R) (ls0: L) (cs0: C)
@@ -508,10 +524,9 @@ Definition cond_opt_sched_output {A R L C} (b: bool) (xc: option C)
 (*** Main algorithm **************)
 
 
-(* here cs0 rs0 ls0 are for the PREVIOUS assignment. the result is a
-   list of assignments of cores to jobs (a list of possible schedules,
-   or processor states) *)
-Definition schedule_job_auxC2 {J B R L C} {X1: BDT J} {X2: BDT C} 
+(* here cs0 rs0 ls0 are for the PREVIOUS assignment. the result is an
+   optional assignment of a core to a job *)
+Definition schedule_job_aux_opt {J B R L C} {X1: BDT J} {X2: BDT C} 
          (R2L: (* new_req2lock *)
               R -> L)
          (LLf: (* compatible_locks_union1 *) 
@@ -535,10 +550,10 @@ Definition schedule_job_auxC2 {J B R L C} {X1: BDT J} {X2: BDT C}
          (* unsatisfied requests so far *)
          (rs0: list R)
          (* locks (already) assigned so far (in current activation) *)
-         (ls0: list L)
+         (ls0: list L) :
          (* P core allocations so far *)
-         (asgs: list (C * J)) :
-   option (list (C * J) * (list R * list L * list C)) :=
+(*         (asgs: list (C * J)) : *)
+   option ((C * J) * (list R * list L * list C)) :=
   (* rs are the job w reqs, ls the corresponding locks *)
   match w with
   | (j, (rs, cs, b)) =>
@@ -561,17 +576,53 @@ Definition schedule_job_auxC2 {J B R L C} {X1: BDT J} {X2: BDT C}
               match (findE nps j) with
                 (* preemptible *)
               | None =>  (* BBf b = false iff all reqs are spin reqs *)
-                Some (cond_opt_sched_output2 cs0 (BBf b) pbj (CCf c cs0)
-                                             asgs new_rs new_ls (c, j)) 
+                cond_opt_sched_output3 (BBf b) pbj (CCf c cs0)
+                                             new_rs new_ls (c, j) 
                 (* non-preemptible *)     
-              | Some c1 => Some ((c1, j) :: asgs, (new_rs, new_ls, cs0))     
+              | Some c1 => Some ((c1, j), (new_rs, new_ls, cs0))     
            end end end end.
+
+(* the result is lifted to a list of assignments, by adding the
+   optional new one to the olde ones. *)
+Definition schedule_job_aux_list {J B R L C} {X1: BDT J} {X2: BDT C} 
+         (R2L: (* new_req2lock *)
+              R -> L)
+         (LLf: (* compatible_locks_union1 *) 
+               list L -> list L -> J -> (list L + J)) 
+         (RRf: (* delete_reqs_eq *) 
+               list R -> list R -> list R) 
+         (CCf: (* properly_remove_core *)
+            C -> list C -> option (list C))
+         (BBf: (* inst_is_not_spinning *)
+            B -> bool)
+         (* NP core allocations *)
+         (nps: list (J * C))
+         (* old locks *)
+         (ls000: list L)
+         (* job to be scheduled *)
+         (w: (J * (list R * list C * B)))
+         (* core to allocate *)
+         (c: C)         
+         (* unassigned cores so far *)
+         (cs0: list C)
+         (* unsatisfied requests so far *)
+         (rs0: list R)
+         (* locks (already) assigned so far (in current activation) *)
+         (ls0: list L) 
+         (* P core allocations so far *)
+         (asgs: list (C * J)) : 
+   (list (C * J) * (list R * list L * list C)) :=
+  (* rs are the job w reqs, ls the corresponding locks *)
+  match (schedule_job_aux_opt R2L LLf RRf CCf BBf nps ls000 w c cs0 rs0 ls0)
+  with
+  | Some (x, k) => (x :: asgs, k)
+  | None => (asgs, (rs0, ls0, cs0)) end.                   
+
 
 (* Favourite algorithm. B instantiates to PSort. zs is the processor
    state so far. w is a job from the runqueue. here cs0 rs0 ls0 are
-   for the INITIAL assignment (i.e. w is the first job of the ordered
-   list). case analysis on the previous state. *)
-Definition schedule_jobC2 {J B R L C} {X1: BDT J} {X2: BDT C}
+   for the INITIAL assignment. tries to assing core c. *)
+Definition schedule_job_on_core {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list L -> list L -> J -> (list L + J)) 
          (RRf: list R -> list R -> list R) 
@@ -585,18 +636,18 @@ Definition schedule_jobC2 {J B R L C} {X1: BDT J} {X2: BDT C}
          (zs: list (list (C * J) * (list R * list L * list C)))
          (w: (J * (list R * list C * B))) (c: C) :
   list (list (C * J) * (list R * list L * list C)) :=
-  let F := schedule_job_auxC2 R2L LLf RRf CCf BBf nps ls000 w c   
+  let F := schedule_job_aux_list R2L LLf RRf CCf BBf nps ls000 w c   
   in match zs with
-     | nil => unoptL [F cs0 rs0 nil nil]
-     | ys => unoptL (map (fun y => match y with (asgs, (rqs, lks, fcs)) =>
+     | nil => [F cs0 rs0 nil nil]
+     | ys => (map (fun y => match y with (asgs, (rqs, lks, fcs)) =>
                                F fcs rqs lks asgs end) ys)
      end.     
 
 (* Favourite algorithm. B instantiates to PSort. zs is the processor
    state so far. w is a job from the runqueue. here cs0 rs0 ls0 are
-   for the INITIAL assignment (i.e. w is the first job of the ordered
-   list). case analysis on the previous state. *)
-Definition schedule_job2 {J B R L C} {X1: BDT J} {X2: BDT C}
+   for the INITIAL assignment. tries to assign one of the initially
+   free cores (cs0). *)
+Definition schedule_job_smwh {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list L -> list L -> J -> (list L + J)) 
          (RRf: list R -> list R -> list R) 
@@ -610,12 +661,12 @@ Definition schedule_job2 {J B R L C} {X1: BDT J} {X2: BDT C}
          (zs: list (list (C * J) * (list R * list L * list C)))
          (w: (J * (list R * list C * B))) :
   list (list (C * J) * (list R * list L * list C)) :=
-  concat (map (schedule_jobC2 R2L LLf RRf CCf BBf
+  concat (map (schedule_job_on_core R2L LLf RRf CCf BBf
                               cs0 rs0 ls000 nps zs w) cs0).
 
 
 (* fold_left: recurse on the runqueue ws *)
-Definition fold_schedule_job2 {J B R L C} {X1: BDT J} {X2: BDT C}
+Definition fold_schedule_job {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list L -> list L -> J -> (list L + J)) 
          (RRf: list R -> list R -> list R) 
@@ -628,9 +679,9 @@ Definition fold_schedule_job2 {J B R L C} {X1: BDT J} {X2: BDT C}
          (ws: list (J * (list R * list C * B)))
          (pr: list (list (C * J) * (list R * list L * list C))) :
   list (list (C * J) * (list R * list L * list C)) :=
-  fold_left (schedule_job2 R2L LLf RRf CCf BBf cs0 rs0 ls0 nps) ws pr. 
+  fold_left (schedule_job_smwh R2L LLf RRf CCf BBf cs0 rs0 ls0 nps) ws pr. 
 
-
+(* start from nil assignments *)
 Definition mk_schedule_jobs {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list L -> list L -> J -> (list L + J)) 
@@ -643,7 +694,7 @@ Definition mk_schedule_jobs {J B R L C} {X1: BDT J} {X2: BDT C}
          (nps: list (J * C))
          (ws: list (J * (list R * list C * B))) :
   list (list (C * J) * (list R * list L * list C)) := 
-  fold_schedule_job2 R2L LLf RRf CCf BBf cs0 rs0 ls0 nps ws nil.
+  fold_schedule_job R2L LLf RRf CCf BBf cs0 rs0 ls0 nps ws nil.
 
 
 (******************************************************************)
@@ -732,7 +783,7 @@ Definition schedule_job {J B R L C} {X1: BDT J} {X2: BDT C}
 
 
 (* fold_left: recurse on the runqueue ws *)
-Definition fold_schedule_job {J B R L C} {X1: BDT J} {X2: BDT C}
+Definition fold_schedule_job2 {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list R -> list R ->
                list L -> list L -> J -> (list L + J) * list R)
@@ -760,7 +811,7 @@ Definition mk_schedule_jobs_OLD {J B R L C} {X1: BDT J} {X2: BDT C}
          (nps: list (J * C))
          (ws: list (J * (list R * list C * B))) :
   list (list (C * J) * (list R * list L * list C)) :=
-  fold_schedule_job R2L LLf CCf BBf cs0 rs0 ls0 nps ws nil.
+  fold_schedule_job2 R2L LLf CCf BBf cs0 rs0 ls0 nps ws nil.
 
 
 (**********************************************************************)
