@@ -914,8 +914,8 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   intuition.
 
   (***** 1.1.2.1.2.2.  the core is not available. then there has to be
-  a job that is already scheduled there. *)
-  inversion H; subst. 
+  a job that is already scheduled there. but this cannot be really the
+  case, because c is not NP and jX is the first job to be scheduled. *)
 
   (* K1: c is in cs3; then, under the intended interpretation of CCf, 
      HeqccfX is absurd.  
@@ -996,13 +996,18 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   destruct H.
   Focus 2.
   intuition.
+  
   inversion H; subst.
-  
-  (* use AbsCoreSoundness_lemma, to show c can only be in nps, 
-     and then show conclusion with abs_is_not_preemptible *) 
+  simpl in H2.
 
-  admit.
+  unfold abs_can_run_on_core in H2.
+  setoid_rewrite findE_nodup_concat_aux_lemma in H2.
+  simpl in H2.
+  rewrite H2 in HeqacX.
+  intuition.
   
+  admit.
+    
   (******** 2. ji is one of the following jobs *)
 
   simpl in H1, H2, H0. simpl.
@@ -1107,8 +1112,9 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   a job that is already scheduled there. *)
   inversion J2; subst. 
 
-  (* K1, HeqjXnp and HeqccfX need to imply that c is in cjZ 
-     (using AbsCoreSoundness_lemma) *)
+  (* K1, HeqjXnp and HeqccfX need to imply that c is in cjZ (using
+     AbsCoreSoundness_lemma). therefore it is an already assigned
+     core. hence the left conclusion follows. *)
 
   admit.
 
@@ -1132,9 +1138,14 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   a job that is already scheduled there. *)
   inversion J2; subst. 
 
-  (* K1, HeqcjXnp and HeqccfX need to imply that c is in cjZ 
-     (using AbsCoreSoundness_lemma) *)
+  (* K1, HeqcjXnp and HeqccfX need to imply that c is in cjZ (using
+     AbsCoreSoundness_lemma). notice that cjZ are the already assigned
+     cores. *)
 
+  unfold abs_is_running in H1; simpl in H1.
+  unfold abs_is_running_on_core. simpl.
+  
+  (* it follows that the left conclusion holds. *)
   admit.
 
   (****** 2.1.2.2. reqs are not satisfied, the job is blocked by j1 *)
@@ -1160,6 +1171,135 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   right.
   econstructor 1 with (x:=j1).
 
+  (* is j1 higher priority or has it persistently locking? *)
+  (*  remember (findE (map (fun x => (snd x, fst x)) cjZ) j1) as W1. *)
+  remember (is_before (map fst (ws ++ [(jX, (rsX, csX, bX))])) j1 jX) as W1.
+  
+  destruct W1.
+
+  (* 2.1.2.2.1.1.  j1 is higher priority than jX *)
+  left.
+  unfold abs_is_blocked_by_hpj.
+  simpl.
+  unfold new_block_list.
+  rewrite <- HeqW1.
+  simpl.
+  setoid_rewrite findE_nodup_concat_aux_lemma.
+  simpl.
+  
+  (* the conclusion needs to follow from HeqrsatX *) 
+  admit.
+
+  admit.
+
+  (* 2.1.2.2.1.2.   j1 is not higher priority than jX *)
+  right.
+  
+  unfold abs_has_been_blocked_by.
+  simpl.
+  unfold past_block_list.
+  
+  setoid_rewrite findE_nodup_concat_aux_lemma.
+  simpl.
+
+  (* the conclusion needs to follow from HeqrsatX *) 
+  admit.
+
+  admit.
+
+  (***** 2.1.2.2.2.  the job is spinning *)
+
+  (* is the core available? in principle, also here we don't need to
+   ask; the job is blocked and it is spinning, so the local condition
+   does not matter, we just need the global one - that is, there is a
+   blocking job, and this is j1 *)
+  right.
+  econstructor 1 with (x:=j1).
+
+  (* is j1 higher priority or has it persistently locking? *)
+  (*  remember (findE (map (fun x => (snd x, fst x)) cjZ) j1) as W1. *)
+  remember (is_before (map fst (ws ++ [(jX, (rsX, csX, bX))])) j1 jX) as W1.
+  
+  destruct W1.
+
+  (* 2.1.2.2.2.1.  j1 is higher priority than jX *)
+  left.
+  unfold abs_is_blocked_by_hpj.
+  simpl.
+  unfold new_block_list.
+  rewrite <- HeqW1.
+  simpl.
+  setoid_rewrite findE_nodup_concat_aux_lemma.
+  simpl.
+  
+  (* the conclusion needs to follow from HeqrsatX *) 
+  admit.
+
+  admit.
+
+  (* 2.1.2.2.2.2.   j1 is not higher priority than jX *)
+  right.
+  
+  unfold abs_has_been_blocked_by.
+  simpl.
+  unfold past_block_list.
+  
+  setoid_rewrite findE_nodup_concat_aux_lemma.
+  simpl.
+
+  (* the conclusion needs to follow from HeqrsatX *) 
+  admit.
+
+  admit.
+
+  (****** 2.2. core is not good for job *)
+  simpl in J2.
+  inversion J2; subst.
+
+  unfold abs_can_run_on_core in H2.
+  setoid_rewrite findE_nodup_concat_aux_lemma in H2.
+  simpl in H2.
+  rewrite H2 in HeqacX.
+  intuition.
+
+  admit.
+Admitted. 
+
+  
+(***********************************************************************)
+
+
+
+
+
+  
+  
+  
+  (* is the core available? *)
+  destruct ccfX.
+
+  (***** 2.1.2.2.2.1.  the core is available *)
+  simpl in J2.
+  inversion J2; subst. 
+
+  (* processing H1 to get contradiction *)
+  unfold abs_is_running in H1.
+  simpl in H1.
+  destruct (T_eq_dec jX jX).
+  intuition.
+  intuition.
+
+  (***** 2.1.2.2.2.2.  the core is not available. then there has to be
+  a job that is already scheduled there. *)
+  inversion J2; subst. 
+
+  (* K1: c is in cs3; then, under the intended interpretation of CCf, 
+     HeqccfX is absurd.  
+  *)
+
+  admit.
+
+  
 
 
 
