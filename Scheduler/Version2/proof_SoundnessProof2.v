@@ -1380,6 +1380,61 @@ Lemma not_in_aux_lemma {C J} {X: BDT C}
 Admitted.
 
 
+Definition PriorCond {J B R L1 L2 C}
+           {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B)))
+         (prf: (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (ji: (J * (list R * list C * B))) : Prop :=
+  let ls1 := fst prf
+  in let j := fst ji
+  in findE ws j <> None /\
+     forall jp, InList ls1 jp = true ->
+                let j2 := snd jp
+                in let c2 := fst jp              
+                   in abs_has_gteq_priority ws j2 j = true 
+                      \/ (InList (map snd nps) c2 = true /\
+                          abs_is_not_preemptible nps j2 = true).
+                                 
+Definition PriorCondL {J B R L1 L2 C}
+           {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B)))
+         (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (ji: (J * (list R * list C * B))) : Prop :=
+  forall ls, In ls prf -> PriorCond nps ws ls ji.
+
+
+Definition LocAbsSoundness_new_step {J B R L1 L2 C}
+           {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: list (L1 * L2) -> list (L1 * L2) ->
+               J -> (list (L1 * L2) + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool)
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff4: L1 -> J)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B)))
+         (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (ji: (J * (list R * list C * B))) (c: C) : Prop :=
+
+  let j1 := fst ji
+  in let ws1 := ws ++ [ji]
+  in nodupECond ws1 = true ->
+     (forall sst, In sst prf -> nodupECond prf = true) ->
+     In c cs0 -> 
+     forall sst1 : list (C * J) * (list R * list (L1 * L2) * list C),    
+        In sst1 (schedule_job_on_core
+                   R2L LLf RRf CCf BBf cs0 rs0 ls0 nps prf ji c) ->
+        (PriorCond nps ws1 sst1 ji) ->
+        LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws1 sst1 j1 c. 
+
+
 Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
@@ -1406,10 +1461,10 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   (K3:  nodupECond (ws ++ [ji]) = true)
          (c: C) :
   
-  LocAbsSoundness_step R2L LLf RRf proper_deletion BBf cs0 rs0 ls0
+  LocAbsSoundness_new_step R2L LLf RRf proper_deletion BBf cs0 rs0 ls0
                        ff2 ff4 nps ws schedsf ji c.
   
-  unfold LocAbsSoundness_step.
+  unfold LocAbsSoundness_new_step.
 
   intros K K0 K1.
   unfold LocAbsSoundness.
@@ -1801,7 +1856,8 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   rewrite H in W2.
   intuition.
 
-  (* NEED TO STRENGTH THE INVARIANT TO ENSURE THAT ALREADY ASSIGNED CORES
+  (* !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+    NEED TO STRENGTH THE INVARIANT TO ENSURE THAT ALREADY ASSIGNED CORES
      SATISFY THE CONDITION - INDUCTION?  *)
 
   (***** 2.1.2.1.2.  the job is spinning *)
