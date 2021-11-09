@@ -1405,6 +1405,13 @@ Definition PriorCondL {J B R L1 L2 C}
   forall ls, In ls prf -> PriorCond nps ws ls ji.
 
 
+
+(* the dependency on prf is slightly odd, but apparently not
+  problematic. notice in the definition of LocAbsSoundness prf is the
+  complete state, not an incremental one.  the fact that the
+  dependency is not problematic is down to abs_is_not_preemptible and
+  abs_has_been_blocked_by not depending on the state in
+  LocAbsSoundness *)
 Definition LocAbsSoundness_new_step {J B R L1 L2 C}
            {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
@@ -1433,6 +1440,38 @@ Definition LocAbsSoundness_new_step {J B R L1 L2 C}
                    R2L LLf RRf CCf BBf cs0 rs0 ls0 nps prf ji c) ->
         (PriorCond nps ws1 sst1 ji) ->
         LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws1 sst1 j1 c. 
+
+
+Definition LocAbsSoundness_new_step_EXT {J B R L1 L2 C}
+           {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: list (L1 * L2) -> list (L1 * L2) ->
+               J -> (list (L1 * L2) + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool)
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff4: L1 -> J)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B)))
+         (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (ji: (J * (list R * list C * B))) (c: C) : Prop :=
+
+  let j1 := fst ji
+  in let ws1 := ws ++ [ji]
+  in nodupECond ws1 = true ->
+     (forall sst, In sst prf -> nodupECond prf = true) ->
+     In c cs0 -> 
+     (forall sst1 : list (C * J) * (list R * list (L1 * L2) * list C),    
+        In sst1 (schedule_job_on_core
+                   R2L LLf RRf CCf BBf cs0 rs0 ls0 nps prf ji c) ->
+        (PriorCond nps ws1 sst1 ji) ->
+        LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws1 sst1 j1 c)
+     /\ AbsSoundPrefix nps ws prf j1 c. 
+
 
 
 Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
@@ -1496,8 +1535,6 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   assert (InList cs0 c = true) as J4.
   eapply InList_aux; eauto.
   
-    
-
   (* first job or a following one? *)
   destruct schedsf. 
   
@@ -1844,13 +1881,12 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   unfold LocAbsCoreSoundness in P1.
   specialize (P1 J4).
 
+  simpl in P1.
   destruct P1.
-  simpl in H.
   rewrite H in W1.
   intuition.
 
   destruct H.
-  simpl in H.
   
   Focus 2.  
   rewrite H in W2.
@@ -1860,6 +1896,141 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
     NEED TO STRENGTH THE INVARIANT TO ENSURE THAT ALREADY ASSIGNED CORES
      SATISFY THE CONDITION - INDUCTION?  *)
 
+  admit.
+  admit.
+  
+  (*  unfold abs_is_running_on_core.  *)
+
+
+  (****** 2.1.2.2. reqs are not satisfied, the job is blocked by j1 *)
+  
+  simpl in J2.
+
+  unfold cond_opt_sched_output3 in J2.
+  
+  remember (BBf bX) as spinC.
+  remember (proper_deletion c csZ) as ccfX.
+  
+  (* is the job not spinning? *)
+  destruct spinC.
+
+  (***** 2.1.2.2.1.  the job is not spinning *)
+
+  inversion J2; subst.
+  
+  (* is the core available? we don't need to ask; the job is blocked
+   and it is not spinning, so the local condition does not matter, we
+   just need the global one - that is, there is a blocking job, and
+   this is j1 *)
+  right.
+  econstructor 1 with (x:=j1).
+
+  (* is j1 higher priority or has it been persistently locking? *)
+  (*  remember (findE (map (fun x => (snd x, fst x)) cjZ) j1) as W1. *)
+  remember (is_before (map fst (ws ++ [(jX, (rsX, csX, bX))])) j1 jX) as W1.
+  
+  destruct W1.
+
+  (* 2.1.2.2.1.1.  j1 is higher priority than jX *)
+  left.
+  unfold abs_is_blocked_by_hpj.
+  simpl.
+  unfold new_block_list.
+  rewrite <- HeqW1.
+  simpl.
+  setoid_rewrite findE_nodup_concat_aux_lemma.
+  simpl.
+  
+  (* the conclusion needs to follow from HeqrsatX *) 
+  admit.
+
+  admit.
+
+  (* 2.1.2.2.1.2.   j1 is not higher priority than jX *)
+  right.
+  
+  unfold abs_has_been_blocked_by.
+  simpl.
+  unfold past_block_list.
+  
+  setoid_rewrite findE_nodup_concat_aux_lemma.
+  simpl.
+
+  (* the conclusion needs to follow from HeqrsatX *) 
+  admit.
+
+  admit.
+
+  (***** 2.1.2.2.2.  the job is spinning *)
+
+  (* is the core available? in principle, also here we don't need to
+   ask; the job is blocked and it is spinning, so the local condition
+   does not matter, we just need the global one - that is, there is a
+   blocking job, and this is j1 *)
+  right.
+  econstructor 1 with (x:=j1).
+
+  (* is j1 higher priority or has it persistently locking? *)
+  (*  remember (findE (map (fun x => (snd x, fst x)) cjZ) j1) as W1. *)
+  remember (is_before (map fst (ws ++ [(jX, (rsX, csX, bX))])) j1 jX) as W1.
+  
+  destruct W1.
+
+  (* 2.1.2.2.2.1.  j1 is higher priority than jX *)
+  left.
+  unfold abs_is_blocked_by_hpj.
+  simpl.
+  unfold new_block_list.
+  rewrite <- HeqW1.
+  simpl.
+  setoid_rewrite findE_nodup_concat_aux_lemma.
+  simpl.
+  
+  (* the conclusion needs to follow from HeqrsatX *) 
+  admit.
+
+  admit.
+
+  (* 2.1.2.2.2.2.   j1 is not higher priority than jX *)
+  right.
+  
+  unfold abs_has_been_blocked_by.
+  simpl.
+  unfold past_block_list.
+  
+  setoid_rewrite findE_nodup_concat_aux_lemma.
+  simpl.
+
+  (* the conclusion needs to follow from HeqrsatX *) 
+  admit.
+
+  admit.
+
+  (****** 2.2. core is not good for job *)
+  simpl in J2.
+  inversion J2; subst.
+
+  unfold abs_can_run_on_core in H2.
+  setoid_rewrite findE_nodup_concat_aux_lemma in H2.
+  simpl in H2.
+  rewrite H2 in HeqacX.
+  intuition.
+
+  admit.
+Admitted. 
+
+
+
+
+
+(***************************************************************************)
+
+
+
+
+
+
+  
   (***** 2.1.2.1.2.  the job is spinning *)
 
   (* is the core available? *)

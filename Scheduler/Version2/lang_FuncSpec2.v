@@ -1007,6 +1007,25 @@ Definition abs_is_pending {J R C B} {X1: BDT J}
          (j: J) : bool :=           
   InList (map fst ws) j.  
 
+
+Definition AbsSoundPrefix {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C} 
+(*         (R2L: R -> (L1 * L2))
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff4: L1 -> J)
+*)       
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B))) 
+         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (j: J) (c: C) : Prop :=
+  forall j' c', 
+    abs_is_running_on_core sst j' c' = true ->
+         (abs_has_gteq_priority ws j' j = true \/
+          abs_is_not_preemptible nps j' = true).
+    
+
 Definition LocAbsSoundness {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
