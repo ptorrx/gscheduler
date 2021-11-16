@@ -1498,7 +1498,9 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
           
          (ji: (J * (list R * list C * B)))
   (K3:  nodupECond (ws ++ [ji]) = true)
-         (c: C) :
+  (c: C)
+  (K5: forall sst, In sst schedsf ->    
+        AbsSoundPrefix nps ws sst (fst ji) c) :
   
   LocAbsSoundness_new_step R2L LLf RRf proper_deletion BBf cs0 rs0 ls0
                        ff2 ff4 nps ws schedsf ji c.
