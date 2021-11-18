@@ -820,6 +820,18 @@ Lemma InList_empty_intersect_lemma {C: Type} {X: BDT C}
   In c cs0 -> InList ls c = false.
 Admitted.  
 
+Lemma inList_lemma_aux1 {A B} {X1: BDT A} {X2: BDT B}
+      (ls: list (A * B)) (a: A) :
+  InList (map fst ls) a = true ->
+  exists b, InList ls (a, b) = true.
+Admitted.
+
+Lemma InList_abs_is_running_on_core_lemma {J R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+      (cjZ: list (C * J)) (rsZ: list R) (lsZ: list (L1 * L2)) csZ c (j: J) :
+      InList cjZ (c, j) = true ->
+      abs_is_running_on_core (cjZ, (rsZ, lsZ, csZ)) j c = true.
+Admitted. 
 
 Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
@@ -1251,30 +1263,34 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
 
   unfold AbsSoundPrefix in K5.
 
+  
   assert (exists j1, InList cjZ (c, j1) = true) as P1.
-  admit.  (* from H *)
+  eapply inList_lemma_aux1; eauto.
+  
   destruct P1 as [j1 P1].
 
+  assert (abs_is_running_on_core (cjZ, (rsZ, lsZ, csZ)) j1 c = true) as P0.
+     eapply InList_abs_is_running_on_core_lemma in P1; eauto.
+      
   assert (abs_has_gteq_priority ws j1 jX = true \/
-       abs_is_not_preemptible nps j1 = true) as P2.
-  admit. (* from K5 *)
-
+          abs_is_not_preemptible nps j1 = true) as P2.
+     specialize (K5 (cjZ, (rsZ, lsZ, csZ)) J1 j1 c P0); auto.
+ 
   destruct P2.
   left.
   econstructor 1 with (x:=j1).
 
-  split.
-  admit. (* from P1 *)
+  split; auto.
+
   left.
-  admit. (* by H3 *)
+  admit. (* by H3; need to revise definition of abs_ ... *)
 
   left.
   econstructor 1 with (x:=j1).
 
-  split.
-  admit. (* from P1 *)
-  right.
-  auto.
+  split; auto.
+
+(*  right. auto. *)
 
   (* is the core available? *)
   destruct ccfX.
@@ -1326,19 +1342,24 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   unfold AbsSoundPrefix in K5.
 
   assert (exists j1, InList cjZ (c, j1) = true) as P1.
-  admit.  (* from H *)
+  eapply inList_lemma_aux1; eauto.
+
   destruct P1 as [j1 P1].
 
+  assert (abs_is_running_on_core (cjZ, (rsZ, lsZ, csZ)) j1 c = true) as P0.
+     eapply InList_abs_is_running_on_core_lemma in P1; eauto.
+      
   assert (abs_has_gteq_priority ws j1 jX = true \/
        abs_is_not_preemptible nps j1 = true) as P2.
-  admit. (* from K5 *)
+     specialize (K5 (cjZ, (rsZ, lsZ, csZ)) J1 j1 c P0); auto.
 
   destruct P2.
+
   left.
   econstructor 1 with (x:=j1).
 
   split.
-  admit. (* from P1 *)
+  auto.
   left.
   admit. (* by H3 *)
 
@@ -1346,10 +1367,11 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   econstructor 1 with (x:=j1).
 
   split.
-  admit. (* from P1 *)
+  auto.
   right.
   auto.
-  
+
+
   (****** 2.1.2.2. reqs are not satisfied, the job is blocked by j1 *)
   
   simpl in J2.
