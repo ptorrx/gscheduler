@@ -858,8 +858,12 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
          (K3:  nodupECond (ws ++ [ji]) = true)
          (c: C)
          (K5: forall sst, In sst schedsf ->    
-               AbsSoundPrefix nps ws sst (fst ji) c) :
-  
+                          AbsSoundPrefix nps ws sst (fst ji) c)
+(*     (map fst
+         (filter (fun x : L1 * L2 => T_eqb (ff4 (fst x)) j1) (ls0 ++ lsZ))) *)
+         (K6: forall sst, In sst schedsf ->
+                          forall j, is_before (map fst ws) j (fst ji) = false ->
+                            ff2 (snd (fst (snd sst))) j = nil) : 
   LocAbsSoundness_new_step R2L LLf RRf proper_deletion BBf cs0 rs0 ls0
                        ff2 ff4 nps ws schedsf ji c.
   
@@ -1410,11 +1414,17 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   simpl.
   setoid_rewrite findE_nodup_concat_aux_lemma.
   simpl.
+
+  unfold LocAbsCoreSoundness in P1.
+  specialize (P1 J4).
+  simpl in P1.
   
-  (* the conclusion needs to follow from HeqrsatX *) 
+  (* the conclusion needs to follow from HeqrsatX *)
+  specialize (K2 (map R2L rsX) (ls0 ++ lsZ) jX j1 HeqrsatX).
+  
   admit.
 
-  admit.
+  auto.
 
   (* 2.1.2.2.1.2.   j1 is not higher priority than jX *)
   right.
@@ -1427,6 +1437,8 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   simpl.
 
   (* the conclusion needs to follow from HeqrsatX *) 
+  specialize (K2 (map R2L rsX) (ls0 ++ lsZ) jX j1 HeqrsatX).
+
   admit.
 
   admit.
