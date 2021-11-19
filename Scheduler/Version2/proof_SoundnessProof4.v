@@ -392,20 +392,20 @@ Definition LocAbsSoundness_step {J B R L1 L2 C}
          (nps: list (J * C))
          (ws: list (J * (list R * list C * B)))
          (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (ji: (J * (list R * list C * B))) (c: C) : Prop :=
+         (j1: J) (ji: (list R * list C * B)) (c: C) : Prop :=
 
-  let j1 := fst ji
-  in let ws1 := ws ++ [ji]
-  in nodupECond ws1 = true ->
+                (*  in let ws1 := ws ++ [ji] *)              
+     findE ws j1 = Some ji -> 
+     nodupECond ws = true ->
      (forall sst, In sst prf -> nodupECond prf = true) ->
      In c cs0 -> 
      forall sst1 : list (C * J) * (list R * list (L1 * L2) * list C),    
         In sst1 (schedule_job_on_core
-                   R2L LLf RRf CCf BBf cs0 rs0 ls0 nps prf ji c) ->
+                   R2L LLf RRf CCf BBf cs0 rs0 ls0 nps prf (j1, ji) c) ->
         (forall j : J,
           InList (map fst ws) j = true ->
-          LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws1 sst1 j c) ->
-        LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws1 sst1 j1 c. 
+          LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst1 j c) ->
+        LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst1 j1 c. 
 
 
 (**********************************************************************)
