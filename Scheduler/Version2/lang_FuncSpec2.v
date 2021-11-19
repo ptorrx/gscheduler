@@ -710,34 +710,6 @@ Definition abs_is_not_preemptible {J C} {X: BDT J}
   | Some x => true end.
 
 
-(* NOT USED: j1 and j2 block each other *)
-Definition block_list {J R C B L1 L2}
-         {X1: BDT J} {X2: BDT L1}
-         (R2L: R -> (L1 * L2))
- (*        (rs0: list R) (* redundant *) *)
-         (ls0: list (L1 * L2))
-         (ff1: list R -> J -> list R)
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ws: list (J * (list R * list C * B)))
-         (j1 j2: J) : list L1 :=
-  (* old locks of j1 and j2; this should include locks assigned in the
-     current activation, if j2 is scheduled (thus higher-priority than
-     j1) *)                
-  let ls12 := ff2 ls0 j1               
-  in let ls22 := ff2 ls0 j2               
-  in match (findE ws j1, findE ws j2) with
-     | (Some xi1, Some xi2) =>
-       (* locks from new reqs of j1 *)
-       let ls13 := map R2L (fst (fst xi1))
-       (* locks from new reqs of j2 *)
-       in let ls23 := map R2L (fst (fst xi2))
-       in let lsA := ls12 ++ ls13
-       in let lsB := ls22 ++ ls23                      
-          in (intersect (map fst lsA) (map fst lsB))
-     | _ => nil          
-     end.
-
-
 (* j1 is blocked by j2 *)
 Definition past_block_list {J R C B L1 L2}
          {X1: BDT J} {X2: BDT L1}
@@ -763,6 +735,7 @@ Definition past_block_list {J R C B L1 L2}
      | _ => nil          
      end.
 
+(* j1 is blocked by j2 *)
 Definition new_block_list {J R C B L1 L2}
          {X1: BDT J} {X2: BDT L1}
          (R2L: R -> (L1 * L2))
@@ -772,13 +745,15 @@ Definition new_block_list {J R C B L1 L2}
          (ws: list (J * (list R * list C * B)))
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
          (j1 j2: J) : list L1 :=
-  (* old locks of j1 and j2; this should include locks assigned in the
+  (* old locks of j1 and j2: they should include locks assigned in the
      current activation, if j2 is scheduled (thus higher-priority than
      j1) *)
-  (* all the (already assigned) locks *)                    
-  let ls_all := ls0 ++ snd (fst (snd sst))
-  (* old locks of j1 (note, all the j1 lock should already be in ls0 ) *)
-  in let ls_old_J := ff2 ls_all j1
+  (* locks already assigned during the current activation *)
+  let ls1 := snd (fst (snd sst))
+  (* all the already assigned locks (old locks) *)
+  in let ls_all := ls0 ++ ls1 
+  (* old locks of j1 (note, all the old j1 locks have to be in ls0 ) *)
+  in let ls_old_J := ff2 ls0 j1
   (* all the locks of j2 *)                     
   in let ls_J2 := filter (fun x => T_eqb (ff4 (fst x)) j2) ls_all    
   in match (findE ws j1) with
@@ -1162,6 +1137,35 @@ Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) :
 (********************************************************************)
 (******************************************************************)
 (************************)
+
+(* NOT USED: j1 and j2 block each other *)
+Definition block_list {J R C B L1 L2}
+         {X1: BDT J} {X2: BDT L1}
+         (R2L: R -> (L1 * L2))
+ (*        (rs0: list R) (* redundant *) *)
+         (ls0: list (L1 * L2))
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ws: list (J * (list R * list C * B)))
+         (j1 j2: J) : list L1 :=
+  (* old locks of j1 and j2; this should include locks assigned in the
+     current activation, if j2 is scheduled (thus higher-priority than
+     j1) *)                
+  let ls12 := ff2 ls0 j1               
+  in let ls22 := ff2 ls0 j2               
+  in match (findE ws j1, findE ws j2) with
+     | (Some xi1, Some xi2) =>
+       (* locks from new reqs of j1 *)
+       let ls13 := map R2L (fst (fst xi1))
+       (* locks from new reqs of j2 *)
+       in let ls23 := map R2L (fst (fst xi2))
+       in let lsA := ls12 ++ ls13
+       in let lsB := ls22 ++ ls23                      
+          in (intersect (map fst lsA) (map fst lsB))
+     | _ => nil          
+     end.
+
+
 (*
        \/ exists j': J, abs_is_blocked_by R2L rs0 ls0 ff1 ff2 ws j j' = true /\
                            (abs_has_gteq_priority ws j' j = true \/
