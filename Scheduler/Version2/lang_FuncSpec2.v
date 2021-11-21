@@ -454,9 +454,9 @@ Definition OK_locks1 (ls: list LockInfo) (j: job_id) : option job_id :=
 
 (* ls1 are the new locks, ls2 are the old ones; in case there is no
    conflict, returns the new ones, otherwise returns the blocking job *) 
-Definition compatible_locks_union1 (ls1 ls2: list LockInfo) (j: job_id) :
-  (list LockInfo + job_id) :=
-  let ls := ls1 ++ ls2
+Definition compatible_locks_union1 (ls1 ls2 ls3: list LockInfo)
+           (j: job_id) : (list LockInfo + job_id) :=
+  let ls := ls1 ++ (ls2 ++ ls3)
   in match (OK_locks1 ls j) with
      | None => inl ls1
      | Some j1 => inr j1 end.
@@ -509,7 +509,7 @@ Definition schedule_job_aux_opt {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: (* new_req2lock *)
               R -> L)
          (LLf: (* compatible_locks_union1 *) 
-               list L -> list L -> J -> (list L + J)) 
+               list L -> list L -> list L -> J -> (list L + J)) 
          (RRf: (* delete_reqs_eq *) 
                list R -> list R -> list R) 
          (CCf: (* properly_remove_core *)
@@ -539,7 +539,7 @@ Definition schedule_job_aux_opt {J B R L C} {X1: BDT J} {X2: BDT C}
        (* new locks requested by j *)   
        let ls := map R2L rs
        in let FF :=
-           match (LLf ls (ls000 ++ ls0) j) with
+           match (LLf ls ls000 ls0 j) with
               (* reqs satisfied *)    
            | inl ls1 => (RRf rs0 rs, ls0 ++ ls1, None)
               (* j blocked by j1 *)            
@@ -568,7 +568,7 @@ Definition schedule_job_aux_list {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: (* new_req2lock *)
               R -> L)
          (LLf: (* compatible_locks_union1 *) 
-               list L -> list L -> J -> (list L + J)) 
+               list L -> list L -> list L -> J -> (list L + J)) 
          (RRf: (* delete_reqs_eq *) 
                list R -> list R -> list R) 
          (CCf: (* properly_remove_core *)
@@ -604,7 +604,7 @@ Definition schedule_job_aux_list {J B R L C} {X1: BDT J} {X2: BDT C}
    for the INITIAL assignment. tries to assing core c. *)
 Definition schedule_job_on_core {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
-         (LLf: list L -> list L -> J -> (list L + J)) 
+         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
@@ -629,7 +629,7 @@ Definition schedule_job_on_core {J B R L C} {X1: BDT J} {X2: BDT C}
    free cores (cs0). *)
 Definition schedule_job_smwh {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
-         (LLf: list L -> list L -> J -> (list L + J)) 
+         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
@@ -648,7 +648,7 @@ Definition schedule_job_smwh {J B R L C} {X1: BDT J} {X2: BDT C}
 (* fold_left: recurse on the runqueue ws *)
 Definition fold_schedule_job {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
-         (LLf: list L -> list L -> J -> (list L + J)) 
+         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
@@ -664,7 +664,7 @@ Definition fold_schedule_job {J B R L C} {X1: BDT J} {X2: BDT C}
 (* start from nil assignments *)
 Definition mk_schedule_jobs {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
-         (LLf: list L -> list L -> J -> (list L + J)) 
+         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
@@ -926,8 +926,8 @@ Definition AbsSoundnessE {J B R L1 L2 C}
 Definition AbsSoundness_statement {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
-         (LLf: list (L1 * L2) -> list (L1 * L2) ->
-               J -> (list (L1 * L2) + J)) 
+         (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2)
+               -> J -> (list (L1 * L2) + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
@@ -963,12 +963,12 @@ Definition cond_renv_P_trafo (rs1 rs2: list ReqInfo)
      | _ => (None, rs1) end.               
 
 Definition cond_renv_P_trafo1 (rs1 rs2: list ReqInfo)
-           (ls1 ls2: list LockInfo) (j: job_id) :
+           (ls1 ls2 ls3: list LockInfo) (j: job_id) :
   ((list LockInfo + job_id) * list ReqInfo) :=
   let rs3 := delete_reqs_eq rs1 rs2
-  in let pls3 := compatible_locks_union1 ls1 ls2 j
+  in let pls3 := compatible_locks_union1 ls1 ls2 ls3 j
   in match pls3 with
-     | inl ls3 => (pls3, rs3)
+     | inl _ => (pls3, rs3)
      | inr _ => (pls3, rs1) end.               
 
 
