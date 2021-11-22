@@ -793,7 +793,7 @@ Definition AbsSoundPrefix {J B R L1 L2 C}
          (nps: list (J * C))
          (ws: list (J * (list R * list C * B))) 
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (j: J) (c: C) : Prop :=
+         (j: J) : Prop :=
   forall j' c', 
     abs_is_running_on_core sst j' c' = true ->
          (abs_has_gteq_priority ws j' j = true \/
