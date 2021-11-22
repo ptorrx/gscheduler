@@ -632,7 +632,21 @@ Lemma map_aux_lemma {A} (F: A -> A)
       -> (exists st0, In st0 stlist /\ st1 = F st0).
 Admitted.
 
-  
+Lemma intersect_lemma_aux2 {C} {X: BDT C} (cs ls: list C) (c: C) :  
+      InList cs c = true ->
+      intersect cs ls = [] ->
+      InList ls c = false.
+Admitted.
+
+Lemma ff_split_aux_lemma {L1 L2 J} {X: BDT J}
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2)) 
+         (ff4: L1 -> J)
+         (K8: forall xs j, ff2 xs j =
+                           filter (fun x => T_eqb (ff4 (fst x)) j) xs)
+         (ls1 ls2: list (L1 * L2)) (j: J) :
+  ff2 (ls1 ++ ls2) j = ff2 ls1 j ++ ff2 ls2 j.
+Admitted.
+
 (***********************************************************************)
 
 Lemma InList_aux {C} {X: BDT C}
@@ -1222,10 +1236,10 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
 
   assert (InList csZ c = false) as W1.
   eapply proper_delation_aux_lemma; eauto.
-
+  
   (* follows from K4 *)
-  assert (InList (map snd nps) c = false) as W2. 
-  admit.
+  assert (InList (map snd nps) c = false) as W2.
+  { eapply intersect_lemma_aux2; eauto. }
 
   unfold LocAbsCoreSoundness in P1.
   specialize (P1 J4).
@@ -1347,9 +1361,8 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   specialize (K2 (map R2L rsX) ls0 lsZ jX j1 HeqrsatX).
 
   assert (ff2 (ls0 ++ lsZ) j1 = ff2 ls0 j1 ++ ff2 lsZ j1) as P5.
-    rewrite K8.
-    admit.
-  
+  { rewrite (ff_split_aux_lemma ff2 ff4 K8 ls0 lsZ j1); eauto. }
+    
   assert (ff2 (ls0 ++ lsZ) j1 = ff2 ls0 j1) as P4.
     rewrite P5.
     rewrite K6.
@@ -1454,8 +1467,7 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   specialize (K2 (map R2L rsX) ls0 lsZ jX j1 HeqrsatX).
 
   assert (ff2 (ls0 ++ lsZ) j1 = ff2 ls0 j1 ++ ff2 lsZ j1) as P5.
-    rewrite K8.
-    admit.
+  { rewrite (ff_split_aux_lemma ff2 ff4); eauto. }
   
   assert (ff2 (ls0 ++ lsZ) j1 = ff2 ls0 j1) as P4.
   { rewrite P5.
@@ -1490,9 +1502,8 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   specialize (K2 (map R2L rsX) ls0 lsZ jX j1 HeqrsatX).
 
   assert (ff2 (ls0 ++ lsZ) j1 = ff2 ls0 j1 ++ ff2 lsZ j1) as P5.
-    rewrite K8.
-    admit.
-  
+  { rewrite (ff_split_aux_lemma ff2 ff4); eauto. }
+   
   assert (ff2 (ls0 ++ lsZ) j1 = ff2 ls0 j1) as P4.
   { rewrite P5.
     rewrite K6.
@@ -1515,9 +1526,7 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   
   rewrite H2 in HeqacX.
   intuition.
-
-Admitted. 
-  
+Qed.
 
 
 (************************************************************************)
