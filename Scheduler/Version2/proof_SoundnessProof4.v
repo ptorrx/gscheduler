@@ -537,32 +537,7 @@ Lemma findE_nodup_concat_aux_lemma {K V} {X: BDT K}
   findE ls k = Some v.
 Admitted.
 
-
-Lemma small_step_lemma0 {J B R L C} {X1: BDT J} {X2: BDT C}
-          (P: (list (C * J) * (list R * list L * list C)) ->
-               J -> C -> Prop)
-         (R2L: R -> L)
-         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
-         (RRf: list R -> list R -> list R) 
-         (CCf: C -> list C -> option (list C))
-         (BBf: B -> bool)
-         (ls000: list L) 
-         (nps: list (J * C))
-         (****)
-         (w: (J * (list R * list C * B)))
-         (c: C)         
-         (cs0: list C)
-         (rs0: list R)
-         (ls0: list L)
-         (asgs: list (C * J)) :
-  let sst0 := (asgs, (rs0, ls0, cs0))      
-  in let sst1 := 
-    schedule_job_aux_list R2L LLf RRf CCf BBf nps ls000 w c cs0 rs0 ls0 asgs
-  in let j := fst w
-  in P sst0 j c -> P sst1 j c.
-Admitted.
-
-(***************************)
+(***********************************************)
 Lemma small_step_lemma {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X2: BDT C}
          (R2L: R -> L1 * L2)
@@ -657,8 +632,6 @@ Lemma map_aux_lemma {A} (F: A -> A)
       -> (exists st0, In st0 stlist /\ st1 = F st0).
 Admitted.
 
-
-
   
 (***********************************************************************)
 
@@ -694,39 +667,13 @@ Lemma not_in_aux_lemma {C J} {X: BDT C}
 Admitted.
 
 
-Definition PriorCond {J B R L1 L2 C}
-           {X1: BDT J} {X4: BDT L1} {X5: BDT C}
-         (nps: list (J * C))
-         (ws: list (J * (list R * list C * B)))
-         (prf: (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (ji: (J * (list R * list C * B))) : Prop :=
-  let ls1 := fst prf
-  in let j := fst ji
-  in findE ws j <> None /\
-     forall jp, InList ls1 jp = true ->
-                let j2 := snd jp
-                in let c2 := fst jp              
-                   in abs_has_gteq_priority ws j2 j = true 
-                      \/ (InList (map snd nps) c2 = true /\
-                          abs_is_not_preemptible nps j2 = true).
-                                 
-Definition PriorCondL {J B R L1 L2 C}
-           {X1: BDT J} {X4: BDT L1} {X5: BDT C}
-         (nps: list (J * C))
-         (ws: list (J * (list R * list C * B)))
-         (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (ji: (J * (list R * list C * B))) : Prop :=
-  forall ls, In ls prf -> PriorCond nps ws ls ji.
-
-
-
 (* the dependency on prf is slightly odd, but apparently not
   problematic. notice in the definition of LocAbsSoundness prf is the
   complete state, not an incremental one.  the fact that the
   dependency is not problematic is down to abs_is_not_preemptible and
   abs_has_been_blocked_by not depending on the state in
   LocAbsSoundness *)
-
+(* MAIN LEMMA STATEMENT *)
 Definition LocAbsSoundness_new_step {J B R L1 L2 C}
            {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
@@ -738,7 +685,6 @@ Definition LocAbsSoundness_new_step {J B R L1 L2 C}
          (cs0: list C)
          (rs0: list R)
          (ls0: list (L1 * L2))
-(*         (ff2: list (L1 * L2) -> J -> list (L1 * L2)) *)
          (ff4: L1 -> J)
          (nps: list (J * C))
          (ws: list (J * (list R * list C * B)))
@@ -753,7 +699,6 @@ Definition LocAbsSoundness_new_step {J B R L1 L2 C}
      forall sst1 : list (C * J) * (list R * list (L1 * L2) * list C),    
         In sst1 (schedule_job_on_core
                    R2L LLf RRf CCf BBf cs0 rs0 ls0 nps prf (j1, jx) c) ->
-      (*  (PriorCond nps ws sst1 (j1, jx)) -> *)
         LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst1 j1 c. 
 
 
@@ -785,36 +730,6 @@ Lemma small_step_lemma_2 {J B R L1 L2 C}
   in P sst0 j c -> P sst1 j c.
 Admitted.
   
-Lemma AbsSoundPrefix_step_lemma {J B R L1 L2 C}
-           {X1: BDT J} {X4: BDT L1} {X5: BDT C}
-         (R2L: R -> (L1 * L2))
-         (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
-               J -> (list (L1 * L2) + J)) 
-         (RRf: list R -> list R -> list R) 
-         (CCf: C -> list C -> option (list C))
-         (BBf: B -> bool)
-         (cs0: list C)
-         (rs0: list R)
-         (ls0: list (L1 * L2))
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff4: L1 -> J)
-         (nps: list (J * C))
-         (ws: list (J * (list R * list C * B)))
-         (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (ji: (J * (list R * list C * B))) (c: C) : 
-  let j1 := fst ji
-  in let ws1 := ws ++ [ji]
-  in nodupECond ws1 = true ->
-     (forall sst, In sst prf -> nodupECond prf = true) ->
-     (forall sst, In sst prf -> AbsSoundPrefix nps ws sst j1 c) -> 
-     In c cs0 -> 
-     (forall sst1 : list (C * J) * (list R * list (L1 * L2) * list C),    
-        In sst1 (schedule_job_on_core
-                   R2L LLf RRf CCf BBf cs0 rs0 ls0 nps prf ji c) ->
-        LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws1 sst1 j1 c).
-(* use small_step_lemma_2 *)
-Admitted.       
-
 Lemma InList_empty_intersect_lemma {C: Type} {X: BDT C}
       (cs0: list C) (c: C) ls :  
   filter (InList cs0) ls = [] ->
@@ -1709,6 +1624,88 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   destruct schedsf. 
 *)
 
+Lemma small_step_lemma0 {J B R L C} {X1: BDT J} {X2: BDT C}
+          (P: (list (C * J) * (list R * list L * list C)) ->
+               J -> C -> Prop)
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool)
+         (ls000: list L) 
+         (nps: list (J * C))
+         (****)
+         (w: (J * (list R * list C * B)))
+         (c: C)         
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L)
+         (asgs: list (C * J)) :
+  let sst0 := (asgs, (rs0, ls0, cs0))      
+  in let sst1 := 
+    schedule_job_aux_list R2L LLf RRf CCf BBf nps ls000 w c cs0 rs0 ls0 asgs
+  in let j := fst w
+  in P sst0 j c -> P sst1 j c.
+Admitted.
+
+
+Lemma AbsSoundPrefix_step_lemma {J B R L1 L2 C}
+           {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
+               J -> (list (L1 * L2) + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool)
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff4: L1 -> J)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B)))
+         (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (ji: (J * (list R * list C * B))) (c: C) : 
+  let j1 := fst ji
+  in let ws1 := ws ++ [ji]
+  in nodupECond ws1 = true ->
+     (forall sst, In sst prf -> nodupECond prf = true) ->
+     (forall sst, In sst prf -> AbsSoundPrefix nps ws sst j1 c) -> 
+     In c cs0 -> 
+     (forall sst1 : list (C * J) * (list R * list (L1 * L2) * list C),    
+        In sst1 (schedule_job_on_core
+                   R2L LLf RRf CCf BBf cs0 rs0 ls0 nps prf ji c) ->
+        LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws1 sst1 j1 c).
+(* use small_step_lemma_2 *)
+Admitted.       
+
+(*************************************************************************)
+
+Definition PriorCond {J B R L1 L2 C}
+           {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B)))
+         (prf: (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (ji: (J * (list R * list C * B))) : Prop :=
+  let ls1 := fst prf
+  in let j := fst ji
+  in findE ws j <> None /\
+     forall jp, InList ls1 jp = true ->
+                let j2 := snd jp
+                in let c2 := fst jp              
+                   in abs_has_gteq_priority ws j2 j = true 
+                      \/ (InList (map snd nps) c2 = true /\
+                          abs_is_not_preemptible nps j2 = true).
+                                 
+Definition PriorCondL {J B R L1 L2 C}
+           {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B)))
+         (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (ji: (J * (list R * list C * B))) : Prop :=
+  forall ls, In ls prf -> PriorCond nps ws ls ji.
+
+
 Definition LocAbsSoundness_new_step' {J B R L1 L2 C}
            {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
@@ -1738,6 +1735,12 @@ Definition LocAbsSoundness_new_step' {J B R L1 L2 C}
         (PriorCond nps ws1 sst1 ji) ->
         LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws1 sst1 j1 c. 
 
+
+(**********************************************************************)
+(**********************************************************************)
+(**********************************************************************)
+(**********************************************************************)
+(*** GARBAGE *****************************)
 
 Lemma LocAbsSoundness_step_lemma' {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
