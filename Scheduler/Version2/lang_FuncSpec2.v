@@ -424,10 +424,6 @@ Fixpoint OK_locks_R (ls: list (option res_id * list job_id)) : bool :=
 Definition OK_locks (ls: list LockInfo) : bool :=
  let vs := EEnvK2L (map fst ls) in OK_locks_R vs.
 
-Definition compatible_locks_union (ls1 ls2: list LockInfo) :
-  option (list LockInfo) :=
-  let ls := ls1 ++ ls2
-  in if (OK_locks ls) then Some ls else None.
 
 (****)
 
@@ -460,28 +456,6 @@ Definition compatible_locks_union1 (ls1 ls2 ls3: list LockInfo)
   in match (OK_locks1 ls j) with
      | None => inl ls1
      | Some j1 => inr j1 end.
-
-(* OK. b = false: job is non-preemptible *)
-Definition cond_opt_sched_output {J R L C} (b: bool) 
-           (xs: list (C * J)) (rs0 rs1: R) (ls0: L) 
-           (ls: L + J) (cs0: list C) (cs: option (list C)) (y: C * J) :
-  (list (C * J) * (R * L * list C)) :=
-  match (b, ls, cs) with
-  | (_, inl ls1, Some cs1) => (y :: xs, (rs1, ls1, cs1))
-  | (false, inr _, Some cs1) => (y :: xs, (rs0, ls0, cs1))          
-  | (_, _) => (xs, (rs0, ls0, cs0))
-  end.              
-
-Definition cond_opt_sched_output2 {J R L C} (cs0: list C)
-           (b: bool) (pj: option J) (pcs: option (list C))
-           (xs: list (C * J)) (rs: R) (ls: L) (y: C * J) :
-  (list (C * J) * (R * L * list C)) :=
-  match (b, pj, pcs) with
-  | (_, None, Some cs1) => (y :: xs, (rs, ls, cs1))
-  | (false, Some j, Some cs1) => (y :: xs, (rs, ls, cs1))          
-  | (_, _) => (xs, (rs, ls, cs0))
-  end.              
-
 
 (* b: not spinning; pj: blocking job; pcs: free cores after new
    allocation (compatible deletion).  returns allocation y with new
@@ -891,38 +865,6 @@ Definition AbsCoreSoundness {J R L C}
          (sst: (list (C * J) * (list R * list L * list C))) : Prop :=
   forall c: C, LocAbsCoreSoundness cs0 nps sst c.
 
-
-Definition LocAbsSoundnessE {J B R L1 L2 C}
-      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
-         (R2L: R -> (L1 * L2))
-         (cs0: list C)
-         (rs0: list R)
-         (ls0: list (L1 * L2))
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff4: L1 -> J)
-         (nps: list (J * C))
-         (ws: list (J * (list R * list C * B))) 
-         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (j: J) (c: C) : Prop :=
-  LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst j c /\
-  LocAbsCoreSoundness cs0 nps sst c.
-
-Definition AbsSoundnessE {J B R L1 L2 C}
-      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
-         (R2L: R -> (L1 * L2))
-         (cs0: list C)
-         (rs0: list R)
-         (ls0: list (L1 * L2))
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff4: L1 -> J)
-         (nps: list (J * C))
-         (ws: list (J * (list R * list C * B))) 
-         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (j: J) : Prop :=
-  AbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst j /\
-  AbsCoreSoundness cs0 nps sst.
-
-
 Definition AbsSoundness_statement {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
@@ -953,15 +895,6 @@ Definition AbsSoundness_statement {J B R L1 L2 C}
    reqs, or returns None for locks. NP job: returns unchanged if not
    satisfiable. This guarantees that NP jobs won't be preempted (only
    None triggers premption) *)
-Definition cond_renv_P_trafo (rs1 rs2: list ReqInfo)
-           (ls1 ls2: list LockInfo) :
-  (option (list LockInfo) * list ReqInfo) :=
-  let rs3 := delete_reqs_eq rs1 rs2
-  in let ls3 := compatible_locks_union ls1 ls2
-  in match ls3 with
-     | Some _ => (ls3, rs3)
-     | _ => (None, rs1) end.               
-
 Definition cond_renv_P_trafo1 (rs1 rs2: list ReqInfo)
            (ls1 ls2 ls3: list LockInfo) (j: job_id) :
   ((list LockInfo + job_id) * list ReqInfo) :=
@@ -1136,7 +1069,79 @@ Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) :
 (********************************************************************)
 (********************************************************************)
 (******************************************************************)
-(************************)
+(***** NOT USED *******************)
+
+(* OK. b = false: job is non-preemptible *)
+Definition cond_opt_sched_output {J R L C} (b: bool) 
+           (xs: list (C * J)) (rs0 rs1: R) (ls0: L) 
+           (ls: L + J) (cs0: list C) (cs: option (list C)) (y: C * J) :
+  (list (C * J) * (R * L * list C)) :=
+  match (b, ls, cs) with
+  | (_, inl ls1, Some cs1) => (y :: xs, (rs1, ls1, cs1))
+  | (false, inr _, Some cs1) => (y :: xs, (rs0, ls0, cs1))          
+  | (_, _) => (xs, (rs0, ls0, cs0))
+  end.              
+
+Definition cond_opt_sched_output2 {J R L C} (cs0: list C)
+           (b: bool) (pj: option J) (pcs: option (list C))
+           (xs: list (C * J)) (rs: R) (ls: L) (y: C * J) :
+  (list (C * J) * (R * L * list C)) :=
+  match (b, pj, pcs) with
+  | (_, None, Some cs1) => (y :: xs, (rs, ls, cs1))
+  | (false, Some j, Some cs1) => (y :: xs, (rs, ls, cs1))          
+  | (_, _) => (xs, (rs, ls, cs0))
+  end.              
+
+
+Definition compatible_locks_union (ls1 ls2: list LockInfo) :
+  option (list LockInfo) :=
+  let ls := ls1 ++ ls2
+  in if (OK_locks ls) then Some ls else None.
+
+
+(* deals with lock requests. P job: either it can satisfy all the
+   reqs, or returns None for locks. NP job: returns unchanged if not
+   satisfiable. This guarantees that NP jobs won't be preempted (only
+   None triggers premption) *)
+Definition cond_renv_P_trafo (rs1 rs2: list ReqInfo)
+           (ls1 ls2: list LockInfo) :
+  (option (list LockInfo) * list ReqInfo) :=
+  let rs3 := delete_reqs_eq rs1 rs2
+  in let ls3 := compatible_locks_union ls1 ls2
+  in match ls3 with
+     | Some _ => (ls3, rs3)
+     | _ => (None, rs1) end.               
+
+
+Definition LocAbsSoundnessE {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff4: L1 -> J)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B))) 
+         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (j: J) (c: C) : Prop :=
+  LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst j c /\
+  LocAbsCoreSoundness cs0 nps sst c.
+
+Definition AbsSoundnessE {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff4: L1 -> J)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B))) 
+         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (j: J) : Prop :=
+  AbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst j /\
+  AbsCoreSoundness cs0 nps sst.
 
 (* NOT USED: j1 and j2 block each other *)
 Definition block_list {J R C B L1 L2}

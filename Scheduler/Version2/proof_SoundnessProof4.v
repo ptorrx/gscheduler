@@ -726,35 +726,6 @@ Definition PriorCondL {J B R L1 L2 C}
   dependency is not problematic is down to abs_is_not_preemptible and
   abs_has_been_blocked_by not depending on the state in
   LocAbsSoundness *)
-Definition LocAbsSoundness_new_step' {J B R L1 L2 C}
-           {X1: BDT J} {X4: BDT L1} {X5: BDT C}
-         (R2L: R -> (L1 * L2))
-         (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
-               J -> (list (L1 * L2) + J)) 
-         (RRf: list R -> list R -> list R) 
-         (CCf: C -> list C -> option (list C))
-         (BBf: B -> bool)
-         (cs0: list C)
-         (rs0: list R)
-         (ls0: list (L1 * L2))
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff4: L1 -> J)
-         (nps: list (J * C))
-         (ws: list (J * (list R * list C * B)))
-         (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (ji: (J * (list R * list C * B))) (c: C) : Prop :=
-
-  let j1 := fst ji
-  in let ws1 := ws ++ [ji]
-  in nodupECond ws1 = true ->
-     (forall sst, In sst prf -> nodupECond prf = true) ->
-     In c cs0 -> 
-     forall sst1 : list (C * J) * (list R * list (L1 * L2) * list C),    
-        In sst1 (schedule_job_on_core
-                   R2L LLf RRf CCf BBf cs0 rs0 ls0 nps prf ji c) ->
-        (PriorCond nps ws1 sst1 ji) ->
-        LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws1 sst1 j1 c. 
-
 
 Definition LocAbsSoundness_new_step {J B R L1 L2 C}
            {X1: BDT J} {X4: BDT L1} {X5: BDT C}
@@ -863,16 +834,7 @@ Lemma InList_abs_is_running_on_core_lemma {J R L1 L2 C}
       abs_is_running_on_core (cjZ, (rsZ, lsZ, csZ)) j c = true.
 Admitted. 
 
-
-(*
-Lemma InList_abs_is_running_on_core_lemma {J R L1 L2 C}
-      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
-      (cjZ: list (C * J)) (rsZ: list R) (lsZ: list (L1 * L2)) csZ c (j: J) :
-      InList cjZ (c, j) = true ->
-      abs_is_running_on_core (cjZ, (rsZ, lsZ, csZ)) j c = true.
-Admitted. 
-*)
-
+(* MAIN LEMMA *)
 Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
@@ -1108,26 +1070,15 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   rewrite Kn.
   simpl.
  
-(*  setoid_rewrite findE_nodup_concat_aux_lemma.
-  simpl.
-*)
   (* the conclusion needs to follow from HeqrsatX *) 
   assert (intersect (map fst (ff2 ls0 jX ++ map R2L rsX))
                     (map fst (ff2 ls0 j1)) <> nil) as J3.
-    specialize (K2 (map R2L rsX) ls0 nil).
+  { specialize (K2 (map R2L rsX) ls0 nil).
     simpl in K2.
     rewrite app_nil_r in K2.
     specialize (K2 jX j1 HeqrsatX).
-    auto.
+    auto. }
   
-(*  assert (intersect
-      (map fst
-         (filter (fun x : L1 * L2 => T_eqb (ff4 (fst x)) jX) ls0 ++
-          map R2L rsX))
-      (map fst (filter (fun x : L1 * L2 => T_eqb (ff4 (fst x)) j1) ls0)) =
-        intersect (map fst (ff2 ls0 jX ++ map R2L rsX))
-                      (map fst (ff2 ls0 j1))) as P2.  
-*)
   rewrite <- K8.
   rewrite <- K8.
   
@@ -1158,10 +1109,6 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   a job that is already scheduled there. *)
   inversion H; subst. 
 
-  (* K1: c is in cs3; then, under the intended interpretation of CCf, 
-     HeqccfX is absurd.  
-  *)
-
   unfold proper_deletion in HeqccfX.
    
   rewrite J4 in HeqccfX.
@@ -1178,22 +1125,13 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
 
   unfold abs_can_run_on_core in H2.
   rewrite K7 in H2.
-  (*  setoid_rewrite findE_nodup_concat_aux_lemma in H2. *)
   simpl in H2.
   rewrite H2 in HeqacX.
   intuition.
   
-(*  eapply K3; eauto. *)
-    
   (******** 2. ji is one of the following jobs *)
 
   simpl in H1, H2. simpl.
-(*
-  remember p as pp1.
-  destruct p as [cjZ ppZ].
-  destruct ppZ as [ppZ csZ].
-  destruct ppZ as [rsZ lsZ].
-*)  
   eapply map_aux_lemma in H.
 
   destruct H as [st0 H].
@@ -1319,10 +1257,6 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   rewrite H in W2.
   intuition.
 
-  (* !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-    NEED TO STRENGTH THE INVARIANT TO ENSURE THAT ALREADY ASSIGNED CORES
-     SATISFY THE CONDITION - INDUCTION?  *)
-
   unfold AbsSoundPrefix in K5.
   
   assert (exists j1, InList cjZ (c, j1) = true) as P1.
@@ -1336,7 +1270,7 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
       
   assert (abs_has_gteq_priority ws j1 jX = true \/
           abs_is_not_preemptible nps j1 = true) as P2.
-     specialize (K5 (cjZ, (rsZ, lsZ, csZ)) J1 j1 c P0); auto.
+  { specialize (K5 (cjZ, (rsZ, lsZ, csZ)) J1 j1 c P0); auto. }
  
   destruct P2.
   left.
@@ -1344,16 +1278,10 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
 
   split; auto.
 
-(*  left.
-  admit. (* by H3; need to revise definition of abs_ ... *)
-*)
-
   left.
   econstructor 1 with (x:=j1).
 
   split; auto.
-
-(*  right. auto. *)
 
   (* is the core available? *)
   destruct ccfX.
@@ -1398,24 +1326,20 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   rewrite H in W2.
   intuition.
 
-  (* !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
-    NEED TO STRENGTH THE INVARIANT TO ENSURE THAT ALREADY ASSIGNED CORES
-     SATISFY THE CONDITION - INDUCTION?  *)
-
   unfold AbsSoundPrefix in K5.
 
   assert (exists j1, InList cjZ (c, j1) = true) as P1.
-  eapply inList_lemma_aux1; eauto.
+  { eapply inList_lemma_aux1; eauto. }
 
   destruct P1 as [j1 P1].
 
   assert (abs_is_running_on_core (cjZ, (rsZ, lsZ, csZ)) j1 c = true) as P0.
-  eapply (@InList_abs_is_running_on_core_lemma J R L1 L2 C X1 X4 X5)
-    in P1; eauto.
+  { eapply (@InList_abs_is_running_on_core_lemma J R L1 L2 C X1 X4 X5)
+      in P1; eauto. }
       
   assert (abs_has_gteq_priority ws j1 jX = true \/
        abs_is_not_preemptible nps j1 = true) as P2.
-     specialize (K5 (cjZ, (rsZ, lsZ, csZ)) J1 j1 c P0); auto.
+  { specialize (K5 (cjZ, (rsZ, lsZ, csZ)) J1 j1 c P0); auto. }
 
   destruct P2.
 
@@ -1433,7 +1357,6 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   auto.
   right.
   auto.
-
 
   (****** 2.1.2.2. reqs are not satisfied, the job is blocked by j1 *)
   
@@ -1482,16 +1405,6 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   (* the conclusion needs to follow from HeqrsatX *)
   specialize (K2 (map R2L rsX) ls0 lsZ jX j1 HeqrsatX).
 
-(*  assert (intersect (map fst (ff2 (ls0 ++ lsZ) jX ++ map R2L rsX))
-                    (map fst (ff2 (ls0 ++ lsZ) j1)) =
-         intersect
-      (map fst
-         (filter (fun x : L1 * L2 => T_eqb (ff4 (fst x)) jX) (ls0 ++ lsZ) ++
-          map R2L rsX))
-      (map fst
-           (filter (fun x : L1 * L2 => T_eqb (ff4 (fst x)) j1) (ls0 ++ lsZ))))
-    as P3.   
-*)
   rewrite <- K8. rewrite <- K8.
 
   destruct (intersect (map fst (ff2 ls0 jX ++ map R2L rsX))
@@ -1577,8 +1490,6 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   intuition.
   auto.
 
-  (***********)
-
   inversion J2; subst.
 
   (* 2.1.2.2.2.1.  j1 is higher priority than jX *)
@@ -1604,8 +1515,6 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
                       (map fst (ff2 (ls0 ++ lsZ) j1))).
   intuition.
   auto.
-
-  (*********************)
 
   destruct ccfX.
   inversion J2; subst.
@@ -1634,9 +1543,9 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
     admit.
   
   assert (ff2 (ls0 ++ lsZ) j1 = ff2 ls0 j1) as P4.
-    rewrite P5.
+  { rewrite P5.
     rewrite K6.
-    rewrite app_nil_r; auto.
+    rewrite app_nil_r; auto. }
 
   rewrite <- P4.    
   destruct (intersect (map fst (ff2 ls0 jX ++ map R2L rsX))
@@ -1644,8 +1553,6 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   intuition.
   auto.
   
-(*****************)
-
   inversion J2; subst.
   
   (* 2.1.2.2.2.2.   j1 is not higher priority than jX *)
@@ -1672,17 +1579,15 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
     admit.
   
   assert (ff2 (ls0 ++ lsZ) j1 = ff2 ls0 j1) as P4.
-    rewrite P5.
+  { rewrite P5.
     rewrite K6.
-    rewrite app_nil_r; auto.
+    rewrite app_nil_r; auto. }
 
   rewrite <- P4.    
   destruct (intersect (map fst (ff2 ls0 jX ++ map R2L rsX))
                       (map fst (ff2 (ls0 ++ lsZ) j1))).
   intuition.
   auto.
-
-(*********************)
   
   (****** 2.2. core is not good for job *)
   simpl in J2.
@@ -1803,6 +1708,35 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   (* first job or a following one? *)
   destruct schedsf. 
 *)
+
+Definition LocAbsSoundness_new_step' {J B R L1 L2 C}
+           {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
+               J -> (list (L1 * L2) + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool)
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff4: L1 -> J)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B)))
+         (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (ji: (J * (list R * list C * B))) (c: C) : Prop :=
+
+  let j1 := fst ji
+  in let ws1 := ws ++ [ji]
+  in nodupECond ws1 = true ->
+     (forall sst, In sst prf -> nodupECond prf = true) ->
+     In c cs0 -> 
+     forall sst1 : list (C * J) * (list R * list (L1 * L2) * list C),    
+        In sst1 (schedule_job_on_core
+                   R2L LLf RRf CCf BBf cs0 rs0 ls0 nps prf ji c) ->
+        (PriorCond nps ws1 sst1 ji) ->
+        LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws1 sst1 j1 c. 
 
 
 Lemma LocAbsSoundness_step_lemma' {J B R L1 L2 C}
