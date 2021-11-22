@@ -1534,6 +1534,46 @@ Qed.
 (************************************************************************)
 (************************************************************************)
 
+Lemma LocAbsSoundness_step_lemma_A {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
+               J -> (list (L1 * L2) + J)) 
+         (RRf: list R -> list R -> list R) 
+         (BBf: B -> bool)
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2)) 
+         (ff4: L1 -> J)
+         (K8: forall xs j, ff2 xs j =
+                           filter (fun x => T_eqb (ff4 (fst x)) j) xs)
+         (K2: forall ls1 ls2 ls3 j1 j2, inr j2 = LLf ls1 ls2 ls3 j1 ->
+                             intersect (map fst (ff2 ls2 j1 ++ ls1))
+                                       (map fst (ff2 (ls2 ++ ls3) j2)) <> nil)
+         (nps: list (J * C))
+         (K4: intersect cs0 (map snd nps) = nil)
+         (ws: list (J * (list R * list C * B)))
+         (K: nodupECond ws = true)
+         (* the schedule so far *)
+         (schedsf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
+          
+         (jX: J) (jInf: (list R * list C * B))
+         (K7:  findE ws jX = Some jInf)
+         (K3:  nodupECond ws = true)
+         (K6: forall sst, In sst schedsf ->
+                          forall j, is_before (map fst ws) j jX = false ->
+                                    ff2 (snd (fst (snd sst))) j = nil) :
+ (*    (forall sst, In sst prf -> nodupECond prf = true) -> *)
+         forall (c: C)
+         (K5: forall sst, In sst schedsf ->    
+                          AbsSoundPrefix nps ws sst jX),  
+  LocAbsSoundness_new_step R2L LLf RRf proper_deletion BBf cs0 rs0 ls0
+                       ff4 nps ws schedsf jX jInf c.
+  intros.
+  eapply LocAbsSoundness_step_lemma; eauto.
+Qed.  
+
 
 Definition LocAbsSoundness_job_step {J B R L1 L2 C}
            {X1: BDT J} {X4: BDT L1} {X5: BDT C}
@@ -1561,11 +1601,11 @@ Definition LocAbsSoundness_job_step {J B R L1 L2 C}
         LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst1 j1 c. 
 
 
-Lemma map_sst_lemma {C S} (P: S -> Prop) (ssched: C -> list S) (cs: list C)
-        (sst: S) (c: C) :   
-  (forall sst1 c1, In c1 cs -> In sst1 (ssched c1) -> P sst1) ->
-  In c cs -> 
-  In sst (concat (map ssched cs)) -> P sst.
+Lemma map_sst_lemma {C S} (P: S -> C -> Prop) (ssched: C -> list S)
+      (cs: list C) :   
+        (forall sst1 c1, In c1 cs -> In sst1 (ssched c1) -> P sst1 c1) ->
+         forall (sst: S), 
+  In sst (concat (map ssched cs)) -> (forall c, P sst c).
 Admitted.
 
 Lemma LocAbsSoundness_job_step_lemma {J B R L1 L2 C}
@@ -1601,7 +1641,7 @@ Lemma LocAbsSoundness_job_step_lemma {J B R L1 L2 C}
  (*    (forall sst, In sst prf -> nodupECond prf = true) -> *)
          (c: C)
          (K5: forall sst, In sst schedsf ->    
-                          AbsSoundPrefix nps ws sst jX c) : 
+                          AbsSoundPrefix nps ws sst jX) : 
   LocAbsSoundness_job_step R2L LLf RRf proper_deletion BBf cs0 rs0 ls0
                        ff4 nps ws schedsf jX jInf c.
   unfold LocAbsSoundness_job_step.
@@ -1613,9 +1653,23 @@ Lemma LocAbsSoundness_job_step_lemma {J B R L1 L2 C}
 
   unfold schedule_job_smwh in H.
 
+  revert H H2 H1.
+  revert Kn K5.
+
   eapply (map_sst_lemma
 
-            (fun sst1 => (exists j' : J,
+            (fun sst1 c => 
+  findE ws jX = Some jInf ->
+  (forall sst : list (C * J) * (list R * list (L1 * L2) * list C),
+   In sst schedsf -> AbsSoundPrefix nps ws sst jX) ->
+  abs_can_run_on_core ws jX c = true ->
+  abs_is_running sst1 jX <> true ->
+  In sst1 
+    (concat
+       (map
+          (schedule_job_on_core R2L LLf RRf proper_deletion BBf cs0 rs0 ls0
+             nps schedsf (jX, jInf)) cs0)) ->
+  (exists j' : J,
      abs_is_running_on_core sst1 j' c = true /\
      (abs_has_gteq_priority ws j' jX = true \/
       abs_is_not_preemptible nps j' = true)) \/
@@ -1627,13 +1681,14 @@ Lemma LocAbsSoundness_job_step_lemma {J B R L1 L2 C}
      abs_has_been_blocked_by R2L rs0 ls0
        (fun (xs : list (L1 * L2)) (j : J) =>
         filter (fun x : L1 * L2 => T_eqb (ff4 (fst x)) j) xs) ws jX j' = true))
-
+            
             (schedule_job_on_core R2L LLf RRf proper_deletion
                                               BBf cs0 rs0 ls0 nps schedsf
-                                              (jX, jInf))) with (c0:= c);
-  eauto.
+                                              (jX, jInf)));
+    eauto.
+  instantiate (1:=cs0).
   intros.
-  eapply LocAbsSoundness_step_lemma with (c0:=c); eauto.
+  eapply LocAbsSoundness_step_lemma; eauto.
   exact H3.
   
 
