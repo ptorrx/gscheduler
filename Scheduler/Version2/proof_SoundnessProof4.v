@@ -699,14 +699,14 @@ Definition LocAbsSoundness_new_step {J B R L1 L2 C}
          (cs0: list C)
          (rs0: list R)
          (ls0: list (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ff4: L1 -> J)
          (nps: list (J * C))
          (ws: list (J * (list R * list C * B)))
          (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
          (j1: J) (jx: (list R * list C * B)) (c: C) : Prop :=
 
-  let ff2 := fun xs j => filter (fun x => T_eqb (ff4 (fst x)) j) xs
-  in findE ws j1 = Some jx -> 
+     findE ws j1 = Some jx -> 
      In c cs0 -> 
      forall sst1 : list (C * J) * (list R * list (L1 * L2) * list C),    
         In sst1 (schedule_job_on_core
@@ -797,7 +797,7 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
          (K5: forall sst, In sst schedsf ->    
                           AbsSoundPrefix nps ws sst jX) : 
   LocAbsSoundness_new_step R2L LLf RRf proper_deletion BBf cs0 rs0 ls0
-                       ff4 nps ws schedsf jX jInf c.
+                       ff2 ff4 nps ws schedsf jX jInf c.
  
   unfold LocAbsSoundness_new_step.
 
@@ -1009,8 +1009,8 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
     specialize (K2 jX j1 HeqrsatX).
     auto. }
   
-  rewrite <- K8.
-  rewrite <- K8.
+(*  rewrite <- K8.
+  rewrite <- K8. *)
   
   destruct (intersect (map fst (ff2 ls0 jX ++ map R2L rsX))
                       (map fst (ff2 ls0 j1))).
@@ -1335,7 +1335,7 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   (* the conclusion needs to follow from HeqrsatX *)
   specialize (K2 (map R2L rsX) ls0 lsZ jX j1 HeqrsatX).
 
-  rewrite <- K8. rewrite <- K8.
+  rewrite <- K8. (* rewrite <- K8. *)
 
   destruct (intersect (map fst (ff2 ls0 jX ++ map R2L rsX))
                       (map fst (ff2 (ls0 ++ lsZ) j1))).
@@ -1351,10 +1351,10 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
 
   rewrite Kn.
   simpl.
-
+(*
   rewrite <- K8.
   rewrite <- K8.
-
+*)
   symmetry in HeqW1.
   specialize (K6 (cjZ, (rsZ, lsZ, csZ)) J1 j1 HeqW1).
   simpl in K6.
@@ -1412,7 +1412,7 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
 
   specialize (K2 (map R2L rsX) ls0 lsZ jX j1 HeqrsatX).
 
-  rewrite <- K8. rewrite <- K8.
+  rewrite <- K8. (* rewrite <- K8. *)
 
   destruct (intersect (map fst (ff2 ls0 jX ++ map R2L rsX))
                       (map fst (ff2 (ls0 ++ lsZ) j1))).
@@ -1438,7 +1438,7 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
 
   specialize (K2 (map R2L rsX) ls0 lsZ jX j1 HeqrsatX).
 
-  rewrite <- K8. rewrite <- K8.
+  rewrite <- K8. (* rewrite <- K8. *)
 
   destruct (intersect (map fst (ff2 ls0 jX ++ map R2L rsX))
                       (map fst (ff2 (ls0 ++ lsZ) j1))).
@@ -1458,8 +1458,9 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   rewrite Kn.
   simpl.
 
+(*  rewrite <- K8.
   rewrite <- K8.
-  rewrite <- K8.
+*)
 
   symmetry in HeqW1.
   specialize (K6 (cjZ, (rsZ, lsZ, csZ)) J1 j1 HeqW1).
@@ -1493,9 +1494,9 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
   rewrite Kn.
   simpl.
 
+(*  rewrite <- K8.
   rewrite <- K8.
-  rewrite <- K8.
-
+*)
   symmetry in HeqW1.
   specialize (K6 (cjZ, (rsZ, lsZ, csZ)) J1 j1 HeqW1).
   simpl in K6.
@@ -1531,8 +1532,6 @@ Qed.
 
 
 (************************************************************************)
-(************************************************************************)
-(************************************************************************)
 
 Lemma LocAbsSoundness_step_lemma_A {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
@@ -1563,15 +1562,20 @@ Lemma LocAbsSoundness_step_lemma_A {J B R L1 L2 C}
          (K3:  nodupECond ws = true)
          (K6: forall sst, In sst schedsf ->
                           forall j, is_before (map fst ws) j jX = false ->
-                                    ff2 (snd (fst (snd sst))) j = nil) :
+                                    ff2 (snd (fst (snd sst))) j = nil) 
  (*    (forall sst, In sst prf -> nodupECond prf = true) -> *)
-         forall (c: C)
+         (c: C)
          (K5: forall sst, In sst schedsf ->    
-                          AbsSoundPrefix nps ws sst jX),  
-  LocAbsSoundness_new_step R2L LLf RRf proper_deletion BBf cs0 rs0 ls0
-                       ff4 nps ws schedsf jX jInf c.
-  intros.
-  eapply LocAbsSoundness_step_lemma; eauto.
+                          AbsSoundPrefix nps ws sst jX) :
+     findE ws jX = Some jInf -> 
+     In c cs0 -> 
+     forall sst1 : list (C * J) * (list R * list (L1 * L2) * list C),    
+        In sst1 (schedule_job_on_core
+                   R2L LLf RRf proper_deletion
+                   BBf cs0 rs0 ls0 nps schedsf (jX, jInf) c) ->
+        LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst1 jX c. 
+     intros.
+     eapply LocAbsSoundness_step_lemma; eauto.
 Qed.  
 
 
@@ -1586,26 +1590,29 @@ Definition LocAbsSoundness_job_step {J B R L1 L2 C}
          (cs0: list C)
          (rs0: list R)
          (ls0: list (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2)) 
          (ff4: L1 -> J)
+         (K8: forall xs j, ff2 xs j =
+                           filter (fun x => T_eqb (ff4 (fst x)) j) xs)
          (nps: list (J * C))
          (ws: list (J * (list R * list C * B)))
          (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (j1: J) (jx: (list R * list C * B)) (c: C) : Prop :=
-
-  let ff2 := fun xs j => filter (fun x => T_eqb (ff4 (fst x)) j) xs
-  in findE ws j1 = Some jx ->  
-     In c cs0 -> 
-     forall sst1 : list (C * J) * (list R * list (L1 * L2) * list C),    
-        In sst1 (schedule_job_smwh 
+         (j1: J) (jx: (list R * list C * B))  : Prop :=
+     findE ws j1 = Some jx ->       
+     forall (sst1 : list (C * J) * (list R * list (L1 * L2) * list C))
+            (c: C),    
+       In c cs0 ->
+       In sst1 (schedule_job_smwh 
                    R2L LLf RRf CCf BBf cs0 rs0 ls0 nps prf (j1, jx)) ->
         LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst1 j1 c. 
 
 
-Lemma map_sst_lemma {C S} (P: S -> C -> Prop) (ssched: C -> list S)
-      (cs: list C) :   
-        (forall sst1 c1, In c1 cs -> In sst1 (ssched c1) -> P sst1 c1) ->
-         forall (sst: S), 
-  In sst (concat (map ssched cs)) -> (forall c, P sst c).
+Lemma map_sst_lemma (C S: Type) (P: S -> C -> Prop) (ssched: C -> list S)
+      (cs: list C)  
+      (K: forall sst1 c1, In c1 cs -> In sst1 (ssched c1) -> P sst1 c1) 
+      (sst: S) 
+        (K1: In sst (concat (map ssched cs))) :
+  forall c, In c cs -> P sst c.
 Admitted.
 
 Lemma LocAbsSoundness_job_step_lemma {J B R L1 L2 C}
@@ -1635,63 +1642,48 @@ Lemma LocAbsSoundness_job_step_lemma {J B R L1 L2 C}
          (jX: J) (jInf: (list R * list C * B))
          (K7:  findE ws jX = Some jInf)
          (K3:  nodupECond ws = true)
+         (K5: forall sst, In sst schedsf ->    
+                          AbsSoundPrefix nps ws sst jX)
          (K6: forall sst, In sst schedsf ->
                           forall j, is_before (map fst ws) j jX = false ->
-                                    ff2 (snd (fst (snd sst))) j = nil)
- (*    (forall sst, In sst prf -> nodupECond prf = true) -> *)
-         (c: C)
-         (K5: forall sst, In sst schedsf ->    
-                          AbsSoundPrefix nps ws sst jX) : 
+                                    ff2 (snd (fst (snd sst))) j = nil) :
+         (* (forall sst, In sst prf -> nodupECond prf = true) -> *) 
   LocAbsSoundness_job_step R2L LLf RRf proper_deletion BBf cs0 rs0 ls0
-                       ff4 nps ws schedsf jX jInf c.
+                       ff2 ff4 K8 nps ws schedsf jX jInf.
   unfold LocAbsSoundness_job_step.
   
-  intros Kn K1.
+  intros Kn.
   
-  unfold LocAbsSoundness.
-  intros sst1 H H1 H2.
+  intros sst1 c H H1.
+  revert H.
+  revert c.
 
-  unfold schedule_job_smwh in H.
+  unfold schedule_job_smwh in H1.
 
-  revert H H2 H1.
-  revert Kn K5.
+  eapply (map_sst_lemma C (list (C * J) * (list R * list (L1 * L2) * list C))
+          (fun sst1 => LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst1 jX)   
+          (schedule_job_on_core R2L LLf RRf
+                                           proper_deletion BBf cs0 rs0
+                                           ls0 nps schedsf (jX, jInf))
+          cs0
+          _
+          sst1 H1).
+ Unshelve.
+ intros.
+ simpl.
+ revert H0.
+ revert sst0.
+ clear H1.
+ clear sst1.
+ revert H.
+ revert Kn.
+ eapply LocAbsSoundness_step_lemma_A; eauto.
+Qed. 
 
-  eapply (map_sst_lemma
 
-            (fun sst1 c => 
-  findE ws jX = Some jInf ->
-  (forall sst : list (C * J) * (list R * list (L1 * L2) * list C),
-   In sst schedsf -> AbsSoundPrefix nps ws sst jX) ->
-  abs_can_run_on_core ws jX c = true ->
-  abs_is_running sst1 jX <> true ->
-  In sst1 
-    (concat
-       (map
-          (schedule_job_on_core R2L LLf RRf proper_deletion BBf cs0 rs0 ls0
-             nps schedsf (jX, jInf)) cs0)) ->
-  (exists j' : J,
-     abs_is_running_on_core sst1 j' c = true /\
-     (abs_has_gteq_priority ws j' jX = true \/
-      abs_is_not_preemptible nps j' = true)) \/
-  (exists j' : J,
-     abs_is_blocked_by_hpj R2L rs0 ls0
-       (fun (xs : list (L1 * L2)) (j : J) =>
-        filter (fun x : L1 * L2 => T_eqb (ff4 (fst x)) j) xs) ff4 ws sst1 jX
-       j' = true \/
-     abs_has_been_blocked_by R2L rs0 ls0
-       (fun (xs : list (L1 * L2)) (j : J) =>
-        filter (fun x : L1 * L2 => T_eqb (ff4 (fst x)) j) xs) ws jX j' = true))
-            
-            (schedule_job_on_core R2L LLf RRf proper_deletion
-                                              BBf cs0 rs0 ls0 nps schedsf
-                                              (jX, jInf)));
-    eauto.
-  instantiate (1:=cs0).
-  intros.
-  eapply LocAbsSoundness_step_lemma; eauto.
-  exact H3.
-  
 
+(************************************************************************)
+(************************************************************************)
 (************************************************************************)
 (************************************************************************)
 (************************************************************************)
