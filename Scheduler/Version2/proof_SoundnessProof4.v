@@ -1677,6 +1677,19 @@ Lemma LocAbsSoundness_job_step_lemma {J B R L1 L2 C}
  eapply LocAbsSoundness_step_lemma_A; eauto.
 Qed. 
 
+Fixpoint prefixB {T} {X: BDT T} (ls1 ls2: list T) : bool :=
+  match (ls1, ls2) with
+  | (nil, _) => true
+  | (x :: ys, nil) => false
+  | (x1 :: ys1, x2 :: ys2) => if T_eqb x1 x2 then prefixB ys1 ys2
+                              else false end.                      
+
+Inductive prefix {T} : list T -> list T -> Prop :=
+  | prefixN : forall ls, prefix nil ls
+  | prefixR : forall x1 x2 ys1 ys2, prefix ys1 ys2 ->
+                                    x1 = x2 ->
+                                    prefix (x1 :: ys1) (x2 :: ys2).
+      
 
 Definition LocAbsSoundness_big_step {J B R L1 L2 C}
            {X1: BDT J} {X4: BDT L1} {X5: BDT C}
@@ -1697,12 +1710,14 @@ Definition LocAbsSoundness_big_step {J B R L1 L2 C}
          (ws: list (J * (list R * list C * B)))
          (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))  :
   Prop :=
-     forall (sst1 : list (C * J) * (list R * list (L1 * L2) * list C)),
+  forall (sst1 : list (C * J) * (list R * list (L1 * L2) * list C))
+         (ws0: list (J * (list R * list C * B))),
+       prefix ws0 ws -> 
        In sst1 (fold_schedule_job 
-                  R2L LLf RRf CCf BBf cs0 rs0 ls0 nps ws prf) ->
+                  R2L LLf RRf CCf BBf cs0 rs0 ls0 nps ws0 prf) ->
        forall j c,
          In c cs0 ->
-         findE ws j <> None -> 
+         findE ws0 j <> None -> 
          LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst1 j c. 
 
 
@@ -1738,18 +1753,19 @@ Definition LocAbsSoundness_full_step {J B R L1 L2 C}
 A CPU scheduler can be part of the TCB of a critical system, hence
 desirably a target of formal verification that may address different
 aspects, including its functional correctness, its compliance with the
-specification of a scheduling policy, its schedulability properties
+specification of scheduling policies, its schedulability properties
 with respect to given task sets. While the Prosa library provides a
 formal basis for the verification of schedulability analisys, and the
-verification of specific schedulers has been addressed many times,
-what has been missing is a framework to support in a generic way the
-development and verification of schedulers that comply with given
-policies and, in presence of concurrency, with locking protocols. In
-this talk we introduce such a framework, illustrating the generic
-model, the generic definition of scheduler correctness, and its
-verification.
+verification of specific schedulers has already been addressed many
+times in the past, what has been missing up to now is a framework to
+support in a generic way the development and verification of
+schedulers that comply with given policies and, in presence of
+concurrency, with locking protocols. In this talk we introduce such a
+framework, illustrating the generic model, the generic definition of
+scheduler correctness, and its verification.
 
 *)
+
 
 
 (************************************************************************)
