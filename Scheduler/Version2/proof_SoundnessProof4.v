@@ -788,7 +788,6 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
           
          (jX: J) (jInf: (list R * list C * B))
          (K7:  findE ws jX = Some jInf)
-         (K3:  nodupECond ws = true)
          (K6: forall sst, In sst schedsf ->
                           forall j, is_before (map fst ws) j jX = false ->
                                     ff2 (snd (fst (snd sst))) j = nil)
@@ -1559,7 +1558,6 @@ Lemma LocAbsSoundness_step_lemma_A {J B R L1 L2 C}
           
          (jX: J) (jInf: (list R * list C * B))
          (K7:  findE ws jX = Some jInf)
-         (K3:  nodupECond ws = true)
          (K6: forall sst, In sst schedsf ->
                           forall j, is_before (map fst ws) j jX = false ->
                                     ff2 (snd (fst (snd sst))) j = nil) 
@@ -1641,7 +1639,6 @@ Lemma LocAbsSoundness_job_step_lemma {J B R L1 L2 C}
           
          (jX: J) (jInf: (list R * list C * B))
          (K7:  findE ws jX = Some jInf)
-         (K3:  nodupECond ws = true)
          (K5: forall sst, In sst schedsf ->    
                           AbsSoundPrefix nps ws sst jX)
          (K6: forall sst, In sst schedsf ->
@@ -1680,6 +1677,79 @@ Lemma LocAbsSoundness_job_step_lemma {J B R L1 L2 C}
  eapply LocAbsSoundness_step_lemma_A; eauto.
 Qed. 
 
+
+Definition LocAbsSoundness_big_step {J B R L1 L2 C}
+           {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
+               J -> (list (L1 * L2) + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool)
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2)) 
+         (ff4: L1 -> J)
+         (K8: forall xs j, ff2 xs j =
+                           filter (fun x => T_eqb (ff4 (fst x)) j) xs)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B)))
+         (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))  :
+  Prop :=
+     forall (sst1 : list (C * J) * (list R * list (L1 * L2) * list C)),
+       In sst1 (fold_schedule_job 
+                  R2L LLf RRf CCf BBf cs0 rs0 ls0 nps ws prf) ->
+       forall j c,
+         In c cs0 ->
+         findE ws j <> None -> 
+         LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst1 j c. 
+
+
+Definition LocAbsSoundness_full_step {J B R L1 L2 C}
+           {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
+               J -> (list (L1 * L2) + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool)
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2)) 
+         (ff4: L1 -> J)
+         (K8: forall xs j, ff2 xs j =
+                           filter (fun x => T_eqb (ff4 (fst x)) j) xs)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B))) :
+  Prop :=
+     forall (sst1 : list (C * J) * (list R * list (L1 * L2) * list C)),
+       In sst1 (mk_schedule_jobs
+                  R2L LLf RRf CCf BBf cs0 rs0 ls0 nps ws) ->
+       forall j c,
+         In c cs0 ->
+         findE ws j <> None -> 
+         LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst1 j c. 
+
+
+(* A generic model of verified dynamic scheduling.
+
+A CPU scheduler can be part of the TCB of a critical system, hence
+desirably a target of formal verification that may address different
+aspects, including its functional correctness, its compliance with the
+specification of a scheduling policy, its schedulability properties
+with respect to given task sets. While the Prosa library provides a
+formal basis for the verification of schedulability analisys, and the
+verification of specific schedulers has been addressed many times,
+what has been missing is a framework to support in a generic way the
+development and verification of schedulers that comply with given
+policies and, in presence of concurrency, with locking protocols. In
+this talk we introduce such a framework, illustrating the generic
+model, the generic definition of scheduler correctness, and its
+verification.
+
+*)
 
 
 (************************************************************************)
