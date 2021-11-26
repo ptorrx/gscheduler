@@ -1748,7 +1748,24 @@ Definition LocAbsSoundness_full_step {J B R L1 L2 C}
          LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst1 j c. 
 
 
-(* A generic model of verified dynamic scheduling.
+(* A formal framework for verified CPU scheduling.
+
+As part of the TCB of a critical system, a CPU scheduler can benefit
+from a formal verification which may address different aspects,
+including functional correctness, compliance with the specification of
+scheduling policies, and schedulability properties. While the Prosa
+library provides a formal basis for the verification of schedulability
+analisys, and the verification of specific schedulers has already been
+addressed several times in the literature, up to now there has been
+little in the way of a framework supporting the development and
+verification of schedulers in a generic way, relying on an abstract
+model parametrised with core architecture, scheduling policies and, in
+presence of concurrency, locking protocols. In this talk we present
+our work on the formalisation of such a framework in Coq, illustrating
+the parametric model, the generic definition of scheduler correctness
+it relies on, and its verification.
+
+
 
 A CPU scheduler can be part of the TCB of a critical system, hence
 desirably a target of formal verification that may address different
