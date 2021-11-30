@@ -1690,6 +1690,28 @@ Inductive prefix {T} : list T -> list T -> Prop :=
                                     x1 = x2 ->
                                     prefix (x1 :: ys1) (x2 :: ys2).
       
+Lemma fold_schedule_jobs_dec {J B R L1 L2 C}
+           {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
+               J -> (list (L1 * L2) + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool)
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B)))
+         (w: (J * (list R * list C * B)))
+         (prf: list (list (C * J) * (list R * list (L1 * L2) * list C))) : 
+       let prf1 := fold_schedule_job 
+                        R2L LLf RRf CCf BBf cs0 rs0 ls0 nps ws prf
+       in fold_schedule_job 
+                  R2L LLf RRf CCf BBf cs0 rs0 ls0 nps (ws ++ [w]) prf =
+          schedule_job_smwh R2L LLf RRf CCf BBf cs0 rs0 ls0 nps prf1 w.  
+Admitted.  
+
 
 Definition LocAbsSoundness_big_step {J B R L1 L2 C}
            {X1: BDT J} {X4: BDT L1} {X5: BDT C}
@@ -1720,6 +1742,7 @@ Definition LocAbsSoundness_big_step {J B R L1 L2 C}
          findE ws0 j <> None -> 
          LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst1 j c. 
 
+(* introduce an abstract order relation, maybe? *)
 
 Definition LocAbsSoundness_full_step {J B R L1 L2 C}
            {X1: BDT J} {X4: BDT L1} {X5: BDT C}
@@ -1746,6 +1769,8 @@ Definition LocAbsSoundness_full_step {J B R L1 L2 C}
          In c cs0 ->
          findE ws j <> None -> 
          LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst1 j c. 
+
+Print fold_left.
 
 
 (* A formal framework for verified CPU scheduling.
