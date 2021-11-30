@@ -37,6 +37,8 @@ Fixpoint ordered {M: Model} (sst: SchedState M) l
                end                                 
   end.
 
+(*
+
 (********************************************************************)
 
 Definition buildSched_step_W (M: Model) (l: cluster_id) (j: job_id)
