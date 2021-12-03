@@ -791,7 +791,6 @@ Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
          (K6: forall sst, In sst schedsf ->
                           forall j, is_before (map fst ws) j jX = false ->
                                     ff2 (snd (fst (snd sst))) j = nil)
- (*    (forall sst, In sst prf -> nodupECond prf = true) -> *)
          (c: C)
          (K5: forall sst, In sst schedsf ->    
                           AbsSoundPrefix nps ws sst jX) : 
@@ -1632,19 +1631,28 @@ Lemma LocAbsSoundness_job_step_lemma {J B R L1 L2 C}
                                        (map fst (ff2 (ls2 ++ ls3) j2)) <> nil)
          (nps: list (J * C))
          (K4: intersect cs0 (map snd nps) = nil)
+         (* the runqueue *)
          (ws: list (J * (list R * list C * B)))
          (K: nodupECond ws = true)
          (* the schedule so far *)
          (schedsf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
-          
+         (* the job being processed *) 
          (jX: J) (jInf: (list R * list C * B))
-         (K7:  findE ws jX = Some jInf)
+         (* jX is in the runqueue *)
+         (K7: findE ws jX = Some jInf)
+         (* all the jobs already scheduled at the current round are
+            either higher priority of jX or are NP (this means that jX
+            needs to be the last job to have been processed in the
+            current round) *)
          (K5: forall sst, In sst schedsf ->    
                           AbsSoundPrefix nps ws sst jX)
+         (* all the jobs coming after jX in the runqueue haven't been
+            assigned any new reasources in this round (this also means
+            that jX needs to be the last job to have been processed in
+            the current round) *)
          (K6: forall sst, In sst schedsf ->
                           forall j, is_before (map fst ws) j jX = false ->
                                     ff2 (snd (fst (snd sst))) j = nil) :
-         (* (forall sst, In sst prf -> nodupECond prf = true) -> *) 
   LocAbsSoundness_job_step R2L LLf RRf proper_deletion BBf cs0 rs0 ls0
                        ff2 ff4 K8 nps ws schedsf jX jInf.
   unfold LocAbsSoundness_job_step.
@@ -1741,8 +1749,14 @@ Definition LocAbsSoundness_big_step {J B R L1 L2 C}
          In c cs0 ->
          findE ws0 j <> None -> 
          LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst1 j c. 
-
-(* introduce an abstract order relation, maybe? *)
+(* introduce an abstract order relation, maybe? not really needed, as
+   higher-priority at the abstract level is expressed as ordering in
+   the queue. Here we are reasoning about ws0, a prefix of the full
+   runqueue. We need to reason inductively on the length of ws0.  We
+   can use fold_schedule_jobs_dec to bring the goal in such a form to
+   apply LocAbsSoundness_job_step_lemma, as a step lemma. There the
+   problem is going to be with K5 and K6. Or maybe ab abstract order
+   relation would really help?  *)
 
 Definition LocAbsSoundness_full_step {J B R L1 L2 C}
            {X1: BDT J} {X4: BDT L1} {X5: BDT C}
