@@ -610,26 +610,116 @@ Fixpoint modelframe_rec (M: Model) (arv: ArrSeq) (t d: Time)
 
 \begin{frame}[fragile]{Scheduling algorithm}
 
-  ...
+\begin{lstlisting}[escapeinside=!?]  
+Definition ordered_sched_info (M: Model) (tm: Time)
+     (jenv: Job_state) (renv: Res_state)
+     (tenv: Task_state) (cenv: Core_state) (lenv: Clus_state) :
+  Env job_id (list ReqInfo * list core_id) := ...
+\end{lstlisting}
   
+\begin{lstlisting}[escapeinside=!?]  
+Definition compute_point_schedules (M: Model) (tm: Time)
+    (jenv: Job_state) (renv: Res_state)  
+    (tenv: Task_state) (cenv: Core_state)
+    (ord_sch_inf: Env job_id (list ReqInfo * list core_id)) : 
+    list (Core_state * Res_state * list core_id) := ...
+\end{lstlisting}
+
+\begin{lstlisting}[escapeinside=!?]  
+Definition choose_point_schedule (M: Model)  
+    (scheds: list (Core_state * Res_state * list core_id)) : 
+    option (Core_state * Res_state) := ... 
+\end{lstlisting}
+
+\begin{lstlisting}[escapeinside=!?]  
+Definition apply_scheduling (M: Model) :
+  @State M -> RS State := ... 
+\end{lstlisting}
+
 \end{frame}
 
 
 \begin{frame}[fragile]{Compliance property}
 
-  ...
-  
+\begin{lstlisting}[escapeinside=!?]  
+Definition Soundness (M: Model) (sst: @State M) (j: job_id) : Prop :=
+     not (is_running sst j) ->
+     (forall c: core_id, can_run_on_core sst j c ->
+         exists j': job_id,                
+                        (is_running_on_core sst j' c) /\
+                        (has_gteq_priority sst j' j \/
+                         is_not_preemptible sst j'))
+     \/ exists j': job_id, is_blocked_by sst j j' /\
+                           (has_gteq_priority sst j' j \/
+                            was_already_blocked_by sst j j'). 
+\end{lstlisting}
+
+\begin{lstlisting}[escapeinside=!?]  
+Definition Soundness_statement (M: Model) (sst: @State M) : Prop :=
+  forall j: job_id, In j (present_jobs sst) -> Soundness M sst j.
+\end{lstlisting}
+
+\begin{lstlisting}[escapeinside=!?]  
+Definition apply_scheduling_OK (M: Model) (sst: @State M) : Prop :=
+  forall sst1,
+   OK _ sst1 = apply_scheduling M sst -> Soundness_statement M sst1.
+\end{lstlisting}
+
 \end{frame}
 
 
 \begin{frame}[fragile]{Abstract algorithm}
 
+\begin{lstlisting}[escapeinside=!?]  
+Definition abs_compute_point_schedules
+         {J R L C} {X1: BDT J} {X2: BDT C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L) 
+         (nps: list (J * C))
+         (ready: Env J (list R * list C)) :
+  list (Env C J * (list R * list L * list C)) := 
+  fold_left (try_schedule_job R2L LLf RRf CCf cs0 rs0 ls0 nps) ws nil.
+\end{lstlisting}
+   
+\end{frame}
+
+\begin{frame}[fragile]{Abstract soundness}
+
+\begin{lstlisting}[escapeinside=!?]  
+Definition AbsSoundness {J R L1 L2 C}
+         ... 
+         (nps: list (J * C))
+         (ready: Env J (list R * list C)) 
+         (sst: (Env C J * (list R * list (L1 * L2) * list C)))
+         (j: J) : Prop :=
+    not (abs_is_running sst j = true) ->
+    forall c: C, abs_can_run_on_core ws j c ->
+       (exists j': J,
+         (abs_is_running_on_core sst j' c) /\
+         (abs_has_gteq_priority ws j' j \/
+          abs_is_not_preemptible nps j'))
+       \/ (exists j': J,
+        abs_is_blocked_by_hpj R2L rs0 ls0 ff2 ff4 ws sst j j'
+        \/ was_already_blocked_by R2L rs0 ls0 ff2 ws j j'). 
+\end{lstlisting}
+
+\end{frame}
+
+
+
+\begin{frame}[fragile]{Verification}
+
   ...
   
 \end{frame}
 
 
-\begin{frame}[fragile]{Verification}
+\begin{frame}[fragile]{Conclusion}
 
   ...
   
