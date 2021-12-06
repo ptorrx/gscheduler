@@ -154,18 +154,17 @@
 
 \begin{frame}{Scheduling model}
 
-  CPU scheduler: \blue{concretely}, schedules jobs on the processor
+  CPU scheduler: concretely, schedules jobs on the processor
   \\ \quad \\
 
-  \blue{Abstractly}: an algorithm that processes a stream of events
-  and produces job schedules, according to a \redX{scheduling model}
+  Abstractly: an algorithm that processes a stream of events
+  and produces job schedules, according to a \blue{scheduling model}
   inclusive of
 \begin{enumerate}
   \item system architecture (e.g. a machine with two cores where
     scheduling is global)
   \item event model (e.g. quantum-based activation of the scheduler,
-    set of periodic tasks, mutual exclusive access to given resources,
-    no load balancing)
+    set of periodic tasks, mutual exclusive access to given resources)
   \item scheduling policy (an ordering of incoming jobs based on a
     notion of priority, e.g. FIFO)
 \end{enumerate}    
@@ -189,7 +188,7 @@
 
 \begin{frame}{Verified scheduling}
 
-\blue{Scheduler correctness}
+Scheduler correctness
   \begin{itemize}  
   \item \blue{compliance}: the scheduling algorithm is correct
     w.r.t. an abstract property that specifies what it means to comply
@@ -197,15 +196,16 @@
   \item\blue{functional correctness}: the algorithm returns valid
     outputs for valid inputs
   \end{itemize}    
-
+   \quad \\ \quad \\
+  
 \pause  
   
-\blue{Correctness of the generic scheduler}: correctness of the
+Correctness of the generic scheduler: correctness of the
 abstract algorithm \\ \quad \\
 
 \pause
 
-  \blue{Correctness of a concrete scheduler}: two alternatives 
+Correctness of a concrete scheduler: two alternatives 
   \begin{itemize}
   \item (direct) prove correctness w.r.t. to the specific model
   \item (modular)
@@ -230,7 +230,8 @@ abstract algorithm \\ \quad \\
   \item less precise about some events, e.g. scheduler activation
   \item include constraints, e.g. deadlines    
   \end{itemize}
-    
+ \quad \\ \quad \\
+
   Connection with Prosa: interfacing the scheduling model and the
   schedulability one (more abstract, e.g. less precise about some
   events, but with constraints)
@@ -282,12 +283,80 @@ abstract algorithm \\ \quad \\
 \end{frame}
  
 
-\begin{frame}{Scheduler state}
+\begin{frame}{Scheduler structure}
 
 \begin{center}
 \includegraphics[height=18em]{schedmod2}
 \end{center}
 
+\end{frame}
+
+
+
+\begin{frame}[fragile]{Architecture}
+
+  Processor architecture: finite set $C$ of \blue{cores} \\ \quad \\
+
+  \blue{Clusters}: partition $L$ over $C$ \\ \quad \\
+
+  \blue{Affinities}: set $A$ of subsets of $C$ \\ \quad \\
+
+  \blue{Resources}: set $R$ of identifiers, associated with affinities
+  \\ \quad \\
+  
+  \pause
+
+  \begin{itemize}
+  \item clusters: allows for clustered (hence also global /
+    partitioned) scheduling
+  \item affinities: related to accessing resources
+  \item resources: access may be mutually exclusive (locks)
+  \end{itemize}
+  
+\end{frame}
+
+
+
+\begin{frame}[fragile]{Tasks and jobs}
+
+  \blue{Tasks}: static information (e.g. cost, period, sections)
+  \\ \quad \\
+  
+  \blue{Jobs}: instances of tasks, associated with dynamic information
+  (e.g. arrival time and core) \\ \quad \\
+
+  \blue{Sections}:
+  \begin{itemize}
+  \item bounded w.r.t. cost (earliest and latest start, min and max
+    length)
+  \item preemptive or non-preemptive
+  \item associated with set of resources (locks needed to access)
+  \end{itemize}  
+  
+\end{frame}
+
+
+
+\begin{frame}[fragile]{Events}
+
+Events associated with time in the arrival sequence \\ \quad \\
+
+\begin{lstlisting}
+Variant Event : Type :=
+(* SCHEDULER ACTIVATES *)
+  | ACT : Event
+(* JOB ARRIVES *)
+  | JA : core_id -> job_id -> Event
+(* JOB COMPLETES (OR ABORTS) *)  
+  | JC : job_id -> Event
+(* JOB EXECUTION ENTERS A SECTION:
+   if duration is defined, actually a TIMER *)  
+  | EN : core_id -> job_id -> sec_id -> option duration -> Event
+(* JOB EXECUTION EXITS A SECTION:
+  access time to identify LOCK *)    
+  | EX : core_id -> job_id -> sec_id -> time -> Event.  
+\end{lstlisting}
+  
 \end{frame}
 
 
@@ -299,17 +368,22 @@ abstract algorithm \\ \quad \\
   
   Different models of scheduler activation:
   \begin{itemize}
-  \item quantum based: activated by timer (i.e. at regular intervals)
-  \item event based: activated by asynchronous events
+  \item quantum based: activated at regular intervals
+  \item event based: sporadically activated by some events
 
 \pause
     
 \item neutral approach:
 \begin{itemize}
-\item activations triggered by events
+\item activations triggered by special event
 \item time slices 
 \end{itemize}  
 \end{itemize}
+
+\pause
+
+Incoming data: arrivals are processed at scheduler activation, hence
+incoming data corresponds to arrivals over the last slice. 
 
 \end{frame}
 
@@ -342,9 +416,10 @@ Abstract model 'sliced' by scheduler activations:
 \quad \\
 
 \small Scheduler state: \\
-determined by jobs arrivals, lock requests,
-release notifications (in previous slice) and previous state; \\
-determines scheduling (in following slice). \\
+\quad determined by: previous state + \\
+\quad \quad jobs arrivals, lock requests, release notifications
+(in previous slice); \\
+\quad determines: scheduling (in following slice). \\
 
 %\quad \\
 
@@ -353,51 +428,126 @@ determines scheduling (in following slice). \\
 \end{frame}
 
 
-
-\begin{frame}[fragile]{Architecture}
-
-  ...
-  
-\end{frame}
-
-
-\begin{frame}[fragile]{Events}
-
-  ...
-  
-\end{frame}
-
-
-
 \begin{frame}[fragile]{Policies}
 
-  ...
+  Ordering: \blue{scheduling priorities} (task / job) \\ \quad \\
+
+  Time bounds: \blue{budgets}:
+  \begin{itemize}
+  \item job level: each job may have a budget
+  \item core-task level: each task may have a budget on a core
+  \end{itemize}
+  \quad \\ \quad \\
+
+  Spatial bounds:
+  \begin{itemize}
+  \item preemptive / non-preemptive   
+  \item \blue{task-active cores} (cores on which a task can
+    run; similarly, core-active tasks)
+  \end{itemize} 
+
+\end{frame}
+
+
+\begin{frame}[fragile]{More policies}
+
+  Locking protocols:
+  \begin{itemize}
+  \item set priority for lock assignment \\ (e.g. scheduling priority,
+    FCFS)
+  \item may change priority and bounds w.r.t. a section \\ (e.g. NP,
+    boosting the scheduling priority, inheriting from concurrent jobs)
+  \end{itemize}
+  \quad \\ \quad \\
+  
+  Migration: load-balancing policies
+  \begin{itemize}
+   \item job-level, task-level, within a cluster, between clusters  
+  \end{itemize}
   
 \end{frame}
+
+
+\begin{frame}[fragile]{\sf Scheduling policies}
+    
+    \begin{itemize}
+    \item task-based:
+      \begin{itemize}
+        \item FP: fixed task priority 
+        \item TDMA (generalised): based on core budgets and switching
+          core-active tasks
+        \end{itemize}  
+    \item job-based:
+      \begin{itemize}
+        \item FCFS: based on enqueueing order (enqueueing time)
+        \item EDF: based on arrival time
+        \item RR: based on job budget and enqueueing time   
+        \item LLF: based on arrival time and received service 
+    \end{itemize}
+  \end{itemize} 
+      
+\end{frame}
+
 
 
 \begin{frame}[fragile]{Statefulness}
 
-  ...
+  In order to avoid recomputation, useful to maintain
+  scheduling-relevant data (info):
+  \begin{enumerate}
+  \item remaining budgets (for jobs and task-cores) 
+  \item job enqueueing time
+  \item job received service
+  \item list of section info (a job may access any number of sections,
+    also in non-nested way)
+  \end{enumerate} 
   
 \end{frame}
 
 
-\begin{frame}[fragile]{Incoming data}
 
-  ...
+\begin{frame}[fragile]{The scheduler state}
+
+With clustered scheduling we could have a list of ready-queues. \\ We
+opt for a flat representation based on association lists mapping
+identifiers to property values. \\ \quad \\
+
+Jobs are associated with the job-related scheduling-relevant
+information (\lstinline{JobInfo}) \\ \quad \\ 
+
+The state depend on a \lstinline{Fixed} part (architecture and task
+set).  \\ \quad \\
+
+Here we present a 'maximal' state record: specific models may not need
+all the fields. 
   
 \end{frame}
 
 
-\begin{frame}[fragile]{State data}
 
-  ...
+\begin{frame}[fragile]{The scheduler state (code)}
+
+\begin{lstlisting}
+Record State {IM: Fixed} := SST {
+(* task priorities *)    
+  ST_task_state   : Env2 task_id clus_id nat ;
+(* processor state, i.e. the jobs currently running *)  
+  ST_core_state   : Env core_id job_id ;
+(* cluster state with task-cores and associated budgets *)  
+  ST_clus_state   : Env clus_id task_active 
+                   * Env clus_id task_core_budget ;
+(* the job state (implicitly representing the ready-queues) *)  
+  ST_job_state   : Env job_id JobInfo ;
+(* resource state: list of requests and of assigned locks *)                   
+  ST_res_state   : requests * locks ;  
+  }.
+\end{lstlisting}
   
 \end{frame}
 
 
-\begin{frame}[fragile]{State data update}
+
+\begin{frame}[fragile]{State info update}
 
   ...
   
