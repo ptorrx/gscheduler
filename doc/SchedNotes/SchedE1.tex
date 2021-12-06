@@ -133,8 +133,8 @@
 
 \title{\sf A Coq framework for CPU scheduling}
 
-\author{\sf \Large Paolo Torrini \\
-  \large joint work with Sophie Quinton and Pascal Fradet}
+\author{\sf \Large Paolo Torrini \\ \quad \\ }
+%  \large joint work with Sophie Quinton and Pascal Fradet}
 
 \institute{\sf \large INRIA-Alpes Grenoble \\
   \quad \\ }
@@ -455,8 +455,9 @@ Abstract model 'sliced' by scheduler activations:
   \begin{itemize}
   \item set priority for lock assignment \\ (e.g. scheduling priority,
     FCFS)
-  \item may change priority and bounds w.r.t. a section \\ (e.g. NP,
-    boosting the scheduling priority, inheriting from concurrent jobs)
+  \item may change priority and bounds w.r.t. a critical section
+    \\ (e.g. NP section, dedicated core, boosting the scheduling
+    priority, inheriting priority from concurrent jobs)
   \end{itemize}
   \quad \\ \quad \\
   
@@ -508,21 +509,20 @@ Abstract model 'sliced' by scheduler activations:
 
 \begin{frame}[fragile]{The scheduler state}
 
-With clustered scheduling we could have a list of ready-queues. \\ We
-opt for a flat representation based on association lists mapping
+WThe state depend on a \lstinline{Fixed} part (architecture and task
+set).  \\ \quad \\
+
+ith clustered scheduling we could have a list of ready-queues. \\ We
+rather opt for a flat representation based on association lists mapping
 identifiers to property values. \\ \quad \\
 
 Jobs are associated with the job-related scheduling-relevant
 information (\lstinline{JobInfo}) \\ \quad \\ 
 
-The state depend on a \lstinline{Fixed} part (architecture and task
-set).  \\ \quad \\
-
 Here we present a 'maximal' state record: specific models may not need
 all the fields. 
   
 \end{frame}
-
 
 
 \begin{frame}[fragile]{The scheduler state (code)}
@@ -547,9 +547,63 @@ Record State {IM: Fixed} := SST {
 
 
 
-\begin{frame}[fragile]{State info update}
+\begin{frame}[fragile]{State update}
 
-  ...
+At each activation, the scheduler
+\begin{enumerate}
+\item process the new events
+\item updates the state information based on observed events
+  (e.g. updates the received service)
+\item recomputes the methods (in case some event triggers a
+  reconfiguration, e.g. a change in limit budgets)
+\item use the current methods to recompute all the attributes
+  (e.g. the comprehensive job priority)
+\item updates the lock and section-local information (before actually
+  assigning the locks)
+\item applies the scheduling algorithm, which assigns locks and
+  schedules jobs on cores
+\end{enumerate}  
+  
+\end{frame}
+
+\begin{frame}[fragile]{State update (monadic code)}
+
+\begin{lstlisting}[escapeinside=!?]  
+Definition SchedStateUpdate (MM: Model) (SD: SliceData) (t: Time) :
+  SA State :=
+  Arrival_Manager MM SD t
+  >> Observation_Manager MM SD
+  >> Method_Update_Manager MM
+  >> Attribute_Update_Manager MM
+  >> Lock_Manager MM SD
+  >> Scheduling_Manager MM SD.                       
+\end{lstlisting}
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{Scheduler definition}
+
+Computes the state at each instant \lstinline{t} from the initial
+state, unfolding an accumulating iteration (RS is similar to
+\lstinline{option}). \\ \quad \\
+
+\begin{lstlisting}[escapeinside=!?]  
+Definition Scheduler (M: Model) (arv: ArrSeq) (t: Time) :
+  RS (ModelFrame M) :=
+  modelframe_rec M arv 0 t InitSliceData (InitSchedState M).
+\end{lstlisting} \quad \\ \quad \\
+
+\begin{lstlisting}[escapeinside=!?]  
+Fixpoint modelframe_rec (M: Model) (arv: ArrSeq) (t d: Time) 
+         (md: SliceData) : @State M -> RS (ModelFrame M) :=
+  let F := modelframe_step M arv (t + d)
+  in match d with
+     | 0 => F md 
+     | S n => fun sst => Bind (modelframe_rec M arv t n md sst)
+                              (fun rc => F (fst rc) (snd rc))
+     end.
+\end{lstlisting}
   
 \end{frame}
 
@@ -562,20 +616,6 @@ Record State {IM: Fixed} := SST {
 
 
 \begin{frame}[fragile]{Compliance property}
-
-  ...
-  
-\end{frame}
-
-
-\begin{frame}[fragile]{State update}
-
-  ...
-  
-\end{frame}
-
-
-\begin{frame}[fragile]{Scheduler definition}
 
   ...
   
