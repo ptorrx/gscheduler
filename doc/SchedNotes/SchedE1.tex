@@ -154,38 +154,306 @@
 
 \begin{frame}{Scheduling model}
 
-  CPU scheduler: concretely, schedules jobs on the processor
+  CPU scheduler: \blue{concretely}, schedules jobs on the processor
+  \\ \quad \\
 
-  Abstractly: an algorithm that processes a stream of events and produces
-  job schedules, according to a scheduling model inclusive of
+  \blue{Abstractly}: an algorithm that processes a stream of events
+  and produces job schedules, according to a \redX{scheduling model}
+  inclusive of
 \begin{enumerate}
   \item system architecture (e.g. a machine with two cores where
     scheduling is global)
-  \item scheduling policy (an ordering of incoming jobs based on a
-    notion of priority, e.g. FIFO)
-  \item event model (e.g. quantum based activation of the scheduler,
+  \item event model (e.g. quantum-based activation of the scheduler,
     set of periodic tasks, mutual exclusive access to given resources,
     no load balancing)
+  \item scheduling policy (an ordering of incoming jobs based on a
+    notion of priority, e.g. FIFO)
 \end{enumerate}    
-  
-  Schedulability as mathematical property of task sets w.r.t. the
-  scheduling model and constraints (i.e. the deadlines)
-  
-  Generic scheduler: abstract algorithm parametrised by the model
+     
+\end{frame}
 
-  Concrete scheduler: specific implementation of a scheduling model
+
+\begin{frame}{Generic scheduler}  
+
+  Generic scheduler: abstract algorithm parametric in the model \\ 
+  \quad \\
+
+  Scheduling model $M$ \\ \quad \\
   
+  Concrete scheduler: specific implementation of $M$  \\ \quad \\
+
+  Instance scheduler: instantiation of the generic scheduler with $M$
+
 \end{frame}
 
 
 \begin{frame}{Verified scheduling}
+
+\blue{Scheduler correctness}
+  \begin{itemize}  
+  \item \blue{compliance}: the scheduling algorithm is correct
+    w.r.t. an abstract property that specifies what it means to comply
+    with the model
+  \item\blue{functional correctness}: the algorithm returns valid
+    outputs for valid inputs
+  \end{itemize}    
+
+\pause  
   
-  Schedulability as mathematical property of task sets with additional
-  constraints (i.e. the deadlines) w.r.t. the scheduling model
+\blue{Correctness of the generic scheduler}: correctness of the
+abstract algorithm \\ \quad \\
+
+\pause
+
+  \blue{Correctness of a concrete scheduler}: two alternatives 
+  \begin{itemize}
+  \item (direct) prove correctness w.r.t. to the specific model
+  \item (modular)
+    \begin{enumerate}
+    \item instantiate generic correctness proof
+    \item refine instance scheduler to concrete one
+    \end{enumerate}
+  \end{itemize}  
   
+\end{frame}
+
+
+
+\begin{frame}{Verified schedulability}
+  
+  Schedulability: mathematical property of task sets with additional
+  constraints w.r.t. the scheduling model \\ \quad \\
+
+  Schedulability model: generally more abstract than the scheduling
+  model
+  \begin{itemize}
+  \item less precise about some events, e.g. scheduler activation
+  \item include constraints, e.g. deadlines    
+  \end{itemize}
+    
+  Connection with Prosa: interfacing the scheduling model and the
+  schedulability one (more abstract, e.g. less precise about some
+  events, but with constraints)
+  
+\end{frame}
+
+
+
+\begin{frame}[fragile]{\sf Formal development}
+
+\begin{center}
+\includegraphics[height=19em]{plan2}
+\end{center}
+  
+\end{frame}
+
+
+
+\begin{frame}[fragile]{Generic approach}
+
+  \begin{lstlisting}
+    ArrSeq := Time -> Events
+    JobSched := Time -> State  
+    Scheduler := ArrSeq -> JobSched
+  \end{lstlisting}    
+
+\pause   
+  
+  \begin{lstlisting}
+    Model := ...
+    GenScheduler := Model -> Scheduler
+  \end{lstlisting}    
+
+\pause 
+  
+  \begin{lstlisting}
+    gen_scheduler :: GenScheduler
+    inst_M_scheduler, conc_M_scheduler :: Scheduler
+    M :: Model
+  \end{lstlisting}    
+
+\pause 
+  
+  \begin{lstlisting}
+    inst_M_scheduler := gen_scheduler M
+    conc_M_scheduler = inst_M_scheduler 
+  \end{lstlisting}    
+
+\end{frame}
+ 
+
+\begin{frame}{Scheduler state}
+
+\begin{center}
+\includegraphics[height=18em]{schedmod2}
+\end{center}
+
+\end{frame}
+
+
+\begin{frame}{\sf Activations}
+
+  CPU time (clock) vs. scheduler activation time \\
+
+  \quad \\
+  
+  Different models of scheduler activation:
+  \begin{itemize}
+  \item quantum based: activated by timer (i.e. at regular intervals)
+  \item event based: activated by asynchronous events
+
+\pause
+    
+\item neutral approach:
+\begin{itemize}
+\item activations triggered by events
+\item time slices 
+\end{itemize}  
+\end{itemize}
+
+\end{frame}
+
+%\quad \\
+  
+%\begin{center}
+%\includegraphics[height=2em]{time1}
+%\end{center}
+
+  
+%\quad \\
+%  
+%  W.r.t. response time analysis: \\ \quad match different ways
+%  (e.g. quantum-based vs. task-based) \\ \quad to account for scheduling
+ % overheads (e.g. jitter, context switching)
+  
+
+
+\begin{frame}{Activation trace model}
+
+\small 
+Abstract model 'sliced' by scheduler activations:
+
+\quad \\
+  
+\begin{center}
+\includegraphics[height=11em]{simul3}
+\end{center}
+
+\quad \\
+
+\small Scheduler state: \\
+determined by jobs arrivals, lock requests,
+release notifications (in previous slice) and previous state; \\
+determines scheduling (in following slice). \\
+
+%\quad \\
+
+%\small Work progress: affected by lock requests (in same slice).
+
+\end{frame}
+
+
+
+\begin{frame}[fragile]{Architecture}
+
+  ...
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{Events}
+
+  ...
+  
+\end{frame}
+
+
+
+\begin{frame}[fragile]{Policies}
+
+  ...
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{Statefulness}
+
+  ...
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{Incoming data}
+
+  ...
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{State data}
+
+  ...
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{State data update}
+
+  ...
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{Scheduling algorithm}
+
+  ...
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{Compliance property}
+
+  ...
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{State update}
+
+  ...
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{Scheduler definition}
+
+  ...
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{Abstract algorithm}
+
+  ...
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{Verification}
+
+  ...
+  
+\end{frame}
+
+\end{document}
+
+
+
+\begin{frame}{Verified scheduling}
+    
   Correctness of the generic scheduler: the abstract algorithm is
   correct w.r.t. an abstract property that specifies what it means to
-  implement the model
+  implement the model \\ \quad \\ 
 
   Correctness of a concrete scheduler: two ways of proving it
   \begin{itemize}
@@ -193,11 +461,11 @@
   \item (modular) it refines the instantiation of the generic
     scheduler with the specific model
   \end{itemize}  
-
-  Connection with Prosa: interfacing the scheduling model and the
-  schedulability model (more abstract, with constraints)
   
 \end{frame}
+
+
+
 
 
 \begin{frame}{Verified scheduling}
