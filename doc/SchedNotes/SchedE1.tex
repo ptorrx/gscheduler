@@ -179,7 +179,7 @@
 
   Scheduling model $M$ \\ \quad \\
   
-  Concrete scheduler: specific implementation of $M$  \\ \quad \\
+  Particular scheduler: any implementation of $M$  \\ \quad \\
 
   Instance scheduler: instantiation of the generic scheduler with $M$
 
@@ -188,11 +188,11 @@
 
 \begin{frame}{Verified scheduling}
 
-Scheduler correctness
+Overall scheduler soundness
   \begin{itemize}  
-  \item \blue{compliance}: the scheduling algorithm is correct
-    w.r.t. an abstract property that specifies what it means to comply
-    with the model
+  \item \blue{compliance}: (soundness) the scheduling algorithm is
+    sound w.r.t. an abstract property that specifies what it means to
+    comply with the model
   \item\blue{functional correctness}: the algorithm returns valid
     outputs for valid inputs
   \end{itemize}    
@@ -200,18 +200,18 @@ Scheduler correctness
   
 \pause  
   
-Correctness of the generic scheduler: correctness of the
-abstract algorithm \\ \quad \\
+Soundness of the generic scheduler: property of the abstract algorithm
+\\ \quad \\
 
 \pause
 
-Correctness of a concrete scheduler: two alternatives 
+Soundness of a particular scheduler: two alternatives 
   \begin{itemize}
-  \item (direct) prove correctness w.r.t. to the specific model
-  \item (modular)
+  \item (direct) prove soundness w.r.t. the specific model
+  \item (parametric)
     \begin{enumerate}
-    \item instantiate generic correctness proof
-    \item refine instance scheduler to concrete one
+    \item instantiate generic soundness proof
+    \item refine instance scheduler to particular one
     \end{enumerate}
   \end{itemize}  
   
@@ -539,7 +539,7 @@ Record State {IM: Fixed} := SST {
 (* the job state (implicitly representing the ready-queues) *)  
   ST_job_state   : Env job_id JobInfo ;
 (* resource state: list of requests and of assigned locks *)                   
-  ST_res_state   : requests * locks ;  
+  ST_res_state   : Requests * Locks ;  
   }.
 \end{lstlisting}
   
@@ -569,14 +569,14 @@ At each activation, the scheduler
 \begin{frame}[fragile]{State update (monadic code)}
 
 \begin{lstlisting}[escapeinside=!?]  
-Definition SchedStateUpdate (MM: Model) (SD: SliceData) (t: Time) :
+Definition SchedStateUpdate (M: Model) (SD: SliceData) (t: Time) :
   SA State :=
-  Arrival_Manager MM SD t
-  >> Observation_Manager MM SD
-  >> Method_Update_Manager MM
-  >> Attribute_Update_Manager MM
-  >> Lock_Manager MM SD
-  >> Scheduling_Manager MM SD.                       
+  Arrival_Manager M SD t
+  >> Observation_Manager M SD
+  >> Method_Update_Manager M
+  >> Attribute_Update_Manager M
+  >> Lock_Manager M SD
+  >> Scheduling_Manager M SD.                       
 \end{lstlisting}
   
 \end{frame}
@@ -589,51 +589,69 @@ state, unfolding an accumulating iteration (RS is similar to
 \lstinline{option}). \\ \quad \\
 
 \begin{lstlisting}[escapeinside=!?]  
-Definition Scheduler (M: Model) (arv: ArrSeq) (t: Time) :
+Definition Scheduler M (arv: ArrSeq) (t: Time) :
   RS (ModelFrame M) :=
   modelframe_rec M arv 0 t InitSliceData (InitSchedState M).
 \end{lstlisting} \quad \\ \quad \\
 
 \begin{lstlisting}[escapeinside=!?]  
-Fixpoint modelframe_rec (M: Model) (arv: ArrSeq) (t d: Time) 
+Fixpoint modelframe_rec M (arv: ArrSeq) (t d: Time) 
          (md: SliceData) : @State M -> RS (ModelFrame M) :=
   let F := modelframe_step M arv (t + d)
   in match d with
      | 0 => F md 
-     | S n => fun sst => Bind (modelframe_rec M arv t n md sst)
-                              (fun rc => F (fst rc) (snd rc))
+     | S n => fun sst =>
+                  Bind (modelframe_rec M arv t n md sst) F
      end.
 \end{lstlisting}
   
 \end{frame}
 
 
-\begin{frame}[fragile]{Scheduling algorithm}
+\begin{frame}[fragile]{Scheduling algorithm as search problem}
 
+Difficult to get a straightforward deterministic \blue{generic}
+algorithm (interaction of affinities and locks make it
+problematic). Approach: a non-deterministic one to be made
+deterministic by a choice policy. \\ \quad \\
+  
+State space representation: order jobs by comprehensive priority,
+associate each job id with its requests and the cores it can run on
 \begin{lstlisting}[escapeinside=!?]  
-Definition ordered_sched_info (M: Model) (tm: Time)
+Definition ordered_sched_info M (t: Time)
      (jenv: Job_state) (renv: Res_state)
      (tenv: Task_state) (cenv: Core_state) (lenv: Clus_state) :
-  Env job_id (list ReqInfo * list core_id) := ...
+  Env job_id (Requests * list core_id) := ...
 \end{lstlisting}
-  
+\quad \\ \quad \\
+
+\end{frame}
+
+
+\begin{frame}[fragile]{Scheduling algorithm}
+
+Traverse the state space: compute list of possible schedules, with
+residual requests and free cores
 \begin{lstlisting}[escapeinside=!?]  
-Definition compute_point_schedules (M: Model) (tm: Time)
+Definition compute_point_schedules M (t: Time)
     (jenv: Job_state) (renv: Res_state)  
     (tenv: Task_state) (cenv: Core_state)
     (ord_sch_inf: Env job_id (list ReqInfo * list core_id)) : 
     list (Core_state * Res_state * list core_id) := ...
 \end{lstlisting}
+\quad \\ \quad \\
 
+Choose one of the schedules based on a policy 
 \begin{lstlisting}[escapeinside=!?]  
-Definition choose_point_schedule (M: Model)  
+Definition choose_point_schedule M  
     (scheds: list (Core_state * Res_state * list core_id)) : 
     option (Core_state * Res_state) := ... 
 \end{lstlisting}
+\quad \\ \quad \\
 
+Put everything together (called by \lstinline{Scheduler_Manager})
 \begin{lstlisting}[escapeinside=!?]  
-Definition apply_scheduling (M: Model) :
-  @State M -> RS State := ... 
+Definition apply_scheduling M : @State M -> RS State := ... 
 \end{lstlisting}
 
 \end{frame}
@@ -642,7 +660,7 @@ Definition apply_scheduling (M: Model) :
 \begin{frame}[fragile]{Compliance property}
 
 \begin{lstlisting}[escapeinside=!?]  
-Definition Soundness (M: Model) (sst: @State M) (j: job_id) : Prop :=
+Definition Soundness M (sst: @State M) (j: job_id) : Prop :=
      not (is_running sst j) ->
      (forall c: core_id, can_run_on_core sst j c ->
          exists j': job_id,                
@@ -653,16 +671,13 @@ Definition Soundness (M: Model) (sst: @State M) (j: job_id) : Prop :=
                            (has_gteq_priority sst j' j \/
                             was_already_blocked_by sst j j'). 
 \end{lstlisting}
+\quad \\ \quad \\
 
 \begin{lstlisting}[escapeinside=!?]  
-Definition Soundness_statement (M: Model) (sst: @State M) : Prop :=
-  forall j: job_id, In j (present_jobs sst) -> Soundness M sst j.
-\end{lstlisting}
-
-\begin{lstlisting}[escapeinside=!?]  
-Definition apply_scheduling_OK (M: Model) (sst: @State M) : Prop :=
-  forall sst1,
-   OK _ sst1 = apply_scheduling M sst -> Soundness_statement M sst1.
+Definition apply_scheduling_OK M (sst: @State M) : Prop :=
+  forall sst1, OK _ sst1 = apply_scheduling M sst ->
+  forall j: job_id, In j (present_jobs sst) ->
+  Soundness M sst1.
 \end{lstlisting}
 
 \end{frame}
@@ -670,6 +685,9 @@ Definition apply_scheduling_OK (M: Model) (sst: @State M) : Prop :=
 
 \begin{frame}[fragile]{Abstract algorithm}
 
+Parametricity approach: we forget concrete types and use type
+variables. Level of detail compatible with proof of soundness
+property.  
 \begin{lstlisting}[escapeinside=!?]  
 Definition abs_compute_point_schedules
          {J R L C} {X1: BDT J} {X2: BDT C}
@@ -681,51 +699,73 @@ Definition abs_compute_point_schedules
          (rs0: list R)
          (ls0: list L) 
          (nps: list (J * C))
-         (ready: Env J (list R * list C)) :
+         (rdq: Env J (list R * list C)) :
   list (Env C J * (list R * list L * list C)) := 
-  fold_left (try_schedule_job R2L LLf RRf CCf cs0 rs0 ls0 nps) ws nil.
+  fold_left (try_schedule_job ...) rdq nil.
 \end{lstlisting}
    
 \end{frame}
 
 \begin{frame}[fragile]{Abstract soundness}
-
+  
 \begin{lstlisting}[escapeinside=!?]  
 Definition AbsSoundness {J R L1 L2 C}
          ... 
          (nps: list (J * C))
-         (ready: Env J (list R * list C)) 
+         (readq: Env J (list R * list C)) 
          (sst: (Env C J * (list R * list (L1 * L2) * list C)))
          (j: J) : Prop :=
     not (abs_is_running sst j = true) ->
-    forall c: C, abs_can_run_on_core ws j c ->
-       (exists j': J,
+    forall c: C, abs_can_run_on_core readq j c ->
+    (exists j': J,
          (abs_is_running_on_core sst j' c) /\
-         (abs_has_gteq_priority ws j' j \/
+         (abs_has_gteq_priority readq j' j \/
           abs_is_not_preemptible nps j'))
-       \/ (exists j': J,
-        abs_is_blocked_by_hpj R2L rs0 ls0 ff2 ff4 ws sst j j'
-        \/ was_already_blocked_by R2L rs0 ls0 ff2 ws j j'). 
+    \/ (exists j': J,
+        abs_is_blocked_by_hpj R2L rs0 ls0 ff2 ff4 readq sst j j'
+        \/ abs_was_already_blocked_by R2L rs0 ls0 ff2 readq j j'). 
 \end{lstlisting}
 
 \end{frame}
 
 
-
 \begin{frame}[fragile]{Verification}
 
-  ...
+Main step lemma (proven). To be lifted up to the top-level abstract
+algorithm and mapped to the concrete one.
+\begin{lstlisting}[escapeinside=!?]  
+Lemma LocAbsSoundness_job_step_lemma {J B R L1 L2 C}
+         ...
+         (nps: list (J * C))
+         (readq: Env J (list R * list C * B))
+         (sst0: list (Env C J * (list R * list (L1 * L2) * list C)))
+         (j: J) (jnf: (list R * list C * B)) ... : Prop :=
+     findE readq j = Some jnf ->       
+     forall (sst1 : Env C J * (list R * list (L1 * L2) * list C)),    
+       In sst1 (try_schedule_job ... nps sst0 (j, jnf)) ->
+       AbsSoundness ... nps readq sst1 j1. 
+\end{lstlisting}
   
 \end{frame}
 
 
-\begin{frame}[fragile]{Conclusion}
+\begin{frame}[fragile]{Conclusion and future work}
 
-  ...
+\begin{itemize}
+\item modularize the model and the scheduler definition using type classes
+\item interface with Prosa
+\item consider other properties (possibly more specific)   
+\item case study: connect with EDF scheduler in RTCSA '21 paper (Guo,
+  Rieg, Torrini)
+\end{itemize}
   
 \end{frame}
 
 \end{document}
+
+
+
+
 
 
 
