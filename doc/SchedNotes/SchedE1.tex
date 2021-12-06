@@ -269,7 +269,7 @@ Soundness of a particular scheduler: two alternatives
   
   \begin{lstlisting}
     gen_scheduler :: GenScheduler
-    inst_M_scheduler, conc_M_scheduler :: Scheduler
+    inst_M_scheduler, partcl_M_scheduler :: Scheduler
     M :: Model
   \end{lstlisting}    
 
@@ -277,7 +277,7 @@ Soundness of a particular scheduler: two alternatives
   
   \begin{lstlisting}
     inst_M_scheduler := gen_scheduler M
-    conc_M_scheduler = inst_M_scheduler 
+    partcl_M_scheduler = inst_M_scheduler 
   \end{lstlisting}    
 
 \end{frame}
@@ -369,21 +369,22 @@ Variant Event : Type :=
   Different models of scheduler activation:
   \begin{itemize}
   \item quantum based: activated at regular intervals
-  \item event based: sporadically activated by some events
+  \item event based: sporadically activated by some of the events
 
 \pause
     
 \item neutral approach:
 \begin{itemize}
-\item activations triggered by special event
+\item activations triggered by special events
 \item time slices 
 \end{itemize}  
 \end{itemize}
-
+\quad \\ \quad \\
+  
 \pause
 
-Incoming data: arrivals are processed at scheduler activation, hence
-incoming data corresponds to arrivals over the last slice. 
+Arrivals are processed at scheduler activation, hence incoming data
+corresponds to arrivals over the last slice.
 
 \end{frame}
 
@@ -477,13 +478,17 @@ Abstract model 'sliced' by scheduler activations:
         \item FP: fixed task priority 
         \item TDMA (generalised): based on core budgets and switching
           core-active tasks
-        \end{itemize}  
+      \end{itemize}
+\quad \\ \quad \\
+ 
     \item job-based:
       \begin{itemize}
         \item FCFS: based on enqueueing order (enqueueing time)
         \item EDF: based on arrival time
         \item RR: based on job budget and enqueueing time   
-        \item LLF: based on arrival time and received service 
+        \item LLF: based on arrival time and received service
+          $\msf{laxity} \ = \ (\msf{abs\_deadline} -
+ \msf{curr\_time}) - \msf{due\_service}$ 
     \end{itemize}
   \end{itemize} 
       
@@ -509,15 +514,15 @@ Abstract model 'sliced' by scheduler activations:
 
 \begin{frame}[fragile]{The scheduler state}
 
-WThe state depend on a \lstinline{Fixed} part (architecture and task
+States depend on a \lstinline{Fixed} part (architecture and task
 set).  \\ \quad \\
 
-ith clustered scheduling we could have a list of ready-queues. \\ We
-rather opt for a flat representation based on association lists mapping
-identifiers to property values. \\ \quad \\
+With clustered scheduling we could have a list of ready-queues. \\ We
+rather opt for a flat representation based on association lists
+mapping identifiers to property values. \\ \quad \\
 
-Jobs are associated with the job-related scheduling-relevant
-information (\lstinline{JobInfo}) \\ \quad \\ 
+Jobs are associated with scheduling-relevant information
+(\lstinline{JobInfo}) \\ \quad \\
 
 Here we present a 'maximal' state record: specific models may not need
 all the fields. 
@@ -544,7 +549,6 @@ Record State {IM: Fixed} := SST {
 \end{lstlisting}
   
 \end{frame}
-
 
 
 \begin{frame}[fragile]{State update}
@@ -578,15 +582,21 @@ Definition SchedStateUpdate (M: Model) (SD: SliceData) (t: Time) :
   >> Lock_Manager M SD
   >> Scheduling_Manager M SD.                       
 \end{lstlisting}
-  
+\quad \\ \quad \\
+
+where
+\begin{lstlisting}[escapeinside=!?]  
+SA T = T -> RS T
+\end{lstlisting}
+and RS is similar to \lstinline{option}
+
 \end{frame}
 
 
 \begin{frame}[fragile]{Scheduler definition}
 
 Computes the state at each instant \lstinline{t} from the initial
-state, unfolding an accumulating iteration (RS is similar to
-\lstinline{option}). \\ \quad \\
+state, unfolding an accumulating iteration. \\ \quad \\
 
 \begin{lstlisting}[escapeinside=!?]  
 Definition Scheduler M (arv: ArrSeq) (t: Time) :
@@ -687,7 +697,8 @@ Definition apply_scheduling_OK M (sst: @State M) : Prop :=
 
 Parametricity approach: we forget concrete types and use type
 variables. Level of detail compatible with proof of soundness
-property.  
+property. Concrete algorithm by instantiation. \\ \quad \\
+
 \begin{lstlisting}[escapeinside=!?]  
 Definition abs_compute_point_schedules
          {J R L C} {X1: BDT J} {X2: BDT C}
@@ -705,6 +716,29 @@ Definition abs_compute_point_schedules
 \end{lstlisting}
    
 \end{frame}
+
+
+\begin{frame}[fragile]{Abstract algorithm (rationale)}
+
+Take the highest priority job, explore all possibilities (if its
+requests can be met, try scheduling it on any core on which it can
+run). \\ \quad \\
+  
+\begin{lstlisting}
+  Definition try_schedule_job {J R L C}
+         ...
+         (cs0: list C)
+         ...
+         (sst: list (Env C J * (list R * list L * list C)))
+         (jj: (J * (list R * list C))) :
+  list (Env C J * (list R * list L * list C)) :=
+  concat (map (try_schedule_job_on_core ... sst jj) cs0).
+\end{lstlisting}
+  
+\end{frame}
+
+
+
 
 \begin{frame}[fragile]{Abstract soundness}
   
@@ -734,12 +768,12 @@ Definition AbsSoundness {J R L1 L2 C}
 Main step lemma (proven). To be lifted up to the top-level abstract
 algorithm and mapped to the concrete one.
 \begin{lstlisting}[escapeinside=!?]  
-Lemma LocAbsSoundness_job_step_lemma {J B R L1 L2 C}
+Lemma AbsSoundness_job_step_lemma {J R L1 L2 C}
          ...
          (nps: list (J * C))
-         (readq: Env J (list R * list C * B))
+         (readq: Env J (list R * list C))
          (sst0: list (Env C J * (list R * list (L1 * L2) * list C)))
-         (j: J) (jnf: (list R * list C * B)) ... : Prop :=
+         (j: J) (jnf: (list R * list C)) ... : Prop :=
      findE readq j = Some jnf ->       
      forall (sst1 : Env C J * (list R * list (L1 * L2) * list C)),    
        In sst1 (try_schedule_job ... nps sst0 (j, jnf)) ->
