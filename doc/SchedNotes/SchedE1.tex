@@ -598,12 +598,14 @@ Computes the state at each instant \lstinline{t} from the initial
 state, unfolding an accumulating iteration. \\ \quad \\
 
 \begin{lstlisting}[escapeinside=!?]  
+(* the generic scheduler *)
 Definition Scheduler M (arv: ArrSeq) (t: Time) :
   RS (ModelFrame M) :=
   modelframe_rec M arv 0 t InitSliceData (InitSchedState M).
 \end{lstlisting} \quad \\ \quad \\
 
 \begin{lstlisting}[escapeinside=!?]  
+(* modelframe_step calls SchedStateUpdate at ACT times *)
 Fixpoint modelframe_rec M (arv: ArrSeq) (t d: Time) 
          (md: SliceData) : @State M -> RS (ModelFrame M) :=
   let F := modelframe_step M arv (t + d)
