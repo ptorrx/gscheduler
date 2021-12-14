@@ -1887,16 +1887,27 @@ Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
 
      let sst0 := (asgs, (rs0, ls0, cs0))
      in forall (sst1 : list (C * J) * (list R * list L * list C))
-            (ws0: list (J * (list R * list C * B)))
-            (c: C),
+               (ws0: list (J * (list R * list C * B)))
+               (c: C),
      let ws1 := ws0 ++ [(jX, jInf)] 
      in prefix ws1 ws ->
-        (* too strong: means the core is free 
-        In c cs0 -> *)
         (* replaces condition K5 *)   
         (forall j',
             abs_is_running sst0 j' = true ->
-            findE ws0 j' <> None \/ findE nps j' <> None) ->   
+            (findE ws0 j' <> None /\
+             (forall j'', In j'' ws -> ~ In j'' ws0 ->
+                          abs_has_gteq_priority ws j' (fst j'') = true))
+            \/ findE nps j' <> None) ->
+        (forall j',
+            abs_is_running sst1 j' = true ->
+            (findE ws1 j' <> None /\
+             (forall j'', In j'' ws -> ~ In j'' ws1 ->
+                          abs_has_gteq_priority ws j' (fst j'') = true))
+            \/ findE nps j' <> None).
+
+
+  (***************)
+  
         not (abs_is_running sst1 jX = true) ->
         not_blocked ws sst0 (jX, jInf) ->         
         abs_can_run_on_core ws jX c = true ->
