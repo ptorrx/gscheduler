@@ -1720,6 +1720,8 @@ Lemma LocAbsSoundness_job_step_lemmaE3 {J B R L C}
                J -> (list L + J)) 
          (RRf: list R -> list R -> list R) 
          (BBf: B -> bool)
+         (* there is no spinning *)
+         (K0: forall x, BBf x = true)
          (cs0: list C)
          (rs0: list R)
          (ls000 ls0: list L)
@@ -1727,7 +1729,7 @@ Lemma LocAbsSoundness_job_step_lemmaE3 {J B R L C}
          (K4: intersect cs0 (map snd nps) = nil)
          (* the runqueue *)
          (ws: list (J * (list R * list C * B)))
-         (PRel: list J -> J -> J -> bool)  
+(*         (PRel: list J -> J -> J -> bool)   *)
          (K: nodupECond ws = true)
          (* the schedule so far *)
          (asgs: list (C * J))
@@ -1743,6 +1745,7 @@ Lemma LocAbsSoundness_job_step_lemmaE3 {J B R L C}
             (c: C),
      let ws1 := ws0 ++ [(jX, jInf)] 
      in prefix ws1 ws ->
+        (* too strong: means the core is free *)
         In c cs0 ->
         (* replaces condition K5 *)   
         (forall j',
@@ -1761,7 +1764,250 @@ Lemma LocAbsSoundness_job_step_lemmaE3 {J B R L C}
         (forall j', abs_is_running sst1 j' = true ->
             findE ws1 j' <> None \/ findE nps j' <> None).
 Proof.
+  intros.
 
+  remember jInf as jInf1.
+  destruct jInf1 as [qqX bX].
+  destruct qqX as [rsX csX].
+
+  assert (InList cs0 c = true) as J4.
+  eapply InList_aux; eauto.
+
+  rename sst1 into sst.
+  remember sst as sst1.
+  destruct sst1 as [cj3 pp3].
+  destruct pp3 as [pp3 cs3].
+  destruct pp3 as [req3 lock3].
+  
+  unfold schedule_job_aux_list in H5.
+  unfold schedule_job_aux_opt in H5.
+
+  remember (InList csX c) as acX.
+  remember (findE nps jX) as jXnp.  
+  
+  (* core is good or not for the job? *)
+  destruct acX.
+
+  (****** 1. core is good *)
+  remember (LLf (map R2L rsX) ls000 ls0 jX) as rsatX.
+  
+  (* is the core an NP executing one? *)
+  destruct jXnp.
+  
+  (****** 1.1. jX is NP, absurd from H2 *)
+
+  (* are the reqs satisfiable or is the job blocked? *)
+  destruct rsatX as [ls1 | j1].
+
+  (****** 1.1.1. reqs are satisfied *)
+  
+  unfold abs_is_running in H2; simpl in H2.
+  inversion H5; subst.
+  simpl in H2.
+
+  destruct (T_eq_dec jX jX).
+  intuition.
+  intuition.
+
+  (****** 1.1.2. reqs are not satisfied - jX blocked by j1 *)
+  
+  inversion H5; subst.
+  
+  simpl in H2.
+
+  unfold abs_is_running in H2; simpl in H2.
+
+  destruct (T_eq_dec jX jX).
+  intuition.
+  intuition.
+  
+  (****** 1.2. jX is not NP *)
+  
+  (* are the reqs satisfiable or is the job blocked? *)
+  destruct rsatX as [ls1 | j1].
+
+  (****** 1.2.1. reqs are satisfied *)
+    
+  unfold cond_opt_sched_output3 in H5.
+
+  (* no spinning *)
+  rewrite K0 in H5.
+
+  unfold proper_deletion in H5.
+  rewrite J4 in H5.
+  inversion H5; subst.
+  
+  unfold abs_is_running in H2; simpl in H2.
+
+  destruct (T_eq_dec jX jX).
+  intuition.
+  intuition.
+  
+  (****** 1.2.2. reqs are not satisfied *)
+
+  (* contradiction with H3 *)
+  admit.
+
+  (****** 2. core is not good *)
+
+  inversion H5; subst.
+  unfold abs_can_run_on_core in H4.
+  
+  (* contradiction follows from HeqacX and H4, considering there 
+     are no duplicates in ws, and ws1 is a prefix of ws *)
+  admit.
+Admitted.
+  
+  
+Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
+      {X1: BDT J} {X5: BDT C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L ->
+               J -> (list L + J)) 
+         (RRf: list R -> list R -> list R) 
+         (BBf: B -> bool)
+         (* there is no spinning *)
+         (K0: forall x, BBf x = true)
+         (cs0: list C)
+         (rs0: list R)
+         (ls000 ls0: list L)
+         (nps: list (J * C))
+         (K4: intersect cs0 (map snd nps) = nil)
+         (* the runqueue *)
+         (ws: list (J * (list R * list C * B)))
+(*         (PRel: list J -> J -> J -> bool)   *)
+         (K: nodupECond ws = true)
+         (* the schedule so far *)
+         (asgs: list (C * J))
+(*         (ssts0: list (list (C * J) * (list R * list L * list C))) *)
+         (* the job being processed *) 
+         (jX: J) (jInf: (list R * list C * B))
+         (* jX is in the runqueue *)
+         (K7: findE ws jX = Some jInf) :
+
+     let sst0 := (asgs, (rs0, ls0, cs0))
+     in forall (sst1 : list (C * J) * (list R * list L * list C))
+            (ws0: list (J * (list R * list C * B)))
+            (c: C),
+     let ws1 := ws0 ++ [(jX, jInf)] 
+     in prefix ws1 ws ->
+        (* too strong: means the core is free 
+        In c cs0 -> *)
+        (* replaces condition K5 *)   
+        (forall j',
+            abs_is_running sst0 j' = true ->
+            findE ws0 j' <> None \/ findE nps j' <> None) ->   
+        not (abs_is_running sst1 jX = true) ->
+        not_blocked ws sst0 (jX, jInf) ->         
+        abs_can_run_on_core ws jX c = true ->
+        sst1 = (schedule_job_aux_list 
+                   R2L LLf RRf proper_deletion
+                   BBf nps ls000 (jX, jInf) c cs0 rs0 ls0 asgs) ->
+        (exists j': J,
+           (abs_is_running_on_core sst1 j' c = true) /\
+           (abs_has_gteq_priority ws j' jX = true \/
+            abs_is_not_preemptible nps j' = true)) /\
+        (forall j', abs_is_running sst1 j' = true ->
+            findE ws1 j' <> None \/ findE nps j' <> None).
+Proof.
+  intros.
+
+  remember jInf as jInf1.
+  destruct jInf1 as [qqX bX].
+  destruct qqX as [rsX csX].
+
+(*  assert (InList cs0 c = true) as J4.
+  eapply InList_aux; eauto.
+*)
+  rename sst1 into sst.
+  remember sst as sst1.
+  destruct sst1 as [cj3 pp3].
+  destruct pp3 as [pp3 cs3].
+  destruct pp3 as [req3 lock3].
+  
+  unfold schedule_job_aux_list in H4.
+  unfold schedule_job_aux_opt in H4.
+
+  remember (InList csX c) as acX.
+  remember (findE nps jX) as jXnp.  
+  
+  (* core is good or not for the job? *)
+  destruct acX.
+
+  (****** 1. core is good *)
+  remember (LLf (map R2L rsX) ls000 ls0 jX) as rsatX.
+  
+  (* is the core an NP executing one? *)
+  destruct jXnp.
+  
+  (****** 1.1. jX is NP, absurd from H2 *)
+
+  (* are the reqs satisfiable or is the job blocked? *)
+  destruct rsatX as [ls1 | j1].
+
+  (****** 1.1.1. reqs are satisfied *)
+  
+  unfold abs_is_running in H1; simpl in H1.
+  inversion H4; subst.
+  simpl in H1.
+
+  destruct (T_eq_dec jX jX).
+  intuition.
+  intuition.
+
+  (****** 1.1.2. reqs are not satisfied - jX blocked by j1 *)
+  
+  inversion H4; subst.
+  
+  simpl in H1.
+
+  unfold abs_is_running in H1; simpl in H1.
+
+  destruct (T_eq_dec jX jX).
+  intuition.
+  intuition.
+  
+  (****** 1.2. jX is not NP *)
+  
+  (* are the reqs satisfiable or is the job blocked? *)
+  destruct rsatX as [ls1 | j1].
+
+  (****** 1.2.1. reqs are satisfied *)
+    
+  unfold cond_opt_sched_output3 in H4.
+
+  (* no spinning *)
+  rewrite K0 in H4.
+
+  unfold proper_deletion in H4.
+  rewrite J4 in H5.
+  inversion H5; subst.
+  
+  unfold abs_is_running in H2; simpl in H2.
+
+  destruct (T_eq_dec jX jX).
+  intuition.
+  intuition.
+  
+  (****** 1.2.2. reqs are not satisfied *)
+
+  (* contradiction with H3 *)
+  admit.
+
+  (****** 2. core is not good *)
+
+  inversion H5; subst.
+  unfold abs_can_run_on_core in H4.
+  
+  (* contradiction follows from HeqacX and H4, considering there 
+     are no duplicates in ws, and ws1 is a prefix of ws *)
+  admit.
+Admitted.
+  
+  
+    
+
+  
 
 
 
