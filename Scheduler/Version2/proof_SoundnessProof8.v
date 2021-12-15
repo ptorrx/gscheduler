@@ -1857,8 +1857,156 @@ Proof.
      are no duplicates in ws, and ws1 is a prefix of ws *)
   admit.
 Admitted.
+
+Print proper_deletion.
+
+Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
+      {X1: BDT J} {X5: BDT C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L ->
+               J -> (list L + J)) 
+         (RRf: list R -> list R -> list R) 
+         (BBf: B -> bool)
+         (* cs000 - present cores; 
+            cs0 - free cores *)
+         (cs000 cs0: list C)
+         (rs0: list R)
+         (* ls000 - locks from previous activations; 
+            ls0 - locks already assigned in the current one *)
+         (ls000 ls0: list L)
+         (nps: list (J * C))
+         (* the overall runqueue *)
+         (ws: list (J * (list R * list C * B)))
+         (* the schedule so far *)
+         (asgs: list (C * J))
+         (* the job being processed *) 
+         (jX: J) (jInf: (list R * list C * B))
+         (* sanity condition on NP jobs and cores *)
+         (K0: forall j' c' x, findE nps j' = Some c' ->
+                            findE ws j' = Some x ->
+                            snd (fst x) = [c']) :
+(*       (* there is no spinning *)
+         (K0: forall x, BBf x = true) *)
+(*       (K4: intersect cs0 (map snd nps) = nil) *)
+(*       (K: nodupECond ws = true) *)
+         (* jX is in the runqueue (derived) *)
+(*       (K7: findE ws jX = Some jInf) *) 
+
+     (* the start state *)
+     let sst0 := (asgs, (rs0, ls0, cs0))
+     in forall (sst1 : list (C * J) * (list R * list L * list C))
+               (* the jobs in rqueue that have already been processed *)
+               (ws0: list (J * (list R * list C * B)))
+               (c: C),
+     let ws1 := ws0 ++ [(jX, jInf)]
+     (* requests of jX *)                   
+     in let rs_j := fst (fst jInf)
+     in let rs1 := RRf rs0 rs_j
+     (* new locks for jX *)                     
+     in let ls_j := map R2L rs1
+     in let dd2 := match LLf ls_j ls000 ls0 jX with
+                   | inl ls1 => (rs1, ls1) | inr _ => (nil, nil) end
+     (* cores where jX can run *)                
+     in let cs_j := snd (fst jInf)                
+     in prefix ws1 ws ->
+        In c cs000 ->
+        sst1 = (schedule_job_aux_list 
+                   R2L LLf RRf proper_deletion
+                   BBf nps ls000 (jX, jInf) c cs0 rs0 ls0 asgs) ->
+
+    LocAbsCoreSoundness cs000 nps sst0 c ->    
+    (* 1. c is not in the free set (OV 2 3) *)
+    (InList cs0 c = false /\
+     sst1 = sst0) \/
+    (* 2. jX cannot run on c (OV 1 3) *)    
+    (InList cs_j c = false /\
+     sst1 = sst0) \/
+    (* 3. jX is preemptible and blocked (OV 1 2) *)            
+    (exists j1, LLf ls_j ls000 ls0 jX = inr j1 /\
+                findE nps jX = None /\
+                sst1 = sst0) \/
+    (* 4. jX is HP-schedulable on c and not blocked (OV 5) *)
+    (exists ls1, LLf ls_j ls000 ls0 jX = inl ls1 /\
+                 InList cs0 c = true /\
+                 InList cs_j c = true /\
+                 sst1 = (asgs ++ [(c, jX)],
+                         (rs1,
+                          ls0 ++ ls1,
+                          remove T_eq_dec c cs0))) \/
+    (* 5. jX is NP-schedulable on c (OV 4) *)
+    (findE nps jX = Some c /\
+     InList cs0 c = true /\
+     InList cs_j c = true /\     
+     sst1 = (asgs ++ [(c, jX)],
+             (rs0 ++ (fst dd2),
+              ls0 ++ (snd dd2),
+              cs0))).            
+(* need to ensure that the following is never the case:
+ findE nps jX = Some c /\ 
+    (InList cs0 c = false \/ InList cs_j c = false)
+But this requires induction.
+*)
+  
+
+Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
+      {X1: BDT J} {X5: BDT C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L ->
+               J -> (list L + J)) 
+         (RRf: list R -> list R -> list R) 
+         (BBf: B -> bool)
+(*         (* there is no spinning *)
+         (K0: forall x, BBf x = true) *)
+         (cs000 cs0: list C)
+         (rs0: list R)
+         (ls000 ls0: list L)
+         (nps: list (J * C))
+(*         (K4: intersect cs0 (map snd nps) = nil) *)
+         (* the runqueue *)
+         (ws: list (J * (list R * list C * B)))
+(*         (K: nodupECond ws = true) *)
+         (* the schedule so far *)
+         (asgs: list (C * J))
+         (* the job being processed *) 
+         (jX: J) (jInf: (list R * list C * B))
+         (* jX is in the runqueue (derived) *)
+(*         (K7: findE ws jX = Some jInf) *) :
+
+     let sst0 := (asgs, (rs0, ls0, cs0))
+     in forall (sst1 : list (C * J) * (list R * list L * list C))
+               (ws0: list (J * (list R * list C * B)))
+               (c: C),
+     let ws1 := ws0 ++ [(jX, jInf)] 
+     in prefix ws1 ws ->
+        In c cs000 ->
+        sst1 = (schedule_job_aux_list 
+                   R2L LLf RRf proper_deletion
+                   BBf nps ls000 (jX, jInf) c cs0 rs0 ls0 asgs) ->
+
+        LocAbsCoreSoundness cs000 nps sst0 c -> 
+        (forall j',
+            abs_is_running sst0 j' = true ->
+            (findE ws0 j' <> None \/ findE nps j' <> None)) ->
+        LocAbsCoreSoundness cs000 nps sst1 c /\ 
+        (forall j',
+            abs_is_running sst1 j' = true ->
+            (findE ws1 j' <> None \/ findE nps j' <> None)).
+Proof.
+  unfold LocAbsCoreSoundness.
+  intros.
+  assert (InList cs000 c = true) as J1.
+  admit.
+  split.
+  intro H4.
+  specialize (H2 H4).
   
   
+  
+  
+
+
+
+
 Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
       {X1: BDT J} {X5: BDT C}
          (R2L: R -> L)
@@ -1891,16 +2039,35 @@ Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
                (c: C),
      let ws1 := ws0 ++ [(jX, jInf)] 
      in prefix ws1 ws ->
-        (* replaces condition K5 *)   
+        sst1 = (schedule_job_aux_list 
+                   R2L LLf RRf proper_deletion
+                   BBf nps ls000 (jX, jInf) c cs0 rs0 ls0 asgs) ->
+
+        LocAbsCoreSoundness cs0 nps sst0 c -> 
         (forall j',
             abs_is_running sst0 j' = true ->
-            (findE ws0 j' <> None /\
+            (findE ws0 j' <> None \/ findE nps j' <> None)) ->
+        LocAbsCoreSoundness cs0 nps sst1 c /\ 
+        (forall j',
+            abs_is_running sst1 j' = true ->
+            (findE ws1 j' <> None \/ findE nps j' <> None)).
+
+
+
+  
+
+        
+        LocAbsCoreSoundness cs0 nps sst0 -> 
+        (forall j',
+            abs_is_running sst0 j' = true ->
+            (findE ws j' <> None /\
              (forall j'', In j'' ws -> ~ In j'' ws0 ->
                           abs_has_gteq_priority ws j' (fst j'') = true))
             \/ findE nps j' <> None) ->
+        LocAbsCoreSoundness cs0 nps sst1 /\ 
         (forall j',
             abs_is_running sst1 j' = true ->
-            (findE ws1 j' <> None /\
+            (findE ws j' <> None /\
              (forall j'', In j'' ws -> ~ In j'' ws1 ->
                           abs_has_gteq_priority ws j' (fst j'') = true))
             \/ findE nps j' <> None).
