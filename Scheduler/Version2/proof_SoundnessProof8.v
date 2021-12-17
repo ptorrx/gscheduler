@@ -1858,7 +1858,6 @@ Proof.
   admit.
 Admitted.
 
-Print proper_deletion.
 
 Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
       {X1: BDT J} {X5: BDT C}
@@ -1901,11 +1900,10 @@ Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
      let ws1 := ws0 ++ [(jX, jInf)]
      (* requests of jX *)                   
      in let rs_j := fst (fst jInf)
-     in let rs1 := RRf rs0 rs_j
      (* new locks for jX *)                     
-     in let ls_j := map R2L rs1
+     in let ls_j := map R2L rs_j
      in let dd2 := match LLf ls_j ls000 ls0 jX with
-                   | inl ls1 => (rs1, ls1) | inr _ => (nil, nil) end
+                   | inl _ => (rs_j, ls_j) | inr _ => (nil, nil) end
      (* cores where jX can run *)                
      in let cs_j := snd (fst jInf)                
      in prefix ws1 ws ->
@@ -1926,13 +1924,13 @@ Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
                 findE nps jX = None /\
                 sst1 = sst0) \/
     (* 4. jX is HP-schedulable on c and not blocked (OV 5) *)
-    (exists ls1, LLf ls_j ls000 ls0 jX = inl ls1 /\
-                 InList cs0 c = true /\
-                 InList cs_j c = true /\
-                 sst1 = (asgs ++ [(c, jX)],
-                         (rs1,
-                          ls0 ++ ls1,
-                          remove T_eq_dec c cs0))) \/
+    (LLf ls_j ls000 ls0 jX = inl ls_j /\
+     InList cs0 c = true /\
+     InList cs_j c = true /\
+     sst1 = (asgs ++ [(c, jX)],
+             (rs0 ++ rs_j,
+              ls0 ++ ls_j,
+              remove T_eq_dec c cs0))) \/
     (* 5. jX is NP-schedulable on c (OV 4) *)
     (findE nps jX = Some c /\
      InList cs0 c = true /\
@@ -1969,6 +1967,7 @@ Proof.
   
   unfold schedule_job_aux_list in H1.
   unfold schedule_job_aux_opt in H1.
+  simpl.
 
   remember (InList csX c) as acX.
   remember (findE nps jX) as jXnp.
