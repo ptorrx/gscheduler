@@ -1946,8 +1946,73 @@ Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
     (InList cs0 c = false \/ InList cs_j c = false)
 But this requires induction.
 *)
+
+Proof.
+  unfold LocAbsCoreSoundness.
+  intros.
+  
+  remember jInf as jInf1.
+  destruct jInf1 as [qqX bX].
+  destruct qqX as [rsX csX].
+
+  assert (InList cs000 c = true) as J4.
+  eapply InList_aux; eauto.
+
+  rename sst1 into sst.
+  remember sst as sst1.
+  destruct sst1 as [cj3 pp3].
+  destruct pp3 as [pp3 cs3].
+  destruct pp3 as [req3 lock3].
+  
+  specialize (H2 J4).
+  simpl in H2.
+  
+  unfold schedule_job_aux_list in H1.
+  unfold schedule_job_aux_opt in H1.
+
+  remember (InList csX c) as acX.
+  remember (findE nps jX) as jXnp.
+  remember (LLf (map R2L rsX) ls000 ls0 jX) as rsatX.
+  
+  (* is the core good or not for the job? *)
+  destruct acX.
+
+  (****** 1. core is good (can't be 1) *)
+  simpl in H1.
+  
+  (* is the core an NP executing one? *)
+  destruct jXnp.
+  
+  (****** 1.1. jX is NP (must be 4 or 5) *)
+
+  (* are the reqs satisfiable or is the job blocked? *)
+  destruct rsatX as [ls1 | j1].
+
+  (****** 1.1.1 jX requests are satisfied (can be 4 or 5) *)
+  simpl in H1.
+
+  right.
+  right.
+  right.
+  left.
+  econstructor 1 with (x:=ls1).
+  simpl.
+  split.
+  symmetry; auto.
+  
+  
+  
+  simpl in H1. 
+  
+  unfold abs_is_running in H3; simpl in H3.
+
+  (* are the reqs satisfiable or is the job blocked? *)
+  destruct rsatX as [ls1 | j1].
+
+  (****** 1.1.1.2. reqs are not satisfied - jX blocked by j1 *)
   
 
+  
 Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
       {X1: BDT J} {X5: BDT C}
          (R2L: R -> L)
@@ -2094,9 +2159,6 @@ Proof.
   destruct jInf1 as [qqX bX].
   destruct qqX as [rsX csX].
 
-(*  assert (InList cs0 c = true) as J4.
-  eapply InList_aux; eauto.
-*)
   rename sst1 into sst.
   remember sst as sst1.
   destruct sst1 as [cj3 pp3].
