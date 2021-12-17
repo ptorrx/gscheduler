@@ -761,6 +761,193 @@ Lemma InList_abs_is_running_on_core_lemma {J R L1 L2 C}
       abs_is_running_on_core (cjZ, (rsZ, lsZ, csZ)) j c = true.
 Admitted. 
 
+Fixpoint prefixB {T} {X: BDT T} (ls1 ls2: list T) : bool :=
+  match (ls1, ls2) with
+  | (nil, _) => true
+  | (x :: ys, nil) => false
+  | (x1 :: ys1, x2 :: ys2) => if T_eqb x1 x2 then prefixB ys1 ys2
+                              else false end.                      
+
+Inductive prefix {T} : list T -> list T -> Prop :=
+  | prefixN : forall ls, prefix nil ls
+  | prefixR : forall x1 x2 ys1 ys2, prefix ys1 ys2 ->
+                                    x1 = x2 ->
+                                    prefix (x1 :: ys1) (x2 :: ys2).
+
+Definition not_blocked {J B R L C}
+         (ws: list (J * (list R * list C * B)))         
+         (sst: (list (C * J) * (list R * list L * list C)))
+         (jj: (J * (list R * list C * B))) : Prop. 
+Admitted.
+
+
+Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
+      {X1: BDT J} {X5: BDT C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L ->
+               J -> (list L + J)) 
+         (RRf: list R -> list R -> list R) 
+         (BBf: B -> bool)
+         (* cs000 - present cores; 
+            cs0 - free cores *)
+         (cs000 cs0: list C)
+         (rs0: list R)
+         (* ls000 - locks from previous activations; 
+            ls0 - locks already assigned in the current one *)
+         (ls000 ls0: list L)
+         (nps: list (J * C))
+         (* the overall runqueue *)
+         (ws: list (J * (list R * list C * B)))
+         (* the schedule so far *)
+         (asgs: list (C * J))
+         (* the job being processed *) 
+         (jX: J) (jInf: (list R * list C * B))
+         (* sanity condition on NP jobs and cores *)
+         (K0: forall j' c' x, findE nps j' = Some c' ->
+                            findE ws j' = Some x ->
+                            snd (fst x) = [c']) :
+(*       (* there is no spinning *)
+         (K0: forall x, BBf x = true) *)
+(*       (K4: intersect cs0 (map snd nps) = nil) *)
+(*       (K: nodupECond ws = true) *)
+         (* jX is in the runqueue (derived) *)
+(*       (K7: findE ws jX = Some jInf) *) 
+
+     (* the start state *)
+     let sst0 := (asgs, (rs0, ls0, cs0))
+     in forall (sst1 : list (C * J) * (list R * list L * list C))
+               (* the jobs in rqueue that have already been processed *)
+               (ws0: list (J * (list R * list C * B)))
+               (c: C),
+     let ws1 := ws0 ++ [(jX, jInf)]
+     (* requests of jX *)                   
+     in let rs_j := fst (fst jInf)
+     (* new locks for jX *)                     
+     in let ls_j := map R2L rs_j
+     in let dd2 := match LLf ls_j ls000 ls0 jX with
+                   | inl _ => (rs_j, ls_j) | inr _ => (nil, nil) end
+     (* cores where jX can run *)                
+     in let cs_j := snd (fst jInf)                
+     in prefix ws1 ws ->
+        In c cs000 ->
+        sst1 = (schedule_job_aux_list 
+                   R2L LLf RRf proper_deletion
+                   BBf nps ls000 (jX, jInf) c cs0 rs0 ls0 asgs) ->
+
+    LocAbsCoreSoundness cs000 nps sst0 c ->    
+    (* 1. c is not in the free set (OV 2 3) *)
+    (InList cs0 c = false /\
+     sst1 = sst0) \/
+    (* 2. jX cannot run on c (OV 1 3) *)    
+    (InList cs_j c = false /\
+     sst1 = sst0) \/
+    (* 3. jX is preemptible and blocked (OV 1 2) *)            
+    (exists j1, LLf ls_j ls000 ls0 jX = inr j1 /\
+                findE nps jX = None /\
+                sst1 = sst0) \/
+    (* 4. jX is HP-schedulable on c and not blocked (OV 5) *)
+    (exists ls2, LLf ls_j ls000 ls0 jX = inl ls2 /\
+                 InList cs0 c = true /\
+                 InList cs_j c = true /\
+                 sst1 = ((c, jX) :: asgs,
+                         (RRf rs0 rs_j,
+                          ls0 ++ ls2,
+                          remove T_eq_dec c cs0))) \/
+    (* 5. jX is NP-schedulable on c (OV 4) *)
+    (findE nps jX = Some c /\
+     InList cs0 c = true /\
+     InList cs_j c = true /\     
+     sst1 = ((c, jX) :: asgs,
+             (RRf rs0 (fst dd2),
+              ls0 ++ (snd dd2),
+              remove T_eq_dec c cs0))).            
+(* need to ensure that the following is never the case:
+ findE nps jX = Some c /\ 
+    (InList cs0 c = false \/ InList cs_j c = false)
+But this requires induction.
+*)
+
+Proof.
+  unfold LocAbsCoreSoundness.
+  intros.
+  
+  remember jInf as jInf1.
+  destruct jInf1 as [qqX bX].
+  destruct qqX as [rsX csX].
+
+  assert (InList cs000 c = true) as J4.
+  eapply InList_aux; eauto.
+
+  rename sst1 into sst.
+  remember sst as sst1.
+  destruct sst1 as [cj3 pp3].
+  destruct pp3 as [pp3 cs3].
+  destruct pp3 as [req3 lock3].
+  
+  specialize (H2 J4).
+  simpl in H2.
+  
+  unfold schedule_job_aux_list in H1.
+  unfold schedule_job_aux_opt in H1.
+  unfold cond_opt_sched_output3 in H1.
+  simpl.
+
+  remember (InList csX c) as acX.
+  remember (findE nps jX) as jXnp.
+  remember (LLf (map R2L rsX) ls000 ls0 jX) as rsatX.
+  remember (proper_deletion c cs0) as Ncs0.
+  
+  (* is the core good or not for the job? *)
+  destruct acX.
+
+  (****** 1. core is good (can't be 1) *)
+  
+  (* is the core an NP executing one? *)
+  destruct jXnp.
+  
+  (****** 1.1. jX is NP (must be 4 or 5) *)
+
+  (* are the reqs satisfiable or is the job blocked? *)
+  destruct rsatX as [ls1 | j1].
+
+  (****** 1.1.1. jX requests are satisfied (can be 4 or 5) *)
+
+  (* is the core free? *)
+  destruct Ncs0.
+
+  (****** 1.1.1.1. c is free *)
+  inversion H1; subst.
+  
+  right.
+  right.
+  right.
+  left.
+  econstructor 1 with (x:= ls1).
+  simpl.
+  split.
+  auto.
+  split.
+  unfold proper_deletion in HeqNcs0.
+  destruct (InList cs0 c); auto.
+  inversion HeqNcs0.
+  split; auto.
+  unfold proper_deletion in HeqNcs0.
+  destruct (InList cs0 c); auto.
+  inversion HeqNcs0.
+  auto.
+  inversion HeqNcs0.
+  
+(***********************************
+*************************************
+***********************************
+*************************************
+***)  
+
+  
+  
+
+
+
 (* MAIN LEMMA *)
 Lemma LocAbsSoundness_step_lemma {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
@@ -1687,25 +1874,6 @@ Lemma LocAbsSoundness_job_step_lemma {J B R L1 L2 C}
 Qed. 
 
 
-Fixpoint prefixB {T} {X: BDT T} (ls1 ls2: list T) : bool :=
-  match (ls1, ls2) with
-  | (nil, _) => true
-  | (x :: ys, nil) => false
-  | (x1 :: ys1, x2 :: ys2) => if T_eqb x1 x2 then prefixB ys1 ys2
-                              else false end.                      
-
-Inductive prefix {T} : list T -> list T -> Prop :=
-  | prefixN : forall ls, prefix nil ls
-  | prefixR : forall x1 x2 ys1 ys2, prefix ys1 ys2 ->
-                                    x1 = x2 ->
-                                    prefix (x1 :: ys1) (x2 :: ys2).
-
-Definition not_blocked {J B R L C}
-         (ws: list (J * (list R * list C * B)))         
-         (sst: (list (C * J) * (list R * list L * list C)))
-         (jj: (J * (list R * list C * B))) : Prop. 
-Admitted.
-
 
 (*
  **************************************************************
@@ -1924,13 +2092,13 @@ Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
                 findE nps jX = None /\
                 sst1 = sst0) \/
     (* 4. jX is HP-schedulable on c and not blocked (OV 5) *)
-    (LLf ls_j ls000 ls0 jX = inl ls_j /\
-     InList cs0 c = true /\
-     InList cs_j c = true /\
-     sst1 = (asgs ++ [(c, jX)],
-             (rs0 ++ rs_j,
-              ls0 ++ ls_j,
-              remove T_eq_dec c cs0))) \/
+    (exists ls2, LLf ls_j ls000 ls0 jX = inl ls2 /\
+                 InList cs0 c = true /\
+                 InList cs_j c = true /\
+                 sst1 = (asgs ++ [(c, jX)],
+                         (rs0 ++ rs_j,
+                          ls0 ++ ls2,
+                          remove T_eq_dec c cs0))) \/
     (* 5. jX is NP-schedulable on c (OV 4) *)
     (findE nps jX = Some c /\
      InList cs0 c = true /\
@@ -1938,7 +2106,7 @@ Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
      sst1 = (asgs ++ [(c, jX)],
              (rs0 ++ (fst dd2),
               ls0 ++ (snd dd2),
-              cs0))).            
+              remove T_eq_dec c cs0))).            
 (* need to ensure that the following is never the case:
  findE nps jX = Some c /\ 
     (InList cs0 c = false \/ InList cs_j c = false)
@@ -1977,7 +2145,6 @@ Proof.
   destruct acX.
 
   (****** 1. core is good (can't be 1) *)
-  simpl in H1.
   
   (* is the core an NP executing one? *)
   destruct jXnp.
@@ -1989,15 +2156,18 @@ Proof.
 
   (****** 1.1.1 jX requests are satisfied (can be 4 or 5) *)
   simpl in H1.
-
+  
+  inversion H1; subst.
+  
   right.
   right.
   right.
   left.
-  econstructor 1 with (x:=ls1).
+  econstructor 1 with (x:= ls1).
   simpl.
   split.
-  symmetry; auto.
+  auto.
+  split.
   
   
   

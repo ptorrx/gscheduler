@@ -532,7 +532,11 @@ Definition schedule_job_aux_opt {J B R L C} {X1: BDT J} {X2: BDT C}
                 cond_opt_sched_output3 (BBf b) pbj (CCf c cs0)
                                              new_rs new_ls (c, j) 
                 (* non-preemptible *)     
-              | Some c1 => Some ((c1, j), (new_rs, new_ls, cs0))     
+              | Some c1 => (* WRONG!
+                              Some ((c1, j), (new_rs, new_ls, cs0)) *)
+                (* forces spin-lock behaviour, in case of blocking *)
+                cond_opt_sched_output3 false pbj (CCf c cs0)
+                                             new_rs new_ls (c, j) 
            end end end end.
 
 
