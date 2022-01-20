@@ -900,28 +900,28 @@ Proof.
   (* is the core good or not for the job? *)
   destruct acX.
 
-  (****** 1. core is good (can't be 1) *)
+  (****** 1. core is good for jX (rules 2 out) *)
   
   (* is the core an NP executing one? *)
   destruct jXnp.
   
-  (****** 1.1. jX is NP (must be 4 or 5) *)
+  (****** 1.1. jX is NP (rules 3 out) *)
 
   (* are the reqs satisfiable or is the job blocked? *)
   destruct rsatX as [ls1 | j1].
 
-  (****** 1.1.1. jX requests are satisfied (can be 4 or 5) *)
+  (****** 1.1.1. jX requests are satisfied (can be 1, 4 or 5) *)
 
   (* is the core free? *)
   destruct Ncs0.
 
-  (****** 1.1.1.1. c is free *)
+  (****** 1.1.1.1. c is free (rules 1 out) *)
   inversion H1; subst.
   
   right.
   right.
   right.
-  left.
+  left.   (* chooses 4, but could have been 5 *)
   econstructor 1 with (x:= ls1).
   simpl.
   split.
@@ -936,7 +936,30 @@ Proof.
   inversion HeqNcs0.
   auto.
   inversion HeqNcs0.
+
+(* should consider mutually exclusive version of the properties? *)
+
+  (****** 1.1.1.2. c is not free (rules 3, 4, 5 out) *)
+  left.
+  split; auto.
+  eapply proper_delation_aux_lemma; eauto.
+
+  (****** 1.1.2. jX requests are not satisfied (rules 4 out) *)
+
+  (* is the core free? *)
+  destruct Ncs0.
+
+  (****** 1.1.2.1. c is free (rules 1 out, must be 5) *)
+  inversion H1; subst.
   
+  right.
+  right.
+  right.
+  right.
+
+  (* difference between c and c0?? *)
+  
+   
 (***********************************
 *************************************
 ***********************************
