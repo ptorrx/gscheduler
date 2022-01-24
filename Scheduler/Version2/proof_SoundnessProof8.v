@@ -661,7 +661,7 @@ Lemma InList_aux {C} {X: BDT C}
   destruct (T_eq_dec a c); auto.
 Qed.  
 
-Lemma proper_delation_aux_lemma {C} {X: BDT C}
+Lemma proper_deletion_None_aux_lemma {C} {X: BDT C}
       (cs: list C) (c: C) :
         None = proper_deletion c cs -> InList cs c = false.
 (*  induction cs.
@@ -674,6 +674,22 @@ Lemma proper_delation_aux_lemma {C} {X: BDT C}
   inversion H.
 *)  
 Admitted.
+
+Lemma proper_deletion_Some_aux_lemma {C} {X: BDT C}
+      (cs cs': list C) (c: C) :
+        Some cs' = proper_deletion c cs -> InList cs c = true.
+(*  induction cs.
+  simpl; auto.
+
+  unfold proper_deletion.
+  simpl; intros.
+
+  destruct (T_eq_dec a c).
+  inversion H.
+*)  
+Admitted.
+
+
 
 Lemma not_in_aux_lemma {C J} {X: BDT C}
       (cs: list (C * J)) (c: C) :
@@ -818,7 +834,7 @@ Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
      in forall (sst1 : list (C * J) * (list R * list L * list C))
                (* the jobs in rqueue that have already been processed *)
                (ws0: list (J * (list R * list C * B)))
-               (c: C),
+               (cc: C),
      let ws1 := ws0 ++ [(jX, jInf)]
      (* requests of jX *)                   
      in let rs_j := fst (fst jInf)
@@ -829,38 +845,38 @@ Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
      (* cores where jX can run *)                
      in let cs_j := snd (fst jInf)                
      in prefix ws1 ws ->
-        In c cs000 ->
+        In cc cs000 ->
         sst1 = (schedule_job_aux_list 
                    R2L LLf RRf proper_deletion
-                   BBf nps ls000 (jX, jInf) c cs0 rs0 ls0 asgs) ->
+                   BBf nps ls000 (jX, jInf) cc cs0 rs0 ls0 asgs) ->
 
-    LocAbsCoreSoundness cs000 nps sst0 c ->    
+    LocAbsCoreSoundness cs000 nps sst0 cc ->    
     (* 1. c is not in the free set (OV 2 3) *)
-    (InList cs0 c = false /\
+    (InList cs0 cc = false /\
+     findE nps jX = None /\
      sst1 = sst0) \/
     (* 2. jX cannot run on c (OV 1 3) *)    
-    (InList cs_j c = false /\
+    (InList cs_j cc = false /\
+     (* InList cs0 cc = true /\ *)
      sst1 = sst0) \/
     (* 3. jX is preemptible and blocked (OV 1 2) *)            
     (exists j1, LLf ls_j ls000 ls0 jX = inr j1 /\
+                (* InList cs_j cc = true /\ InList cs0 cc = true /\ *)
                 findE nps jX = None /\
                 sst1 = sst0) \/
     (* 4. jX is HP-schedulable on c and not blocked (OV 5) *)
     (exists ls2, LLf ls_j ls000 ls0 jX = inl ls2 /\
-                 InList cs0 c = true /\
-                 InList cs_j c = true /\
-                 sst1 = ((c, jX) :: asgs,
+                 InList cs0 cc = true /\
+                 InList cs_j cc = true /\
+                 sst1 = ((cc, jX) :: asgs,
                          (RRf rs0 rs_j,
                           ls0 ++ ls2,
-                          remove T_eq_dec c cs0))) \/
+                          remove T_eq_dec cc cs0))) \/
     (* 5. jX is NP-schedulable on c (OV 4) *)
-    (findE nps jX = Some c /\
-     InList cs0 c = true /\
-     InList cs_j c = true /\     
-     sst1 = ((c, jX) :: asgs,
-             (RRf rs0 (fst dd2),
-              ls0 ++ (snd dd2),
-              remove T_eq_dec c cs0))).            
+    (findE nps jX = Some cc /\
+    (* InList cs0 cc = false /\ InList cs_j cc = true /\ (* derivable *) *)    
+     sst1 = ((cc, jX) :: asgs,
+             (RRf rs0 (fst dd2), ls0 ++ (snd dd2), cs0)).            
 (* need to ensure that the following is never the case:
  findE nps jX = Some c /\ 
     (InList cs0 c = false \/ InList cs_j c = false)
@@ -875,7 +891,7 @@ Proof.
   destruct jInf1 as [qqX bX].
   destruct qqX as [rsX csX].
 
-  assert (InList cs000 c = true) as J4.
+  assert (InList cs000 cc = true) as J4.
   eapply InList_aux; eauto.
 
   rename sst1 into sst.
@@ -886,16 +902,17 @@ Proof.
   
   specialize (H2 J4).
   simpl in H2.
+  destruct H2 as [I1 I2].
   
   unfold schedule_job_aux_list in H1.
   unfold schedule_job_aux_opt in H1.
   unfold cond_opt_sched_output3 in H1.
   simpl.
 
-  remember (InList csX c) as acX.
+  remember (InList csX cc) as acX.
   remember (findE nps jX) as jXnp.
   remember (LLf (map R2L rsX) ls000 ls0 jX) as rsatX.
-  remember (proper_deletion c cs0) as Ncs0.
+  remember (proper_deletion cc cs0) as Ncs0.
   
   (* is the core good or not for the job? *)
   destruct acX.
@@ -903,7 +920,7 @@ Proof.
   (****** 1. core is good for jX (rules 2 out) *)
   
   (* is the core an NP executing one? *)
-  destruct jXnp.
+  destruct jXnp as [cc0 | ].
   
   (****** 1.1. jX is NP (rules 3 out) *)
 
@@ -928,11 +945,11 @@ Proof.
   auto.
   split.
   unfold proper_deletion in HeqNcs0.
-  destruct (InList cs0 c); auto.
+  destruct (InList cs0 cc); auto.
   inversion HeqNcs0.
   split; auto.
   unfold proper_deletion in HeqNcs0.
-  destruct (InList cs0 c); auto.
+  destruct (InList cs0 cc); auto.
   inversion HeqNcs0.
   auto.
   inversion HeqNcs0.
@@ -942,7 +959,7 @@ Proof.
   (****** 1.1.1.2. c is not free (rules 3, 4, 5 out) *)
   left.
   split; auto.
-  eapply proper_delation_aux_lemma; eauto.
+  eapply proper_deletion_None_aux_lemma; eauto.
 
   (****** 1.1.2. jX requests are not satisfied (rules 4 out) *)
 
@@ -951,12 +968,17 @@ Proof.
 
   (****** 1.1.2.1. c is free (rules 1 out, must be 5) *)
   inversion H1; subst.
-  
-  right.
-  right.
-  right.
-  right.
+  eapply proper_deletion_Some_aux_lemma in HeqNcs0; eauto.
 
+  assert (InList (map snd nps) cc = true) as N1.
+  admit. (* from HeqjXnp *)
+  intuition.
+
+  (****** 1.1.2.2. c is not free (rules 1 out, must be 5) *)
+  
+
+
+  
   (* difference between c and c0?? *)
   
    

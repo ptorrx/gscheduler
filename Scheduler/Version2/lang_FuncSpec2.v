@@ -466,7 +466,7 @@ Definition cond_opt_sched_output3 {J R L C}
            (rs: R) (ls: L) (y: C * J) :
   option ((C * J) * (R * L * list C)) :=
   match (b, pj, pcs) with
-    (* not blocked *)
+    (* not blocked (pj is the optional blocking job) *)
   | (_, None, Some cs1) => Some (y, (rs, ls, cs1))
     (* spin-locking, actually blocked *)                            
   | (false, Some j, Some cs1) => Some (y, (rs, ls, cs1))          
@@ -480,6 +480,67 @@ Definition cond_opt_sched_output3 {J R L C}
 (* here cs0 rs0 ls0 are for the PREVIOUS assignment. the result is an
    optional assignment of a core to a job *)
 Definition schedule_job_aux_opt {J B R L C} {X1: BDT J} {X2: BDT C} 
+         (R2L: (* new_req2lock *)
+              R -> L)
+         (LLf: (* compatible_locks_union1 *) 
+               list L -> list L -> list L -> J -> (list L + J)) 
+         (RRf: (* delete_reqs_eq *) 
+               list R -> list R -> list R) 
+         (CCf: (* properly_remove_core *)
+            C -> list C -> option (list C))
+         (BBf: (* inst_is_not_spinning *)
+            B -> bool)
+         (* NP core allocations *)
+         (nps: list (J * C))
+         (* old locks *)
+         (ls000: list L)
+         (* job to be scheduled *)
+         (w: (J * (list R * list C * B)))
+         (* core to allocate *)
+         (c: C)         
+         (* unassigned cores so far *)
+         (cs0: list C)
+         (* unsatisfied requests so far *)
+         (rs0: list R)
+         (* locks (already) assigned so far (in current activation) *)
+         (ls0: list L) :
+         (* P core allocations so far *)
+(*         (asgs: list (C * J)) : *)
+   option ((C * J) * (list R * list L * list C)) :=
+  (* rs are the job w reqs, ls the corresponding locks *)
+  match w with
+  | (j, (rs, cs, b)) =>
+       (* new locks requested by j *)   
+       let ls := map R2L rs
+       in let FF :=
+           match (LLf ls ls000 ls0 j) with
+              (* reqs satisfied *)    
+           | inl ls1 => (RRf rs0 rs, ls0 ++ ls1, None)
+              (* j blocked by j1 *)            
+           | inr j1 => (rs0, ls0, Some j1)  
+           end 
+       in match FF with
+          | (new_rs, new_ls, pbj) =>
+            match (InList cs c, findE nps j) with
+             (* c not free-available for j, j preemptible *)  
+            | (false, None) => None     
+             (* c free-available for j, j preemptible *)
+            | (true, None) => cond_opt_sched_output3 (BBf b) pbj (CCf c cs0)
+                                                     new_rs new_ls (c, j)
+            (* c not free-available for j, j NP *)
+            | (false, Some c1) => if T_eqb c c1 then 
+              cond_opt_sched_output3 false pbj (Some cs0) 
+                                     new_rs new_ls (c, j)
+                                  else None   
+             (* c free-available for j, j NP (impossible, error) *)
+            | _ => None
+            end
+       end end.      
+                     
+
+(* here cs0 rs0 ls0 are for the PREVIOUS assignment. the result is an
+   optional assignment of a core to a job *)
+Definition schedule_job_aux_opt_WRONG {J B R L C} {X1: BDT J} {X2: BDT C} 
          (R2L: (* new_req2lock *)
               R -> L)
          (LLf: (* compatible_locks_union1 *) 
@@ -860,7 +921,8 @@ Definition LocAbsCoreSoundness {J R L C}
   in InList cs0 c = true ->
      (InList fcs c = true
       \/ InList acs c = true 
-      \/ InList npcs c = true).
+      \/ InList npcs c = true) /\
+     (InList fcs c = true /\ InList npcs c = true -> False).
 
 Definition AbsCoreSoundness {J R L C}
       {X1: BDT J} {X5: BDT C}
