@@ -15,6 +15,17 @@ Require Import lang_SchedLib2.
 
 Import ListNotations.
 
+
+(* returns optional value *)
+Fixpoint findER {K V: Type} {X: BDT V} (m: Env K V) (v: V) : option K :=
+  match m with
+     | nil => None
+     | cons (k, v') ls => match (T_eqb v v') with
+                            | true => Some k
+                            | false => findER ls v
+                            end               
+    end.
+
 (************************************************************************)
 (** Priorities and priority relations ******************)
 
@@ -477,9 +488,70 @@ Definition cond_opt_sched_output3 {J R L C}
 (**********************************************************************)
 (*** Main algorithm **************)
 
+
 (* here cs0 rs0 ls0 are for the PREVIOUS assignment. the result is an
    optional assignment of a core to a job *)
 Definition schedule_job_aux_opt {J B R L C} {X1: BDT J} {X2: BDT C} 
+         (R2L: (* new_req2lock *)
+              R -> L)
+         (LLf: (* compatible_locks_union1 *) 
+               list L -> list L -> list L -> J -> (list L + J)) 
+         (RRf: (* delete_reqs_eq *) 
+               list R -> list R -> list R) 
+         (CCf: (* properly_remove_core *)
+            C -> list C -> option (list C))
+         (BBf: (* inst_is_not_spinning *)
+            B -> bool)
+         (* NP core allocations *)
+         (nps: list (J * C))
+         (* old locks *)
+         (ls000: list L)
+         (* job to be scheduled *)
+         (w: (J * (list R * list C * B)))
+         (* core to allocate *)
+         (c: C)         
+         (* unassigned cores so far *)
+         (cs0: list C)
+         (* unsatisfied requests so far *)
+         (rs0: list R)
+         (* locks (already) assigned so far (in current activation) *)
+         (ls0: list L) :
+         (* P core allocations so far *)
+(*         (asgs: list (C * J)) : *)
+   option ((C * J) * (list R * list L * list C)) :=
+  (* rs are the job w reqs, ls the corresponding locks *)
+  match w with
+  | (j, (rs, cs, b)) =>
+       (* new locks requested by j *)   
+       let ls := map R2L rs
+       in let FF :=
+           match (LLf ls ls000 ls0 j) with
+              (* reqs satisfied *)    
+           | inl ls1 => (RRf rs0 rs, ls0 ++ ls1, None)
+              (* j blocked by j1 *)            
+           | inr j1 => (rs0, ls0, Some j1)  
+           end 
+       in match FF with
+          | (new_rs, new_ls, pbj) =>
+             match findE nps j with
+             | Some c1 => if T_eqb c c1 then 
+                  cond_opt_sched_output3 false pbj (CCf c cs0) 
+                                         new_rs new_ls (c, j)
+                          else None 
+             | None =>                            
+                match InList cs c with
+                (* c not free-available for j *)  
+                | false => None     
+                (* c free-available for j *)
+                | true => cond_opt_sched_output3 (BBf b) pbj (CCf c cs0)
+                                                     new_rs new_ls (c, j)
+       end end end end.      
+                     
+
+
+(* here cs0 rs0 ls0 are for the PREVIOUS assignment. the result is an
+   optional assignment of a core to a job *)
+Definition schedule_job_aux_opt_WRONG1 {J B R L C} {X1: BDT J} {X2: BDT C} 
          (R2L: (* new_req2lock *)
               R -> L)
          (LLf: (* compatible_locks_union1 *) 
@@ -909,7 +981,7 @@ Definition AbsSoundness {J B R L1 L2 C}
         \/ abs_has_been_blocked_by R2L rs0 ls0 ff2 ws j j' = true). 
 
 
-Definition LocAbsCoreSoundness {J R L C}
+Definition LocAbsCoreSoundness_old {J R L C}
       {X1: BDT J} {X5: BDT C}
          (cs0: list C)
          (nps: list (J * C))
@@ -924,12 +996,30 @@ Definition LocAbsCoreSoundness {J R L C}
       \/ InList npcs c = true) /\
      (InList fcs c = true /\ InList npcs c = true -> False).
 
-Definition AbsCoreSoundness {J R L C}
+Definition LocAbsCoreSoundness {J R L C}
+      {X1: BDT J} {X5: BDT C}
+         (cs0: list C)
+         (sst: (list (C * J) * (list R * list L * list C)))
+         (c: C) : Prop :=
+  let fcs := snd (snd sst)
+  in let acs := map fst (fst sst)                             
+  in InList cs0 c = true ->
+     (InList fcs c = true
+      \/ InList acs c = true) /\
+     (InList fcs c = true /\ InList acs c = true -> False).
+
+Definition AbsCoreSoundness_old {J R L C}
       {X1: BDT J} {X5: BDT C}
          (cs0: list C)
          (nps: list (J * C))
          (sst: (list (C * J) * (list R * list L * list C))) : Prop :=
-  forall c: C, LocAbsCoreSoundness cs0 nps sst c.
+  forall c: C, LocAbsCoreSoundness_old cs0 nps sst c.
+
+Definition AbsCoreSoundness {J R L C}
+      {X1: BDT J} {X5: BDT C}
+         (cs0: list C)
+         (sst: (list (C * J) * (list R * list L * list C))) : Prop :=
+  forall c: C, LocAbsCoreSoundness cs0 sst c.
 
 Definition AbsSoundness_statement {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
@@ -1192,7 +1282,7 @@ Definition LocAbsSoundnessE {J B R L1 L2 C}
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
          (j: J) (c: C) : Prop :=
   LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst j c /\
-  LocAbsCoreSoundness cs0 nps sst c.
+  LocAbsCoreSoundness cs0 sst c.
 
 Definition AbsSoundnessE {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
@@ -1207,7 +1297,7 @@ Definition AbsSoundnessE {J B R L1 L2 C}
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
          (j: J) : Prop :=
   AbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst j /\
-  AbsCoreSoundness cs0 nps sst.
+  AbsCoreSoundness cs0 sst.
 
 (* NOT USED: j1 and j2 block each other *)
 Definition block_list {J R C B L1 L2}

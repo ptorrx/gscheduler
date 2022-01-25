@@ -297,8 +297,8 @@ Definition AbsCoreSoundness_step {J B R L1 L2 C}
         In sst0 prf ->    
         In sst (schedule_job_smwh
                   R2L LLf RRf CCf BBf cs0 rs0 ls0 nps prf ji) ->
-        AbsCoreSoundness cs0 nps sst0 ->
-        AbsCoreSoundness cs0 nps sst. 
+        AbsCoreSoundness cs0 sst0 ->
+        AbsCoreSoundness cs0 sst. 
 
 Definition LocAbsCoreSoundness_step {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
@@ -319,8 +319,8 @@ Definition LocAbsCoreSoundness_step {J B R L1 L2 C}
         In sst0 prf ->    
         In sst (schedule_job_on_core
                   R2L LLf RRf CCf BBf cs0 rs0 ls0 nps prf ji c) ->
-        LocAbsCoreSoundness cs0 nps sst0 c ->
-        LocAbsCoreSoundness cs0 nps sst c. 
+        LocAbsCoreSoundness cs0 sst0 c ->
+        LocAbsCoreSoundness cs0 sst c. 
 
 Definition LocAbsCoreSoundness_point {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
@@ -340,7 +340,7 @@ Definition LocAbsCoreSoundness_point {J B R L1 L2 C}
      forall sst : list (C * J) * (list R * list (L1 * L2) * list C), 
         In sst (schedule_job_on_core
                   R2L LLf RRf CCf BBf cs0 rs0 ls0 nps prf ji c) ->
-        LocAbsCoreSoundness cs0 nps sst c. 
+        LocAbsCoreSoundness cs0 sst c. 
 
 
 Definition AbsSoundness_step {J B R L1 L2 C}
@@ -372,7 +372,7 @@ Definition AbsSoundness_step {J B R L1 L2 C}
         (forall j : J,
           InList (map fst ws) j = true ->
           AbsSoundness R2L rs0 ls0 ff2 ff4 nps ws1 sst1 j
-          /\ AbsCoreSoundness cs0 nps sst0) ->
+          /\ AbsCoreSoundness cs0 sst0) ->
         AbsSoundness R2L rs0 ls0 ff2 ff4 nps ws1 sst1 j1. 
   
 
@@ -689,13 +689,10 @@ Lemma proper_deletion_Some_aux_lemma {C} {X: BDT C}
 *)  
 Admitted.
 
-
-
 Lemma not_in_aux_lemma {C J} {X: BDT C}
       (cs: list (C * J)) (c: C) :
         findE cs c = None -> InList (map fst cs) c = false.
 Admitted.
-
 
 (* the dependency on prf is slightly odd, but apparently not
   problematic. notice in the definition of LocAbsSoundness prf is the
@@ -819,11 +816,14 @@ Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
          (* the job being processed *) 
          (jX: J) (jInf: (list R * list C * B))
          (* sanity condition on NP jobs and cores *)
-         (K0: forall j' c' x, findE nps j' = Some c' ->
-                            findE ws j' = Some x ->
-                            snd (fst x) = [c']) :
-(*       (* there is no spinning *)
-         (K0: forall x, BBf x = true) *)
+         (K0: forall j' c' x, findER nps c' = Some j' ->
+                              findE ws j' = Some x ->
+                              snd (fst x) = [c'])
+         (K1: forall c' j', findER nps c' = j' ->
+                            findE asgs c' = j' \/
+                            InList (map fst asgs) c' = false)
+       (* there is no spinning *)
+         (K2: forall x, BBf x = true) :
 (*       (K4: intersect cs0 (map snd nps) = nil) *)
 (*       (K: nodupECond ws = true) *)
          (* jX is in the runqueue (derived) *)
@@ -850,33 +850,35 @@ Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
                    R2L LLf RRf proper_deletion
                    BBf nps ls000 (jX, jInf) cc cs0 rs0 ls0 asgs) ->
 
-    LocAbsCoreSoundness cs000 nps sst0 cc ->    
+    LocAbsCoreSoundness cs000 sst0 cc ->    
     (* 1. c is not in the free set (OV 2 3) *)
     (InList cs0 cc = false /\
-     findE nps jX = None /\
      sst1 = sst0) \/
     (* 2. jX cannot run on c (OV 1 3) *)    
-    (InList cs_j cc = false /\
-     (* InList cs0 cc = true /\ *)
+    (InList cs0 cc = true /\
+     InList cs_j cc = false /\
      sst1 = sst0) \/
     (* 3. jX is preemptible and blocked (OV 1 2) *)            
     (exists j1, LLf ls_j ls000 ls0 jX = inr j1 /\
-                (* InList cs_j cc = true /\ InList cs0 cc = true /\ *)
+                InList cs0 cc = true /\
+                InList cs_j cc = true /\ 
                 findE nps jX = None /\
                 sst1 = sst0) \/
-    (* 4. jX is HP-schedulable on c and not blocked (OV 5) *)
+    (* 4. jX is preemptible, HP-schedulable on c and not blocked (OV 5) *)
     (exists ls2, LLf ls_j ls000 ls0 jX = inl ls2 /\
                  InList cs0 cc = true /\
                  InList cs_j cc = true /\
+                 findE nps jX = None /\
                  sst1 = ((cc, jX) :: asgs,
                          (RRf rs0 rs_j,
                           ls0 ++ ls2,
                           remove T_eq_dec cc cs0))) \/
     (* 5. jX is NP-schedulable on c (OV 4) *)
     (findE nps jX = Some cc /\
-    (* InList cs0 cc = false /\ InList cs_j cc = true /\ (* derivable *) *)    
+     (* InList cs0 cc = true /\ (* derivable *) *)
+     InList cs_j cc = true /\   
      sst1 = ((cc, jX) :: asgs,
-             (RRf rs0 (fst dd2), ls0 ++ (snd dd2), cs0)).            
+             (RRf rs0 (fst dd2), ls0 ++ (snd dd2), remove T_eq_dec cc cs0))).
 (* need to ensure that the following is never the case:
  findE nps jX = Some c /\ 
     (InList cs0 c = false \/ InList cs_j c = false)
@@ -913,14 +915,231 @@ Proof.
   remember (findE nps jX) as jXnp.
   remember (LLf (map R2L rsX) ls000 ls0 jX) as rsatX.
   remember (proper_deletion cc cs0) as Ncs0.
+
+  (* is the job an NP one? *)
+  destruct jXnp as [cc0 | ].
+
+  (****** 1. jX is NP (rules 3 and 4 out) *)
+
+  remember (T_eqb cc cc0) as eqcc0.
+  
+  (* is the core cc the one to which the job is pinned? *)
+  destruct eqcc0.
+
+  (* 1.1. the core is the right one for NP jX (* rules 1 and 2 out *) *)
+
+  right.
+  right.
+  right.
+  right.
+
+  simpl.
+  split.
+
+  admit. (* from Heqeqcc0 *)
+
+  split.
+
+  (* true, by the semantics of acX (HeqacX) and HeqjXnp *)
+  admit.
+  
+  (* are the reqs satisfiable or is the job blocked? *)
+  destruct rsatX as [ls1 | j1].
+  
+  (****** 1.1.1. jX requests are satisfied *)
+
+  (* is the core free? *)  
+  destruct Ncs0.
+
+  (****** 1.1.1.1. c is free *)
+  inversion H1; subst.
+  simpl.
+  
+  unfold proper_deletion in HeqNcs0.
+
+  assert (map R2L rsX = ls1) as Tmp1.
+  admit. (* OK *)
+
+  assert (l = remove T_eq_dec cc cs0) as Tmp2.
+  admit. (* OK *)
+
+  rewrite Tmp1.
+  rewrite Tmp2.
+  reflexivity.
+
+  (****** 1.1.1.2. c is not free *)
+  admit. (* incompatible *)
+  
+  (****** 1.1.2. jX requests are not satisfied *)
+
+  simpl.
+  
+  (* is the core free? *)  
+  destruct Ncs0.
+
+  (****** 1.1.2.1. c is free *)
+  inversion H1; subst.
+  simpl.
+  
+  admit. (* OK *)
+  
+  (****** 1.1.2.2. c is not free *)
+  admit. (* incompatible *)
+
+  (* 1.2. the core is not the right one for NP jX 
+        (* rules 5 out, either 1 or 2 *) *)
+
+  assert (InList cs0 cc = false /\ (cj3, (req3, lock3, cs3)) =
+                                   (asgs, (rs0, ls0, cs0)) \/
+  InList cs0 cc = true /\
+  acX = false /\ (cj3, (req3, lock3, cs3)) = (asgs, (rs0, ls0, cs0))) as Tmp.
+
+  Focus 2.
+  intuition.
+  
+  (* are the reqs satisfiable or is the job blocked? *)
+  destruct rsatX as [ls1 | j1].
+  
+  (****** 1.2.1. jX requests are satisfied *)
+  inversion H1; subst.
+  admit.
+
+  (****** 1.2.2. jX requests are not satisfied *)
+  inversion H1; subst.
+  admit.
+
+  (****** 2. jX is not NP (rules 5 out) *)
+  
+  (* is the core good or not for the job? *)
+  destruct acX.
+
+  (****** 2.1 core is good for jX (rules 2 out) *)
+  rewrite K2 in H1.
+  
+  (* is the core free? *)
+  destruct Ncs0.
+
+  (****** 2.1.1. c is free (rules 1 out; so it is either 3 or 4) *)
+
+  (* are the reqs satisfiable or is the job blocked? *)
+  destruct rsatX as [ls1 | j1].
+
+  (****** 2.1.1.1. jX requests are satisfied (so it is 4) *)
+  inversion H1; subst.
+
+  right.
+  right.
+  right.
+  left.
+  exists ls1.
+  split; eauto.
+  split.
+  admit. (* OK *)
+
+  split; auto.
+  split; auto.
+  unfold proper_deletion in HeqNcs0.
+  admit. (* OK *)
+
+  (****** 2.1.1.2. jX requests are satisfied (so it is 3) *)
+  inversion H1; subst.
+
+  right.
+  right.
+  left.
+
+  exists j1.
+  split; eauto.
+
+  split.
+  admit. (* OK *)
+
+  split; auto.
+
+  (****** 2.1.2. c is not free (so it is 1) *)
+
+  left.
+  
+  (* are the reqs satisfiable or is the job blocked? *)
+  destruct rsatX as [ls1 | j1].
+  
+  (****** 2.1.2.1. jX requests are satisfied *)
+  inversion H1; subst.
+  split.
+  admit.
+  auto.
+
+  (****** 2.1.2.2. jX requests are not satisfied *)
+  inversion H1; subst.
+  split.
+  admit.
+  auto.
+
+  (****** 2.2 core is not good for jX (so it is 2) *)
+
+  right.
+  left.
+  
+  (* are the reqs satisfiable or is the job blocked? *)
+  destruct rsatX as [ls1 | j1].
+  
+  (****** 2.2.1. jX requests are satisfied *)
+  inversion H1; subst.
+  split.
+  admit.
+  auto.
+
+  (****** 2.2.2. jX requests are not satisfied *)
+  inversion H1; subst.
+  split.
+  admit.
+  auto.
+Admitted.
+  
+  
+  
+  
+  
+
+  
+  inversion H1; subst.
+  
+  right.
+  right.
+  right.
+  left.   (* chooses 4, but could have been 5 *)
+  econstructor 1 with (x:= ls1).
+  simpl.
+  split.
+  auto.
+  split.
+  unfold proper_deletion in HeqNcs0.
+  destruct (InList cs0 cc); auto.
+  inversion HeqNcs0.
+  split; auto.
+  unfold proper_deletion in HeqNcs0.
+  destruct (InList cs0 cc); auto.
+  inversion HeqNcs0.
+  auto.
+  inversion HeqNcs0.
+  
+  
+  
+
+  
+  (******  *)
+
+  
+  
+  
+  (**************************************************)
+  (****************************************************)
   
   (* is the core good or not for the job? *)
   destruct acX.
 
   (****** 1. core is good for jX (rules 2 out) *)
   
-  (* is the core an NP executing one? *)
-  destruct jXnp as [cc0 | ].
   
   (****** 1.1. jX is NP (rules 3 out) *)
 
@@ -929,6 +1148,13 @@ Proof.
 
   (****** 1.1.1. jX requests are satisfied (can be 1, 4 or 5) *)
 
+  inversion H1; subst.
+
+  
+
+
+
+  
   (* is the core free? *)
   destruct Ncs0.
 

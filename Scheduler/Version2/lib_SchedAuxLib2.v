@@ -91,6 +91,16 @@ Fixpoint job_which_core2 (cenv: CEnv (job_id * time))
        | (x, _) => if (T_eqb x j) then Some (j, fst c) else k
        end end.         
 
+Fixpoint job_which_core2R (cenv: CEnv (job_id * time))
+         (j: job_id) : option (core_id * job_id) :=
+  match cenv with
+  | nil => None
+  | c :: cs => let k := job_which_core2R cs j
+    in match (snd c) with
+       | (x, _) => if (T_eqb x j) then Some (fst c, j) else k
+       end end.         
+
+
 Fixpoint task_which_cores TS (cenv: CEnv (job_id * time))
          (j: task_id) : list core_id :=
   match cenv with
@@ -227,6 +237,13 @@ Definition non_preemptible_cores2 (IM: ImmS)
            (cenv: Core_env) : list (job_id * core_id) :=
   let js := non_preemptible_jobs IM tm renv env tenv
   in unoptL (map (job_which_core2 cenv) js).
+
+Definition non_preemptible_cores2R (IM: ImmS) 
+           (tm: TimeMod) (renv: Res_envs) (env: Job_envs) (tenv: Task_env)
+           (cenv: Core_env) : list (core_id * job_id) :=
+  let js := non_preemptible_jobs IM tm renv env tenv
+  in unoptL (map (job_which_core2R cenv) js).
+
 
 Definition preemptible_cores IM (tm: TimeMod) 
            (renv: Res_envs) (env: Job_envs) (tenv: Task_env)
