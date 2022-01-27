@@ -816,14 +816,17 @@ Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
          (* the job being processed *) 
          (jX: J) (jInf: (list R * list C * B))
          (* sanity condition on NP jobs and cores *)
-         (K0: forall j' c' x, findER nps c' = Some j' ->
+         (K0: forall j' c' x, findE nps j' = Some c' ->
                               findE ws j' = Some x ->
                               snd (fst x) = [c'])
-         (K1: forall c' j', findER nps c' = j' ->
-                            findE asgs c' = j' \/
+         (K1: forall c' j', findE nps j' = Some c' ->
+                            findE asgs c' = Some j' \/
                             InList (map fst asgs) c' = false)
        (* there is no spinning *)
-         (K2: forall x, BBf x = true) :
+         (K2: forall x, BBf x = true)
+         (K3: forall ls1 ls, LLf ls1 ls000 ls0 jX = inl ls -> ls = ls1)  
+         (K4: findER asgs jX = None) 
+         (K5: RRf rs0 [] = rs0) :
 (*       (K4: intersect cs0 (map snd nps) = nil) *)
 (*       (K: nodupECond ws = true) *)
          (* jX is in the runqueue (derived) *)
@@ -886,7 +889,7 @@ But this requires induction.
 *)
 
 Proof.
-  unfold LocAbsCoreSoundness.
+  unfold LocAbsCoreSoundness. 
   intros.
   
   remember jInf as jInf1.
@@ -934,17 +937,33 @@ Proof.
   right.
 
   simpl.
-  split.
 
   symmetry in Heqeqcc0.
-  eapply (T_eqb_eq cc cc0) in Heqeqcc0.
-  inversion Heqeqcc0; subst.
-  auto.
+  eapply (T_eqb_eq cc cc0) in Heqeqcc0.  
+  rewrite Heqeqcc0.
 
+  split. auto.
   split.
+  
+  (* true, by the semantics of acX (HeqacX, cc good for jX) and HeqjXnp *)  
+  assert (snd (fst (rsX, csX, bX)) = [cc0]) as J1.
+  { eapply K0; eauto. 
+    admit. (* follows from H *) }
+  
+  simpl in J1.
+  inversion J1; subst.
+  simpl.
+  destruct (T_eq_dec cc0 cc0); auto.
 
-  (* true, by the semantics of acX (HeqacX) and HeqjXnp *)
-  admit.
+(*
+  rewrite H1.
+  simpl.
+  f_equal.
+
+  destruct (LLf (map R2L rsX) ls000 ls0 jX).
+  destruct (proper_deletion cc0 cs0).
+  simpl.
+*)  
   
   (* are the reqs satisfiable or is the job blocked? *)
   destruct rsatX as [ls1 | j1].
@@ -957,21 +976,44 @@ Proof.
   (****** 1.1.1.1. c is free *)
   inversion H1; subst.
   simpl.
+
+  assert (ls1 = map R2L rsX) as Tmp1.
+  { eapply K3; eauto. } 
   
-  unfold proper_deletion in HeqNcs0.
-
-  assert (map R2L rsX = ls1) as Tmp1.
-  admit. (* OK *)
-
-  assert (l = remove T_eq_dec cc cs0) as Tmp2.
-  admit. (* OK *)
+  assert (l = remove T_eq_dec cc0 cs0) as Tmp2.
+  { unfold proper_deletion in HeqNcs0.
+    destruct (InList cs0 cc0).
+    inversion HeqNcs0; subst; auto.
+    inversion HeqNcs0.
+  }
 
   rewrite Tmp1.
   rewrite Tmp2.
   reflexivity.
 
   (****** 1.1.1.2. c is not free *)
-  admit. (* incompatible *)
+
+  assert (false = InList cs0 cc) as Tmp1.
+  { unfold proper_deletion in HeqNcs0.
+    remember (InList cs0 cc) as Acs.
+    destruct Acs.
+    inversion HeqNcs0.
+    auto. }
+
+  assert (findE asgs cc0 = Some jX \/
+          InList (map fst asgs) cc0 = false) as Tmp2.
+  { eapply K1; eauto. }
+
+  destruct Tmp2.  
+  admit. (* incompatible, by H2 and K4 *)
+
+  destruct I1.
+  rewrite H3 in Tmp1.
+  congruence.
+
+  rewrite <- Heqeqcc0 in H2.
+  rewrite H3 in H2.
+  congruence.
   
   (****** 1.1.2. jX requests are not satisfied *)
 
@@ -983,13 +1025,44 @@ Proof.
   (****** 1.1.2.1. c is free *)
   inversion H1; subst.
   simpl.
-  
-  admit. (* OK *)
-  
-  (****** 1.1.2.2. c is not free *)
-  admit. (* incompatible *)
 
-  (* 1.2. the core is not the right one for NP jX 
+  rewrite K5.
+  rewrite app_nil_r.
+  
+  assert (l = remove T_eq_dec cc0 cs0) as Tmp1.
+  { unfold proper_deletion in HeqNcs0.
+    destruct (InList cs0 cc0).
+    inversion HeqNcs0; subst; auto.
+    inversion HeqNcs0.
+  }
+
+  rewrite Tmp1; auto.
+ 
+  (****** 1.1.2.2. c is not free *)
+
+  assert (false = InList cs0 cc) as Tmp1.
+  { unfold proper_deletion in HeqNcs0.
+    remember (InList cs0 cc) as Acs.
+    destruct Acs.
+    inversion HeqNcs0.
+    auto. }
+
+  assert (findE asgs cc0 = Some jX \/
+          InList (map fst asgs) cc0 = false) as Tmp2.
+  { eapply K1; eauto. }
+
+  destruct Tmp2.  
+  admit. (* incompatible, by H2 and K4 *)
+
+  destruct I1.
+  rewrite H3 in Tmp1.
+  congruence.
+
+  rewrite <- Heqeqcc0 in H2.
+  rewrite H3 in H2.
+  congruence.
+
+  (******* 1.2. the core is not the right one for NP job jX 
         (* rules 5 out, either 1 or 2 *) *)
 
   assert (InList cs0 cc = false /\ (cj3, (req3, lock3, cs3)) =
@@ -999,7 +1072,49 @@ Proof.
 
   Focus 2.
   intuition.
+
+(********************************************)
+
+  assert (findE asgs cc0 = Some jX \/
+          InList (map fst asgs) cc0 = false) as Tmp0.
+  { symmetry in HeqjXnp. 
+    eapply K1; eauto. }
+
+  assert (snd (fst (rsX, csX, bX)) = [cc0]) as J1.
+  { eapply K0; eauto. 
+    admit. (* follows from H *) }
+
+  (* is the core free or not? *)
+  destruct I1.
   
+  (******** 1.2.1. the core is free   *)
+  
+  destruct Tmp0.
+  admit. (* from H3 and K4 *) 
+
+  simpl in J1.
+  inversion J1; subst.
+
+  right.
+  split; auto.
+  split; simpl.
+  destruct (T_eq_dec cc0 cc).
+  inversion e; subst.
+  admit. (* from Heqeqcc0 *)
+  auto.
+
+  admit.
+
+  remember (InList cs0 cc) as Acs2.
+  destruct Acs2.
+  intuition.
+  left.
+  split; auto.
+  admit.
+
+   
+(**********************************************)  
+(*  
   (* are the reqs satisfiable or is the job blocked? *)
   destruct rsatX as [ls1 | j1].
   
@@ -1010,6 +1125,7 @@ Proof.
   (****** 1.2.2. jX requests are not satisfied *)
   inversion H1; subst.
   admit.
+*)
 
   (****** 2. jX is not NP (rules 5 out) *)
   

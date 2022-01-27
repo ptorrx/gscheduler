@@ -292,7 +292,7 @@ Definition job_TargetCores (M: Model)
   (* here it computes the new locks *)
   in let ls := job_ResDiff_locks M tm jenv renv j 
 
-  (* the fall-back affinity, computed from ji and the old locks*)                               
+  (* the fall-back affinity, computed from ji and the old locks *)                               
   in let a1 := current_affinity (RE_locks renv) j ji 
 
   (* the target affinity, computed from a1 and the new locks *)  
