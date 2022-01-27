@@ -936,7 +936,10 @@ Proof.
   simpl.
   split.
 
-  admit. (* from Heqeqcc0 *)
+  symmetry in Heqeqcc0.
+  eapply (T_eqb_eq cc cc0) in Heqeqcc0.
+  inversion Heqeqcc0; subst.
+  auto.
 
   split.
 
