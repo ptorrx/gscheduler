@@ -929,7 +929,8 @@ Proof.
   (* is the core cc the one to which the job is pinned? *)
   destruct eqcc0.
 
-  (* 1.1. the core is the right one for NP jX (* rules 1 and 2 out *) *)
+  (* 1.1. the core is the right one for NP jX (* rules 1 and 2 out, 
+     it has to be 5 *) *)
 
   right.
   right.
@@ -954,16 +955,6 @@ Proof.
   inversion J1; subst.
   simpl.
   destruct (T_eq_dec cc0 cc0); auto.
-
-(*
-  rewrite H1.
-  simpl.
-  f_equal.
-
-  destruct (LLf (map R2L rsX) ls000 ls0 jX).
-  destruct (proper_deletion cc0 cs0).
-  simpl.
-*)  
   
   (* are the reqs satisfiable or is the job blocked? *)
   destruct rsatX as [ls1 | j1].
@@ -1093,26 +1084,47 @@ Proof.
   admit. (* from H3 and K4 *) 
 
   simpl in J1.
-  inversion J1; subst.
+  rewrite J1 in HeqacX.
+(*  inversion J1; subst. *)
 
   right.
   split; auto.
   split; simpl.
-  destruct (T_eq_dec cc0 cc).
-  inversion e; subst.
-  admit. (* from Heqeqcc0 *)
+
+  assert (InList [cc0] cc = false) as Tmp0. 
+  { remember (T_eq_dec cc0 cc) as Ted.
+    destruct Ted.
+    simpl.
+    rewrite e in Heqeqcc0.
+(* inversion e; subst. *)
+    admit. (* from Heqeqcc0 *)
+
+    simpl in HeqacX.
+    simpl.
+    rewrite <- HeqTed.
+    auto.
+  }
+    
+  rewrite HeqacX; auto.
+  
+  destruct rsatX.
+  inversion H1; subst.
   auto.
-
-  admit.
-
+  inversion H1; subst.
+  auto.
+  
   remember (InList cs0 cc) as Acs2.
   destruct Acs2.
   intuition.
   left.
   split; auto.
-  admit.
 
-   
+  destruct rsatX.
+  inversion H1; subst.
+  auto.
+  inversion H1; subst.
+  auto.
+     
 (**********************************************)  
 (*  
   (* are the reqs satisfiable or is the job blocked? *)
@@ -1140,6 +1152,12 @@ Proof.
 
   (****** 2.1.1. c is free (rules 1 out; so it is either 3 or 4) *)
 
+  assert (InList cs0 cc = true) as Tmp0.
+  { unfold proper_deletion in HeqNcs0.
+    destruct (InList cs0 cc).
+    auto.
+    inversion HeqNcs0. }
+    
   (* are the reqs satisfiable or is the job blocked? *)
   destruct rsatX as [ls1 | j1].
 
@@ -1152,15 +1170,29 @@ Proof.
   left.
   exists ls1.
   split; eauto.
-  split.
-  admit. (* OK *)
+
+(*  assert (InList cs0 cc = true) as Tmp0.
+  { unfold proper_deletion in HeqNcs0.
+    destruct (InList cs0 cc).
+    auto.
+    inversion HeqNcs0. }
+*)  
 
   split; auto.
   split; auto.
-  unfold proper_deletion in HeqNcs0.
-  admit. (* OK *)
+  split; auto.
 
-  (****** 2.1.1.2. jX requests are satisfied (so it is 3) *)
+  assert (l = remove T_eq_dec cc cs0) as Tmp1.
+  { unfold proper_deletion in HeqNcs0.
+    rewrite Tmp0 in HeqNcs0.
+    inversion HeqNcs0.
+    auto.
+  }  
+
+  rewrite Tmp1; auto.
+
+  (****** 2.1.1.2. jX requests are not satisfied (so it is 3) *)
+  rewrite Tmp0.
   inversion H1; subst.
 
   right.
@@ -1168,37 +1200,74 @@ Proof.
   left.
 
   exists j1.
-  split; eauto.
-
-  split.
-  admit. (* OK *)
-
-  split; auto.
-
+  auto.
+  
   (****** 2.1.2. c is not free (so it is 1) *)
 
   left.
+
+  assert (InList cs0 cc = false) as Tmp0.
+  { unfold proper_deletion in HeqNcs0.
+    destruct (InList cs0 cc).
+    inversion HeqNcs0.
+    auto.
+  }  
   
   (* are the reqs satisfiable or is the job blocked? *)
   destruct rsatX as [ls1 | j1].
   
   (****** 2.1.2.1. jX requests are satisfied *)
   inversion H1; subst.
-  split.
-  admit.
-  auto.
+  split; auto.
 
   (****** 2.1.2.2. jX requests are not satisfied *)
   inversion H1; subst.
-  split.
-  admit.
-  auto.
+  split; auto.
 
-  (****** 2.2 core is not good for jX (so it is 2) *)
+  (****** 2.2 core is not good for jX (so it is either 1 or 2) *)
+
+  assert ( InList cs0 cc = false /\ (cj3, (req3, lock3, cs3)) =
+                                    (asgs, (rs0, ls0, cs0)) \/
+  InList cs0 cc = true /\
+  false = false /\ (cj3, (req3, lock3, cs3)) = (asgs, (rs0, ls0, cs0))) as Tmp.
+  
+  Focus 2.
+  intuition.
+  
+  destruct Ncs0.
+
+  (******* 2.2.1. core is free (so it is 2) *) 
+  
+  assert (InList cs0 cc = true) as Tmp0.
+  { unfold proper_deletion in HeqNcs0.
+    destruct (InList cs0 cc).
+    auto.
+    inversion HeqNcs0.  
+  }
 
   right.
-  left.
+  split; auto.
+  split; auto.
+
+  destruct rsatX; auto.
   
+  (******* 2.2.1. core is not free (so it is 1) *) 
+  
+  assert (InList cs0 cc = false) as Tmp0.
+  { unfold proper_deletion in HeqNcs0.
+    destruct (InList cs0 cc).
+    inversion HeqNcs0.
+    auto.
+  }
+
+  left.
+  split; auto.
+  destruct rsatX; auto.
+  
+Admitted.  
+
+
+(*
   (* are the reqs satisfiable or is the job blocked? *)
   destruct rsatX as [ls1 | j1].
   
@@ -1214,7 +1283,7 @@ Proof.
   admit.
   auto.
 Admitted.
-  
+*)  
   
   
   
