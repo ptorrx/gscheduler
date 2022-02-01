@@ -793,6 +793,75 @@ Definition not_blocked {J B R L C}
          (jj: (J * (list R * list C * B))) : Prop. 
 Admitted.
 
+Lemma find_hd_lemma1 {K V} {X: BDT K} (ls: Env K V) (x: K) (v: V) :
+  findE ((x,v) :: ls) x = Some v.
+Admitted.
+  
+Lemma find_concat_lemma1 {K V} {X: BDT K} (ls1 ls2: Env K V) (x: K) :
+  findE (ls1 ++ ls2) x = match (findE ls1 x) with
+                         | Some v => Some v  
+                         | _ => findE ls2 x end.
+Admitted.
+  
+Lemma find_nodup_concat_lemma1 {K V} {X: BDT K}
+      (ls1 ls2: Env K V) (x: K) (v: V) :
+  nodupECond (ls1 ++ ls2) = true ->
+  forall v, findE ls2 x = v -> findE ls1 x = None.
+Admitted.
+  
+Lemma find_nodup_prefix_lemma1 {K V} {X: BDT K}
+      (ls ls1: Env K V) (x: K) (v: V) :  
+  nodupECond ls = true ->
+  prefix ls1 ls ->
+  nodupECond ls1 = true.
+Admitted.  
+
+Lemma concat_hd_lemma1 {A} (ls1 ls2: list A) (x: A) : 
+  (ls1 ++ [x]) ++ ls2 = ls1 ++ (x :: ls2).
+Admitted.  
+  
+Lemma find_nodup_lemma3 {K V} {X: BDT K}
+      (ls1 ls2 ls: Env K V) (x: K) (v: V) :
+  nodupECond ls = true ->
+  prefix (ls1 ++ ((x, v) :: ls2)) ls ->
+  findE (ls1 ++ ((x, v) :: ls2)) x = Some v.  
+
+  intros.
+  eapply find_nodup_prefix_lemma1 in H0; eauto.
+  rewrite find_concat_lemma1.
+
+  assert (findE ls1 x = None) as I.
+  eapply find_nodup_concat_lemma1; eauto.  
+  rewrite I.
+  eapply find_hd_lemma1; eauto.
+Qed.  
+
+Lemma find_nodup_lemma4 {K V} {X: BDT K}
+      (ls1 ls2 ls: Env K V) (x: K) (v: V) :
+  nodupECond ls = true ->
+  prefix ((ls1 ++ [(x, v)]) ++ ls2) ls ->
+  findE ((ls1 ++ [(x, v)]) ++ ls2) x = Some v.  
+  rewrite concat_hd_lemma1.
+  eapply find_nodup_lemma3; eauto.
+Qed.
+  
+Lemma find_prefix_lemma1 {K V} {X: BDT K}
+      (ls1 ls: Env K V) (x: K) (v: V) :
+  prefix ls1 ls ->
+  findE ls1 x = Some v ->
+  findE ls x = Some v.  
+Admitted.
+
+Lemma find_nodup_lemma5 {K V} {X: BDT K}
+      (ls1 ls2 ls: Env K V) (x: K) (v: V) :
+  nodupECond ls = true ->
+  prefix (ls1 ++ ((x, v) :: ls2)) ls ->
+  findE ls x = Some v.
+  intros.
+  eapply find_prefix_lemma1; eauto.
+  eapply find_nodup_lemma3; eauto.  
+Qed.
+
 
 Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
       {X1: BDT J} {X5: BDT C}
@@ -826,7 +895,8 @@ Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
          (K2: forall x, BBf x = true)
          (K3: forall ls1 ls, LLf ls1 ls000 ls0 jX = inl ls -> ls = ls1)  
          (K4: findER asgs jX = None) 
-         (K5: RRf rs0 [] = rs0) :
+         (K5: RRf rs0 [] = rs0) 
+         (K6: nodupECond ws = true) :  
 (*       (K4: intersect cs0 (map snd nps) = nil) *)
 (*       (K: nodupECond ws = true) *)
          (* jX is in the runqueue (derived) *)
@@ -948,9 +1018,12 @@ Proof.
   
   (* true, by the semantics of acX (HeqacX, cc good for jX) and HeqjXnp *)  
   assert (snd (fst (rsX, csX, bX)) = [cc0]) as J1.
-  { eapply K0; eauto. 
-    admit. (* follows from H *) }
-  
+  { eapply K0; eauto.
+(*    assert ( prefix (ws0 ++ ((jX, (rsX, csX, bX)) :: nil)) ws).
+    auto. *)
+    eapply find_nodup_lemma5 with (ls1:=ws0) (ls2:=nil) ; eauto.
+   }
+
   simpl in J1.
   inversion J1; subst.
   simpl.
