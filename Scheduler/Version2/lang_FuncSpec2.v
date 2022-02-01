@@ -517,9 +517,9 @@ Definition schedule_job_aux_opt {J B R L C} {X1: BDT J} {X2: BDT C}
          (* locks (already) assigned so far (in current activation) *)
          (ls0: list L) :
          (* P core allocations so far *)
-(*         (asgs: list (C * J)) : *)
    option ((C * J) * (list R * list L * list C)) :=
-  (* rs are the job w reqs, ls the corresponding locks *)
+  (* rs are the reqs of job w, ls the corresponding locks,
+     cs the good cores for w *)
   match w with
   | (j, (rs, cs, b)) =>
        (* new locks requested by j *)   
@@ -533,148 +533,28 @@ Definition schedule_job_aux_opt {J B R L C} {X1: BDT J} {X2: BDT C}
            end 
        in match FF with
           | (new_rs, new_ls, pbj) =>
-             match findE nps j with
-             | Some c1 => if T_eqb c c1 then 
-                  cond_opt_sched_output3 false pbj (CCf c cs0) 
-                                         new_rs new_ls (c, j)
-                          else None 
+            match findE nps j with
+             (* j is NP *) 
+            | Some c1 => if T_eqb c c1
+                         (* c good for j. 
+        NOTE: (CCf c cs0) should be defined, otherwise there's an error *) 
+                         then cond_opt_sched_output3 false pbj (CCf c cs0) 
+                                                     new_rs new_ls (c, j)
+                         (* c not good for j *)                            
+                         else None
+             (* j is not NP *)                    
              | None =>                            
                 match InList cs c with
-                (* c not free-available for j *)  
+                (* c not good for j *)  
                 | false => None     
-                (* c free-available for j *)
+                (* c good for j *)
                 | true => cond_opt_sched_output3 (BBf b) pbj (CCf c cs0)
                                                      new_rs new_ls (c, j)
        end end end end.      
                      
 
-
-(* here cs0 rs0 ls0 are for the PREVIOUS assignment. the result is an
-   optional assignment of a core to a job *)
-Definition schedule_job_aux_opt_WRONG1 {J B R L C} {X1: BDT J} {X2: BDT C} 
-         (R2L: (* new_req2lock *)
-              R -> L)
-         (LLf: (* compatible_locks_union1 *) 
-               list L -> list L -> list L -> J -> (list L + J)) 
-         (RRf: (* delete_reqs_eq *) 
-               list R -> list R -> list R) 
-         (CCf: (* properly_remove_core *)
-            C -> list C -> option (list C))
-         (BBf: (* inst_is_not_spinning *)
-            B -> bool)
-         (* NP core allocations *)
-         (nps: list (J * C))
-         (* old locks *)
-         (ls000: list L)
-         (* job to be scheduled *)
-         (w: (J * (list R * list C * B)))
-         (* core to allocate *)
-         (c: C)         
-         (* unassigned cores so far *)
-         (cs0: list C)
-         (* unsatisfied requests so far *)
-         (rs0: list R)
-         (* locks (already) assigned so far (in current activation) *)
-         (ls0: list L) :
-         (* P core allocations so far *)
-(*         (asgs: list (C * J)) : *)
-   option ((C * J) * (list R * list L * list C)) :=
-  (* rs are the job w reqs, ls the corresponding locks *)
-  match w with
-  | (j, (rs, cs, b)) =>
-       (* new locks requested by j *)   
-       let ls := map R2L rs
-       in let FF :=
-           match (LLf ls ls000 ls0 j) with
-              (* reqs satisfied *)    
-           | inl ls1 => (RRf rs0 rs, ls0 ++ ls1, None)
-              (* j blocked by j1 *)            
-           | inr j1 => (rs0, ls0, Some j1)  
-           end 
-       in match FF with
-          | (new_rs, new_ls, pbj) =>
-            match (InList cs c, findE nps j) with
-             (* c not free-available for j, j preemptible *)  
-            | (false, None) => None     
-             (* c free-available for j, j preemptible *)
-            | (true, None) => cond_opt_sched_output3 (BBf b) pbj (CCf c cs0)
-                                                     new_rs new_ls (c, j)
-            (* c not free-available for j, j NP *)
-            | (false, Some c1) => if T_eqb c c1 then 
-              cond_opt_sched_output3 false pbj (Some cs0) 
-                                     new_rs new_ls (c, j)
-                                  else None   
-             (* c free-available for j, j NP (impossible, error) *)
-            | _ => None
-            end
-       end end.      
-                     
-
-(* here cs0 rs0 ls0 are for the PREVIOUS assignment. the result is an
-   optional assignment of a core to a job *)
-Definition schedule_job_aux_opt_WRONG {J B R L C} {X1: BDT J} {X2: BDT C} 
-         (R2L: (* new_req2lock *)
-              R -> L)
-         (LLf: (* compatible_locks_union1 *) 
-               list L -> list L -> list L -> J -> (list L + J)) 
-         (RRf: (* delete_reqs_eq *) 
-               list R -> list R -> list R) 
-         (CCf: (* properly_remove_core *)
-            C -> list C -> option (list C))
-         (BBf: (* inst_is_not_spinning *)
-            B -> bool)
-         (* NP core allocations *)
-         (nps: list (J * C))
-         (* old locks *)
-         (ls000: list L)
-         (* job to be scheduled *)
-         (w: (J * (list R * list C * B)))
-         (* core to allocate *)
-         (c: C)         
-         (* unassigned cores so far *)
-         (cs0: list C)
-         (* unsatisfied requests so far *)
-         (rs0: list R)
-         (* locks (already) assigned so far (in current activation) *)
-         (ls0: list L) :
-         (* P core allocations so far *)
-(*         (asgs: list (C * J)) : *)
-   option ((C * J) * (list R * list L * list C)) :=
-  (* rs are the job w reqs, ls the corresponding locks *)
-  match w with
-  | (j, (rs, cs, b)) =>
-       (* new locks requested by j *)   
-       let ls := map R2L rs
-       in let FF :=
-           match (LLf ls ls000 ls0 j) with
-              (* reqs satisfied *)    
-           | inl ls1 => (RRf rs0 rs, ls0 ++ ls1, None)
-              (* j blocked by j1 *)            
-           | inr j1 => (rs0, ls0, Some j1)  
-           end 
-       in match (InList cs c) with
-             (* c not available for j *)  
-          | false => None     
-             (* c available for j *)
-          | true =>
-            match FF with
-            | (new_rs, new_ls, pbj) =>               
-              match (findE nps j) with
-                (* preemptible *)
-              | None =>  (* BBf b = false iff all reqs are spin reqs *)
-                cond_opt_sched_output3 (BBf b) pbj (CCf c cs0)
-                                             new_rs new_ls (c, j) 
-                (* non-preemptible *)     
-              | Some c1 => (* WRONG!
-                              Some ((c1, j), (new_rs, new_ls, cs0)) *)
-                (* forces spin-lock behaviour, in case of blocking *)
-                cond_opt_sched_output3 false pbj (CCf c cs0)
-                                             new_rs new_ls (c, j) 
-           end end end end.
-
-
 (* the result is lifted to a list of assignments, by adding the
-   optional new one to the olde ones. *)
+   optional new one to the old ones. *)
 Definition schedule_job_aux_list {J B R L C} {X1: BDT J} {X2: BDT C} 
          (R2L: (* new_req2lock *)
               R -> L)
@@ -703,7 +583,6 @@ Definition schedule_job_aux_list {J B R L C} {X1: BDT J} {X2: BDT C}
          (* P core allocations so far *)
          (asgs: list (C * J)) : 
    (list (C * J) * (list R * list L * list C)) :=
-  (* rs are the job w reqs, ls the corresponding locks *)
   match (schedule_job_aux_opt R2L LLf RRf CCf BBf nps ls000 w c cs0 rs0 ls0)
   with
   | Some (x, k) => (x :: asgs, k)
@@ -1220,6 +1099,8 @@ Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) :
   >s> Lock_Manager MM MD
   >s> Scheduling_Manager MM MD.                       
 
+
+(**** END ********************************************************)
 
 (********************************************************************)
 (********************************************************************)
@@ -1844,6 +1725,10 @@ Definition SchedInfoCLG_map (M: Model)
   findE (SchedInfoCLG_env M tm jenv renv tenv lenv) j.
 
 
+
+
+(*********************************************************************)
+(*********************************************************************)
 (*********************************************************************)
 (********** NOT USEFUL ***********************************)
 
@@ -2175,6 +2060,133 @@ Definition job_all_info (M: Model)
 
   in (pp, cs).
 
+
+
+(**********************************************************************)
+(******************* USELESS **************************)
+
+(* here cs0 rs0 ls0 are for the PREVIOUS assignment. the result is an
+   optional assignment of a core to a job *)
+Definition schedule_job_aux_opt_WRONG1 {J B R L C} {X1: BDT J} {X2: BDT C} 
+         (R2L: (* new_req2lock *)
+              R -> L)
+         (LLf: (* compatible_locks_union1 *) 
+               list L -> list L -> list L -> J -> (list L + J)) 
+         (RRf: (* delete_reqs_eq *) 
+               list R -> list R -> list R) 
+         (CCf: (* properly_remove_core *)
+            C -> list C -> option (list C))
+         (BBf: (* inst_is_not_spinning *)
+            B -> bool)
+         (* NP core allocations *)
+         (nps: list (J * C))
+         (* old locks *)
+         (ls000: list L)
+         (* job to be scheduled *)
+         (w: (J * (list R * list C * B)))
+         (* core to allocate *)
+         (c: C)         
+         (* unassigned cores so far *)
+         (cs0: list C)
+         (* unsatisfied requests so far *)
+         (rs0: list R)
+         (* locks (already) assigned so far (in current activation) *)
+         (ls0: list L) :
+         (* P core allocations so far *)
+(*         (asgs: list (C * J)) : *)
+   option ((C * J) * (list R * list L * list C)) :=
+  (* rs are the job w reqs, ls the corresponding locks *)
+  match w with
+  | (j, (rs, cs, b)) =>
+       (* new locks requested by j *)   
+       let ls := map R2L rs
+       in let FF :=
+           match (LLf ls ls000 ls0 j) with
+              (* reqs satisfied *)    
+           | inl ls1 => (RRf rs0 rs, ls0 ++ ls1, None)
+              (* j blocked by j1 *)            
+           | inr j1 => (rs0, ls0, Some j1)  
+           end 
+       in match FF with
+          | (new_rs, new_ls, pbj) =>
+            match (InList cs c, findE nps j) with
+             (* c not free-available for j, j preemptible *)  
+            | (false, None) => None     
+             (* c free-available for j, j preemptible *)
+            | (true, None) => cond_opt_sched_output3 (BBf b) pbj (CCf c cs0)
+                                                     new_rs new_ls (c, j)
+            (* c not free-available for j, j NP *)
+            | (false, Some c1) => if T_eqb c c1 then 
+              cond_opt_sched_output3 false pbj (Some cs0) 
+                                     new_rs new_ls (c, j)
+                                  else None   
+             (* c free-available for j, j NP (impossible, error) *)
+            | _ => None
+            end
+       end end.      
+                     
+
+(* here cs0 rs0 ls0 are for the PREVIOUS assignment. the result is an
+   optional assignment of a core to a job *)
+Definition schedule_job_aux_opt_WRONG {J B R L C} {X1: BDT J} {X2: BDT C} 
+         (R2L: (* new_req2lock *)
+              R -> L)
+         (LLf: (* compatible_locks_union1 *) 
+               list L -> list L -> list L -> J -> (list L + J)) 
+         (RRf: (* delete_reqs_eq *) 
+               list R -> list R -> list R) 
+         (CCf: (* properly_remove_core *)
+            C -> list C -> option (list C))
+         (BBf: (* inst_is_not_spinning *)
+            B -> bool)
+         (* NP core allocations *)
+         (nps: list (J * C))
+         (* old locks *)
+         (ls000: list L)
+         (* job to be scheduled *)
+         (w: (J * (list R * list C * B)))
+         (* core to allocate *)
+         (c: C)         
+         (* unassigned cores so far *)
+         (cs0: list C)
+         (* unsatisfied requests so far *)
+         (rs0: list R)
+         (* locks (already) assigned so far (in current activation) *)
+         (ls0: list L) :
+         (* P core allocations so far *)
+(*         (asgs: list (C * J)) : *)
+   option ((C * J) * (list R * list L * list C)) :=
+  (* rs are the job w reqs, ls the corresponding locks *)
+  match w with
+  | (j, (rs, cs, b)) =>
+       (* new locks requested by j *)   
+       let ls := map R2L rs
+       in let FF :=
+           match (LLf ls ls000 ls0 j) with
+              (* reqs satisfied *)    
+           | inl ls1 => (RRf rs0 rs, ls0 ++ ls1, None)
+              (* j blocked by j1 *)            
+           | inr j1 => (rs0, ls0, Some j1)  
+           end 
+       in match (InList cs c) with
+             (* c not available for j *)  
+          | false => None     
+             (* c available for j *)
+          | true =>
+            match FF with
+            | (new_rs, new_ls, pbj) =>               
+              match (findE nps j) with
+                (* preemptible *)
+              | None =>  (* BBf b = false iff all reqs are spin reqs *)
+                cond_opt_sched_output3 (BBf b) pbj (CCf c cs0)
+                                             new_rs new_ls (c, j) 
+                (* non-preemptible *)     
+              | Some c1 => (* WRONG!
+                              Some ((c1, j), (new_rs, new_ls, cs0)) *)
+                (* forces spin-lock behaviour, in case of blocking *)
+                cond_opt_sched_output3 false pbj (CCf c cs0)
+                                             new_rs new_ls (c, j) 
+           end end end end.
 
 
 (********************************************************************)
