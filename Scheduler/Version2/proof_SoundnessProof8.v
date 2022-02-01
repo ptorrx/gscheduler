@@ -862,7 +862,18 @@ Lemma find_nodup_lemma5 {K V} {X: BDT K}
   eapply find_nodup_lemma3; eauto.  
 Qed.
 
-
+Lemma findE_findER_Some_lemma1 {K V} {X1: BDT K} {X2: BDT V}
+      (ls: Env K V) (x: K) (v: V) : 
+  findE ls x = Some v ->
+  findER ls v = Some x.
+Admitted.
+  
+Lemma findER_findE_Some_lemma1 {K V} {X1: BDT K} {X2: BDT V}
+      (ls: Env K V) (x: K) (v: V) : 
+  findER ls v = Some x ->
+  findE ls x = Some v.
+Admitted.
+  
 Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
       {X1: BDT J} {X5: BDT C}
          (R2L: R -> L)
@@ -1068,9 +1079,11 @@ Proof.
           InList (map fst asgs) cc0 = false) as Tmp2.
   { eapply K1; eauto. }
 
-  destruct Tmp2.  
-  admit. (* incompatible, by H2 and K4 *)
-
+  destruct Tmp2.
+  eapply findE_findER_Some_lemma1 in H2.
+  rewrite K4 in H2.
+  congruence.
+   
   destruct I1.
   rewrite H3 in Tmp1.
   congruence.
@@ -1115,8 +1128,10 @@ Proof.
           InList (map fst asgs) cc0 = false) as Tmp2.
   { eapply K1; eauto. }
 
-  destruct Tmp2.  
-  admit. (* incompatible, by H2 and K4 *)
+  destruct Tmp2.
+  eapply findE_findER_Some_lemma1 in H2.
+  rewrite K4 in H2.
+  congruence.
 
   destruct I1.
   rewrite H3 in Tmp1.
@@ -1146,7 +1161,8 @@ Proof.
 
   assert (snd (fst (rsX, csX, bX)) = [cc0]) as J1.
   { eapply K0; eauto. 
-    admit. (* follows from H *) }
+    eapply find_nodup_lemma5 with (ls1:=ws0) (ls2:=nil) ; eauto.
+  }
 
   (* is the core free or not? *)
   destruct I1.
@@ -1154,7 +1170,9 @@ Proof.
   (******** 1.2.1. the core is free   *)
   
   destruct Tmp0.
-  admit. (* from H3 and K4 *) 
+  eapply findE_findER_Some_lemma1 in H3.
+  rewrite K4 in H3.
+  congruence.
 
   simpl in J1.
   rewrite J1 in HeqacX.
@@ -1165,16 +1183,13 @@ Proof.
   split; simpl.
 
   assert (InList [cc0] cc = false) as Tmp0. 
-  { remember (T_eq_dec cc0 cc) as Ted.
+  { simpl.
+    remember (T_eq_dec cc0 cc) as Ted.
     destruct Ted.
     simpl.
     rewrite e in Heqeqcc0.
-(* inversion e; subst. *)
-    admit. (* from Heqeqcc0 *)
-
-    simpl in HeqacX.
-    simpl.
-    rewrite <- HeqTed.
+    rewrite T_eqb_refl in Heqeqcc0.
+    congruence.
     auto.
   }
     
@@ -1336,8 +1351,8 @@ Proof.
   left.
   split; auto.
   destruct rsatX; auto.
-  
-Admitted.  
+Qed.  
+
 
 
 (*
