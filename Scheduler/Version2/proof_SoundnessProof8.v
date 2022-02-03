@@ -873,6 +873,7 @@ Lemma findER_findE_Some_lemma1 {K V} {X1: BDT K} {X2: BDT V}
   findER ls v = Some x ->
   findE ls x = Some v.
 Admitted.
+
   
 Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
       {X1: BDT J} {X5: BDT C}
@@ -1315,6 +1316,7 @@ Proof.
   destruct rsatX; auto.
 Qed.  
 
+Set Nested Proofs Allowed.
 
 Lemma LocAbsSoundness_job_step_lemmaE5 {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
@@ -1355,7 +1357,7 @@ Lemma LocAbsSoundness_job_step_lemmaE5 {J B R L1 L2 C}
          (ff4: L1 -> J) : 
      (* the start state *)
 (*     let sst0 := (asgs, (rs0, ls0, cs0)) *)
-     forall (sst0 : list (C * J) * (list R * list (L1 * L2) * list C))
+     forall (sst1 : list (C * J) * (list R * list (L1 * L2) * list C))
                (* the jobs in rqueue that have already been processed *)
                (ws0: list (J * (list R * list C * B)))
                (cc: C),
@@ -1370,23 +1372,56 @@ Lemma LocAbsSoundness_job_step_lemmaE5 {J B R L1 L2 C}
      in let cs_j := snd (fst jInf)                
      in prefix ws1 ws ->
         In cc cs000 ->
+        In cc cs0 -> 
 (*        sst1 = (schedule_job_aux_list 
                    R2L LLf RRf proper_deletion
                    BBf nps ls000 (jX, jInf) cc cs0 rs0 ls0 asgs) ->
  *)
-  In sst0 schedsf ->        
-  LocAbsCoreSoundness cs000 sst0 cc ->    
-
+  (forall sst0,
+            In sst0 schedsf ->        
+            LocAbsCoreSoundness cs000 sst0 cc) ->    
+(*
   LocAbsSoundness_new_step R2L LLf RRf proper_deletion BBf cs0 rs0 ls000
                        ff2 ff4 nps ws schedsf jX jInf cc.
- 
-  unfold LocAbsSoundness_new_step.
-  intros.
+*)
+  In sst1 (schedule_job_on_core
+             R2L LLf RRf proper_deletion BBf cs0 rs0 ls000
+             nps schedsf (jX, jInf) cc) ->
+  LocAbsSoundness R2L rs0 ls000 ff2 ff4 nps ws sst1 jX cc. 
+
   unfold LocAbsSoundness.
   intros.
+
+  unfold abs_can_run_on_core in H4.
+
+Lemma deep_spec_to_high_spec_1 {C} {X1: BDT C} (cs0: list C) cc :
+   InList cs0 cc = false ->
+   (exists j' : J,
+     abs_is_running_on_core sst1 j' cc = true /\
+     abs_has_gteq_priority ws j' jX = true. 
+
+Lemma deep_spec_to_high_spec_2 {J R C B} {X1: BDT C} {X2: BDT J}
+        (ws ws0: list (J * (list R * list C * B))) jX jInf cc :
+     let ws1 := ws0 ++ [(jX, jInf)]
+     in let cs_j := snd (fst jInf)                
+     in prefix ws1 ws ->
+   InList cs_j cc = false ->
+   abs_can_run_on_core ws jX cc = false.   
+
+
+
   
+  
+Lemma deep_spec_to_high_spec_12 
+     let ws1 := ws0 ++ [(jX, jInf)]
+     in let cs_j := snd (fst jInf)                
+     in prefix ws1 ws ->
+        In cc cs000 ->
+   (InList cs0 cc = false) \/    
+   (InList cs0 cc = true /\ InList cs_j cc = false) ->
+   abs_can_run_on_core ws jX cc = false.   
 
-
+  
 (********************)
   
 
