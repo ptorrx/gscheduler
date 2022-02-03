@@ -761,7 +761,6 @@ Definition new_block_list {J R C B L1 L2}
 Definition abs_has_been_blocked_by {J R C B L1 L2}
          {X1: BDT J} {X2: BDT L1}
          (R2L: R -> (L1 * L2))
-         (rs0: list R)
          (ls0: list (L1 * L2))
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ws: list (J * (list R * list C * B)))
@@ -778,7 +777,6 @@ Definition abs_has_been_blocked_by {J R C B L1 L2}
 Definition abs_is_blocked_by_hpj {J R C B L1 L2}
            {X1: BDT J} {X2: BDT L1}
          (R2L: R -> (L1 * L2))
-         (rs0: list R)
          (ls000 ls0: list (L1 * L2))
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ff4: L1 -> J)
@@ -836,8 +834,8 @@ Definition LocAbsSoundness {J B R L1 L2 C}
          (abs_has_gteq_priority ws j' j = true \/
           abs_is_not_preemptible nps j' = true))
        \/ (exists j': J,
-        abs_is_blocked_by_hpj R2L rs0 ls000 ls0 ff2 ff4 ws j j' = true
-        \/ abs_has_been_blocked_by R2L rs0 ls000 ff2 ws j j' = true). 
+        abs_is_blocked_by_hpj R2L ls000 ls0 ff2 ff4 ws j j' = true
+        \/ abs_has_been_blocked_by R2L ls000 ff2 ws j j' = true). 
 
 
 Definition AbsSoundness {J B R L1 L2 C}
@@ -859,8 +857,8 @@ Definition AbsSoundness {J B R L1 L2 C}
          (abs_has_gteq_priority ws j' j = true \/
           abs_is_not_preemptible nps j' = true))
        \/ (exists j': J,
-        abs_is_blocked_by_hpj R2L rs0 ls000 ls0 ff2 ff4 ws j j' = true
-        \/ abs_has_been_blocked_by R2L rs0 ls000 ff2 ws j j' = true). 
+        abs_is_blocked_by_hpj R2L ls000 ls0 ff2 ff4 ws j j' = true
+        \/ abs_has_been_blocked_by R2L ls000 ff2 ws j j' = true). 
 
 
 Definition LocAbsCoreSoundness_old {J R L C}
