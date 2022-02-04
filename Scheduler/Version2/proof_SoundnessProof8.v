@@ -1559,6 +1559,7 @@ Qed.
 
 (*********************************************************************)
 
+(* takes schedule_jal as F, should lift it to schedule_joc *)
 Lemma map_sst_AAA  {J I C S: Type}
   (F: (J * I) -> C -> (list (C * J) * S) -> (list (C * J) * S))         
   (P: (J * I) -> C -> (list (C * J) * S) -> Prop) 
@@ -1570,6 +1571,19 @@ Proof.
   eapply H; auto.
 Qed.
 
+(* lifting to schedule_smwh *)
+Lemma map_sst_lemma (C S: Type) (P: S -> C -> Prop) (ssched: C -> list S)
+      (cs: list C)  
+      (K: forall sst1 c1, In c1 cs -> In sst1 (ssched c1) -> P sst1 c1) 
+      (sst: S) 
+        (K1: In sst (concat (map ssched cs))) :
+  forall c, In c cs -> P sst c.
+Admitted.
+
+
+
+
+(************************************************************************)
 
 Lemma map_sst_BBB  {J I C S: Type}
   (F: (J * I) -> C -> (list (C * J) * S) -> (list (C * J) * S))         
@@ -1581,11 +1595,6 @@ Proof.
   intros.
   eapply H; auto.
 Qed.
-
-
-
-
-
 
 Lemma map_sst_AAA  {J I C S: Type}
   (F: (J * I) -> C -> (list (C * J) * S) -> (list (C * J) * S))         
