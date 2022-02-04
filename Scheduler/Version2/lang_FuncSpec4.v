@@ -15,6 +15,17 @@ Require Import lang_SchedLib2.
 
 Import ListNotations.
 
+
+(* returns optional value *)
+Fixpoint findER {K V: Type} {X: BDT V} (m: Env K V) (v: V) : option K :=
+  match m with
+     | nil => None
+     | cons (k, v') ls => match (T_eqb v v') with
+                            | true => Some k
+                            | false => findER ls v
+                            end               
+    end.
+
 (************************************************************************)
 (** Priorities and priority relations ******************)
 
@@ -281,7 +292,7 @@ Definition job_TargetCores (M: Model)
   (* here it computes the new locks *)
   in let ls := job_ResDiff_locks M tm jenv renv j 
 
-  (* the fall-back affinity, computed from ji and the old locks*)                               
+  (* the fall-back affinity, computed from ji and the old locks *)                               
   in let a1 := current_affinity (RE_locks renv) j ji 
 
   (* the target affinity, computed from a1 and the new locks *)  
@@ -424,10 +435,6 @@ Fixpoint OK_locks_R (ls: list (option res_id * list job_id)) : bool :=
 Definition OK_locks (ls: list LockInfo) : bool :=
  let vs := EEnvK2L (map fst ls) in OK_locks_R vs.
 
-Definition compatible_locks_union (ls1 ls2: list LockInfo) :
-  option (list LockInfo) :=
-  let ls := ls1 ++ ls2
-  in if (OK_locks ls) then Some ls else None.
 
 (****)
 
@@ -452,36 +459,16 @@ Fixpoint OK_locks_R1 (ls: list (option res_id * list job_id))
 Definition OK_locks1 (ls: list LockInfo) (j: job_id) : option job_id :=
  let vs := EEnvK2L (map fst ls) in OK_locks_R1 vs j.
 
-(* ls1 are the new locks, ls2 are the old ones; in case there is no
-   conflict, returns the new ones, otherwise returns the blocking job *) 
-Definition compatible_locks_union1 (ls1 ls2: list LockInfo) (j: job_id) :
-  (list LockInfo + job_id) :=
-  let ls := ls1 ++ ls2
+(* ls1 are the new locks (for j), ls2 are the very old ones, ls3 are
+   the not-so-old ones (assigned during the current cycle); in case
+   there is no conflict, returns the new ones, otherwise returns the
+   blocking job *) 
+Definition compatible_locks_union1 (ls1 ls2 ls3: list LockInfo)
+           (j: job_id) : (list LockInfo + job_id) :=
+  let ls := ls1 ++ (ls2 ++ ls3)
   in match (OK_locks1 ls j) with
      | None => inl ls1
      | Some j1 => inr j1 end.
-
-(* OK. b = false: job is non-preemptible *)
-Definition cond_opt_sched_output {J R L C} (b: bool) 
-           (xs: list (C * J)) (rs0 rs1: R) (ls0: L) 
-           (ls: L + J) (cs0: list C) (cs: option (list C)) (y: C * J) :
-  (list (C * J) * (R * L * list C)) :=
-  match (b, ls, cs) with
-  | (_, inl ls1, Some cs1) => (y :: xs, (rs1, ls1, cs1))
-  | (false, inr _, Some cs1) => (y :: xs, (rs0, ls0, cs1))          
-  | (_, _) => (xs, (rs0, ls0, cs0))
-  end.              
-
-Definition cond_opt_sched_output2 {J R L C} (cs0: list C)
-           (b: bool) (pj: option J) (pcs: option (list C))
-           (xs: list (C * J)) (rs: R) (ls: L) (y: C * J) :
-  (list (C * J) * (R * L * list C)) :=
-  match (b, pj, pcs) with
-  | (_, None, Some cs1) => (y :: xs, (rs, ls, cs1))
-  | (false, Some j, Some cs1) => (y :: xs, (rs, ls, cs1))          
-  | (_, _) => (xs, (rs, ls, cs0))
-  end.              
-
 
 (* b: not spinning; pj: blocking job; pcs: free cores after new
    allocation (compatible deletion).  returns allocation y with new
@@ -492,7 +479,7 @@ Definition cond_opt_sched_output3 {J R L C}
            (rs: R) (ls: L) (y: C * J) :
   option ((C * J) * (R * L * list C)) :=
   match (b, pj, pcs) with
-    (* not blocked *)
+    (* not blocked (pj is the optional blocking job) *)
   | (_, None, Some cs1) => Some (y, (rs, ls, cs1))
     (* spin-locking, actually blocked *)                            
   | (false, Some j, Some cs1) => Some (y, (rs, ls, cs1))          
@@ -503,13 +490,14 @@ Definition cond_opt_sched_output3 {J R L C}
 (**********************************************************************)
 (*** Main algorithm **************)
 
+
 (* here cs0 rs0 ls0 are for the PREVIOUS assignment. the result is an
    optional assignment of a core to a job *)
 Definition schedule_job_aux_opt {J B R L C} {X1: BDT J} {X2: BDT C} 
          (R2L: (* new_req2lock *)
               R -> L)
          (LLf: (* compatible_locks_union1 *) 
-               list L -> list L -> J -> (list L + J)) 
+               list L -> list L -> list L -> J -> (list L + J)) 
          (RRf: (* delete_reqs_eq *) 
                list R -> list R -> list R) 
          (CCf: (* properly_remove_core *)
@@ -524,51 +512,79 @@ Definition schedule_job_aux_opt {J B R L C} {X1: BDT J} {X2: BDT C}
          (w: (J * (list R * list C * B)))
          (* core to allocate *)
          (c: C)         
-         (* unassigned cores so far *)
-         (cs0: list C)
-         (* unsatisfied requests so far *)
+         (* state info: unsatisfied requests so far (global) *)
          (rs0: list R)
-         (* locks (already) assigned so far (in current activation) *)
-         (ls0: list L) :
+         (* state info: locks (already) assigned (in current activation) *)
+         (ls0: list L) 
+         (* state info: unassigned cores so far (global) *)
+         (cs0: list C) :
          (* P core allocations so far *)
-(*         (asgs: list (C * J)) : *)
    option ((C * J) * (list R * list L * list C)) :=
-  (* rs are the job w reqs, ls the corresponding locks *)
+  (* job info: rs are the reqs of job w, ls the corresponding locks,
+               cs the good cores for w *)
   match w with
   | (j, (rs, cs, b)) =>
        (* new locks requested by j *)   
        let ls := map R2L rs
        in let FF :=
-           match (LLf ls (ls000 ++ ls0) j) with
+           match (LLf ls ls000 ls0 j) with
               (* reqs satisfied *)    
            | inl ls1 => (RRf rs0 rs, ls0 ++ ls1, None)
               (* j blocked by j1 *)            
            | inr j1 => (rs0, ls0, Some j1)  
            end 
-       in match (InList cs c) with
-             (* c not available for j *)  
-          | false => None     
-             (* c available for j *)
-          | true =>
-            match FF with
-            | (new_rs, new_ls, pbj) =>               
-              match (findE nps j) with
-                (* preemptible *)
-              | None =>  (* BBf b = false iff all reqs are spin reqs *)
-                cond_opt_sched_output3 (BBf b) pbj (CCf c cs0)
-                                             new_rs new_ls (c, j) 
-                (* non-preemptible *)     
-              | Some c1 => Some ((c1, j), (new_rs, new_ls, cs0))     
-           end end end end.
+       in match FF with
+          | (new_rs, new_ls, pbj) =>
+            match findE nps j with
+             (* j is NP *) 
+            | Some c1 => if T_eqb c c1
+                         (* c good for j. 
+        NOTE: (CCf c cs0) should be defined, otherwise there's an error *) 
+                         then cond_opt_sched_output3 false pbj (CCf c cs0) 
+                                                     new_rs new_ls (c, j)
+                         (* c not good for j *)                            
+                         else None
+             (* j is not NP *)                    
+             | None =>                            
+                match InList cs c with
+                (* c not good for j *)  
+                | false => None     
+                (* c good for j *)
+                | true => cond_opt_sched_output3 (BBf b) pbj (CCf c cs0)
+                                                     new_rs new_ls (c, j)
+       end end end end.      
 
+Definition schedule_job_aux_opt' {J B R L C} {X1: BDT J} {X2: BDT C} 
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool)
+         (nps: list (J * C))
+         (ls000: list L)
+         (w: (J * (list R * list C * B)))
+         (c: C)         
+         (st: (list R * list L * list C)) :
+   option ((C * J) * (list R * list L * list C)) :=
+  match st with
+  | (rs0, ls0, cs0) =>
+    schedule_job_aux_opt R2L LLf RRf CCf BBf nps ls000 w c rs0 ls0 cs0 end. 
+
+
+Definition schedule_jal {J I C S: Type}
+  (F: (J * I) -> C -> S -> option ((C * J) * S))         
+  (ji: J * I) (c: C) (asgs: list (C * J)) (s: S) : (list (C * J) * S) :=
+  match (F ji c s) with
+  | Some (x, s1) => (x :: asgs, s1)
+  | None => (asgs, s) end.                   
 
 (* the result is lifted to a list of assignments, by adding the
-   optional new one to the olde ones. *)
+   optional new one to the old ones. *)
 Definition schedule_job_aux_list {J B R L C} {X1: BDT J} {X2: BDT C} 
          (R2L: (* new_req2lock *)
               R -> L)
          (LLf: (* compatible_locks_union1 *) 
-               list L -> list L -> J -> (list L + J)) 
+               list L -> list L -> list L -> J -> (list L + J)) 
          (RRf: (* delete_reqs_eq *) 
                list R -> list R -> list R) 
          (CCf: (* properly_remove_core *)
@@ -582,46 +598,94 @@ Definition schedule_job_aux_list {J B R L C} {X1: BDT J} {X2: BDT C}
          (* job to be scheduled *)
          (w: (J * (list R * list C * B)))
          (* core to allocate *)
-         (c: C)         
-         (* unassigned cores so far *)
-         (cs0: list C)
+         (c: C)
+         (* state info: P core allocations so far *)
+         (asgs: list (C * J))         
          (* unsatisfied requests so far *)
          (rs0: list R)
          (* locks (already) assigned so far (in current activation) *)
          (ls0: list L) 
-         (* P core allocations so far *)
-         (asgs: list (C * J)) : 
+         (* unassigned cores so far *)
+         (cs0: list C) : 
    (list (C * J) * (list R * list L * list C)) :=
-  (* rs are the job w reqs, ls the corresponding locks *)
-  match (schedule_job_aux_opt R2L LLf RRf CCf BBf nps ls000 w c cs0 rs0 ls0)
+  match (schedule_job_aux_opt R2L LLf RRf CCf BBf nps ls000 w c rs0 ls0 cs0)
   with
   | Some (x, k) => (x :: asgs, k)
   | None => (asgs, (rs0, ls0, cs0)) end.                   
 
+
+Definition schedule_joc {J I C S: Type}
+  (F: (J * I) -> C -> (list (C * J) * S) -> (list (C * J) * S))         
+  (zs: list (list (C * J) * S)) (ji: J * I) (c: C) :
+     list (list (C * J) * S) := 
+  map (F ji c) zs.
+
+Definition schedule_joc' {J I C S: Type}
+  (F: (J * I) -> C -> S -> option ((C * J) * S))         
+  (zs: list (list (C * J) * S)) (ji: J * I) (c: C) :
+     list (list (C * J) * S) := 
+  map (fun x => schedule_jal F ji c (fst x) (snd x)) zs.
+
+Definition schedule_smwh' {J I C S: Type}
+  (F: (J * I) -> C -> S -> option ((C * J) * S))         
+  (cs: list C) (zs: list (list (C * J) * S)) (ji: J * I) :
+    list (list (C * J) * S) :=
+  concat (map (schedule_joc' F zs ji) cs).
+
+Definition schedule_fold' {J I C S: Type}
+  (F: (J * I) -> C -> S -> option ((C * J) * S))         
+  (cs: list C) (ws: list (J * I)) (zs: list (list (C * J) * S)) :
+    list (list (C * J) * S) := 
+  fold_left (schedule_smwh' F cs) ws zs.
+
+Definition schedule_jobs' (J I C S: Type)
+  (F: (J * I) -> C -> S -> option ((C * J) * S))         
+  (cs: list C) (ws: list (J * I)) (s: S) : list (list (C * J) * S) :=
+  schedule_fold' F cs ws [(nil, s)].
+
+Definition mk_schedule_jobs' {J B R L C} {X1: BDT J} {X2: BDT C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool)
+         (nps: list (J * C))
+         (rs000: list R) 
+         (ls000: list L) 
+         (cs000: list C)
+         (ws: list (J * (list R * list C * B))) :
+  list (list (C * J) * (list R * list L * list C)) := 
+  schedule_jobs' J (list R * list C * B) C (list R * list L * list C)
+                 (schedule_job_aux_opt' R2L LLf RRf CCf BBf nps ls000)
+                 cs000 ws (rs000, ls000, cs000).
 
 (* Favourite algorithm. B instantiates to PSort. zs is the processor
    state so far. w is a job from the runqueue. here cs0 rs0 ls0 are
    for the INITIAL assignment. tries to assing core c. *)
 Definition schedule_job_on_core {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
-         (LLf: list L -> list L -> J -> (list L + J)) 
+         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
-         (cs0: list C)
-         (rs0: list R)
-         (ls000: list L) 
          (nps: list (J * C))
-         (* zs: allocation history so far *)
+         (ls000: list L) 
+         (* state zs: allocation history so far *)
          (zs: list (list (C * J) * (list R * list L * list C)))
          (w: (J * (list R * list C * B))) (c: C) :
   list (list (C * J) * (list R * list L * list C)) :=
   let F := schedule_job_aux_list R2L LLf RRf CCf BBf nps ls000 w c   
-  in match zs with
-     | nil => [F cs0 rs0 nil nil]
-     | ys => (map (fun y => match y with (asgs, (rqs, lks, fcs)) =>
-                               F fcs rqs lks asgs end) ys)
-     end.     
+  in map (fun y => match y with (asgs, (rqs, lks, fcs)) =>
+                               F asgs rqs lks fcs end) zs.     
+
+
+Definition schedule_smwh {J I C S: Type}
+  (F: list (list (C * J) * S) -> (J * I) ->
+               C -> list (list (C * J) * S))         
+  (cs: list C) (zs: list (list (C * J) * S)) (ji: J * I) :
+    list (list (C * J) * S) :=
+  concat (map (F zs ji) cs).
+
 
 (* Favourite algorithm. B instantiates to PSort. zs is the processor
    state so far. w is a job from the runqueue. here cs0 rs0 ls0 are
@@ -629,52 +693,67 @@ Definition schedule_job_on_core {J B R L C} {X1: BDT J} {X2: BDT C}
    free cores (cs0). *)
 Definition schedule_job_smwh {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
-         (LLf: list L -> list L -> J -> (list L + J)) 
+         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
-         (cs0: list C)
-         (rs0: list R)
-         (ls000: list L) 
          (nps: list (J * C))
-         (* zs: allocation history so far *)
+         (ls000: list L) 
+         (cs000: list C)
+         (* state zs: allocation history so far *)
          (zs: list (list (C * J) * (list R * list L * list C)))
          (w: (J * (list R * list C * B))) :
   list (list (C * J) * (list R * list L * list C)) :=
   concat (map (schedule_job_on_core R2L LLf RRf CCf BBf
-                              cs0 rs0 ls000 nps zs w) cs0).
+                              nps ls000 zs w) cs000).
+
+
+Definition schedule_fold {J I C S: Type}
+  (F: list C -> list (list (C * J) * S) -> (J * I) -> 
+                    list (list (C * J) * S))         
+  (cs: list C) (ws: list (J * I)) (zs: list (list (C * J) * S)) :
+    list (list (C * J) * S) := 
+  fold_left (F cs) ws zs.
 
 
 (* fold_left: recurse on the runqueue ws *)
 Definition fold_schedule_job {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
-         (LLf: list L -> list L -> J -> (list L + J)) 
+         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
-         (cs0: list C)
-         (rs0: list R)
-         (ls0: list L) 
          (nps: list (J * C))
+         (ls000: list L) 
+         (cs000: list C)
          (ws: list (J * (list R * list C * B)))
          (pr: list (list (C * J) * (list R * list L * list C))) :
   list (list (C * J) * (list R * list L * list C)) :=
-  fold_left (schedule_job_smwh R2L LLf RRf CCf BBf cs0 rs0 ls0 nps) ws pr. 
+  fold_left (schedule_job_smwh R2L LLf RRf CCf BBf nps ls000 cs000) ws pr. 
+
+
+Definition schedule_jobs {J I C S: Type}
+  (F: list C -> list (J * I) -> list (list (C * J) * S) ->
+               list (list (C * J) * S))
+  (cs: list C) (ws: list (J * I)) (s: S) : list (list (C * J) * S) :=
+  F cs ws [(nil, s)].
+
 
 (* start from nil assignments *)
 Definition mk_schedule_jobs {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
-         (LLf: list L -> list L -> J -> (list L + J)) 
+         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
-         (cs0: list C)
-         (rs0: list R)
-         (ls0: list L) 
          (nps: list (J * C))
+         (rs000: list R) 
+         (ls000: list L) 
+         (cs000: list C)
          (ws: list (J * (list R * list C * B))) :
   list (list (C * J) * (list R * list L * list C)) := 
-  fold_schedule_job R2L LLf RRf CCf BBf cs0 rs0 ls0 nps ws nil.
+  fold_schedule_job R2L LLf RRf CCf BBf nps ls000 cs000 ws
+                    [(nil, (rs000, ls000, cs000))].
 
 
 (**********************************************************************)
@@ -710,14 +789,14 @@ Definition abs_is_not_preemptible {J C} {X: BDT J}
   | Some x => true end.
 
 
-
 (* j1 is blocked by j2 *)
-Definition past_block_list {J R L1 L2}
+Definition past_block_list {J R C B L1 L2}
          {X1: BDT J} {X2: BDT L1}
          (R2L: R -> (L1 * L2))
          (ls0: list (L1 * L2))
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (j1 j2: J) (xi1: list R) : list L1 :=
+         (ws: list (J * (list R * list C * B)))
+         (j1 j2: J) : list L1 :=
   (* old locks of j1 and j2; this should include locks assigned in the
      current activation, if j2 is scheduled (thus higher-priority than
      j1) *)
@@ -725,47 +804,55 @@ Definition past_block_list {J R L1 L2}
   let ls_old_J := ff2 ls0 j1
   (* old locks of j2 *)                    
   in let ls_old_NJ := ff2 ls0 j2               
-(*  in match (findE ws j1) with
-     | (Some xi1) => *)
-  (* locks from new reqs of j1 *)
-  in let ls_new_J := map R2L xi1
-  (* all the locks of j1 *)                    
-  in let ls_J := ls_old_J ++ ls_new_J            
-  in (intersect (map fst ls_J) (map fst ls_old_NJ)).
+  in match (findE ws j1) with
+     | (Some xi1) =>
+       (* locks from new reqs of j1 *)
+       let ls_new_J := map R2L (fst (fst xi1))
+       (* all the locks of j1 *)                    
+       in let ls_J := ls_old_J ++ ls_new_J            
+          in (intersect (map fst ls_J) (map fst ls_old_NJ))
+     | _ => nil          
+     end.
 
-Definition new_block_list {J R L1 L2}
+(* j1 is blocked by j2 *)
+Definition new_block_list {J R C B L1 L2}
          {X1: BDT J} {X2: BDT L1}
          (R2L: R -> (L1 * L2))
-         (ls0: list (L1 * L2))
+  (* ls000: old locks; 
+     ls1: locks already assigned during the current activation *)
+         (ls000 ls1: list (L1 * L2))
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ff4: L1 -> J)
-         (j1 j2: J) (xi1: list R) (st2: list (L1 * L2)) : list L1 :=
-  (* old locks of j1 and j2; this should include locks assigned in the
+         (ws: list (J * (list R * list C * B)))
+         (j1 j2: J) : list L1 :=
+  (* old locks of j1 and j2: they should include locks assigned in the
      current activation, if j2 is scheduled (thus higher-priority than
      j1) *)
-  (* all the (already assigned) locks *)                    
-  let ls_all := ls0 ++ st2
-  (* old locks of j1 (note, all the j1 lock should already be in ls0 ) *)
-  in let ls_old_J := ff2 ls_all j1
+  (* all the already assigned locks (old and not-so-old) *)
+  let ls_all := ls000 ++ ls1 
+  (* old locks of j1 (note, all the old j1 locks have to be in ls0 ) *)
+  in let ls_old_J := ff2 ls000 j1
   (* all the locks of j2 *)                     
   in let ls_J2 := filter (fun x => T_eqb (ff4 (fst x)) j2) ls_all    
-(*  in match (findE ws j1) with
-     | (Some xi1) => *)
-  (* locks from new reqs of j1 *)
-  in let ls_new_J := map R2L xi1
-  (* all the locks of j1 *)                    
-  in let ls_J := ls_old_J ++ ls_new_J            
-  in (intersect (map fst ls_J) (map fst ls_J2)).
+  in match (findE ws j1) with
+     | (Some xi1) =>
+       (* locks from new reqs of j1 *)
+       let ls_new_J := map R2L (fst (fst xi1))
+       (* all the locks of j1 *)                    
+       in let ls_J := ls_old_J ++ ls_new_J            
+       in (intersect (map fst ls_J) (map fst ls_J2))
+     | _ => nil          
+     end.
 
 
-Definition abs_has_been_blocked_by {J R L1 L2}
+Definition abs_has_been_blocked_by {J R C B L1 L2}
          {X1: BDT J} {X2: BDT L1}
          (R2L: R -> (L1 * L2))
-         (rs0: list R)
          (ls0: list (L1 * L2))
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (j1 j2: J) (xi1: list R) : bool :=
-  let xs := past_block_list R2L ls0 ff2 j1 j2 xi1
+         (ws: list (J * (list R * list C * B)))
+         (j1 j2: J) : bool :=
+  let xs := past_block_list R2L ls0 ff2 ws j1 j2
   in match xs with
      | _ :: _ => true  
      | nil => false end.
@@ -774,27 +861,28 @@ Definition abs_has_been_blocked_by {J R L1 L2}
    acquired by the blocking job (j2) at previous activations. This
    could be refied, by saying that they have been acquired before the
    blocking requests (by j1) were made.  *)
-Definition abs_is_blocked_by_hpj {J R L1 L2}
+Definition abs_is_blocked_by_hpj {J R C B L1 L2}
            {X1: BDT J} {X2: BDT L1}
          (R2L: R -> (L1 * L2))
-         (rs0: list R)
-         (ls0: list (L1 * L2))
+         (ls000 ls0: list (L1 * L2))
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ff4: L1 -> J)
-         (PR: J -> J -> bool)
-         (j1 j2: J) (xi1: list R) (st2: list (L1 * L2)) : bool :=
-  let ff2 := fun xs j => filter (fun x => T_eqb (ff4 (fst x)) j) xs
-  in let xs := new_block_list R2L ls0 ff2 ff4 j1 j2 xi1 st2
-  in andb (PR j2 j1)
+         (ws: list (J * (list R * list C * B)))
+(*         (sst: (list (C * J) * (list R * list (L1 * L2) * list C))) *)
+         (j1 j2: J) : bool :=
+  let xs := new_block_list R2L ls000 ls0 ff2 ff4 ws j1 j2
+  in andb (is_before (map fst ws) j2 j1)
      (match xs with
       | _ :: _ => true  
       | nil => false end).
 
                        
-Definition abs_can_run_on_core {J C} {X2: BDT C}  
-(*         (ws: list (J * (list R * list C * B))) *)
-         (j: J) (c: C) (xs: list C) : bool :=
-  InList xs c.            
+Definition abs_can_run_on_core {J R C B} {X1: BDT J} {X2: BDT C}  
+         (ws: list (J * (list R * list C * B)))
+         (j: J) (c: C) : bool :=
+  match findE ws j with
+  | None => false
+  | Some x => InList (snd (fst x)) c end.            
  
 Definition abs_is_pending {J R C B} {X1: BDT J}
          (ws: list (J * (list R * list C * B)))
@@ -807,7 +895,7 @@ Definition AbsSoundPrefix {J B R L1 L2 C}
          (nps: list (J * C))
          (ws: list (J * (list R * list C * B))) 
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (j: J) (c: C) : Prop :=
+         (j: J) : Prop :=
   forall j' c', 
     abs_is_running_on_core sst j' c' = true ->
          (abs_has_gteq_priority ws j' j = true \/
@@ -818,36 +906,37 @@ Definition LocAbsSoundness {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
          (rs0: list R)
-         (ls0: list (L1 * L2))
-(*         (ff2: list (L1 * L2) -> J -> list (L1 * L2)) *)
+         (ls000: list (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ff4: L1 -> J)
          (nps: list (J * C))
          (ws: list (J * (list R * list C * B))) 
-         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (sst: (list (C * J) * (list R * list (L1 * L2) * list C))) 
          (j: J) (c: C) : Prop :=
-  let ff2 := fun xs j => filter (fun x => T_eqb (ff4 (fst x)) j) xs
-  in not (abs_is_running sst j = true) ->
-     abs_can_run_on_core ws j c = true ->
+    let ls0 := snd (fst (snd sst)) in 
+    not (abs_is_running sst j = true) ->
+    abs_can_run_on_core ws j c = true ->
        (exists j': J,
          (abs_is_running_on_core sst j' c = true) /\
          (abs_has_gteq_priority ws j' j = true \/
           abs_is_not_preemptible nps j' = true))
        \/ (exists j': J,
-        abs_is_blocked_by_hpj R2L rs0 ls0 ff2 ff4 ws sst j j' = true
-        \/ abs_has_been_blocked_by R2L rs0 ls0 ff2 ws j j' = true). 
+        abs_is_blocked_by_hpj R2L ls000 ls0 ff2 ff4 ws j j' = true
+        \/ abs_has_been_blocked_by R2L ls000 ff2 ws j j' = true). 
 
 
 Definition AbsSoundness {J B R L1 L2 C}
            {X1: BDT J} {X2: BDT C} {X3: BDT L1}
          (R2L: R -> (L1 * L2))
          (rs0: list R)
-         (ls0: list (L1 * L2))
+         (ls000: list (L1 * L2))
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ff4: L1 -> J)
          (nps: list (J * C))
          (ws: list (J * (list R * list C * B))) 
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
          (j: J) : Prop :=
+    let ls0 := snd (fst (snd sst)) in 
     not (abs_is_running sst j = true) ->
     forall c: C, abs_can_run_on_core ws j c = true ->
        (exists j': J,
@@ -855,11 +944,11 @@ Definition AbsSoundness {J B R L1 L2 C}
          (abs_has_gteq_priority ws j' j = true \/
           abs_is_not_preemptible nps j' = true))
        \/ (exists j': J,
-        abs_is_blocked_by_hpj R2L rs0 ls0 ff2 ff4 ws sst j j' = true
-        \/ abs_has_been_blocked_by R2L rs0 ls0 ff2 ws j j' = true). 
+        abs_is_blocked_by_hpj R2L ls000 ls0 ff2 ff4 ws j j' = true
+        \/ abs_has_been_blocked_by R2L ls000 ff2 ws j j' = true). 
 
 
-Definition LocAbsCoreSoundness {J R L C}
+Definition LocAbsCoreSoundness_old {J R L C}
       {X1: BDT J} {X5: BDT C}
          (cs0: list C)
          (nps: list (J * C))
@@ -871,52 +960,39 @@ Definition LocAbsCoreSoundness {J R L C}
   in InList cs0 c = true ->
      (InList fcs c = true
       \/ InList acs c = true 
-      \/ InList npcs c = true).
+      \/ InList npcs c = true) /\
+     (InList fcs c = true /\ InList npcs c = true -> False).
 
-Definition AbsCoreSoundness {J R L C}
+Definition LocAbsCoreSoundness {J R L C}
+      {X1: BDT J} {X5: BDT C}
+         (cs0: list C)
+         (sst: (list (C * J) * (list R * list L * list C)))
+         (c: C) : Prop :=
+  let fcs := snd (snd sst)
+  in let acs := map fst (fst sst)                             
+  in InList cs0 c = true ->
+     (InList fcs c = true
+      \/ InList acs c = true) /\
+     (InList fcs c = true /\ InList acs c = true -> False).
+
+Definition AbsCoreSoundness_old {J R L C}
       {X1: BDT J} {X5: BDT C}
          (cs0: list C)
          (nps: list (J * C))
          (sst: (list (C * J) * (list R * list L * list C))) : Prop :=
-  forall c: C, LocAbsCoreSoundness cs0 nps sst c.
+  forall c: C, LocAbsCoreSoundness_old cs0 nps sst c.
 
-
-Definition LocAbsSoundnessE {J B R L1 L2 C}
-      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
-         (R2L: R -> (L1 * L2))
+Definition AbsCoreSoundness {J R L C}
+      {X1: BDT J} {X5: BDT C}
          (cs0: list C)
-         (rs0: list R)
-         (ls0: list (L1 * L2))
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff4: L1 -> J)
-         (nps: list (J * C))
-         (ws: list (J * (list R * list C * B))) 
-         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (j: J) (c: C) : Prop :=
-  LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst j c /\
-  LocAbsCoreSoundness cs0 nps sst c.
-
-Definition AbsSoundnessE {J B R L1 L2 C}
-      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
-         (R2L: R -> (L1 * L2))
-         (cs0: list C)
-         (rs0: list R)
-         (ls0: list (L1 * L2))
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff4: L1 -> J)
-         (nps: list (J * C))
-         (ws: list (J * (list R * list C * B))) 
-         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (j: J) : Prop :=
-  AbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst j /\
-  AbsCoreSoundness cs0 nps sst.
-
+         (sst: (list (C * J) * (list R * list L * list C))) : Prop :=
+  forall c: C, LocAbsCoreSoundness cs0 sst c.
 
 Definition AbsSoundness_statement {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
-         (LLf: list (L1 * L2) -> list (L1 * L2) ->
-               J -> (list (L1 * L2) + J)) 
+         (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2)
+               -> J -> (list (L1 * L2) + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
          (BBf: B -> bool)
@@ -927,7 +1003,7 @@ Definition AbsSoundness_statement {J B R L1 L2 C}
          (ff4: L1 -> J)
          (nps: list (J * C))         
          (ws: list (J * (list R * list C * B))) : Prop :=
-  let ssts := mk_schedule_jobs R2L LLf RRf CCf BBf cs0 rs0 ls0 nps ws
+  let ssts := mk_schedule_jobs R2L LLf RRf CCf BBf nps rs0 ls0 cs0 ws
   in forall sst, In sst ssts -> 
       forall j: J, abs_is_pending ws j = true ->
                    AbsSoundness R2L rs0 ls0
@@ -942,22 +1018,13 @@ Definition AbsSoundness_statement {J B R L1 L2 C}
    reqs, or returns None for locks. NP job: returns unchanged if not
    satisfiable. This guarantees that NP jobs won't be preempted (only
    None triggers premption) *)
-Definition cond_renv_P_trafo (rs1 rs2: list ReqInfo)
-           (ls1 ls2: list LockInfo) :
-  (option (list LockInfo) * list ReqInfo) :=
-  let rs3 := delete_reqs_eq rs1 rs2
-  in let ls3 := compatible_locks_union ls1 ls2
-  in match ls3 with
-     | Some _ => (ls3, rs3)
-     | _ => (None, rs1) end.               
-
 Definition cond_renv_P_trafo1 (rs1 rs2: list ReqInfo)
-           (ls1 ls2: list LockInfo) (j: job_id) :
+           (ls1 ls2 ls3: list LockInfo) (j: job_id) :
   ((list LockInfo + job_id) * list ReqInfo) :=
   let rs3 := delete_reqs_eq rs1 rs2
-  in let pls3 := compatible_locks_union1 ls1 ls2 j
+  in let pls3 := compatible_locks_union1 ls1 ls2 ls3 j
   in match pls3 with
-     | inl ls3 => (pls3, rs3)
+     | inl _ => (pls3, rs3)
      | inr _ => (pls3, rs1) end.               
 
 
@@ -999,14 +1066,10 @@ Definition mk_instant_schedules_S (M: Model)
                     delete_reqs_eq
                     properly_remove_core
                     inst_is_not_spinning 
-              (* cond_renv_P_trafo1
-               properly_remove_core
-               inst_is_not_preemptible *)
-                    (present_cores M)
-              (* (preemptible_cores (model_imms M) tm renv jenv tenv cenv) *)
+                    (non_preemptible_cores2 M tm renv jenv tenv cenv)
                     (RE_reqs renv)
                     (RE_locks renv)
-                    (non_preemptible_cores2 M tm renv jenv tenv cenv)
+                    (present_cores M)
                     (SchedInfoCLG_S_env M tm jenv renv tenv lenv cenv).
 
 (* concrete specification *)
@@ -1019,12 +1082,6 @@ Definition InstSoudness_statement (M: Model)
                     delete_reqs_eq
                     properly_remove_core
                     inst_is_not_spinning 
-(*
-                          (new_req2lock M tm jenv renv)
-               cond_renv_P_trafo1
-               properly_remove_core
-               inst_is_not_preemptible 
-*)
                     (present_cores M)
                     (RE_reqs renv)
                     (RE_locks renv)
@@ -1121,11 +1178,114 @@ Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) :
   >s> Scheduling_Manager MM MD.                       
 
 
+(**** END ********************************************************)
+
 (********************************************************************)
 (********************************************************************)
 (********************************************************************)
 (******************************************************************)
-(************************)
+(***** NOT USED *******************)
+
+(* OK. b = false: job is non-preemptible *)
+Definition cond_opt_sched_output {J R L C} (b: bool) 
+           (xs: list (C * J)) (rs0 rs1: R) (ls0: L) 
+           (ls: L + J) (cs0: list C) (cs: option (list C)) (y: C * J) :
+  (list (C * J) * (R * L * list C)) :=
+  match (b, ls, cs) with
+  | (_, inl ls1, Some cs1) => (y :: xs, (rs1, ls1, cs1))
+  | (false, inr _, Some cs1) => (y :: xs, (rs0, ls0, cs1))          
+  | (_, _) => (xs, (rs0, ls0, cs0))
+  end.              
+
+Definition cond_opt_sched_output2 {J R L C} (cs0: list C)
+           (b: bool) (pj: option J) (pcs: option (list C))
+           (xs: list (C * J)) (rs: R) (ls: L) (y: C * J) :
+  (list (C * J) * (R * L * list C)) :=
+  match (b, pj, pcs) with
+  | (_, None, Some cs1) => (y :: xs, (rs, ls, cs1))
+  | (false, Some j, Some cs1) => (y :: xs, (rs, ls, cs1))          
+  | (_, _) => (xs, (rs, ls, cs0))
+  end.              
+
+
+Definition compatible_locks_union (ls1 ls2: list LockInfo) :
+  option (list LockInfo) :=
+  let ls := ls1 ++ ls2
+  in if (OK_locks ls) then Some ls else None.
+
+
+(* deals with lock requests. P job: either it can satisfy all the
+   reqs, or returns None for locks. NP job: returns unchanged if not
+   satisfiable. This guarantees that NP jobs won't be preempted (only
+   None triggers premption) *)
+Definition cond_renv_P_trafo (rs1 rs2: list ReqInfo)
+           (ls1 ls2: list LockInfo) :
+  (option (list LockInfo) * list ReqInfo) :=
+  let rs3 := delete_reqs_eq rs1 rs2
+  in let ls3 := compatible_locks_union ls1 ls2
+  in match ls3 with
+     | Some _ => (ls3, rs3)
+     | _ => (None, rs1) end.               
+
+
+Definition LocAbsSoundnessE {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff4: L1 -> J)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B))) 
+         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (j: J) (c: C) : Prop :=
+  LocAbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst j c /\
+  LocAbsCoreSoundness cs0 sst c.
+
+Definition AbsSoundnessE {J B R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff4: L1 -> J)
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C * B))) 
+         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (j: J) : Prop :=
+  AbsSoundness R2L rs0 ls0 ff2 ff4 nps ws sst j /\
+  AbsCoreSoundness cs0 sst.
+
+(* NOT USED: j1 and j2 block each other *)
+Definition block_list {J R C B L1 L2}
+         {X1: BDT J} {X2: BDT L1}
+         (R2L: R -> (L1 * L2))
+ (*        (rs0: list R) (* redundant *) *)
+         (ls0: list (L1 * L2))
+         (ff1: list R -> J -> list R)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ws: list (J * (list R * list C * B)))
+         (j1 j2: J) : list L1 :=
+  (* old locks of j1 and j2; this should include locks assigned in the
+     current activation, if j2 is scheduled (thus higher-priority than
+     j1) *)                
+  let ls12 := ff2 ls0 j1               
+  in let ls22 := ff2 ls0 j2               
+  in match (findE ws j1, findE ws j2) with
+     | (Some xi1, Some xi2) =>
+       (* locks from new reqs of j1 *)
+       let ls13 := map R2L (fst (fst xi1))
+       (* locks from new reqs of j2 *)
+       in let ls23 := map R2L (fst (fst xi2))
+       in let lsA := ls12 ++ ls13
+       in let lsB := ls22 ++ ls23                      
+          in (intersect (map fst lsA) (map fst lsB))
+     | _ => nil          
+     end.
+
+
 (*
        \/ exists j': J, abs_is_blocked_by R2L rs0 ls0 ff1 ff2 ws j j' = true /\
                            (abs_has_gteq_priority ws j' j = true \/
@@ -1170,34 +1330,6 @@ Definition asym_block_list {J R C B L1 L2}
      | _ => nil          
      end.
 *)
-
-(* NOT USED: j1 and j2 block each other *)
-Definition block_list {J R C B L1 L2}
-         {X1: BDT J} {X2: BDT L1}
-         (R2L: R -> (L1 * L2))
- (*        (rs0: list R) (* redundant *) *)
-         (ls0: list (L1 * L2))
-         (ff1: list R -> J -> list R)
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ws: list (J * (list R * list C * B)))
-         (j1 j2: J) : list L1 :=
-  (* old locks of j1 and j2; this should include locks assigned in the
-     current activation, if j2 is scheduled (thus higher-priority than
-     j1) *)                
-  let ls12 := ff2 ls0 j1               
-  in let ls22 := ff2 ls0 j2               
-  in match (findE ws j1, findE ws j2) with
-     | (Some xi1, Some xi2) =>
-       (* locks from new reqs of j1 *)
-       let ls13 := map R2L (fst (fst xi1))
-       (* locks from new reqs of j2 *)
-       in let ls23 := map R2L (fst (fst xi2))
-       in let lsA := ls12 ++ ls13
-       in let lsB := ls22 ++ ls23                      
-          in (intersect (map fst lsA) (map fst lsB))
-     | _ => nil          
-     end.
-
 
 Definition schedule_job_auxC {J B R L C} {X1: BDT J} {X2: BDT C} 
          (R2L: R -> L)
@@ -1671,6 +1803,10 @@ Definition SchedInfoCLG_map (M: Model)
   findE (SchedInfoCLG_env M tm jenv renv tenv lenv) j.
 
 
+
+
+(*********************************************************************)
+(*********************************************************************)
 (*********************************************************************)
 (********** NOT USEFUL ***********************************)
 
@@ -2002,6 +2138,133 @@ Definition job_all_info (M: Model)
 
   in (pp, cs).
 
+
+
+(**********************************************************************)
+(******************* USELESS **************************)
+
+(* here cs0 rs0 ls0 are for the PREVIOUS assignment. the result is an
+   optional assignment of a core to a job *)
+Definition schedule_job_aux_opt_WRONG1 {J B R L C} {X1: BDT J} {X2: BDT C} 
+         (R2L: (* new_req2lock *)
+              R -> L)
+         (LLf: (* compatible_locks_union1 *) 
+               list L -> list L -> list L -> J -> (list L + J)) 
+         (RRf: (* delete_reqs_eq *) 
+               list R -> list R -> list R) 
+         (CCf: (* properly_remove_core *)
+            C -> list C -> option (list C))
+         (BBf: (* inst_is_not_spinning *)
+            B -> bool)
+         (* NP core allocations *)
+         (nps: list (J * C))
+         (* old locks *)
+         (ls000: list L)
+         (* job to be scheduled *)
+         (w: (J * (list R * list C * B)))
+         (* core to allocate *)
+         (c: C)         
+         (* unassigned cores so far *)
+         (cs0: list C)
+         (* unsatisfied requests so far *)
+         (rs0: list R)
+         (* locks (already) assigned so far (in current activation) *)
+         (ls0: list L) :
+         (* P core allocations so far *)
+(*         (asgs: list (C * J)) : *)
+   option ((C * J) * (list R * list L * list C)) :=
+  (* rs are the job w reqs, ls the corresponding locks *)
+  match w with
+  | (j, (rs, cs, b)) =>
+       (* new locks requested by j *)   
+       let ls := map R2L rs
+       in let FF :=
+           match (LLf ls ls000 ls0 j) with
+              (* reqs satisfied *)    
+           | inl ls1 => (RRf rs0 rs, ls0 ++ ls1, None)
+              (* j blocked by j1 *)            
+           | inr j1 => (rs0, ls0, Some j1)  
+           end 
+       in match FF with
+          | (new_rs, new_ls, pbj) =>
+            match (InList cs c, findE nps j) with
+             (* c not free-available for j, j preemptible *)  
+            | (false, None) => None     
+             (* c free-available for j, j preemptible *)
+            | (true, None) => cond_opt_sched_output3 (BBf b) pbj (CCf c cs0)
+                                                     new_rs new_ls (c, j)
+            (* c not free-available for j, j NP *)
+            | (false, Some c1) => if T_eqb c c1 then 
+              cond_opt_sched_output3 false pbj (Some cs0) 
+                                     new_rs new_ls (c, j)
+                                  else None   
+             (* c free-available for j, j NP (impossible, error) *)
+            | _ => None
+            end
+       end end.      
+                     
+
+(* here cs0 rs0 ls0 are for the PREVIOUS assignment. the result is an
+   optional assignment of a core to a job *)
+Definition schedule_job_aux_opt_WRONG {J B R L C} {X1: BDT J} {X2: BDT C} 
+         (R2L: (* new_req2lock *)
+              R -> L)
+         (LLf: (* compatible_locks_union1 *) 
+               list L -> list L -> list L -> J -> (list L + J)) 
+         (RRf: (* delete_reqs_eq *) 
+               list R -> list R -> list R) 
+         (CCf: (* properly_remove_core *)
+            C -> list C -> option (list C))
+         (BBf: (* inst_is_not_spinning *)
+            B -> bool)
+         (* NP core allocations *)
+         (nps: list (J * C))
+         (* old locks *)
+         (ls000: list L)
+         (* job to be scheduled *)
+         (w: (J * (list R * list C * B)))
+         (* core to allocate *)
+         (c: C)         
+         (* unassigned cores so far *)
+         (cs0: list C)
+         (* unsatisfied requests so far *)
+         (rs0: list R)
+         (* locks (already) assigned so far (in current activation) *)
+         (ls0: list L) :
+         (* P core allocations so far *)
+(*         (asgs: list (C * J)) : *)
+   option ((C * J) * (list R * list L * list C)) :=
+  (* rs are the job w reqs, ls the corresponding locks *)
+  match w with
+  | (j, (rs, cs, b)) =>
+       (* new locks requested by j *)   
+       let ls := map R2L rs
+       in let FF :=
+           match (LLf ls ls000 ls0 j) with
+              (* reqs satisfied *)    
+           | inl ls1 => (RRf rs0 rs, ls0 ++ ls1, None)
+              (* j blocked by j1 *)            
+           | inr j1 => (rs0, ls0, Some j1)  
+           end 
+       in match (InList cs c) with
+             (* c not available for j *)  
+          | false => None     
+             (* c available for j *)
+          | true =>
+            match FF with
+            | (new_rs, new_ls, pbj) =>               
+              match (findE nps j) with
+                (* preemptible *)
+              | None =>  (* BBf b = false iff all reqs are spin reqs *)
+                cond_opt_sched_output3 (BBf b) pbj (CCf c cs0)
+                                             new_rs new_ls (c, j) 
+                (* non-preemptible *)     
+              | Some c1 => (* WRONG!
+                              Some ((c1, j), (new_rs, new_ls, cs0)) *)
+                (* forces spin-lock behaviour, in case of blocking *)
+                cond_opt_sched_output3 false pbj (CCf c cs0)
+                                             new_rs new_ls (c, j) 
+           end end end end.
 
 
 (********************************************************************)
