@@ -1571,6 +1571,15 @@ Proof.
   eapply H; auto.
 Qed.
 
+(* lifting to schedule_joc *)
+Lemma map_sst_lemmaA (C S: Type) (P: S -> C -> Prop) (ssched: C -> list S)
+      (cs: list C)  
+      (K: forall sst1 c1, In c1 cs -> P sst1 c1) 
+      (sst: S) :
+  forall c, In c cs -> P sst c.
+Admitted.
+
+
 (* lifting to schedule_smwh *)
 Lemma map_sst_lemma (C S: Type) (P: S -> C -> Prop) (ssched: C -> list S)
       (cs: list C)  
