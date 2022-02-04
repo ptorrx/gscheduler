@@ -1559,13 +1559,45 @@ Qed.
 
 (*********************************************************************)
 
-Lemma map_sst_lemma (C S: Type) (P: S -> C -> Prop) (ssched: C -> list S)
-      (cs: list C)  
-      (K: forall sst1 c1, In c1 cs -> In sst1 (ssched c1) -> P sst1 c1) 
-      (sst: S) 
-        (K1: In sst (concat (map ssched cs))) :
-  forall c, In c cs -> P sst c.
-Admitted.
+Lemma map_sst_AAA  {J I C S: Type}
+  (F: (J * I) -> C -> (list (C * J) * S) -> (list (C * J) * S))         
+  (P: (J * I) -> C -> (list (C * J) * S) -> Prop) 
+  (zs: list (list (C * J) * S)) (ji: J * I) (c: C) :
+  (forall st, P ji c st) -> 
+  (forall st, In st zs -> P ji c st).
+Proof.
+  intros.
+  eapply H; auto.
+Qed.
+
+
+Lemma map_sst_BBB  {J I C S: Type}
+  (F: (J * I) -> C -> (list (C * J) * S) -> (list (C * J) * S))         
+  (P: (J * I) -> C -> (list (C * J) * S) -> Prop) 
+  (zs: list (list (C * J) * S)) (ji: J * I) (c: C) :
+  (forall st, P ji c st) -> 
+  (forall st, In st zs -> P ji c st).
+Proof.
+  intros.
+  eapply H; auto.
+Qed.
+
+
+
+
+
+
+Lemma map_sst_AAA  {J I C S: Type}
+  (F: (J * I) -> C -> (list (C * J) * S) -> (list (C * J) * S))         
+  (P: (J * I) -> C -> (list (C * J) * S) -> list (list (C * J) * S) -> Prop) 
+  (zs: list (list (C * J) * S)) (ji: J * I) (c: C) :
+  (forall st, P ji c st (F ji c st)) -> 
+  (forall st, In st zs -> P ji c st).
+Proof.
+  intros.
+  eapply H; auto.
+Qed.
+
 
 Lemma map_sst_lemma1 (C S: Type) (P: S -> C -> Prop) (ssched: C -> list S)
       (K: forall sst1 c, P sst1 c) 
