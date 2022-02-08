@@ -1643,7 +1643,8 @@ Lemma LocAbsSoundness_job_step_lemmaE6 {J B R L1 L2 C}
 
   unfold schedule_job_on_core.
   intros.
-  eapply (map_sst_AAA _ _ _ schedsf (jX, jInf) cc H2); eauto.
+  eapply (map_sst_AAA _ _ (LocAbsSoundness R2L ls000 ff2 ff4 nps ws)
+                      schedsf (jX, jInf) cc H2); eauto.
   
   
   unfold schedule_joc.
