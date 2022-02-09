@@ -562,48 +562,6 @@ Definition schedule_jal {J I C S: Type}
   | Some (x, s1) => (x :: asgs, s1)
   | None => (asgs, s) end.                   
 
-Definition schedule_joc {J I C S: Type}
-  (F: (J * I) -> C -> S -> option ((C * J) * S))         
-  (zs: list (list (C * J) * S)) (ji: J * I) (c: C) :
-     list (list (C * J) * S) := 
-  map (fun x => schedule_jal F ji c (fst x) (snd x)) zs.
-
-Definition schedule_smwh {J I C S: Type}
-  (F: (J * I) -> C -> S -> option ((C * J) * S))         
-  (cs: list C) (zs: list (list (C * J) * S)) (ji: J * I) :
-    list (list (C * J) * S) :=
-  concat (map (schedule_joc F zs ji) cs).
-
-Definition schedule_fold {J I C S: Type}
-  (F: (J * I) -> C -> S -> option ((C * J) * S))         
-  (cs: list C) (ws: list (J * I)) (zs: list (list (C * J) * S)) :
-    list (list (C * J) * S) := 
-  fold_left (schedule_smwh F cs) ws zs.
-
-Definition schedule_jobs (J I C S: Type)
-  (F: (J * I) -> C -> S -> option ((C * J) * S))         
-  (cs: list C) (ws: list (J * I)) (s: S) : list (list (C * J) * S) :=
-  schedule_fold F cs ws [(nil, s)].
-
-Definition mk_schedule_jobs {J B R L C} {X1: BDT J} {X2: BDT C}
-         (R2L: R -> L)
-         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
-         (RRf: list R -> list R -> list R) 
-         (CCf: C -> list C -> option (list C))
-         (BBf: B -> bool)
-         (nps: list (J * C))
-         (rs000: list R) 
-         (ls000: list L) 
-         (cs000: list C)
-         (ws: list (J * (list R * list C * B))) :
-  list (list (C * J) * (list R * list L * list C)) := 
-  schedule_jobs J (list R * list C * B) C (list R * list L * list C)
-                 (schedule_job_aux_opt R2L LLf RRf CCf BBf nps ls000)
-                 cs000 ws (rs000, ls000, cs000).
-
-
-(************************************************************************)
-
 (* the result is lifted to a list of assignments, by adding the
    optional new one to the old ones. *)
 Definition schedule_job_aux_list {J B R L C} {X1: BDT J} {X2: BDT C} 
@@ -622,6 +580,51 @@ Definition schedule_job_aux_list {J B R L C} {X1: BDT J} {X2: BDT C}
   schedule_jal (schedule_job_aux_opt R2L LLf RRf CCf BBf nps ls000)
                w c asgs sts.
 
+(**********************************************************************)
+
+Definition schedule_joc {J I C S: Type}
+  (F: (J * I) -> C -> list (C * J) -> S -> (list (C * J) * S))         
+  (zs: list (list (C * J) * S)) (ji: J * I) (c: C) :
+     list (list (C * J) * S) := 
+  map (fun x => F ji c (fst x) (snd x)) zs.
+
+Definition schedule_smwh {J I C S: Type}
+  (F: (J * I) -> C -> list (C * J) -> S -> (list (C * J) * S))         
+  (cs: list C) (zs: list (list (C * J) * S)) (ji: J * I) :
+    list (list (C * J) * S) :=
+  concat (map (schedule_joc F zs ji) cs).
+
+Definition schedule_fold {J I C S: Type}
+  (F: (J * I) -> C -> list (C * J) -> S -> (list (C * J) * S))         
+  (cs: list C) (ws: list (J * I)) (zs: list (list (C * J) * S)) :
+    list (list (C * J) * S) := 
+  fold_left (schedule_smwh F cs) ws zs.
+
+Definition schedule_jobs (J I C S: Type)
+  (F: (J * I) -> C -> list (C * J) -> S -> (list (C * J) * S))         
+  (cs: list C) (ws: list (J * I)) (s: S) : list (list (C * J) * S) :=
+  schedule_fold F cs ws [(nil, s)].
+
+Definition mk_schedule_jobs {J B R L C} {X1: BDT J} {X2: BDT C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool)
+         (nps: list (J * C))
+         (rs000: list R) 
+         (ls000: list L) 
+         (cs000: list C)
+         (ws: list (J * (list R * list C * B))) :
+  list (list (C * J) * (list R * list L * list C)) := 
+  schedule_jobs J (list R * list C * B) C (list R * list L * list C)
+                (schedule_jal
+                   (schedule_job_aux_opt R2L LLf RRf CCf BBf nps ls000))
+                cs000 ws (rs000, ls000, cs000).
+
+
+(************************************************************************)
+
 (* Favourite algorithm. B instantiates to PSort. zs is the processor
    state so far. w is a job from the runqueue. here cs0 rs0 ls0 are
    for the INITIAL assignment. tries to assing core c. *)
@@ -637,7 +640,7 @@ Definition schedule_job_on_core {J B R L C} {X1: BDT J} {X2: BDT C}
          (zs: list (list (C * J) * (list R * list L * list C)))
          (w: (J * (list R * list C * B))) (c: C) :
   list (list (C * J) * (list R * list L * list C)) :=
-  schedule_joc (schedule_job_aux_opt R2L LLf RRf CCf BBf nps ls000)
+  schedule_joc (schedule_job_aux_list R2L LLf RRf CCf BBf nps ls000)
                zs w c.
 
 (* Favourite algorithm. B instantiates to PSort. zs is the processor
@@ -657,7 +660,7 @@ Definition schedule_job_smwh {J B R L C} {X1: BDT J} {X2: BDT C}
          (zs: list (list (C * J) * (list R * list L * list C)))
          (w: (J * (list R * list C * B))) :
   list (list (C * J) * (list R * list L * list C)) :=
-  schedule_smwh (schedule_job_aux_opt R2L LLf RRf CCf BBf nps ls000)
+  schedule_smwh (schedule_job_aux_list R2L LLf RRf CCf BBf nps ls000)
                cs000 zs w.
 
 (* fold_left: recurse on the runqueue ws *)
@@ -673,8 +676,50 @@ Definition fold_schedule_job {J B R L C} {X1: BDT J} {X2: BDT C}
          (ws: list (J * (list R * list C * B)))
          (pr: list (list (C * J) * (list R * list L * list C))) :
   list (list (C * J) * (list R * list L * list C)) :=
-  schedule_fold (schedule_job_aux_opt R2L LLf RRf CCf BBf nps ls000)
+  schedule_fold (schedule_job_aux_list R2L LLf RRf CCf BBf nps ls000)
                cs000 ws pr.
+
+(*************************************************************************)
+(******* NOT USED ******************************************************)
+
+Definition schedule_jocA {J I C S: Type}
+  (F: (J * I) -> C -> S -> option ((C * J) * S))         
+  (zs: list (list (C * J) * S)) (ji: J * I) (c: C) :
+     list (list (C * J) * S) := 
+  map (fun x => schedule_jal F ji c (fst x) (snd x)) zs.
+
+Definition schedule_smwhA {J I C S: Type}
+  (F: (J * I) -> C -> S -> option ((C * J) * S))         
+  (cs: list C) (zs: list (list (C * J) * S)) (ji: J * I) :
+    list (list (C * J) * S) :=
+  concat (map (schedule_jocA F zs ji) cs).
+
+Definition schedule_foldA {J I C S: Type}
+  (F: (J * I) -> C -> S -> option ((C * J) * S))         
+  (cs: list C) (ws: list (J * I)) (zs: list (list (C * J) * S)) :
+    list (list (C * J) * S) := 
+  fold_left (schedule_smwhA F cs) ws zs.
+
+Definition schedule_jobsA (J I C S: Type)
+  (F: (J * I) -> C -> S -> option ((C * J) * S))         
+  (cs: list C) (ws: list (J * I)) (s: S) : list (list (C * J) * S) :=
+  schedule_foldA F cs ws [(nil, s)].
+
+Definition mk_schedule_jobsA {J B R L C} {X1: BDT J} {X2: BDT C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (BBf: B -> bool)
+         (nps: list (J * C))
+         (rs000: list R) 
+         (ls000: list L) 
+         (cs000: list C)
+         (ws: list (J * (list R * list C * B))) :
+  list (list (C * J) * (list R * list L * list C)) := 
+  schedule_jobsA J (list R * list C * B) C (list R * list L * list C)
+                 (schedule_job_aux_opt R2L LLf RRf CCf BBf nps ls000)
+                 cs000 ws (rs000, ls000, cs000).
 
 
 (**********************************************************************)
