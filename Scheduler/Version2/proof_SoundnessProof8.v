@@ -1612,6 +1612,7 @@ Lemma map_sst_BBB1  {J I C S: Type}
   (P0: C -> (list (C * J) * S) -> Prop) 
   (P: J -> C -> (list (C * J) * S) -> Prop) 
   (zs: list (list (C * J) * S)) (j: J) (ji: I) (c: C) :
+  (* stands for the main lemma we need to call (lemmaE5) *)
   (forall st, P0 c st -> P j c (F (j, ji) c (fst st) (snd st))) ->
   (forall st, In st zs -> P0 c st) -> 
   (forall st1, In st1 (schedule_joc F zs (j, ji) c) -> P j c st1).
@@ -1701,7 +1702,6 @@ Lemma LocAbsSoundness_job_step_lemmaE6 {J B R L1 L2 C}
   intros.
   unfold schedule_job_on_core in H1.
 
-
   refine (map_sst_BBB1 (schedule_job_aux_list
                          R2L LLf RRf proper_deletion BBf nps ls000)
                        (fun cc sst0 =>
@@ -1728,6 +1728,155 @@ Lemma LocAbsSoundness_job_step_lemmaE6 {J B R L1 L2 C}
                                            rs0 ls0 cs0); eauto.
 Qed.
 
+
+Lemma map_sst_lemma (C S: Type) (P: S -> C -> Prop) (ssched: C -> list S)
+      (cs: list C)  
+      (K: forall sst1 c1, In c1 cs -> In sst1 (ssched c1) -> P sst1 c1) 
+      (sst: S) 
+      (K1: In sst (concat (map ssched cs))) :
+  forall c, In c cs -> P sst c.
+Admitted.
+
+
+Lemma LocAbsSoundness_job_step_lemmaE7 {J B R L1 L2 C}
+      {X1: BDT J} {X5: BDT C} {X4: BDT L1} 
+         (R2L: R -> L1 * L2)
+         (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
+               J -> (list (L1 * L2) + J)) 
+         (RRf: list R -> list R -> list R) 
+         (BBf: B -> bool)
+         (* cs000 - present cores *)
+         (cs000: list C)
+         (* ls000 - locks from previous activations *)
+         (ls000: list (L1 * L2))
+         (nps: list (J * C))
+         (* the overall runqueue *)
+         (ws: list (J * (list R * list C * B)))
+         (* the job being processed *) 
+         (jX: J) (jInf: (list R * list C * B))
+         (* sanity condition on NP jobs and cores *)
+         (K0: forall j' c' x, findE nps j' = Some c' ->
+                              findE ws j' = Some x ->
+                              snd (fst x) = [c'])
+       (* there is no spinning *)
+         (K2: forall x, BBf x = true)
+         (K3: forall ls0 ls1 ls, LLf ls1 ls000 ls0 jX = inl ls -> ls = ls1)  
+         (K5: forall rs, RRf rs [] = rs) 
+         (K6: nodupECond ws = true)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff4: L1 -> J)  
+         (W1: forall ls0 ls1 j, LLf ls1 ls000 ls0 jX = inr j ->
+                                In j (map ff4 (map fst ls0))
+                                \/ In j (map ff4 (map fst ls000)))
+         (W2: forall ls0 j, In j (map ff4 (map fst ls0)) ->
+              abs_is_blocked_by_hpj R2L ls000 ls0 ff2 ff4 ws jX j = true)
+         (W3: forall j, In j (map ff4 (map fst ls000)) ->
+              abs_has_been_blocked_by R2L ls000 ff2 ws jX j = true)  
+         (schedsf: list (list (C * J) * (list R * list (L1 * L2) * list C))) :
+     forall (sst1 : list (C * J) * (list R * list (L1 * L2) * list C))
+               (* the jobs in rqueue that have already been processed *)
+               (ws0: list (J * (list R * list C * B))),
+     let ws1 := ws0 ++ [(jX, jInf)]
+     (* requests of jX *)                   
+     in let rs_j := fst (fst jInf)
+     (* new locks for jX *)                     
+     in let ls_j := map R2L rs_j
+     (* cores where jX can run *)                
+     in let cs_j := snd (fst jInf)                
+     in prefix ws1 ws ->
+        In sst1 (schedule_job_smwh  
+                   R2L LLf RRf proper_deletion
+                   BBf nps ls000 cs000 schedsf (jX, jInf)) ->
+
+  (forall cc sst0, In cc cs000 -> In sst0 schedsf ->
+                      (forall c' j', findE nps j' = Some c' ->
+                            findE (fst sst0) c' = Some j' \/
+                            InList (map fst (fst sst0)) c' = false) /\
+                      (findER (fst sst0) jX = None) /\     
+                      LocAbsCoreSoundness cs000 sst0 cc) ->    
+  forall cc, In cc cs000 ->
+             LocAbsSoundness R2L ls000 ff2 ff4 nps ws sst1 jX cc. 
+
+  intros.
+  unfold schedule_job_smwh in H0.
+Admitted.
+  
+Check schedule_joc.
+  
+Lemma map_sst_BBB2 {J I C S: Type}
+  (F: (J * I) -> list (list (C * J) * S) -> C ->
+          list (list (C * J) * S))         
+  (P0: C -> (list (C * J) * S) -> Prop) 
+  (P: (J * I) -> C -> (list (C * J) * S) -> Prop) 
+  (zs: list (list (C * J) * S)) (ji: J * I) (cs: list C) :
+(*  (forall c st st', P0 c st -> In st' (F ji zs c) -> P ji c st') -> *)
+
+  (forall c, In c cs -> (forall st, In st zs -> P0 c st) ->
+             forall st', In st' (F ji zs c) -> P ji c st') ->
+
+  (forall c st, In c cs -> In st zs -> P0 c st) ->
+  (forall st1, In st1 (concat (map (F ji zs) cs)) ->
+               forall c, In c cs -> P ji c st1).
+Proof.
+  induction cs; intros.
+  simpl in H1.
+  intuition.
+
+  simpl in *.
+  destruct H2.
+  
+  inversion H2; subst.
+  clear H3.
+
+  assert (In st1 (F ji zs c) \/ In st1 (concat (map (F ji zs) cs))).
+  admit.
+  
+  destruct H2.
+  eapply H; eauto.
+
+  eapply IHcs; eauto.
+  
+  
+  destruct H2.
+  eapply H; eauto.
+  
+
+Lemma map_sst_BBB2 {J I C S: Type}
+  (F: (J * I) -> C -> list (C * J) -> S -> (list (C * J) * S))         
+  (P0: C -> (list (C * J) * S) -> Prop) 
+  (P: (J * I) -> C -> (list (C * J) * S) -> Prop) 
+  (cs: list C) (zs: list (list (C * J) * S)) (ji: J * I) (c: C) :
+  (forall c st, P0 c st -> P ji c (F ji c (fst st) (snd st))) ->
+  (forall c st, In st zs -> P0 c st) -> 
+  (forall c st1, In st1 (schedule_smwh F cs zs ji) -> P ji c st1).
+Proof.
+  intros.
+  unfold schedule_smwh in H1.
+  induction cs.
+  simpl in H1.
+  intuition.
+
+  simpl in H1.
+  
+  
+  
+
+
+  
+  eapply (map_sst_lemma C (list (C * J) * (list R * list (L1 * L2) * list C))
+          (fun sst1 => LocAbsSoundness R2L ls000 ff2 ff4 nps ws sst1 jX)   
+          (schedule_job_on_core R2L LLf RRf
+                                proper_deletion BBf cs0 rs0
+                                ls0 nps schedsf (jX, jInf))
+          cs0
+          _
+          sst1 H1).
+ Unshelve.
+
+  
+
+
+  
 (*** OK ***)
 (************************************************************************)
 
