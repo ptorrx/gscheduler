@@ -855,6 +855,72 @@ Lemma findER_findE_Some_lemma1 {K V} {X1: BDT K} {X2: BDT V}
   findE ls x = Some v.
 Admitted.
 
+(*
+Lemma LocAbsSoundness_job_step_lemmaE4_prelim {J B R L C}
+      {X1: BDT J} {X5: BDT C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L ->
+               J -> (list L + J)) 
+         (RRf: list R -> list R -> list R) 
+         (BBf: B -> bool)
+         (* cs000 - present cores *)
+         (cs000: list C)
+         (* ls000 - locks from previous activations *)
+         (ls000: list L)
+         (nps: list (J * C))
+         (* the overall runqueue *)
+         (ws: list (J * (list R * list C * B)))
+         (* the schedule so far *)
+         (asgs: list (C * J))
+         (* the job being processed *) 
+         (jX: J) (jInf: (list R * list C * B))
+         (* sanity condition on NP jobs and cores *)
+         (K0: forall j' c' x, findE nps j' = Some c' ->
+                              findE ws j' = Some x ->
+                              snd (fst x) = [c'])
+       (* there is no spinning *)
+         (K2: forall x, BBf x = true)
+         (K3: forall ls0 ls1 ls, LLf ls1 ls000 ls0 jX = inl ls -> ls = ls1)  
+         (K4: findER asgs jX = None) 
+         (K5: forall rs, RRf rs [] = rs) 
+         (K6: nodupECond ws = true) 
+      (* start state info: requests *)  
+         (rs0: list R)
+      (* ls0 - locks already assigned in the current activation *)
+         (ls0: list L) 
+      (* start state info: free cores *)
+         (cs0: list C) :
+     (* the start state *)
+     let sst0 := (asgs, (rs0, ls0, cs0))
+     in forall (sst1 : list (C * J) * (list R * list L * list C))
+               (* the jobs in rqueue that have already been processed *)
+               (ws0: list (J * (list R * list C * B)))
+               (cc: C),
+     let ws1 := ws0 ++ [(jX, jInf)]
+     (* requests of jX *)                   
+     in let rs_j := fst (fst jInf)
+     (* new locks for jX *)                     
+     in let ls_j := map R2L rs_j
+     in let dd2 := match LLf ls_j ls000 ls0 jX with
+                   | inl _ => (rs_j, ls_j) | inr _ => (nil, nil) end
+     (* cores where jX can run *)                
+     in let cs_j := snd (fst jInf)                
+     in prefix ws1 ws ->
+        In cc cs000 ->
+        sst1 = (schedule_job_aux_list 
+                   R2L LLf RRf proper_deletion
+                   BBf nps ls000 (jX, jInf) cc asgs (rs0, ls0, cs0)) ->
+
+    LocAbsCoreSoundness cs000 sst0 cc ->    
+         (* CRITICAL: depends on the partial trace (asgs) *)
+    forall c' j', findE nps j' = Some c' ->
+                            findE asgs c' = Some j' \/
+                            InList (map fst asgs) c' = false. 
+
+
+    Proof.
+*)
+
   
 Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
       {X1: BDT J} {X5: BDT C}
@@ -878,6 +944,7 @@ Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
          (K0: forall j' c' x, findE nps j' = Some c' ->
                               findE ws j' = Some x ->
                               snd (fst x) = [c'])
+         (* CRITICAL: depends on the partial trace (asgs) *)
          (K1: forall c' j', findE nps j' = Some c' ->
                             findE asgs c' = Some j' \/
                             InList (map fst asgs) c' = false)
@@ -1372,6 +1439,16 @@ Lemma deep_spec_to_high_spec_1 {J B R L1 L2 C}
 Admitted.
 
 
+Definition NP_wf_state {J R L C} {X1: BDT J} {X5: BDT C}
+         (nps: list (J * C))
+         (sst : list (C * J) * (list R * list L * list C)) : Prop :=
+  let asgs := fst sst 
+  in forall c' j', findE nps j' = Some c' ->
+                            findE asgs c' = Some j' \/
+                            InList (map fst asgs) c' = false.
+
+
+
 Lemma LocAbsSoundness_job_step_lemmaE5 {J B R L1 L2 C}
       {X1: BDT J} {X5: BDT C} {X4: BDT L1} 
          (R2L: R -> L1 * L2)
@@ -1433,6 +1510,7 @@ Lemma LocAbsSoundness_job_step_lemmaE5 {J B R L1 L2 C}
           LocAbsCoreSoundness cs000 sst0 cc ->    
           LocAbsSoundness R2L ls000 ff2 ff4 nps ws sst1 jX cc. 
 
+Proof.  
   unfold LocAbsSoundness.
   intros.
   destruct H2 as [K1 H2].
@@ -1801,7 +1879,6 @@ Lemma LocAbsSoundness_job_step_lemmaE7 {J B R L1 L2 C}
   unfold schedule_job_smwh in H0.
 Admitted.
   
-Check schedule_joc.
   
 Lemma map_sst_BBB2 {J I C S: Type}
   (F: (J * I) -> list (list (C * J) * S) -> C ->

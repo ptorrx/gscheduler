@@ -562,8 +562,11 @@ Definition schedule_jal {J I C S: Type}
   | Some (x, s1) => (x :: asgs, s1)
   | None => (asgs, s) end.                   
 
-(* the result is lifted to a list of assignments, by adding the
-   optional new one to the old ones. *)
+(* the result of schedule_job_aux_opt is lifted to a list of
+   assignments (a partial trace), by adding the optional new
+   assignment to the old ones. The old partial trace is given by asgs
+   and sts (in curryed form). The result is the new (partial)
+   trace. *)
 Definition schedule_job_aux_list {J B R L C} {X1: BDT J} {X2: BDT C} 
          (R2L: R -> L)
          (LLf: list L -> list L -> list L -> J -> (list L + J)) 
@@ -625,9 +628,10 @@ Definition mk_schedule_jobs {J B R L C} {X1: BDT J} {X2: BDT C}
 
 (************************************************************************)
 
-(* Favourite algorithm. B instantiates to PSort. zs is the processor
-   state so far. w is a job from the runqueue. here cs0 rs0 ls0 are
-   for the INITIAL assignment. tries to assing core c. *)
+(* B instantiates to PSort. zs is the processor state (all the partial
+   traces so far). w is a job from the runqueue. This function tries
+   to assing w to core c, for each of all the partial traces in zs
+   (using 'map'). *)
 Definition schedule_job_on_core {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list L -> list L -> list L -> J -> (list L + J)) 
@@ -643,10 +647,10 @@ Definition schedule_job_on_core {J B R L C} {X1: BDT J} {X2: BDT C}
   schedule_joc (schedule_job_aux_list R2L LLf RRf CCf BBf nps ls000)
                zs w c.
 
-(* Favourite algorithm. B instantiates to PSort. zs is the processor
-   state so far. w is a job from the runqueue. here cs0 rs0 ls0 are
-   for the INITIAL assignment. tries to assign one of the initially
-   free cores (cs0). *)
+(* B instantiates to PSort. zs is the processor state so far. w is a
+   job from the runqueue. here cs000 ls000 are for the INITIAL
+   assignment. given the job w, tries to assign it to each of the 
+   cores (using 'concat o map'). *)
 Definition schedule_job_smwh {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list L -> list L -> list L -> J -> (list L + J)) 
@@ -663,7 +667,7 @@ Definition schedule_job_smwh {J B R L C} {X1: BDT J} {X2: BDT C}
   schedule_smwh (schedule_job_aux_list R2L LLf RRf CCf BBf nps ls000)
                cs000 zs w.
 
-(* fold_left: recurse on the runqueue ws *)
+(* fold_left: recurse on the runqueue ws, accumulating the changes *)
 Definition fold_schedule_job {J B R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list L -> list L -> list L -> J -> (list L + J)) 
