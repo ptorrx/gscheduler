@@ -35,6 +35,7 @@ Qed.
 Definition AbsSoundness_prefixA {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
+         (cs0: list C)
          (ls0: list (L1 * L2))
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ff4: L1 -> J)
@@ -43,11 +44,12 @@ Definition AbsSoundness_prefixA {J B R L1 L2 C}
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C))) : Prop :=
   let ls := map fst ws 
   in forall j: J, InList ls j = true ->
-                   AbsSoundness R2L ls0 ff2 ff4 nps ws sst j.             
+                   AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws sst j.             
 
 Definition AbsSoundness_prefixAN {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
+         (cs0: list C)
          (ls0: list (L1 * L2))
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ff4: L1 -> J)
@@ -57,7 +59,7 @@ Definition AbsSoundness_prefixAN {J B R L1 L2 C}
          (n: nat) : Prop :=
   let ls := map fst ws 
   in forall j: J, InList (firstn n ls) j = true ->
-                   AbsSoundness R2L ls0 ff2 ff4 nps ws sst j.             
+                   AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws sst j.             
 
 
 Definition AbsSoundness_AN {J B R L1 L2 C}
@@ -77,12 +79,13 @@ Definition AbsSoundness_AN {J B R L1 L2 C}
          (ws: list (J * (list R * list C * B))) (n: nat) : Prop :=
   let ssts := mk_schedule_jobs R2L LLf RRf CCf BBf nps rs0 ls0 cs0 ws
   in forall sst, In sst ssts -> 
-  AbsSoundness_prefixAN R2L ls0 ff2 ff4 nps ws sst n.
+  AbsSoundness_prefixAN R2L cs0 ls0 ff2 ff4 nps ws sst n.
 
 
 Definition AbsSoundness_prefixAN_step {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
+         (cs0: list C)
          (ls0: list (L1 * L2))
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ff4: L1 -> J)
@@ -90,7 +93,7 @@ Definition AbsSoundness_prefixAN_step {J B R L1 L2 C}
          (ws: list (J * (list R * list C * B)))
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
          (n: nat) : Prop :=
-  let F := AbsSoundness_prefixAN R2L ls0 ff2 ff4 nps ws sst
+  let F := AbsSoundness_prefixAN R2L cs0 ls0 ff2 ff4 nps ws sst
   in F n -> F (S n).                              
 
 Definition AbsSoundness_AN_step_1 {J B R L1 L2 C}
@@ -129,8 +132,8 @@ Definition AbsSoundness_AN_step_2 {J B R L1 L2 C}
          (ws: list (J * (list R * list C * B))) (n: nat) : Prop :=
   (forall sst : list (C * J) * (list R * list (L1 * L2) * list C),
    In sst (mk_schedule_jobs R2L LLf RRf CCf BBf nps rs0 ls0 cs0 ws) ->
-   AbsSoundness_prefixAN R2L ls0 ff2 ff4 nps ws sst n ->
-   AbsSoundness_prefixAN R2L ls0 ff2 ff4 nps ws sst (S n)).
+   AbsSoundness_prefixAN R2L cs0 ls0 ff2 ff4 nps ws sst n ->
+   AbsSoundness_prefixAN R2L cs0 ls0 ff2 ff4 nps ws sst (S n)).
 
 
 Definition AbsSoundness_AN_step_3 {J B R L1 L2 C}
@@ -156,8 +159,8 @@ Definition AbsSoundness_AN_step_3 {J B R L1 L2 C}
      In sst (mk_schedule_jobs R2L LLf RRf CCf BBf nps rs0 ls0 cs0 ws1) ->
      (forall j : J,
        InList (map fst ws) j = true ->
-       AbsSoundness R2L ls0 ff2 ff4 nps ws sst j) ->
-      AbsSoundness R2L ls0 ff2 ff4 nps ws sst j1. 
+       AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws sst j) ->
+      AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws sst j1. 
 
 Definition AbsSoundness_AN_step_4 {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
@@ -183,8 +186,8 @@ Definition AbsSoundness_AN_step_4 {J B R L1 L2 C}
      In sst (fold_schedule_job R2L LLf RRf CCf BBf nps ls0 cs0 ws1 prf) ->
      (forall j : J,
        InList (map fst ws) j = true ->
-       AbsSoundness R2L ls0 ff2 ff4 nps ws1 sst j) ->
-      AbsSoundness R2L ls0 ff2 ff4 nps ws1 sst j1. 
+       AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws1 sst j) ->
+      AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws1 sst j1. 
 
 
 (**********************************************************************)
@@ -238,8 +241,8 @@ Definition AbsSoundness_preserve {J B R L1 L2 C}
      In sst1 (schedule_job_smwh R2L LLf RRf CCf BBf nps ls0 cs0 prf ji) ->
      forall j : J,
           InList (map fst ws) j = true ->
-          AbsSoundness R2L ls0 ff2 ff4 nps ws sst0 j -> 
-          AbsSoundness R2L ls0 ff2 ff4 nps ws1 sst1 j. 
+          AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws sst0 j -> 
+          AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws1 sst1 j. 
 
 
 Definition LocAbsSoundness_preserve {J B R L1 L2 C}
@@ -358,9 +361,9 @@ Definition AbsSoundness_step {J B R L1 L2 C}
                    R2L LLf RRf CCf BBf nps ls0 cs0 prf ji) ->
         (forall j : J,
           InList (map fst ws) j = true ->
-          AbsSoundness R2L ls0 ff2 ff4 nps ws1 sst1 j
+          AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws1 sst1 j
           /\ AbsCoreSoundness cs0 sst0) ->
-        AbsSoundness R2L ls0 ff2 ff4 nps ws1 sst1 j1. 
+        AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws1 sst1 j1. 
   
 
 Definition LocAbsSoundness_step {J B R L1 L2 C}
@@ -1503,9 +1506,10 @@ Lemma LocAbsSoundness_job_step_lemmaE5 {J B R L1 L2 C}
                    BBf nps ls000 (jX, jInf) cc asgs (rs0, ls0, cs0)) ->
 
           (* sanity condition on NP jobs and cores *)
-          (forall c' j', findE nps j' = Some c' ->
+          NP_wf_state nps sst0 /\
+        (*  (forall c' j', findE nps j' = Some c' ->
                             findE asgs c' = Some j' \/
-                            InList (map fst asgs) c' = false) /\
+                            InList (map fst asgs) c' = false) /\ *)
           (findER asgs jX = None) /\     
           LocAbsCoreSoundness cs000 sst0 cc ->    
           LocAbsSoundness R2L ls000 ff2 ff4 nps ws sst1 jX cc. 
@@ -1770,9 +1774,10 @@ Lemma LocAbsSoundness_job_step_lemmaE6 {J B R L1 L2 C}
                    BBf nps ls000 schedsf (jX, jInf) cc) ->
 
   (forall sst0, In sst0 schedsf ->
-                      (forall c' j', findE nps j' = Some c' ->
+                      NP_wf_state nps sst0 /\
+            (*    (forall c' j', findE nps j' = Some c' ->
                             findE (fst sst0) c' = Some j' \/
-                            InList (map fst (fst sst0)) c' = false) /\
+                            InList (map fst (fst sst0)) c' = false) /\ *)
                       (findER (fst sst0) jX = None) /\     
                       LocAbsCoreSoundness cs000 sst0 cc) ->    
   LocAbsSoundness R2L ls000 ff2 ff4 nps ws sst1 jX cc. 
@@ -1806,6 +1811,75 @@ Lemma LocAbsSoundness_job_step_lemmaE6 {J B R L1 L2 C}
                                            rs0 ls0 cs0); eauto.
 Qed.
 
+
+Lemma LocAbsSoundness_job_step_lemmaE7 {J B R L1 L2 C}
+      {X1: BDT J} {X5: BDT C} {X4: BDT L1} 
+         (R2L: R -> L1 * L2)
+         (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
+               J -> (list (L1 * L2) + J)) 
+         (RRf: list R -> list R -> list R) 
+         (BBf: B -> bool)
+         (* cs000 - present cores *)
+         (cs000: list C)
+         (* ls000 - locks from previous activations *)
+         (ls000: list (L1 * L2))
+         (nps: list (J * C))
+         (* the overall runqueue *)
+         (ws: list (J * (list R * list C * B)))
+         (* the job being processed *) 
+         (jX: J) (jInf: (list R * list C * B))
+         (* sanity condition on NP jobs and cores *)
+         (K0: forall j' c' x, findE nps j' = Some c' ->
+                              findE ws j' = Some x ->
+                              snd (fst x) = [c'])
+       (* there is no spinning *)
+         (K2: forall x, BBf x = true)
+         (K3: forall ls0 ls1 ls, LLf ls1 ls000 ls0 jX = inl ls -> ls = ls1)  
+         (K5: forall rs, RRf rs [] = rs) 
+         (K6: nodupECond ws = true)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff4: L1 -> J)  
+         (W1: forall ls0 ls1 j, LLf ls1 ls000 ls0 jX = inr j ->
+                                In j (map ff4 (map fst ls0))
+                                \/ In j (map ff4 (map fst ls000)))
+         (W2: forall ls0 j, In j (map ff4 (map fst ls0)) ->
+              abs_is_blocked_by_hpj R2L ls000 ls0 ff2 ff4 ws jX j = true)
+         (W3: forall j, In j (map ff4 (map fst ls000)) ->
+              abs_has_been_blocked_by R2L ls000 ff2 ws jX j = true)  
+         (schedsf: list (list (C * J) * (list R * list (L1 * L2) * list C))) :
+     forall (sst1 : list (C * J) * (list R * list (L1 * L2) * list C))
+               (* the jobs in rqueue that have already been processed *)
+               (ws0: list (J * (list R * list C * B)))
+               (cc: C),
+     let ws1 := ws0 ++ [(jX, jInf)]
+     (* requests of jX *)                   
+     in let rs_j := fst (fst jInf)
+     (* new locks for jX *)                     
+     in let ls_j := map R2L rs_j
+     (* cores where jX can run *)                
+     in let cs_j := snd (fst jInf)                
+     in prefix ws1 ws ->
+        Some cc = head cs000 ->
+        In sst1 (schedule_job_on_core 
+                   R2L LLf RRf proper_deletion
+                   BBf nps ls000 schedsf (jX, jInf) cc) ->
+
+  (forall sst0, In sst0 schedsf ->
+                      NP_wf_state nps sst0 /\
+                      (findER (fst sst0) jX = None) /\     
+                      AbsCoreSoundness cs000 sst0) ->    
+  AbsSoundness R2L cs000 ls000 ff2 ff4 nps ws sst1 jX. 
+Proof.
+  induction cs000; intros.
+  simpl in H0.
+  congruence.
+  simpl in *.
+  inversion H0; subst.
+  admit.
+
+  eapply IHcs000.
+
+(************************************************************************)
 
 Lemma map_sst_lemma (C S: Type) (P: S -> C -> Prop) (ssched: C -> list S)
       (cs: list C)  
@@ -1879,7 +1953,7 @@ Lemma LocAbsSoundness_job_step_lemmaE7 {J B R L1 L2 C}
   unfold schedule_job_smwh in H0.
 Admitted.
   
-  
+(*
 Lemma map_sst_BBB2 {J I C S: Type}
   (F: (J * I) -> list (list (C * J) * S) -> C ->
           list (list (C * J) * S))         
@@ -1895,7 +1969,45 @@ Lemma map_sst_BBB2 {J I C S: Type}
   (forall st1, In st1 (concat (map (F ji zs) cs)) ->
                forall c, In c cs -> P ji c st1).
 Proof.
+*)
+
+Require Import Coq.Program.Equality.
+
+Lemma map_sst_BBB2 {J I C S: Type}
+  (F: (J * I) -> list (list (C * J) * S) -> C ->
+          list (list (C * J) * S))         
+  (P0: C -> (list (C * J) * S) -> Prop) 
+  (P: (J * I) -> C -> (list (C * J) * S) -> Prop) 
+  (zs: list (list (C * J) * S)) (ji: J * I) (cs: list C) :
+(*  (forall c st st', P0 c st -> In st' (F ji zs c) -> P ji c st') -> *)
+
+  (forall c, In c cs -> (forall st, In st zs -> P0 c st) ->
+             forall st', In st' (F ji zs c) -> P ji c st') ->
+
+  (forall c, In c cs -> (forall st, In st zs -> P0 c st)) ->
+             
+  (forall st1, In st1 (concat (map (F ji zs) cs)) ->
+               forall c, In c cs -> P ji c st1).
+Proof.
+  intros.
+  specialize (H0 c H2).
+  specialize (H c H2 H0).
+  clear H0.
+  eapply H; eauto.
+  
+  
+  specialize (H c H0 H1).
+  
   induction cs; intros.
+  intuition.
+  simpl in *.
+  destruct H3.
+  inversion H3; subst.
+  clear H4.
+  eapply H; eauto.
+  
+  
+  dependent induction cs; intros.
   simpl in H1.
   intuition.
 

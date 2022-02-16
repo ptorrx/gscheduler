@@ -1057,8 +1057,9 @@ Definition LocAbsSoundness {J B R L1 L2 C}
 
 
 Definition AbsSoundness {J B R L1 L2 C}
-           {X1: BDT J} {X2: BDT C} {X3: BDT L1}
+         {X1: BDT J} {X2: BDT C} {X3: BDT L1}
          (R2L: R -> (L1 * L2))
+         (cs000: list C)  
          (ls000: list (L1 * L2))
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ff4: L1 -> J)
@@ -1068,7 +1069,7 @@ Definition AbsSoundness {J B R L1 L2 C}
          (j: J) : Prop :=
     let ls0 := snd (fst (snd sst)) in 
     not (abs_is_running sst j = true) ->
-    forall c: C, abs_can_run_on_core ws j c = true ->
+    forall c: C, In c cs000 -> abs_can_run_on_core ws j c = true ->
        (exists j': J,
          (abs_is_running_on_core sst j' c = true) /\
          (abs_has_gteq_priority ws j' j = true \/
@@ -1136,7 +1137,7 @@ Definition AbsSoundness_statement {J B R L1 L2 C}
   let ssts := mk_schedule_jobs R2L LLf RRf CCf BBf nps rs0 ls0 cs0 ws
   in forall sst, In sst ssts -> 
       forall j: J, abs_is_pending ws j = true ->
-                   AbsSoundness R2L ls0 ff2 ff4 nps ws sst j.             
+                   AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws sst j.             
 
 
 (**********************************************************************)
@@ -1382,7 +1383,7 @@ Definition AbsSoundnessE {J B R L1 L2 C}
          (ws: list (J * (list R * list C * B))) 
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
          (j: J) : Prop :=
-  AbsSoundness R2L ls0 ff2 ff4 nps ws sst j /\
+  AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws sst j /\
   AbsCoreSoundness cs0 sst.
 
 (* NOT USED: j1 and j2 block each other *)
