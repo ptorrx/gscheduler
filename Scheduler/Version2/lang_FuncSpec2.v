@@ -524,7 +524,7 @@ Definition schedule_job_aux_opt {J B R L C} {X1: BDT J} {X2: BDT C}
   (* job info: rs are the reqs of job w, ls the corresponding locks,
                cs the good cores for w *)
   in match w with
-  | (j, (rs, cs, b)) =>
+     | (j, (rs, cs, b)) =>
        (* new locks requested by j *)   
        let ls := map R2L rs
        in let FF :=
@@ -557,7 +557,7 @@ Definition schedule_job_aux_opt {J B R L C} {X1: BDT J} {X2: BDT C}
 
 Definition schedule_jal {J I C S: Type}
   (F: (J * I) -> C -> S -> option ((C * J) * S))         
-  (ji: J * I) (c: C) (asgs: list (C * J)) (s: S) : (list (C * J) * S) :=
+  (ji: J * I) (asgs: list (C * J)) (s: S) (c: C) : (list (C * J) * S) :=
   match (F ji c s) with
   | Some (x, s1) => (x :: asgs, s1)
   | None => (asgs, s) end.                   
@@ -581,9 +581,42 @@ Definition schedule_job_aux_list {J B R L C} {X1: BDT J} {X2: BDT C}
          (sts: list R * list L * list C) : 
    (list (C * J) * (list R * list L * list C)) :=
   schedule_jal (schedule_job_aux_opt R2L LLf RRf CCf BBf nps ls000)
-               w c asgs sts.
+               w asgs sts c.
 
 (**********************************************************************)
+
+Definition schedule_jtocs {J I C S: Type}
+  (F: (J * I) -> list (C * J) -> S -> C -> option ((C * J) * S))
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) :
+  list (list (C * J) * S) :=
+  let FF := concat (map (fun c => 
+                  match F ji ls s c with
+                  | Some (xx, s1) => [(xx :: ls, s1)]
+                  | None => nil
+                  end) cs)
+  in match FF with
+     | nil => [(ls, s)]
+     | ys => ys end.           
+  
+Definition schedule_job {J I C S: Type}
+  (F: (J * I) -> list (C * J) -> S -> C -> option ((C * J) * S))         
+  (cs: list C) (zs: list (list (C * J) * S)) (ji: J * I) :
+    list (list (C * J) * S) :=
+  concat (map (fun xx => schedule_jtocs F cs ji (fst xx) (snd xx)) zs).
+
+Definition schedule_jfold {J I C S: Type}
+  (F: (J * I) -> list (C * J) -> S -> C -> option ((C * J) * S))         
+  (cs: list C) (ws: list (J * I)) (zs: list (list (C * J) * S)) :
+    list (list (C * J) * S) := 
+  fold_left (schedule_job F cs) ws zs.
+
+Definition schedule_alljobs (J I C S: Type)
+  (F: (J * I) -> list (C * J) -> S -> C -> option ((C * J) * S))         
+  (cs: list C) (ws: list (J * I)) (s: S) : list (list (C * J) * S) :=
+  schedule_jfold F cs ws [(nil, s)].
+
+(*********************************************************************)
 
 Definition schedule_joc {J I C S: Type}
   (F: (J * I) -> C -> list (C * J) -> S -> (list (C * J) * S))         
