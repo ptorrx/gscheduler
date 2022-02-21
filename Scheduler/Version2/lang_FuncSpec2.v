@@ -1048,7 +1048,13 @@ Definition schedule_job_aux_opt' {J B R L C} {X1: BDT J} {X2: BDT C}
 (**********************************************************************)
 (*** Abstract specification *****************************)
 
-Definition abs_is_running {J R L C} {X: BDT J}
+Definition abs_is_running {J C S} {X: BDT J}
+           (sst: (list (C * J) * S))
+           (j: J) : bool :=
+  let ls := fst sst
+  in InList (map snd ls) j.
+
+Definition abs_is_running_old {J R L C} {X: BDT J}
            (sst: (list (C * J) * (list R * list L * list C)))
            (j: J) : bool :=
   let ls := fst sst

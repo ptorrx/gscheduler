@@ -925,7 +925,7 @@ Lemma LocAbsSoundness_job_step_lemmaE4_prelim {J B R L C}
 *)
 
   
-Lemma LocAbsSoundness_job_step_lemmaE41 {J B R L C}
+Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
       {X1: BDT J} {X5: BDT C}
          (R2L: R -> L)
          (LLf: list L -> list L -> list L ->
@@ -1375,7 +1375,7 @@ Proof.
 Qed.  
 
 
-Lemma LocAbsSoundness_job_step_lemmaE4 {J B R L C}
+Lemma LocAbsSoundness_job_step_lemmaE41 {J B R L C}
       {X1: BDT J} {X5: BDT C}
          (R2L: R -> L)
          (LLf: list L -> list L -> list L ->
@@ -1698,9 +1698,299 @@ Proof.
   left; auto.
 Qed.
   
+Lemma LocAbsSoundness_job_step_lemmaE42 {J B R L C}
+      {X1: BDT J} {X5: BDT C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L ->
+               J -> (list L + J)) 
+         (RRf: list R -> list R -> list R) 
+         (BBf: B -> bool)
+         (* cs000 - present cores *)
+         (cs000: list C)
+         (* ls000 - locks from previous activations *)
+         (ls000: list L)
+         (nps: list (J * C))
+         (* the overall runqueue *)
+         (ws: list (J * (list R * list C * B)))
+         (* the schedule so far *)
+         (asgs: list (C * J))
+         (* the job being processed *) 
+         (jX: J) (jInf: (list R * list C * B))
+         (* sanity condition on NP jobs and cores *)
+         (K0: forall j' c' x, findE nps j' = Some c' ->
+                              findE ws j' = Some x ->
+                              snd (fst x) = [c'])
+         (* CRITICAL: depends on the partial trace (asgs) *)
+(*         (K1: forall c' j', findE nps j' = Some c' ->
+                            findE asgs c' = Some j' \/
+                            InList (map fst asgs) c' = false) *)
+       (* there is no spinning *)
+         (K2: forall x, BBf x = true)
+         (K3: forall ls0 ls1 ls, LLf ls1 ls000 ls0 jX = inl ls -> ls = ls1)  
+ (*        (K4: findER asgs jX = None) *)
+         (K5: forall rs, RRf rs [] = rs) 
+         (K6: nodupECond ws = true)  
+      (* start state info: requests *)  
+         (rs0: list R)
+      (* ls0 - locks already assigned in the current activation *)
+         (ls0: list L) 
+      (* start state info: free cores *)
+         (cs0: list C) :
+     (* the start state *)
+     let sst0 := (asgs, (rs0, ls0, cs0))
+     in forall (* (sst1 : list (C * J) * (list R * list L * list C)) *)
+               (xx : (C * J))
+               (ww: (list R * list L * list C)) 
+               (* the jobs in rqueue that have already been processed *)
+               (ws0: list (J * (list R * list C * B)))
+               (cc: C),
+     let ws1 := ws0 ++ [(jX, jInf)]
+     (* requests of jX *)                   
+     in let rs_j := fst (fst jInf)
+     (* new locks for jX *)                     
+     in let ls_j := map R2L rs_j
+     in let dd2 := match LLf ls_j ls000 ls0 jX with
+                   | inl _ => (rs_j, ls_j) | inr _ => (nil, nil) end
+     (* cores where jX can run *)                
+     in let cs_j := snd (fst jInf)                
+     in prefix ws1 ws ->
+        In cc cs000 ->
+        Some (xx, ww) = (schedule_job_aux_opt  
+                   R2L LLf RRf proper_deletion
+                   BBf nps ls000 (jX, jInf) cc (rs0, ls0, cs0)) -> 
+
+    LocAbsCoreSoundness cs000 sst0 cc ->
+    (* 4. jX is preemptible, HP-schedulable on c and not blocked (OV 5) *)
+    xx = (cc, jX) /\    
+    (exists ls2, LLf ls_j ls000 ls0 jX = inl ls2 /\
+                 InList cs0 cc = true /\
+                 InList cs_j cc = true /\
+                 findE nps jX = None /\
+                 ww = (RRf rs0 rs_j,
+                          ls0 ++ ls2,
+                          remove T_eq_dec cc cs0)) \/
+    (* 5. jX is NP-schedulable on c (OV 4) *)
+    xx = (cc, jX) /\    
+    (findE nps jX = Some cc /\
+     InList cs_j cc = true /\   
+     ww = (RRf rs0 (fst dd2), ls0 ++ (snd dd2), remove T_eq_dec cc cs0)).
+Proof.
+  simpl.
+  unfold LocAbsCoreSoundness. 
+  intros.
+  
+  remember jInf as jInf1.
+  destruct jInf1 as [qqX bX].
+  destruct qqX as [rsX csX].
+
+  assert (InList cs000 cc = true) as J4.
+  eapply InList_aux; eauto.
+  
+  specialize (H2 J4).
+  simpl in H2.
+  destruct H2 as [I1 I2].
+  
+  unfold schedule_job_aux_list in H1.
+  unfold schedule_jtr in H1.
+  unfold schedule_job_aux_opt in H1.
+  unfold cond_opt_sched_output3 in H1.
+  simpl.
+  simpl in H1.
+
+  remember (InList csX cc) as acX.
+  remember (findE nps jX) as jXnp.
+  remember (LLf (map R2L rsX) ls000 ls0 jX) as rsatX.
+  remember (proper_deletion cc cs0) as Ncs0.
+  
+  (* is the job an NP one? *)
+  destruct jXnp as [cc0 | ].
+
+  (****** 1. jX is NP (rules 3 and 4 out) *)
+
+  remember (T_eqb cc cc0) as eqcc0.
+  
+  (* is the core cc the one to which the job is pinned? *)
+  destruct eqcc0.
+
+  (* 1.1. the core is the right one for NP jX (* it has to be 5 *) *)
+  (* are the reqs satisfiable or is the job blocked? *)
+  destruct rsatX as [lsA | jA]. 
+  
+  (****** 1.1.1. jX requests are satisfied *)
+
+  (* is the core free? *)  
+  destruct Ncs0.
+
+  (****** 1.1.1.1. c is free *)
+  inversion H1; subst.
+  right.
+  split; auto.
+  
+  symmetry in Heqeqcc0.
+  eapply (T_eqb_eq cc cc0) in Heqeqcc0.  
+  rewrite Heqeqcc0.
+
+  split; auto.
+  simpl.
+
+  (* true, by the semantics of acX (HeqacX, cc good for jX) and HeqjXnp *)  
+  assert (snd (fst (rsX, csX, bX)) = [cc0]) as J1.
+  { eapply K0; eauto.    
+    eapply find_nodup_lemma5 with (ls1:=ws0) (ls2:=nil) ; eauto.
+   }
+
+  simpl in J1.
+  inversion J1; subst.
+  simpl.
+  split.
+  destruct (T_eq_dec cc0 cc0); auto.
+
+  assert (lsA = map R2L rsX) as Tmp1.
+  { eapply K3; eauto. } 
+  
+  assert (l = remove T_eq_dec cc0 cs0) as Tmp2.
+  { unfold proper_deletion in HeqNcs0.
+    destruct (InList cs0 cc0).
+    inversion HeqNcs0; subst; auto.
+    inversion HeqNcs0.
+  }
+
+  rewrite Tmp1.
+  rewrite Tmp2.
+  reflexivity.
+
+  (****** 1.1.1.2. c is not free *)
+  inversion H1.
+
+  (****** 1.1.2. jX requests are not satisfied *)
+  simpl.
+  
+  (* is the core free? *)  
+  destruct Ncs0.
+
+  (****** 1.1.2.1. c is free *)
+  inversion H1; subst.
+
+  right.
+  split; auto.
+  
+  symmetry in Heqeqcc0.
+  eapply (T_eqb_eq cc cc0) in Heqeqcc0.  
+  rewrite Heqeqcc0.
+
+  split; auto.
+  simpl.
+
+  assert (snd (fst (rsX, csX, bX)) = [cc0]) as J1.
+  { eapply K0; eauto.    
+    eapply find_nodup_lemma5 with (ls1:=ws0) (ls2:=nil) ; eauto.
+   }
+
+  simpl in J1.
+  inversion J1; subst.
+  simpl.
+  split.
+  destruct (T_eq_dec cc0 cc0); auto.
+
+  rewrite K5.
+  rewrite app_nil_r.
+  
+  assert (l = remove T_eq_dec cc0 cs0) as Tmp1.
+  { unfold proper_deletion in HeqNcs0.
+    destruct (InList cs0 cc0).
+    inversion HeqNcs0; subst; auto.
+    inversion HeqNcs0.
+  }
+
+  rewrite Tmp1; auto.
+ 
+  (****** 1.1.2.2. c is not free *)
+
+  inversion H1.
+
+  (******* 1.2. the core is not the right one for NP job jX 
+        (* rules 5 out, either 1 or 2 *) *)
+
+  destruct rsatX.
+  inversion H1.
+  inversion H1.
+
+  (*********** 2. jX is not NP (rules 5 out) *)
+  
+  (* is the core good or not for the job? *)
+  destruct acX.
+
+  (****** 2.1 core is good for jX (rules 2 out) *)
+  rewrite K2 in H1.
+  
+  (* is the core free? *)
+  destruct Ncs0.
+
+  (****** 2.1.1. c is free (rules 1 out; so it is either 3 or 4) *)
+
+  assert (InList cs0 cc = true) as Tmp0.
+  { unfold proper_deletion in HeqNcs0.
+    destruct (InList cs0 cc).
+    auto.
+    inversion HeqNcs0. }
+    
+  (* are the reqs satisfiable or is the job blocked? *)
+  destruct rsatX as [ls1 | j1].
+
+  (****** 2.1.1.1. jX requests are satisfied (so it is 4) *)
+  inversion H1; subst.
+
+  left.
+  split; auto.
+  exists ls1.
+  split; eauto.
+
+  split; auto.
+  split; auto.
+  split; auto.
+
+  assert (l = remove T_eq_dec cc cs0) as Tmp1.
+  { unfold proper_deletion in HeqNcs0.
+    rewrite Tmp0 in HeqNcs0.
+    inversion HeqNcs0.
+    auto.
+  }  
+
+  rewrite Tmp1; auto.
+
+  (****** 2.1.1.2. jX requests are not satisfied (so it is 3) *)
+  rewrite Tmp0.
+  inversion H1.
+
+  (****** 2.1.2. c is not free (so it is 1) *)
+
+  assert (InList cs0 cc = false) as Tmp0.
+  { unfold proper_deletion in HeqNcs0.
+    destruct (InList cs0 cc).
+    inversion HeqNcs0.
+    auto.
+  }  
+  
+  (* are the reqs satisfiable or is the job blocked? *)
+  destruct rsatX as [ls1 | j1].
+  
+  (****** 2.1.2.1. jX requests are satisfied *)
+  inversion H1.
+
+  (****** 2.1.2.2. jX requests are not satisfied *)
+  inversion H1.
+
+  (****** 2.2 core is not good for jX (so it is either 1 or 2) *)
+
+  destruct rsatX.
+  inversion H1.
+  inversion H1.
+Qed.  
+
 
 Set Nested Proofs Allowed.
 
+(* BAD *)
 Lemma deep_spec_to_high_spec_1 {J B R L1 L2 C}
       {X1: BDT J} {X5: BDT C} {X4: BDT L1} 
          (R2L: R -> L1 * L2)
@@ -1776,8 +2066,8 @@ Definition NP_wf_state {J R L C} {X1: BDT J} {X5: BDT C}
                             InList (map fst asgs) c' = false.
 
 
-
-Lemma LocAbsSoundness_job_step_lemmaE51 {J B R L1 L2 C}
+(* BAD *)
+Lemma LocAbsSoundness_job_step_lemmaE50 {J B R L1 L2 C}
       {X1: BDT J} {X5: BDT C} {X4: BDT L1} 
          (R2L: R -> L1 * L2)
          (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
@@ -1881,7 +2171,7 @@ Proof.
              (RRf rs0 (fst dd2), ls0 ++ (snd dd2), remove T_eq_dec cc cs0))))
        as LRES.
 
-  eapply LocAbsSoundness_job_step_lemmaE41; eauto.
+  eapply LocAbsSoundness_job_step_lemmaE4; eauto.
 
   destruct LRES as [LRES1 | LRES ].
 
@@ -1965,7 +2255,197 @@ Proof.
   }
 Qed.   
 
-(**** ??????? ********)
+
+(****  ********)
+(****  ********)
+Lemma LocAbsSoundness_job_step_lemmaE5_aux {J B R L1 L2 C}
+      {X1: BDT J} {X5: BDT C} {X4: BDT L1} 
+         (R2L: R -> L1 * L2)
+         (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
+               J -> (list (L1 * L2) + J)) 
+         (RRf: list R -> list R -> list R) 
+         (BBf: B -> bool)
+         (* cs000 - present cores *)
+         (cs000: list C)
+         (* ls000 - locks from previous activations *)
+         (ls000: list (L1 * L2))
+         (nps: list (J * C))
+         (* the overall runqueue *)
+         (ws: list (J * (list R * list C * B)))
+         (* the job being processed *) 
+         (jX: J) (jInf: (list R * list C * B))
+         (* sanity condition on NP jobs and cores *)
+         (K0: forall j' c' x, findE nps j' = Some c' ->
+                              findE ws j' = Some x ->
+                              snd (fst x) = [c'])
+       (* there is no spinning *)
+         (K2: forall x, BBf x = true)
+(*         (K3: forall ls0 ls1 ls, LLf ls1 ls000 ls0 jX = inl ls -> ls = ls1)  
+         (K5: forall rs, RRf rs [] = rs)  *)
+         (K6: nodupECond ws = true)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ff4: L1 -> J)  
+         (W1: forall ls0 ls1 j, LLf ls1 ls000 ls0 jX = inr j ->
+                                In j (map ff4 (map fst ls0))
+                                \/ In j (map ff4 (map fst ls000)))
+         (W2: forall ls0 j, In j (map ff4 (map fst ls0)) ->
+              abs_is_blocked_by_hpj R2L ls000 ls0 ff2 ff4 ws jX j = true)
+         (W3: forall j, In j (map ff4 (map fst ls000)) ->
+              abs_has_been_blocked_by R2L ls000 ff2 ws jX j = true) :      
+  forall (* (sst1 : list (C * J) * (list R * list (L1 * L2) * list C)) *)
+               (xx : (C * J))
+               (ww: (list R * list (L1 * L2) * list C))  
+               (* the jobs in rqueue that have already been processed *)
+               (ws0: list (J * (list R * list C * B))),
+     let ws1 := ws0 ++ [(jX, jInf)]
+     (* requests of jX *)                   
+     in let rs_j := fst (fst jInf)
+     (* new locks for jX *)                     
+     in let ls_j := map R2L rs_j
+     (* cores where jX can run *)                
+     in let cs_j := snd (fst jInf)                
+     in forall asgs rs0 ls0 cs0 ssts,
+        let sst0 := (asgs, (rs0, ls0, cs0))                   
+        in prefix ws1 ws ->
+           ssts = schedule_job_to_cores  
+                   R2L LLf RRf proper_deletion
+                   BBf nps ls000 cs000 sst0 (jX, jInf) ->
+
+           (forall sst1, In sst1 ssts -> abs_is_running sst1 jX = true)
+           \/ ssts = [sst0].
+Proof.
+   unfold schedule_job_to_cores.   
+   unfold schedule_jtocs.
+   simpl; intros.
+   
+Print abs_is_running.
+
+Definition Some_snd {T1 T2 T3} (x: option (T1 * T2 * T3)) : option T2 :=
+                                  match x with
+                                  | None => None
+                                  | Some y => Some (snd (fst y)) end.     
+
+Lemma LocAbsSoundness_job_step_lemmaE5_aux_abs {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> C -> S -> option ((C * J) * S))
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) 
+  (K: forall ji0 c s0 dd, dd = F ji0 c s0 ->
+             (dd = None \/ Some_snd dd = Some (fst ji))) :   
+  forall ssts, ssts = schedule_jtocs F cs ji ls s -> 
+    (forall sst1, In sst1 ssts -> abs_is_running sst1 (fst ji) = true
+           \/ ssts = [sst1]).             
+Proof.
+
+
+
+Lemma LocAbsSoundness_job_step_lemmaE5_aux_abs {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> C -> S -> option ((C * J) * S))
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) 
+  (K: forall ji0 c s0 dd, dd = F ji0 c s0 ->
+             (dd = None \/ dd = Some (c, fst ji0, s0))) :   
+  forall ssts, ssts = schedule_jtocs F cs ji ls s -> 
+    (forall sst1, In sst1 ssts -> abs_is_running sst1 (fst ji) = true
+           \/ ssts = [sst1]).             
+Proof.
+  induction cs.
+  unfold schedule_jtocs.
+  simpl.
+  intros.
+  inversion H; subst.
+  simpl in H0.
+  destruct H0.
+  inversion H; subst.
+  right; auto.
+  intuition.
+
+  intros.
+  unfold schedule_jtocs in H.
+  simpl in H.
+
+  destruct ssts.
+  simpl in H0.
+  intuition.
+
+  simpl in H0.
+  destruct H0.
+  inversion H0; subst.
+  clear H1.
+   
+  remember (F ji a s) as k1.
+  destruct k1.
+  destruct p.
+  remember ([(p :: ls, s0)] ++
+        concat
+          (map
+             (fun c : C =>
+              match F ji c s with
+              | Some (xx, s1) => [(xx :: ls, s1)]
+              | None => []
+              end) cs)) as ws.
+  destruct ws.
+  admit.
+
+  specialize (K ji c s). 
+  
+  inversion Heqws.
+  inversion H1; subst.
+  inversion H; subst.
+
+  remember (concat
+           (map
+              (fun c : C =>
+               match F ji c s with
+               | Some (xx, s1) => [(xx :: ls, s1)]
+               | None => []
+               end) cs)) as ws1.
+  destruct ws1.
+  left; auto.
+  
+  
+  inversion H; subst.  
+
+  remember (concat
+          (map
+             (fun c : C =>
+              match F ji c s with
+              | Some (xx, s1) => [(xx :: ls, s1)]
+              | None => []
+              end) cs)
+      with
+      | [] => [(ls, s)]
+      | _ :: _ =>
+          match F ji a s with
+          | Some (xx, s1) => [(xx :: ls, s1)]
+          | None => []
+          end ++
+          concat
+            (map
+               (fun c : C =>
+                match F ji c s with
+                | Some (xx, s1) => [(xx :: ls, s1)]
+                | None => []
+                end) cs)) as ssts0.
+  
+  
+
+  
+           
+          (* sanity condition on NP jobs and cores *)
+          NP_wf_state nps sst0 /\
+        (*  (forall c' j', findE nps j' = Some c' ->
+                            findE asgs c' = Some j' \/
+                            InList (map fst asgs) c' = false) /\ *)
+          (findER asgs jX = None) /\     
+          AbsCoreSoundness cs000 sst0 ->    
+          AbsSoundness R2L cs000 ls000 ff2 ff4 nps ws sst1 jX. 
+
+
+
+
+
 Lemma LocAbsSoundness_job_step_lemmaE5 {J B R L1 L2 C}
       {X1: BDT J} {X5: BDT C} {X4: BDT L1} 
          (R2L: R -> L1 * L2)
@@ -2002,10 +2482,9 @@ Lemma LocAbsSoundness_job_step_lemmaE5 {J B R L1 L2 C}
               abs_has_been_blocked_by R2L ls000 ff2 ws jX j = true) :      
   forall (* (sst1 : list (C * J) * (list R * list (L1 * L2) * list C)) *)
                (xx : (C * J))
-               (ww: (list R * list L * list C))  
+               (ww: (list R * list (L1 * L2) * list C))  
                (* the jobs in rqueue that have already been processed *)
-               (ws0: list (J * (list R * list C * B)))
-               (cc: C),
+               (ws0: list (J * (list R * list C * B))),
      let ws1 := ws0 ++ [(jX, jInf)]
      (* requests of jX *)                   
      in let rs_j := fst (fst jInf)
@@ -2013,13 +2492,12 @@ Lemma LocAbsSoundness_job_step_lemmaE5 {J B R L1 L2 C}
      in let ls_j := map R2L rs_j
      (* cores where jX can run *)                
      in let cs_j := snd (fst jInf)                
-     in forall asgs rs0 ls0 cs0,
+     in forall asgs rs0 ls0 cs0 sst1,
         let sst0 := (asgs, (rs0, ls0, cs0))                   
         in prefix ws1 ws ->
-           In cc cs000 ->
-           Some (xx, ww) = (schedule_job_aux_opt 
+           In sst1 (schedule_job_to_cores  
                    R2L LLf RRf proper_deletion
-                   BBf nps ls000 (jX, jInf) cc asgs (rs0, ls0, cs0)) ->
+                   BBf nps ls000 cs000 sst0 (jX, jInf)) ->
 
           (* sanity condition on NP jobs and cores *)
           NP_wf_state nps sst0 /\
@@ -2027,11 +2505,14 @@ Lemma LocAbsSoundness_job_step_lemmaE5 {J B R L1 L2 C}
                             findE asgs c' = Some j' \/
                             InList (map fst asgs) c' = false) /\ *)
           (findER asgs jX = None) /\     
-          LocAbsCoreSoundness cs000 sst0 cc ->    
-          LocAbsSoundness R2L ls000 ff2 ff4 nps ws sst1 jX cc. 
+          AbsCoreSoundness cs000 sst0 ->    
+          AbsSoundness R2L cs000 ls000 ff2 ff4 nps ws sst1 jX. 
 
 Proof.  
-  unfold LocAbsSoundness.
+  unfold AbsSoundness.
+  intros.
+  
+  
   intros.
   destruct H2 as [K1 H2].
   destruct H2 as [K4 H2].
