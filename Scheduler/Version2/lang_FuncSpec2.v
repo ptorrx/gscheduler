@@ -509,10 +509,10 @@ Definition schedule_job_aux_opt {J B R L C} {X1: BDT J} {X2: BDT C}
          (ls000: list L)
          (* job to be scheduled *)
          (w: (J * (list R * list C * B)))
-         (* core to allocate *)
-         (c: C)         
          (* state info *)
-         (sts: list R * list L * list C) :
+         (sts: list R * list L * list C) 
+         (* core to allocate *)
+         (c: C) :        
          (* P core allocations so far *)
    option ((C * J) * (list R * list L * list C)) :=
   (* state info: unsatisfied requests so far (global) *)
@@ -559,20 +559,20 @@ Definition schedule_job_aux_opt {J B R L C} {X1: BDT J} {X2: BDT C}
 (**********************************************************************)
 
 Definition schedule_jtr {J I C S: Type}
-  (F: (J * I) -> C -> S -> option ((C * J) * S))   
+  (F: (J * I) -> S -> C -> option ((C * J) * S))   
   (ji: J * I) (ls: list (C * J)) (c: C) (s: S) :
   (list (C * J) * S)  :=
-  match F ji c s with
+  match F ji s c with
   | Some (xx, s1) => (xx :: ls, s1)
   | None => (ls, s) end.           
  
 Definition schedule_jtocs1 {J I C S: Type}
-  (F: (J * I) -> C -> S -> (list (C * J) * S))
+  (F: (J * I) -> S -> C -> (list (C * J) * S))
   (cs: list C)         
   (ji: J * I) (ls: list (C * J)) (s: S) :
   list (list (C * J) * S) :=
   let FF := concat (map (fun c => 
-                  match F ji c s with
+                  match F ji s c with
                   | (ls1, s1) => if eqb (length ls1) (length ls)
                                  then nil else [(ls1, s1)]
                   end) cs)
@@ -586,34 +586,48 @@ core, it returns the originary partial schedule. Notice that in case
 ji can be schedueld on some core, the originary schedule is not
 included in the updated ones. This corresponds to the idea: if the job
 can be scheduled, it has to be scheduled. *)
-Definition schedule_jtocs {J I C S: Type}
-  (F: (J * I) -> C -> S -> option ((C * J) * S))
+Definition schedule_jtocs2 {J I C S: Type}
+  (F: (J * I) -> S -> C -> option ((C * J) * S))
   (cs: list C)         
   (ji: J * I) (ls: list (C * J)) (s: S) :
   list (list (C * J) * S) :=
   let FF := concat (map (fun c => 
-                  match F ji c s with
+                  match F ji s c with
                   | Some (xx, s1) => [(xx :: ls, s1)]
                   | None => nil
                   end) cs)
   in match FF with
      | nil => [(ls, s)]
      | ys => ys end.           
+
+Definition schedule_jtocs {J I C S: Type}
+  (F: (J * I) -> S -> C -> option ((C * J) * S))
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) :
+  list (list (C * J) * S) :=
+  let FF := map (fun c => 
+                  match F ji s c with
+                  | Some (xx, s1) => Some (xx :: ls, s1)
+                  | None => None
+                  end) cs
+  in match unoptL FF with
+     | nil  => [(ls, s)]
+     | ys => ys end.           
   
 Definition schedule_jall {J I C S: Type}
-  (F: (J * I) -> C -> S -> option ((C * J) * S))         
+  (F: (J * I) -> S -> C -> option ((C * J) * S))         
   (cs: list C) (zs: list (list (C * J) * S)) (ji: J * I) :
     list (list (C * J) * S) :=
   concat (map (fun xx => schedule_jtocs F cs ji (fst xx) (snd xx)) zs).
 
 Definition schedule_jfold {J I C S: Type}
-  (F: (J * I) -> C -> S -> option ((C * J) * S))         
+  (F: (J * I) -> S -> C -> option ((C * J) * S))         
   (cs: list C) (ws: list (J * I)) (zs: list (list (C * J) * S)) :
     list (list (C * J) * S) := 
   fold_left (schedule_jall F cs) ws zs.
 
 Definition schedule_all_jobs (J I C S: Type)
-  (F: (J * I) -> C -> S -> option ((C * J) * S))         
+  (F: (J * I) -> S -> C -> option ((C * J) * S))         
   (cs: list C) (ws: list (J * I)) (s: S) : list (list (C * J) * S) :=
   schedule_jfold F cs ws [(nil, s)].
 
