@@ -600,16 +600,22 @@ Definition schedule_jtocs2 {J I C S: Type}
      | nil => [(ls, s)]
      | ys => ys end.           
 
+Definition schedule_jtocs_intern {J I C S: Type}
+  (F: (J * I) -> S -> C -> option ((C * J) * S))
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) :
+  list (option (list (C * J) * S)) := map (fun c => 
+                  match F ji s c with
+                  | Some (xx, s1) => Some (xx :: ls, s1)
+                  | None => None
+                  end) cs.  
+
 Definition schedule_jtocs {J I C S: Type}
   (F: (J * I) -> S -> C -> option ((C * J) * S))
   (cs: list C)         
   (ji: J * I) (ls: list (C * J)) (s: S) :
   list (list (C * J) * S) :=
-  let FF := map (fun c => 
-                  match F ji s c with
-                  | Some (xx, s1) => Some (xx :: ls, s1)
-                  | None => None
-                  end) cs
+  let FF := schedule_jtocs_intern F cs ji ls s
   in match unoptL FF with
      | nil  => [(ls, s)]
      | ys => ys end.           

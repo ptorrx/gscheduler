@@ -2320,6 +2320,11 @@ Proof.
    
 Print abs_is_running.
 
+Definition Some_fst {T1 T2 T3} (x: option (T1 * T2 * T3)) : option T1 :=
+                                  match x with
+                                  | None => None
+                                  | Some y => Some (fst (fst y)) end.     
+
 Definition Some_snd {T1 T2 T3} (x: option (T1 * T2 * T3)) : option T2 :=
                                   match x with
                                   | None => None
@@ -2328,13 +2333,14 @@ Definition Some_snd {T1 T2 T3} (x: option (T1 * T2 * T3)) : option T2 :=
 
 (* Require Import Coq.Program.Equality. *)
   
-Lemma LocAbsSoundness_job_step_lemmaE5_aux_abs1 {J I C S: Type}
+Lemma LocAbsSoundness_job_step_lemmaE5_aux_abs1a {J I C S: Type}
   {X: BDT J}    
   (F: (J * I) -> S -> C -> option ((C * J) * S))
   (cs: list C)         
   (ji: J * I) (ls: list (C * J)) (s: S) 
   (K: forall ji0 c0 s0 dd, dd = F ji0 s0 c0 ->
-             (dd = None \/ Some_snd dd = Some (fst ji0))) :   
+        (dd = None \/ (Some_fst dd = Some c0 /\
+                       Some_snd dd = Some (fst ji0)))) :   
   forall ssts, ssts = schedule_jtocs F cs ji ls s -> 
       (forall sst1, In sst1 ssts ->
            sst1 = (ls, s) \/ exists c xx, Some xx = F ji s c /\ 
@@ -2377,6 +2383,8 @@ Proof.
   right.
   econstructor 1 with (x:=a).
   econstructor 1 with (x:=(c, j1, s0)).
+  inversion H2; subst.
+  inversion H3; subst.
   simpl.
   intuition.
 
@@ -2386,10 +2394,14 @@ Proof.
   intuition.
 
   right.
-  exact H.
-
+  inversion H2; subst.
+  inversion H3; subst.
+  intuition.
+  
   simpl in *.
   unfold schedule_jtocs.
+  unfold schedule_jtocs_intern.
+  unfold schedule_jtocs_intern in H.
   unfold unoptL.
 
   revert H.
@@ -2432,6 +2444,170 @@ Proof.
 Qed.
 
 
+Lemma transit_lemma1a {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> option ((C * J) * S))
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) 
+  (K: forall ji0 c0 s0 dd, dd = F ji0 s0 c0 ->
+             (dd = None \/ Some_snd dd = Some (fst ji0))) :   
+  forall ssts, ssts = schedule_jtocs F cs ji ls s -> 
+  forall sst1, In sst1 ssts ->  
+   (exists c xx, Some xx = F ji s c /\ sst1 = (fst xx :: ls, snd xx)) -> 
+   abs_is_running sst1 (fst ji) = true.             
+  intros.
+  unfold abs_is_running.
+  destruct sst1.
+  destruct H1.
+  destruct H1.
+  destruct H1.
+  simpl.
+  inversion H2; subst.
+  simpl in *.
+  eapply K in H1.
+  destruct H1.
+  inversion H.
+  unfold Some_snd in H.
+  inversion H; subst.
+  destruct x0.
+  simpl.
+  destruct (T_eq_dec (snd p) (snd p)).
+  auto.
+  congruence.
+Qed.  
+
+
+(***************)
+
+Lemma LocAbsSoundness_job_step_lemmaE5_aux_abs1 {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> option ((C * J) * S))
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) 
+  (K: forall ji0 c0 s0 dd,
+        dd = F ji0 s0 c0 ->
+        (dd = None \/ (Some_fst dd = Some c0 /\
+                       Some_snd dd = Some (fst ji0)))) :   
+  forall ssts, ssts = schedule_jtocs F cs ji ls s -> 
+      (forall sst1, In sst1 ssts ->
+           sst1 = (ls, s) \/ exists c xx, In c cs /\ Some xx = F ji s c /\ 
+                                          sst1 = (fst xx :: ls, snd xx)).
+Proof.
+  induction cs.
+  simpl.
+  intros.
+  inversion H; subst.
+  simpl in H0.
+  destruct H0.
+  intuition.
+  intuition.
+
+  intros.
+  unfold schedule_jtocs in H.
+  unfold unoptL in H.
+  simpl in H.
+  
+  remember (F ji s a) as k1.
+  destruct ji as [j1 i1].
+  destruct k1.
+  
+  destruct p.
+  destruct p.
+  simpl in *.
+
+  generalize Heqk1.
+  intro Heqk1A.
+  eapply K in Heqk1.
+  destruct Heqk1.
+  inversion H1.
+  unfold Some_snd in H1.
+  simpl in H1.
+  inversion H1; subst.
+
+  simpl in H0.
+  destruct H0.
+
+  right.
+  econstructor 1 with (x:=a).
+  econstructor 1 with (x:=(c, j1, s0)).
+  inversion H2; subst.
+  inversion H3; subst.                
+  simpl.
+  intuition.
+
+  eapply IHcs in H.
+
+  destruct H.
+  intuition.
+
+  right.
+  destruct H as [c1].
+  destruct H as [xx1].
+  destruct H.
+  destruct H0.
+
+  econstructor 1 with (x:=c1).
+  econstructor 1 with (x:=xx1).
+  split.
+  right; auto.
+  intuition.
+
+  simpl in *.
+  unfold schedule_jtocs.
+  unfold schedule_jtocs_intern.
+  unfold schedule_jtocs_intern in H.
+  unfold unoptL.
+
+  revert H.
+  remember (fold_right
+      (fun (x : option (list (C * J) * S)) (k : list (list (C * J) * S)) =>
+       match x with
+       | Some y => y :: k
+       | None => k
+       end) []
+      (map
+         (fun c0 : C =>
+          match F (j1, i1) s c0 with
+          | Some (xx, s1) => Some (xx :: ls, s1)
+          | None => None
+          end) cs)) as k2. 
+  intros.
+
+  destruct k2.
+  {
+     remember ((map
+               (fun c0 : C =>
+                match F (j1, i1) s c0 with
+                | Some (xx, s1) => Some (xx :: ls, s1)
+                | None => None
+                end) cs)) as k3.
+     destruct k3.
+     simpl in *.
+     intuition.
+     simpl in *.
+     intuition.
+  }
+  
+  auto.
+
+  inversion H; subst.
+  simpl in *.
+  eapply IHcs in H0.
+  destruct H0.
+  intuition.
+  right.
+  destruct H as [c1].
+  destruct H as [xx1].
+  intuition.
+  econstructor 1 with (x:=c1).
+  econstructor 1 with (x:=xx1).
+  split.
+  right; auto.
+  intuition.
+  auto.
+Qed.
+
+
 Lemma transit_lemma1 {J I C S: Type}
   {X: BDT J}    
   (F: (J * I) -> S -> C -> option ((C * J) * S))
@@ -2464,7 +2640,97 @@ Lemma transit_lemma1 {J I C S: Type}
   congruence.
 Qed.  
 
-Lemma transit_lemma2 {J I C S: Type}
+
+Lemma LocAbsSoundness_job_step_lemmaE5_aux_abs2 {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> option ((C * J) * S))
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) 
+  (K: forall ji0 c0 s0 dd,
+        dd = F ji0 s0 c0 ->
+        (dd = None \/ (Some_fst dd = Some c0 /\
+                       Some_snd dd = Some (fst ji0)))) :   
+  forall ssts, ssts = schedule_jtocs_intern F cs ji ls s -> 
+      (forall sst1, In (Some sst1) ssts ->
+           exists c xx, In c cs /\ Some (c, fst ji, xx) = F ji s c /\ 
+                        sst1 = ((c, fst ji) :: ls, xx)).
+Proof.
+  induction cs.
+  simpl.
+  intros.
+  inversion H; subst.
+  intuition.
+
+  intros.
+  unfold schedule_jtocs_intern in H.
+  simpl in H.
+  
+  remember (F ji s a) as k1.
+  destruct ji as [j1 i1].
+  destruct k1.
+  
+  destruct p.
+  destruct p.
+  simpl in *.
+
+  generalize Heqk1.
+  intro Heqk1A.
+  eapply K in Heqk1.
+  destruct Heqk1.
+  inversion H1.
+  unfold Some_fst in H1.
+  unfold Some_snd in H1.
+  simpl in H1.
+  destruct H1.
+  inversion H1; subst.
+  inversion H2; subst.
+  clear H1 H2.
+  
+  simpl in H0.
+  destruct H0.
+  
+  econstructor 1 with (x:= a).
+  econstructor 1 with (x:= s0).
+  inversion H; subst.
+  intuition.
+  
+  eapply IHcs in H.
+
+  destruct H as [c1].
+  destruct H as [xx1].
+  destruct H.
+  destruct H0.
+
+  econstructor 1 with (x:=c1).
+  econstructor 1 with (x:=xx1).
+  split.
+  right; auto.
+  intuition.
+  auto.
+  
+  simpl in *.
+  inversion H; subst.
+  simpl in H0.
+  destruct H0.
+  inversion H.
+
+  eapply IHcs in H.
+
+  destruct H as [c1].
+  destruct H as [xx1].
+  destruct H.
+  destruct H0.
+
+  econstructor 1 with (x:=c1).
+  econstructor 1 with (x:=xx1).
+  split.
+  right; auto.
+  intuition.
+  auto.
+Qed.
+
+
+Lemma transit_lemma1b {J I C S: Type}
   {X: BDT J}    
   (F: (J * I) -> S -> C -> option ((C * J) * S))
   (cs: list C)         
@@ -2472,15 +2738,624 @@ Lemma transit_lemma2 {J I C S: Type}
   (K: forall ji0 c0 s0 dd, dd = F ji0 s0 c0 ->
              (dd = None \/ Some_snd dd = Some (fst ji0))) :   
   forall ssts, ssts = schedule_jtocs F cs ji ls s -> 
+  forall sst1, In sst1 ssts ->  
+   (exists c xx, Some xx = F ji s c /\ sst1 = (fst xx :: ls, snd xx)) -> 
+   abs_is_running sst1 (fst ji) = true.             
+  intros.
+  unfold abs_is_running.
+  destruct sst1.
+  destruct H1.
+  destruct H1.
+  destruct H1.
+  simpl.
+  inversion H2; subst.
+  simpl in *.
+  eapply K in H1.
+  destruct H1.
+  inversion H.
+  unfold Some_snd in H.
+  inversion H; subst.
+  destruct x0.
+  simpl.
+  destruct (T_eq_dec (snd p) (snd p)).
+  auto.
+  congruence.
+Qed.  
+
+Lemma schedule_jtocs_rec_lemma {J I C S: Type}
+  (F: (J * I) -> S -> C -> option ((C * J) * S))
+  (cs: list C) : forall (c0: C)        
+  (ji: J * I) (ls: list (C * J)) (s: S), 
+  let FF0 := schedule_jtocs_intern F cs ji ls s
+  in let FF1 := schedule_jtocs_intern F (c0 :: cs) ji ls s  
+  in match F ji s c0 with
+     | Some (xx, s1) => FF1 = (Some (xx :: ls, s1)) :: FF0
+     | None => FF1 = None :: FF0 end.
+Proof.
+  intros.
+  subst FF0.
+  subst FF1.
+  remember (F ji s c0) as k1.
+  destruct k1.
+  destruct p.
+  unfold schedule_jtocs_intern.
+  simpl.
+  rewrite <- Heqk1; auto.
+
+  unfold schedule_jtocs_intern.
+  simpl.
+  rewrite <- Heqk1; auto.
+Qed.
+
+Lemma schedule_jtocs_rec_lemma2 {J I C S: Type}
+  (F: (J * I) -> S -> C -> option ((C * J) * S))
+  (cs: list C) : forall (c0: C)        
+  (ji: J * I) (ls: list (C * J)) (s: S), 
+  let FF0 := schedule_jtocs_intern F cs ji ls s
+  in let FF1 := schedule_jtocs_intern F (c0 :: cs) ji ls s  
+  in FF1 = match F ji s c0 with
+     | Some (xx, s1) => (Some (xx :: ls, s1)) :: FF0
+     | None => None :: FF0 end.
+Proof.
+  intros.
+  subst FF0.
+  subst FF1.
+  remember (F ji s c0) as k1.
+  destruct k1.
+  destruct p.
+  unfold schedule_jtocs_intern.
+  simpl.
+  rewrite <- Heqk1; auto.
+
+  unfold schedule_jtocs_intern.
+  simpl.
+  rewrite <- Heqk1; auto.
+Qed.
+
+
+(*
+Lemma schedule_jtocs_rec_lemma {J I C S: Type}
+  (F: (J * I) -> S -> C -> option ((C * J) * S))
+  (cs: list C) : forall (c0: C)        
+  (ji: J * I) (ls: list (C * J)) (s: S), 
+  let FF0 := schedule_jtocs_intern F cs ji ls s
+  in let FF1 := schedule_jtocs_intern F (c0 :: cs) ji ls s  
+  in match F ji s c0 with
+     | Some (xx, s1) => FF1 = (xx :: ls, s1) :: FF0
+     | None => FF1 = FF0 end.
+Proof.
+  induction cs.
+  intros.
+  subst FF0.
+  subst FF1.
+  remember (F ji s c0) as k1.
+  destruct k1.
+  destruct p.
+  unfold schedule_jtocs.
+  unfold unoptL.
+  simpl.
+  rewrite <- Heqk1.
+*)
+  
+
+Lemma LocAbsSoundness_job_step_lemmaE5_aux_abs222 {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> option ((C * J) * S))
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) 
+  (K: forall ji0 c0 s0 dd,
+        dd = F ji0 s0 c0 ->
+        (dd = None \/ (Some_fst dd = Some c0 /\
+                       Some_snd dd = Some (fst ji0)))) :   
+  forall ssts, ssts = schedule_jtocs F cs ji ls s -> 
       (forall sst1, In sst1 ssts ->
+                    sst1 = (ls, s)) \/
+      (forall sst1, In sst1 ssts -> 
+          exists c xx, In c cs /\ Some (c, fst ji, xx) = F ji s c /\ 
+                                          sst1 = ((c, fst ji) :: ls, xx)).
+Proof.
+  induction cs.
+  unfold schedule_jtocs.
+  unfold unoptL.
+  simpl.
+  intros.
+  left.
+  intros.
+  inversion H; subst.
+  simpl in H0.
+  destruct H0; intuition.
+  
+  remember (schedule_jtocs_intern F cs ji ls s) as k1.
+  intros.
+  unfold schedule_jtocs in H.
+  unfold schedule_jtocs in IHcs.
+  
+  rewrite schedule_jtocs_rec_lemma2 in H.
+  unfold unoptL in H.
+  unfold unoptL in IHcs.
+  
+  remember (F ji s a) as k2.
+  destruct k2.
+
+  remember (fold_right
+          (fun (x : option (list (C * J) * S)) (k : list (list (C * J) * S))
+           => match x with
+              | Some y => y :: k
+              | None => k
+              end) []
+          (let (xx, s1) := p in
+           Some (xx :: ls, s1) :: schedule_jtocs_intern F cs ji ls s)) as k3.
+  destruct p.
+  destruct p.
+  simpl in *.
+  destruct k3.
+  admit.
+
+  inversion Heqk3; subst.
+  clear Heqk3.
+
+  remember (fold_right
+           (fun (x : option (list (C * J) * S)) (k : list (list (C * J) * S))
+            => match x with
+               | Some y => y :: k
+               | None => k
+               end) [] (schedule_jtocs_intern F cs ji ls s)) as k4.
+
+  generalize Heqk2.
+  intro Heqk2a.
+
+  eapply K in Heqk2a.
+  destruct Heqk2a.
+  inversion H.
+
+  destruct H.
+  unfold Some_fst in H.
+  unfold Some_snd in H0.
+
+  revert Heqk4.
+  inversion H; subst.
+  inversion H0; subst.
+  clear H H0.
+  intro Heqk4.
+
+  destruct k4.
+  
+(*
+  unfold schedule_jtocs in Heqk4.
+  unfold unoptL in Heqk4.
+
+  remember (fold_right
+             (fun (x : option (list (C * J) * S))
+                (k : list (list (C * J) * S)) =>
+              match x with
+              | Some y => y :: k
+              | None => k
+              end) [] (schedule_jtocs_intern F cs ji ls s)) as k4.
+  destruct k4.
+*)
+
+  right. 
+  simpl; intros.
+
+  destruct H.
+  econstructor 1 with (x:= a).
+  econstructor 1 with (x:=s0).
+  
+  split.
+  left; auto.
+  intuition.
+  intuition.
+
+  specialize (IHcs (p :: k4) eq_refl).
+
+  right.
+  intros.
+  
+  
+  destruct IHcs.
+  left.
+  intuition.
+  
+  
+  
+  simpl in H.
+  intuition.
+
+
+  
+  right. 
+  simpl; intros.
+  
+  destruct H.
+  econstructor 1 with (x:= a).
+  econstructor 1 with (x:=s0).
+
+  split.
+  left; auto.
+  intuition.
+
+
+  destruct IHcs.
+  
+  
+  assert ((forall sst1 : list (C * J) * S, In sst1 (p :: k4) ->
+                                            sst1 = (ls, s)) \/
+         (forall sst1 : list (C * J) * S,
+          In sst1 (p :: k4) ->
+          exists (c : C) (xx : S),
+            In c cs /\
+            Some (c, fst ji, xx) = F ji s c /\
+            sst1 = ((c, fst ji) :: ls, xx))) as W1.
+  left.
+
+  
+  eapply IHcs in H.
+  
+  
+  eapply IHcs in H.
+  
+  destruct k1.
+  simpl in *.
+  left; intros.
+  inversion H; subst.
+  simpl in H0.
+  destruct H0; intuition.
+
+  
+  
+  
+
+
+
+
+  unfold schedule_jtocs.
+  unfold schedule_jtocs_intern.
+  unfold schedule_jtocs_intern in H.
+  unfold unoptL.
+
+  revert H.
+  remember (fold_right
+      (fun (x : option (list (C * J) * S)) (k : list (list (C * J) * S)) =>
+       match x with
+       | Some y => y :: k
+       | None => k
+       end) []
+      (map
+         (fun c0 : C =>
+          match F (j1, i1) s c0 with
+          | Some (xx, s1) => Some (xx :: ls, s1)
+          | None => None
+          end) cs)) as k2. 
+  intros.
+
+  destruct k2.
+  {
+     remember ((map
+               (fun c0 : C =>
+                match F (j1, i1) s c0 with
+                | Some (xx, s1) => Some (xx :: ls, s1)
+                | None => None
+                end) cs)) as k3.
+     destruct k3.
+     simpl in *.
+     intuition.
+     simpl in *.
+     intuition.
+  }
+  
+  auto.
+
+  inversion H; subst.
+  simpl in *.
+  eapply IHcs in H0.
+  destruct H0.
+  intuition.
+  right.
+  destruct H as [c1].
+  destruct H as [xx1].
+  intuition.
+  econstructor 1 with (x:=c1).
+  econstructor 1 with (x:=xx1).
+  split.
+  right; auto.
+  intuition.
+  auto.
+Qed.
+
+
+  
+  destruct k1.
+  subst FF0.
+  subst FF1.
+  destruct p.
+  unfold schedule_jtocs.
+  unfold unoptL.
+  simpl.
+  rewrite <- Heqk1.
+  f_equal.
+
+  remember (fold_right
+    (fun (x : option (list (C * J) * S)) (k : list (list (C * J) * S)) =>
+     match x with
+     | Some y => y :: k
+     | None => k
+     end) []
+    (map
+       (fun c : C =>
+        match F ji s c with
+        | Some (xx, s1) => Some (xx :: ls, s1)
+        | None => None
+        end) cs)) as k2.
+  destruct k2.
+  
+  
+(*
+Definition schedule_jtocs3 {J I C S: Type}
+  (F: (J * I) -> S -> C -> option ((C * J) * S))
+  (cs: list C) (c0: C)        
+  (ji: J * I) (ls: list (C * J)) (s: S) :
+  match cs with
+  | nil => [(ls,s)]
+  | c0 :: cs0 =>            
+  
+  let FF0 := schedule_jtocs F cs ji ls s
+  in let FF1 := schedule_jtocs F (c0 :: cs) ji ls s                        
+  in match F ji s c0 with
+     | Some (xx, s1) => FF1 = (xx :: ls, s1) :: FF0
+     | None => FF1 = FF0 end.
+*)     
+    
+
+
+Lemma LocAbsSoundness_job_step_lemmaE5_aux_abs222 {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> option ((C * J) * S))
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) 
+  (K: forall ji0 c0 s0 dd,
+        dd = F ji0 s0 c0 ->
+        (dd = None \/ (Some_fst dd = Some c0 /\
+                       Some_snd dd = Some (fst ji0)))) :   
+  forall ssts, ssts = schedule_jtocs F cs ji ls s -> 
+      (forall sst1, In sst1 ssts ->
+                    sst1 = (ls, s)) \/
+      (forall sst1, In sst1 ssts -> 
+          exists c xx, In c cs /\ Some xx = F ji s c /\ 
+                                          sst1 = (fst xx :: ls, snd xx)).
+Proof.
+  induction cs.
+  unfold schedule_jtocs.
+  simpl.
+  intros.
+  inversion H; subst.
+  left.
+  intros.
+  simpl in H.
+  intuition.
+  
+  intros.
+
+  assert (exists ll, schedule_jtocs F (a :: cs) ji ls s =
+         ll ++ schedule_jtocs F cs ji ls s) as W.
+  admit.
+  destruct W as [ll W].
+  rewrite W in H.
+
+  
+
+
+  
+  generalize H.
+  intro Hspec.
+  unfold schedule_jtocs in H.
+  unfold unoptL in H.
+  simpl in H.
+  
+  remember (F ji s a) as k1.
+  destruct ji as [j1 i1].
+  destruct k1.
+  
+  destruct p.
+  destruct p.
+  simpl in *.
+
+  right.
+  
+  generalize Heqk1.
+  intro Heqk1A.
+  eapply K in Heqk1.
+  destruct Heqk1.
+  inversion H0.
+  unfold Some_snd in H0.
+  simpl in H0.
+  destruct H0.
+  revert H.
+  inversion H0; subst.
+  inversion H1; subst.
+  clear H1 H0.
+
+  intros.
+
+  rewrite H in H0.
+  destruct H0.
+
+  inversion H0; subst.
+  econstructor 1 with (x:=a).
+  econstructor 1 with (x:=(a, j1, s0)).
+  simpl.
+  split. left; auto.
+  intuition.
+
+  symmetry in H.
+
+
+  destruct W as [ll W].
+  rewrite W in H.
+  unfold schedule_jtocs in H.
+  simpl in H.
+
+  remember (fold_right
+           (fun (x : option (list (C * J) * S)) (k : list (list (C * J) * S))
+            => match x with
+               | Some y => y :: k
+               | None => k
+               end) []
+           (map
+              (fun c : C =>
+               match F (j1, i1) s c with
+               | Some (xx, s1) => Some (xx :: ls, s1)
+               | None => None
+               end) cs)) as ssts2.
+   
+  specialize (IHcs ssts2).
+
+  
+  eapply IHcs in H0.
+  
+  
+  
+  
+  inversion H2; subst.
+  inversion H3; subst.                
+  simpl.
+  intuition.
+
+  eapply IHcs in H.
+
+  destruct H.
+  intuition.
+
+  right.
+  destruct H as [c1].
+  destruct H as [xx1].
+  destruct H.
+  destruct H0.
+
+  econstructor 1 with (x:=c1).
+  econstructor 1 with (x:=xx1).
+  split.
+  right; auto.
+  intuition.
+
+  simpl in *.
+  unfold schedule_jtocs.
+  unfold unoptL.
+
+  revert H.
+  remember (fold_right
+      (fun (x : option (list (C * J) * S)) (k : list (list (C * J) * S)) =>
+       match x with
+       | Some y => y :: k
+       | None => k
+       end) []
+      (map
+         (fun c0 : C =>
+          match F (j1, i1) s c0 with
+          | Some (xx, s1) => Some (xx :: ls, s1)
+          | None => None
+          end) cs)) as k2. 
+  intros.
+
+  destruct k2.
+  {
+     remember ((map
+               (fun c0 : C =>
+                match F (j1, i1) s c0 with
+                | Some (xx, s1) => Some (xx :: ls, s1)
+                | None => None
+                end) cs)) as k3.
+     destruct k3.
+     simpl in *.
+     intuition.
+     simpl in *.
+     intuition.
+  }
+  
+  auto.
+
+  inversion H; subst.
+  simpl in *.
+  eapply IHcs in H0.
+  destruct H0.
+  intuition.
+  right.
+  destruct H as [c1].
+  destruct H as [xx1].
+  intuition.
+  econstructor 1 with (x:=c1).
+  econstructor 1 with (x:=xx1).
+  split.
+  right; auto.
+  intuition.
+  auto.
+Qed.
+
+
+Lemma transit_lemma1 {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> option ((C * J) * S))
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) 
+  (K: forall ji0 c0 s0 dd, dd = F ji0 s0 c0 ->
+             (dd = None \/ Some_snd dd = Some (fst ji0))) :   
+  forall ssts, ssts = schedule_jtocs F cs ji ls s -> 
+  forall sst1, In sst1 ssts ->  
+   (exists c xx, Some xx = F ji s c /\ sst1 = (fst xx :: ls, snd xx)) -> 
+   abs_is_running sst1 (fst ji) = true.             
+  intros.
+  unfold abs_is_running.
+  destruct sst1.
+  destruct H1.
+  destruct H1.
+  destruct H1.
+  simpl.
+  inversion H2; subst.
+  simpl in *.
+  eapply K in H1.
+  destruct H1.
+  inversion H.
+  unfold Some_snd in H.
+  inversion H; subst.
+  destruct x0.
+  simpl.
+  destruct (T_eq_dec (snd p) (snd p)).
+  auto.
+  congruence.
+Qed.  
+
+
+
+Lemma transit_lemma1 {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> option ((C * J) * S))
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) 
+  (K: forall ji0 c0 s0 dd, dd = F ji0 s0 c0 ->
+             (dd = None \/ Some_snd dd = Some (fst ji0))) :   
+  forall ssts, ssts = schedule_jtocs F cs ji ls s -> 
+  forall sst1, In sst1 ssts ->  
+   (exists c xx, Some xx = F ji s c /\ sst1 = (fst xx :: ls, snd xx)) -> 
+   abs_is_running sst1 (fst ji) = true.             
+
+
+
+Lemma transit_lemma2 {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> option ((C * J) * S))
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) 
+  (K: forall ji0 c0 s0 dd,
+        dd = F ji0 s0 c0 ->
+        (dd = None \/ (Some_fst dd = Some c0 /\
+                       Some_snd dd = Some (fst ji0)))) :   
+  forall ssts, ssts = schedule_jtocs F cs ji ls s -> 
+      (forall sst1, In sst1 ssts -> 
                     sst1 = (ls, s) ->
                     ssts = [sst1]).
 Proof.  
   unfold schedule_jtocs.
   unfold unoptL.
   intros.
-  inversion H; subst.
-  clear H2.
 
   remember (fold_right
              (fun (x : option (list (C * J) * S))
@@ -2496,8 +3371,24 @@ Proof.
                  | None => None
                  end) cs)) as k2.
   destruct k2.
+  inversion H; subst.
   auto.
 
+  induction cs.
+  simpl in *.
+  congruence.
+
+  simpl in Heqk2.
+  
+  remember (F ji s a) as k3.
+  destruct k3.
+  destruct p0.
+  simpl in *.
+  inversion Heqk2; subst.
+  clear Heqk2.
+
+  
+  
   simpl in Heqk2.
 
   destruct cs.
