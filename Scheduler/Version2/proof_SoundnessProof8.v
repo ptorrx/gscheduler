@@ -2978,16 +2978,49 @@ Lemma LocAbsSoundness_job_step_lemmaE5_aux_abs2222 {J I C S: Type}
   (K: forall ji0 c0 s0 dd ls0,
         dd = F ji0 s0 c0 ->
         (dd = None \/ (Some_fst dd = Some c0 /\
-                       Some_snd dd = Some (fst ji0))) /\
-        Some_fst' (Unpack F ls0 ji0 s0 c0) =
-        Some ((c0, fst ji0) :: ls)) :   
+                       Some_snd dd = Some (fst ji0) /\
+                       Some_fst' (Unpack F ls0 ji0 s0 c0) =
+                       Some ((c0, fst ji0) :: ls)))) :   
   forall ssts, ssts = schedule_jtocs F cs ji ls s -> 
       (ssts = [(ls, s)]) \/
       (forall sst1, In sst1 ssts -> 
           exists c xx, In c cs /\ Some (c, fst ji, xx) = F ji s c /\ 
                                           sst1 = ((c, fst ji) :: ls, xx)).
 Proof.
-(*
+  unfold schedule_jtocs.
+  intros.
+  remember (schedule_jtocs_intern F cs ji ls s) as ssts_k0.
+
+  assert (forall sst1, In (Some sst1) ssts_k0 ->
+           exists c xx, In c cs /\ Some (c, fst ji, xx) = F ji s c /\ 
+                        sst1 = ((c, fst ji) :: ls, xx)) as A1. 
+  
+  eapply LocAbsSoundness_job_step_lemmaE5_aux_abs2.
+  admit.
+  auto.
+
+  remember (unoptL ssts_k0) as sstsK.
+  destruct sstsK.
+  left; auto.
+  rewrite HeqsstsK in H.
+  
+  assert (forall sst1, In sst1 ssts -> In (Some sst1) ssts_k0) as A2.
+  { rewrite H.
+    intros.
+    admit.
+  }
+
+  right.
+  intros.
+  eapply A2 in H0.
+  eapply A1; eauto.
+Admitted.
+
+
+    
+  
+
+  (*
   unfold schedule_jtocs.
 
   remember (unoptL (schedule_jtocs_intern F cs ji ls s)) as k0.
@@ -3022,6 +3055,40 @@ Proof.
   destruct p.
   simpl.
 
+(**)
+  generalize Heqk2.
+  intro Heqk2a.
+  eapply K in Heqk2a.
+  destruct Heqk2a.
+  inversion H.
+  instantiate (1 := ls) in H.
+  unfold Some_fst in H.
+  unfold Some_snd in H.
+  unfold Some_fst' in H.
+  unfold Unpack in H.
+  rewrite <- Heqk2 in H.
+  destruct H.
+  destruct H0.
+  
+  inversion H; subst.
+  inversion H1; subst.
+  destruct p.
+  destruct ji.
+  simpl in *.
+  inversion H3; subst.
+  clear H H3 H1 H0.
+
+  intros.
+  
+  
+  simpl in H3.
+  inversion H3; subst.
+  clear H.
+  intro HeqKH0.
+
+  
+(**)
+  
 (*  unfold schedule_jtocs in HeqKH0. *)
 
   remember (unoptL (schedule_jtocs_intern F cs ji ls s)) as k1. 
@@ -3042,7 +3109,15 @@ instead of the current F we need to parametrise by 'schedule_jtr F'.
 As an alternative to the condition on the length, we could use an
 ad-hoc datatype rather than a list, to contrast progress with absence
 of it. It would also seem useful to include the error case in
-shcedule_job_aux_opt. *)
+shcedule_job_aux_opt.
+
+FIXED: by adding additional condition on K, including Unpack.
+
+Yet: not clear how to apply this. 
+
+Alternative: try to make use of LocAbsSoundness_job_step_lemmaE5_aux_abs2 
+
+*)
 
   
 
