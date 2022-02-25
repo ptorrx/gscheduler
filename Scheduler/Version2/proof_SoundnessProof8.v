@@ -2320,6 +2320,12 @@ Proof.
    
 Print abs_is_running.
 
+Definition Some_fst' {T1 T2} (x: option (T1 * T2)) : option T1 :=
+                                  match x with
+                                  | None => None
+                                  | Some y => Some (fst y) end.     
+
+
 Definition Some_fst {T1 T2 T3} (x: option (T1 * T2 * T3)) : option T1 :=
                                   match x with
                                   | None => None
@@ -2969,10 +2975,12 @@ Lemma LocAbsSoundness_job_step_lemmaE5_aux_abs2222 {J I C S: Type}
   (F: (J * I) -> S -> C -> option ((C * J) * S))
   (cs: list C)         
   (ji: J * I) (ls: list (C * J)) (s: S) 
-  (K: forall ji0 c0 s0 dd,
+  (K: forall ji0 c0 s0 dd ls0,
         dd = F ji0 s0 c0 ->
         (dd = None \/ (Some_fst dd = Some c0 /\
-                       Some_snd dd = Some (fst ji0)))) :   
+                       Some_snd dd = Some (fst ji0))) /\
+        Some_fst' (Unpack F ls0 ji0 s0 c0) =
+        Some ((c0, fst ji0) :: ls)) :   
   forall ssts, ssts = schedule_jtocs F cs ji ls s -> 
       (ssts = [(ls, s)]) \/
       (forall sst1, In sst1 ssts -> 
