@@ -600,7 +600,8 @@ Definition schedule_jtocs2 {J I C S: Type}
      | nil => [(ls, s)]
      | ys => ys end.           
 
-Definition schedule_jtocs_intern {J I C S: Type}
+
+Definition schedule_jtocs_intern_old {J I C S: Type}
   (F: (J * I) -> S -> C -> option ((C * J) * S))
   (cs: list C)         
   (ji: J * I) (ls: list (C * J)) (s: S) :
@@ -609,6 +610,21 @@ Definition schedule_jtocs_intern {J I C S: Type}
                   | Some (xx, s1) => Some (xx :: ls, s1)
                   | None => None
                   end) cs.  
+
+
+Definition Unpack {J I C S: Type}
+           (F: (J * I) -> S -> C -> option ((C * J) * S))
+           (ls: list (C * J)) (ji: J * I) (s: S) (c: C) :
+  option (list (C * J) * S) :=
+  match F ji s c with
+  | Some (xx, s1) => Some (xx :: ls, s1)
+  | None => None end.                        
+
+Definition schedule_jtocs_intern {J I C S: Type}
+  (F: (J * I) -> S -> C -> option ((C * J) * S))
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) :
+  list (option (list (C * J) * S)) := map (Unpack F ls ji s) cs.  
 
 Definition schedule_jtocs {J I C S: Type}
   (F: (J * I) -> S -> C -> option ((C * J) * S))
