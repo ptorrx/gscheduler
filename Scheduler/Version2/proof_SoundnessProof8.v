@@ -2257,7 +2257,7 @@ Qed.
 
 
 (****  ********)
-(****  ********)
+(**** IMPORTANT ********)
 Lemma LocAbsSoundness_job_step_lemmaE5_aux {J B R L1 L2 C}
       {X1: BDT J} {X5: BDT C} {X4: BDT L1} 
          (R2L: R -> L1 * L2)
@@ -2829,7 +2829,7 @@ Proof.
   rewrite <- Heqk1.
 *)
   
-
+(* No good *)
 Lemma LocAbsSoundness_job_step_lemmaE5_aux_abs222 {J I C S: Type}
   {X: BDT J}    
   (F: (J * I) -> S -> C -> option ((C * J) * S))
@@ -2889,7 +2889,8 @@ Proof.
   destruct p.
   simpl in *.
   destruct k3.
-  admit. (* from Heqk3 *)
+  left; auto.
+(*  admit. (* from Heqk3 *) *)
 
   revert Heqk0.
   inversion Heqk3; subst.
@@ -2978,9 +2979,9 @@ Lemma LocAbsSoundness_job_step_lemmaE5_aux_abs2222 {J I C S: Type}
   (K: forall ji0 c0 s0 dd ls0,
         dd = F ji0 s0 c0 ->
         (dd = None \/ (Some_fst dd = Some c0 /\
-                       Some_snd dd = Some (fst ji0) /\
+                       Some_snd dd = Some (fst ji0))) /\
                        Some_fst' (Unpack F ls0 ji0 s0 c0) =
-                       Some ((c0, fst ji0) :: ls)))) :   
+                       Some ((c0, fst ji0) :: ls)) :   
   forall ssts, ssts = schedule_jtocs F cs ji ls s -> 
       (ssts = [(ls, s)]) \/
       (forall sst1, In sst1 ssts -> 
@@ -3016,8 +3017,82 @@ Proof.
   eapply A1; eauto.
 Admitted.
 
+Lemma auxauxaux (K C S: Type)    
+  (ls : list (list K * S))
+  (ops : list (option (list K * S))) :
+      ls = unoptL ops -> 
+      forall st, In st ls -> In (Some st) ops.
+  revert ls.
+  induction ops.
+  simpl.
+  intros.
+  rewrite H in H0.
+  simpl in H0; auto.
+  
+  simpl.
+  intros.
+  destruct a.
+  destruct p.
+  inversion H; subst.
+  clear H1.
+  simpl in H0.
+  destruct H0.
+  left.
+  congruence.
+  right.
+  eapply IHops; eauto.
 
-    
+  right.
+  eapply IHops; eauto.
+Qed.  
+  
+(** GOOD *)  
+Lemma LocAbsSoundness_job_step_lemmaE5_aux_abs22220 {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> option ((C * J) * S))
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) 
+  (K: forall ji0 c0 s0 dd,
+        dd = F ji0 s0 c0 ->
+        (dd = None \/ (Some_fst dd = Some c0 /\
+                       Some_snd dd = Some (fst ji0)))) : 
+                   (*  /\  Some_fst' (Unpack F ls0 ji0 s0 c0) =
+                       Some ((c0, fst ji0) :: ls)))) : *)  
+  forall ssts, ssts = schedule_jtocs F cs ji ls s -> 
+      (ssts = [(ls, s)]) \/
+      (forall sst1, In sst1 ssts -> 
+          exists c xx, In c cs /\ Some (c, fst ji, xx) = F ji s c /\ 
+                                          sst1 = ((c, fst ji) :: ls, xx)).
+Proof.
+  unfold schedule_jtocs.
+  intros.
+  remember (schedule_jtocs_intern F cs ji ls s) as ssts_k0.
+
+  assert (forall sst1, In (Some sst1) ssts_k0 ->
+           exists c xx, In c cs /\ Some (c, fst ji, xx) = F ji s c /\ 
+                        sst1 = ((c, fst ji) :: ls, xx)) as A1. 
+  
+  eapply LocAbsSoundness_job_step_lemmaE5_aux_abs2.
+  auto.
+  auto.
+
+  remember (unoptL ssts_k0) as sstsK.
+  destruct sstsK.
+  left; auto.
+  rewrite HeqsstsK in H.
+  
+  assert (forall sst1, In sst1 ssts -> In (Some sst1) ssts_k0) as A2.
+  { rewrite H.
+    intros.
+    eapply auxauxaux (* with (K:= (J * I)%type) *) ; eauto.
+    rewrite H; auto.
+  }
+
+  right.
+  intros.
+  eapply A2 in H0.
+  eapply A1; eauto.
+Qed.
   
 
   (*
