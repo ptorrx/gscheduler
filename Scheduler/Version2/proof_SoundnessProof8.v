@@ -2360,7 +2360,7 @@ Qed.
   
 (**** IMPORTANT **)
 Lemma AbsSoundness_job_step_lemma {J B R L1 L2 C}
-      {X1: BDT J} {X5: BDT C} {X4: BDT L1} 
+      {X1: BDT J} {X5: BDT C} {X4: BDT L1}  
          (R2L: R -> L1 * L2)
          (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
                J -> (list (L1 * L2) + J)) 
@@ -2375,29 +2375,10 @@ Lemma AbsSoundness_job_step_lemma {J B R L1 L2 C}
          (ws: list (J * (list R * list C * B)))
          (* the job being processed *) 
          (jX: J) (jInf: (list R * list C * B))
-         (* sanity condition on NP jobs and cores *)
-         (K0: forall j' c' x, findE nps j' = Some c' ->
-                              findE ws j' = Some x ->
-                              snd (fst x) = [c'])
        (* there is no spinning *)
-         (K2: forall x, BBf x = true)
-(*         (K3: forall ls0 ls1 ls, LLf ls1 ls000 ls0 jX = inl ls -> ls = ls1)  
-         (K5: forall rs, RRf rs [] = rs)  *)
-         (K6: nodupECond ws = true)
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff4: L1 -> J)  
-         (W1: forall ls0 ls1 j, LLf ls1 ls000 ls0 jX = inr j ->
-                                In j (map ff4 (map fst ls0))
-                                \/ In j (map ff4 (map fst ls000)))
-         (W2: forall ls0 j, In j (map ff4 (map fst ls0)) ->
-              abs_is_blocked_by_hpj R2L ls000 ls0 ff2 ff4 ws jX j = true)
-         (W3: forall j, In j (map ff4 (map fst ls000)) ->
-              abs_has_been_blocked_by R2L ls000 ff2 ws jX j = true) :      
-  forall (* (sst1 : list (C * J) * (list R * list (L1 * L2) * list C)) *)
-               (xx : (C * J))
-               (ww: (list R * list (L1 * L2) * list C))  
-               (* the jobs in rqueue that have already been processed *)
-               (ws0: list (J * (list R * list C * B))),
+         (K2: forall x, BBf x = true) :
+  forall (* the jobs in rqueue that have already been processed *)
+         (ws0: list (J * (list R * list C * B))),
      let ws1 := ws0 ++ [(jX, jInf)]
      (* requests of jX *)                   
      in let rs_j := fst (fst jInf)
@@ -2424,6 +2405,14 @@ Proof.
 Qed.  
 
 
+Print abs_can_run_on_core.
+
+
+(* 
+Prove the AbsSoundness property for schedule_job_to_cores. Need to prove 
+LocAbsSoundness for schedule_job_aux_opt. Need a veriant of 
+LocAbsSoundness_job_step_lemmaE50 for that.
+*)
 
 (******** NOT USED ************************************************)
 (*********************************************************************)
