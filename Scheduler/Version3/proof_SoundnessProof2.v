@@ -32,180 +32,166 @@ Qed.
 
 (**********************************************************************)
 
-Definition AbsSoundness_prefixA {J B R L1 L2 C}
+Definition AbsSoundness_prefixA {J R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (cs0: list C)
          (ls0: list (L1 * L2))
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff4: L1 -> J)
          (nps: list (J * C))
-         (ws: list (J * (list R * list C * B)))
+         (ws: list (J * (list R * list C)))
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C))) : Prop :=
   let ls := map fst ws 
   in forall j: J, InList ls j = true ->
-                   AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws sst j.             
+                   AbsSoundness R2L ff2 cs0 ls0 nps ws sst j.             
 
-Definition AbsSoundness_prefixAN {J B R L1 L2 C}
+Definition AbsSoundness_prefixAN {J R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (cs0: list C)
          (ls0: list (L1 * L2))
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff4: L1 -> J)
          (nps: list (J * C))
-         (ws: list (J * (list R * list C * B))) 
+         (ws: list (J * (list R * list C))) 
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
          (n: nat) : Prop :=
   let ls := map fst ws 
   in forall j: J, InList (firstn n ls) j = true ->
-                   AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws sst j.             
+                   AbsSoundness R2L ff2 cs0 ls0 nps ws sst j.             
 
 
-Definition AbsSoundness_AN {J B R L1 L2 C}
+Definition AbsSoundness_AN {J R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
          (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
                J -> (list (L1 * L2) + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
-         (BBf: B -> bool)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (cs0: list C)
          (rs0: list R)
          (ls0: list (L1 * L2))
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff4: L1 -> J)
          (nps: list (J * C))
-         (ws: list (J * (list R * list C * B))) (n: nat) : Prop :=
-  let ssts := mk_schedule_jobs R2L LLf RRf CCf BBf nps rs0 ls0 cs0 ws
+         (ws: list (J * (list R * list C))) (n: nat) : Prop :=
+  let ssts := mk_schedule_jobs R2L LLf RRf CCf nps rs0 ls0 cs0 ws
   in forall sst, In sst ssts -> 
-  AbsSoundness_prefixAN R2L cs0 ls0 ff2 ff4 nps ws sst n.
+  AbsSoundness_prefixAN R2L ff2 cs0 ls0 nps ws sst n.
 
 
-Definition AbsSoundness_prefixAN_step {J B R L1 L2 C}
+Definition AbsSoundness_prefixAN_step {J R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (cs0: list C)
          (ls0: list (L1 * L2))
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff4: L1 -> J)
          (nps: list (J * C))
-         (ws: list (J * (list R * list C * B)))
+         (ws: list (J * (list R * list C)))
          (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
          (n: nat) : Prop :=
-  let F := AbsSoundness_prefixAN R2L cs0 ls0 ff2 ff4 nps ws sst
+  let F := AbsSoundness_prefixAN R2L ff2 cs0 ls0 nps ws sst
   in F n -> F (S n).                              
 
-Definition AbsSoundness_AN_step_1 {J B R L1 L2 C}
+Definition AbsSoundness_AN_step_1 {J R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
          (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
                J -> (list (L1 * L2) + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
-         (BBf: B -> bool)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (cs0: list C)
          (rs0: list R)
          (ls0: list (L1 * L2))
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff4: L1 -> J)
          (nps: list (J * C))
-         (ws: list (J * (list R * list C * B))) (n: nat) : Prop :=
-  let F := AbsSoundness_AN R2L LLf RRf CCf BBf cs0 rs0 ls0
-                           ff2 ff4 nps ws 
+         (ws: list (J * (list R * list C))) (n: nat) : Prop :=
+  let F := AbsSoundness_AN R2L LLf RRf CCf ff2 cs0 rs0 ls0
+                           nps ws 
   in F n -> F (S n).                               
 
-Definition AbsSoundness_AN_step_2 {J B R L1 L2 C}
+Definition AbsSoundness_AN_step_2 {J R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
          (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
                J -> (list (L1 * L2) + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
-         (BBf: B -> bool)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (cs0: list C)
          (rs0: list R)
          (ls0: list (L1 * L2))
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff4: L1 -> J)
          (nps: list (J * C))
-         (ws: list (J * (list R * list C * B))) (n: nat) : Prop :=
+         (ws: list (J * (list R * list C))) (n: nat) : Prop :=
   (forall sst : list (C * J) * (list R * list (L1 * L2) * list C),
-   In sst (mk_schedule_jobs R2L LLf RRf CCf BBf nps rs0 ls0 cs0 ws) ->
-   AbsSoundness_prefixAN R2L cs0 ls0 ff2 ff4 nps ws sst n ->
-   AbsSoundness_prefixAN R2L cs0 ls0 ff2 ff4 nps ws sst (S n)).
+   In sst (mk_schedule_jobs R2L LLf RRf CCf nps rs0 ls0 cs0 ws) ->
+   AbsSoundness_prefixAN R2L ff2 cs0 ls0 nps ws sst n ->
+   AbsSoundness_prefixAN R2L ff2 cs0 ls0 nps ws sst (S n)).
 
 
-Definition AbsSoundness_AN_step_3 {J B R L1 L2 C}
+Definition AbsSoundness_AN_step_3 {J R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
          (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
                J -> (list (L1 * L2) + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
-         (BBf: B -> bool)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (cs0: list C)
          (rs0: list R)
          (ls0: list (L1 * L2))
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff4: L1 -> J)
          (nps: list (J * C))
-         (ws: list (J * (list R * list C * B)))
-         (ji: (J * (list R * list C * B))) : Prop :=
+         (ws: list (J * (list R * list C)))
+         (ji: (J * (list R * list C))) : Prop :=
 
   let j1 := fst ji
   in let ws1 := ws ++ [ji]                 
   in forall sst : list (C * J) * (list R * list (L1 * L2) * list C),
-     In sst (mk_schedule_jobs R2L LLf RRf CCf BBf nps rs0 ls0 cs0 ws1) ->
+     In sst (mk_schedule_jobs R2L LLf RRf CCf nps rs0 ls0 cs0 ws1) ->
      (forall j : J,
        InList (map fst ws) j = true ->
-       AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws sst j) ->
-      AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws sst j1. 
+       AbsSoundness R2L ff2 cs0 ls0 nps ws sst j) ->
+      AbsSoundness R2L ff2 cs0 ls0 nps ws sst j1. 
 
-Definition AbsSoundness_AN_step_4 {J B R L1 L2 C}
+Definition AbsSoundness_AN_step_4 {J R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
          (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
                J -> (list (L1 * L2) + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
-         (BBf: B -> bool)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (cs0: list C)
          (rs0: list R)
          (ls0: list (L1 * L2))
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff4: L1 -> J)
          (nps: list (J * C))
-         (ws: list (J * (list R * list C * B)))
+         (ws: list (J * (list R * list C)))
          (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (ji: (J * (list R * list C * B))) : Prop :=
+         (ji: (J * (list R * list C))) : Prop :=
 
   let j1 := fst ji
   in let ws1 := ws ++ [ji]                 
   in forall sst : list (C * J) * (list R * list (L1 * L2) * list C),
-     In sst (schedule_job_fold R2L LLf RRf CCf BBf nps ls0 cs0 ws1 prf) ->
+     In sst (schedule_job_fold R2L LLf RRf CCf nps ls0 cs0 ws1 prf) ->
      (forall j : J,
        InList (map fst ws) j = true ->
-       AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws1 sst j) ->
-      AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws1 sst j1. 
+       AbsSoundness R2L ff2 cs0 ls0 nps ws1 sst j) ->
+      AbsSoundness R2L ff2 cs0 ls0 nps ws1 sst j1. 
 
 
 (**********************************************************************)
 
-Definition nodup_preserve_step {J B R L1 L2 C}
+Definition nodup_preserve_step {J R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
          (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
                J -> (list (L1 * L2) + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
-         (BBf: B -> bool)
          (cs0: list C)
          (ls0: list (L1 * L2))
          (nps: list (J * C))
-         (ws: list (J * (list R * list C * B)))
+         (ws: list (J * (list R * list C)))
          (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (ji: (J * (list R * list C * B))) : Prop :=
+         (ji: (J * (list R * list C))) : Prop :=
 
   let j1 := fst ji
   in let ws1 := ws ++ [ji]
@@ -214,34 +200,33 @@ Definition nodup_preserve_step {J B R L1 L2 C}
      forall sst0 sst1 : list (C * J) * (list R * list (L1 * L2) * list C),
         In sst0 prf ->    
         In sst1 (schedule_job_all
-                   R2L LLf RRf CCf BBf nps ls0 cs0 prf ji) ->
+                   R2L LLf RRf CCf nps ls0 cs0 prf ji) ->
         nodupECond (fst sst1) = true. 
 
-Definition AbsSoundness_preserve {J B R L1 L2 C}
+Definition AbsSoundness_preserve {J R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
          (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
                J -> (list (L1 * L2) + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
-         (BBf: B -> bool)
          (cs0: list C)
          (ls0: list (L1 * L2))
          (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (ff4: L1 -> J)
          (nps: list (J * C))
-         (ws: list (J * (list R * list C * B)))
+         (ws: list (J * (list R * list C)))
          (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (ji: (J * (list R * list C * B))) : Prop :=
+         (ji: (J * (list R * list C))) : Prop :=
   
   let ws1 := ws ++ [ji]
   in forall sst0 sst1 : list (C * J) * (list R * list (L1 * L2) * list C),
      In sst0 prf ->    
-     In sst1 (schedule_job_all R2L LLf RRf CCf BBf nps ls0 cs0 prf ji) ->
+     In sst1 (schedule_job_all R2L LLf RRf CCf nps ls0 cs0 prf ji) ->
      forall j : J,
           InList (map fst ws) j = true ->
-          AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws sst0 j -> 
-          AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws1 sst1 j. 
+          AbsSoundness R2L ff2 cs0 ls0 nps ws sst0 j -> 
+          AbsSoundness R2L ff2 cs0 ls0 nps ws1 sst1 j. 
 
 (*
 Definition LocAbsSoundness_preserve {J B R L1 L2 C}
@@ -271,24 +256,23 @@ Definition LocAbsSoundness_preserve {J B R L1 L2 C}
           LocAbsSoundness R2L ls0 ff2 ff4 nps ws1 sst1 j c.
 *)
 
-Definition AbsCoreSoundness_step {J B R L1 L2 C}
+Definition AbsCoreSoundness_step {J R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
          (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
                J -> (list (L1 * L2) + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
-         (BBf: B -> bool)
          (cs0: list C)
          (ls0: list (L1 * L2))
          (nps: list (J * C))
          (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (ji: (J * (list R * list C * B)))  : Prop :=
+         (ji: (J * (list R * list C)))  : Prop :=
 
      forall sst0 sst : list (C * J) * (list R * list (L1 * L2) * list C),
         In sst0 prf ->    
         In sst (schedule_job_all
-                  R2L LLf RRf CCf BBf nps ls0 cs0 prf ji) ->
+                  R2L LLf RRf CCf nps ls0 cs0 prf ji) ->
         AbsCoreSoundness cs0 sst0 ->
         AbsCoreSoundness cs0 sst. 
 
@@ -335,22 +319,20 @@ Definition LocAbsCoreSoundness_point {J B R L1 L2 C}
         LocAbsCoreSoundness cs0 sst c. 
 *)
 
-Definition AbsSoundness_step {J B R L1 L2 C}
+Definition AbsSoundness_step {J R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
          (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
                J -> (list (L1 * L2) + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
-         (BBf: B -> bool)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (cs0: list C)
          (ls0: list (L1 * L2))
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff4: L1 -> J)
          (nps: list (J * C))
-         (ws: list (J * (list R * list C * B)))
+         (ws: list (J * (list R * list C)))
          (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (ji: (J * (list R * list C * B))) : Prop :=
+         (ji: (J * (list R * list C))) : Prop :=
 
   let j1 := fst ji
   in let ws1 := ws ++ [ji]
@@ -359,12 +341,12 @@ Definition AbsSoundness_step {J B R L1 L2 C}
      forall sst0 sst1 : list (C * J) * (list R * list (L1 * L2) * list C),
         In sst0 prf ->    
         In sst1 (schedule_job_all
-                   R2L LLf RRf CCf BBf nps ls0 cs0 prf ji) ->
+                   R2L LLf RRf CCf nps ls0 cs0 prf ji) ->
         (forall j : J,
           InList (map fst ws) j = true ->
-          AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws1 sst1 j
+          AbsSoundness R2L ff2 cs0 ls0 nps ws1 sst1 j
           /\ AbsCoreSoundness cs0 sst0) ->
-        AbsSoundness R2L cs0 ls0 ff2 ff4 nps ws1 sst1 j1. 
+        AbsSoundness R2L ff2 cs0 ls0 nps ws1 sst1 j1. 
   
 (*
 Definition LocAbsSoundness_step {J B R L1 L2 C}
@@ -400,21 +382,20 @@ Definition LocAbsSoundness_step {J B R L1 L2 C}
 
 (**********************************************************************)
 
-Lemma nodup_preserve_step_lemma {J B R L1 L2 C}
+Lemma nodup_preserve_step_lemma {J R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
          (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
                J -> (list (L1 * L2) + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
-         (BBf: B -> bool)
          (cs0: list C)
          (ls0: list (L1 * L2))
          (nps: list (J * C))
-         (ws: list (J * (list R * list C * B)))
+         (ws: list (J * (list R * list C)))
          (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (ji: (J * (list R * list C * B))) (c: C) : 
-  nodup_preserve_step R2L LLf RRf CCf BBf cs0 ls0
+         (ji: (J * (list R * list C))) (c: C) : 
+  nodup_preserve_step R2L LLf RRf CCf cs0 ls0
                       nps ws prf ji.
 Admitted.   
 
@@ -473,43 +454,40 @@ Lemma LocAbsCoreSoundness_point_lemma {J B R L1 L2 C}
 Admitted.  
 *)
 
-Lemma AbsCoreSoundness_step_lemma {J B R L1 L2 C}
+Lemma AbsCoreSoundness_step_lemma {J R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
          (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
                J -> (list (L1 * L2) + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
-         (BBf: B -> bool)
          (cs0: list C)
          (ls0: list (L1 * L2))
          (nps: list (J * C))
          (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (ji: (J * (list R * list C * B))) : 
-  AbsCoreSoundness_step R2L LLf RRf CCf BBf cs0 ls0 nps prf ji.
+         (ji: (J * (list R * list C))) : 
+  AbsCoreSoundness_step R2L LLf RRf CCf cs0 ls0 nps prf ji.
 Admitted.  
          
 
-Lemma fold_schedule_job_aux1_lemma {J B R L1 L2 C}
+Lemma fold_schedule_job_aux1_lemma {J R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X5: BDT C}
          (R2L: R -> (L1 * L2))
          (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2) ->
                J -> (list (L1 * L2) + J)) 
          (RRf: list R -> list R -> list R) 
          (CCf: C -> list C -> option (list C))
-         (BBf: B -> bool)
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
          (cs0: list C)
          (ls0: list (L1 * L2))
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ff4: L1 -> J)
          (nps: list (J * C))
-         (ws: list (J * (list R * list C * B)))
+         (ws: list (J * (list R * list C)))
          (prf: list (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (ji: (J * (list R * list C * B)))  :
+         (ji: (J * (list R * list C)))  :
   
-  (schedule_job_fold R2L LLf RRf CCf BBf nps ls0 cs0 (ws ++ [ji]) prf) =
-  schedule_job_all R2L LLf RRf CCf BBf nps ls0 cs0 
-     (schedule_job_fold R2L LLf RRf CCf BBf nps ls0 cs0 ws prf) ji.
+  (schedule_job_fold R2L LLf RRf CCf nps ls0 cs0 (ws ++ [ji]) prf) =
+  schedule_job_all R2L LLf RRf CCf nps ls0 cs0 
+     (schedule_job_fold R2L LLf RRf CCf nps ls0 cs0 ws prf) ji.
 Admitted.
 
 Lemma findE_nodup_concat_aux_lemma {K V} {X: BDT K}
@@ -709,7 +687,7 @@ Definition LocAbsSoundness_new_step {J B R L1 L2 C}
                    R2L LLf RRf CCf BBf nps ls0 prf (j1, jx) c) ->
         LocAbsSoundness R2L ls0 ff2 ff4 nps ws sst1 j1 c. 
 *)
-
+(*
 Lemma small_step_lemma_2 {J B R L1 L2 C}
       {X1: BDT J} {X4: BDT L1} {X2: BDT C}
          (R2L: R -> L1 * L2)
@@ -738,7 +716,8 @@ Lemma small_step_lemma_2 {J B R L1 L2 C}
   in let j := fst w
   in P sst0 j -> P sst1 j.
 Admitted.
-  
+*)  
+
 Lemma InList_empty_intersect_lemma {C: Type} {X: BDT C}
       (cs0: list C) (c: C) ls :  
   filter (InList cs0) ls = [] ->
