@@ -1428,7 +1428,8 @@ Lemma LocAbsSoundness_job_step_U_base {J R L C}
                    nps ls000 (jX, jInf) (rs0, ls0, cs0) cc ->
     sjust = snd (fst sres) ->         
     In cc cs000 ->
-    LocAbsCoreSoundness cs000 sst0 cc ->    
+    LocAbsCoreSoundness cs000 sst0 cc ->
+    neg_SRes sres = true -> 
     (* 1. c is not in the free set (OV 2 3) *)
     (forall cc1, sjust = TakenCore _ _ cc1 ->
     InList cs0 cc = false) \/
@@ -1473,6 +1474,8 @@ Proof.
   remember (LLf (map R2L rsX) ls000 ls0 jX) as rsatX.
   remember (proper_deletion cc cs0) as Ncs0.
 
+  unfold neg_SRes in H3.
+  
   (* is the job an NP one? *)
   destruct jXnp as [cc0 | ].
 
@@ -1482,7 +1485,7 @@ Proof.
   
   (* is the core cc the one to which the job is pinned? *)
   destruct eqcc0.
-  simpl in H0.
+  simpl in H.
 
   (* 1.1. the core is the right one for NP jX (* rules 1 and 2 out *) *)
 
@@ -1499,8 +1502,10 @@ Proof.
   destruct Ncs0.
 
   (****** 1.1.1.1. c is free *)
-  inversion H0.
-
+  inversion H; subst.
+  simpl in H3.
+  congruence.
+  
   (****** 1.1.1.2. c is not free *)
 
   assert (false = InList cs0 cc) as Tmp1.
@@ -1515,16 +1520,16 @@ Proof.
   { eapply K1; eauto. }
 
   destruct Tmp2.
-  eapply findE_findER_Some_lemma1 in H1.
-  rewrite K4 in H1.
+  eapply findE_findER_Some_lemma1 in H2.
+  rewrite K4 in H2.
   congruence.
    
   destruct I1.
-  rewrite H2 in Tmp1.
+  rewrite H4 in Tmp1.
   congruence.
   
-  rewrite <- Heqeqcc0 in H1.
-  rewrite H2 in H1.
+  rewrite <- Heqeqcc0 in H2.
+  rewrite H4 in H2.
   congruence.
   
   (****** 1.1.2. jX requests are not satisfied *)
@@ -1535,8 +1540,10 @@ Proof.
   destruct Ncs0.
 
   (****** 1.1.2.1. c is free *)
-  inversion H0.
- 
+  inversion H; subst.
+  simpl in H3.
+  congruence.
+
   (****** 1.1.2.2. c is not free *)
 
   assert (false = InList cs0 cc) as Tmp1.
@@ -1551,16 +1558,16 @@ Proof.
   { eapply K1; eauto. }
 
   destruct Tmp2.
-  eapply findE_findER_Some_lemma1 in H1.
-  rewrite K4 in H1.
+  eapply findE_findER_Some_lemma1 in H2.
+  rewrite K4 in H2.
   congruence.
 
   destruct I1.
-  rewrite H2 in Tmp1.
+  rewrite H4 in Tmp1.
   congruence.
 
-  rewrite <- Heqeqcc0 in H1.
-  rewrite H2 in H1.
+  rewrite <- Heqeqcc0 in H2.
+  rewrite H4 in H2.
   congruence.
   
   (******* 1.2. the core is not the right one for NP job jX 
@@ -1597,8 +1604,8 @@ Proof.
   (******** 1.2.1. the core is free   *)
   
   destruct Tmp0.
-  eapply findE_findER_Some_lemma1 in H2.
-  rewrite K4 in H2.
+  eapply findE_findER_Some_lemma1 in H4.
+  rewrite K4 in H4.
   congruence.
 
   simpl in K0.
@@ -1627,7 +1634,7 @@ Proof.
      
   (*********** 2. jX is not NP (rules 5 out) *)
 
-  rewrite K2 in H0.
+(*  rewrite K2 in H. *)
   
   (* is the core good or not for the job? *)
   destruct acX.
@@ -1649,7 +1656,9 @@ Proof.
   destruct rsatX as [ls1 | j1].
 
   (****** 2.1.1.1. jX requests are satisfied (so it is 4) *)
-  inversion H0.
+  inversion H; subst.
+  simpl in H3.
+  congruence.
 
   (****** 2.1.1.2. jX requests are not satisfied (so it is 3) *)
 
@@ -1658,7 +1667,11 @@ Proof.
 
   right.
   right.
-  econstructor 1 with (x:=j1); auto.
+  intros.
+  inversion H; subst.
+  simpl in H2.
+  inversion H2; subst.
+  auto.
 
   congruence.
   
@@ -1672,7 +1685,10 @@ Proof.
     inversion HeqNcs0.
     auto.
   }  
-  
+
+  intros; auto.
+
+(*  
   (* are the reqs satisfiable or is the job blocked? *)
   destruct rsatX as [ls1 | j1].
   
@@ -1681,6 +1697,7 @@ Proof.
 
   (****** 2.1.2.2. jX requests are not satisfied *)
   auto.
+*)
 
   (****** 2.2 core is not good for jX (so it is either 1 or 2) *)
 
@@ -1695,34 +1712,31 @@ Qed.
 
 
 (* BASE RESULT: job scheduled *)
-Lemma LocAbsSoundness_job_step_S_base {J B R L C}
+Lemma LocAbsSoundness_job_step_S_base {J R L C}
       {X1: BDT J} {X5: BDT C}
          (R2L: R -> L)
          (LLf: list L -> list L -> list L ->
                J -> (list L + J)) 
          (RRf: list R -> list R -> list R) 
-         (BBf: B -> bool)
          (* cs000 - present cores *)
          (cs000: list C)
          (* ls000 - locks from previous activations *)
          (ls000: list L)
          (nps: list (J * C))
          (* the overall runqueue *)
-         (ws: list (J * (list R * list C * B)))
+         (ws: list (J * (list R * list C)))
          (* the schedule so far *)
          (asgs: list (C * J))
          (* the job being processed *) 
-         (jX: J) (jInf: (list R * list C * B))
+         (jX: J) (jInf: (list R * list C))
          (* sanity condition on NP jobs and cores *)
          (K0: forall j' c' x, findE nps j' = Some c' ->
                               findE ws j' = Some x ->
-                              snd (fst x) = [c'])
+                              snd x = [c'])
          (* CRITICAL: depends on the partial trace (asgs) *)
 (*         (K1: forall c' j', findE nps j' = Some c' ->
                             findE asgs c' = Some j' \/
                             InList (map fst asgs) c' = false) *)
-       (* there is no spinning *)
-         (K2: forall x, BBf x = true)
          (K3: forall ls0 ls1 ls, LLf ls1 ls000 ls0 jX = inl ls -> ls = ls1)  
  (*        (K4: findER asgs jX = None) *)
          (K5: forall rs, RRf rs [] = rs) 
@@ -1736,29 +1750,30 @@ Lemma LocAbsSoundness_job_step_S_base {J B R L C}
      (* the start state *)
      let sst0 := (asgs, (rs0, ls0, cs0))
      in forall (* (sst1 : list (C * J) * (list R * list L * list C)) *)
-               (xx : (C * J))
-               (ww: (list R * list L * list C)) 
+             (*  (xx : (C * J)) *)
+             (*  (ww: (list R * list L * list C)) *)
                (* the jobs in rqueue that have already been processed *)
-               (ws0: list (J * (list R * list C * B)))
+               (ws0: list (J * (list R * list C)))
                (cc: C),
      let ws1 := ws0 ++ [(jX, jInf)]
      (* requests of jX *)                   
-     in let rs_j := fst (fst jInf)
+     in let rs_j := fst jInf
      (* new locks for jX *)                     
      in let ls_j := map R2L rs_j
      in let dd2 := match LLf ls_j ls000 ls0 jX with
                    | inl _ => (rs_j, ls_j) | inr _ => (nil, nil) end
      (* cores where jX can run *)                
-     in let cs_j := snd (fst jInf)                
-     in prefix ws1 ws ->
-        In cc cs000 ->
-        Some (xx, ww) = (schedule_job_aux_opt  
+     in let cs_j := snd jInf                
+     in forall xx ww yy, 
+            (* Some (xx, ww) *)
+            OK _ (xx, SchedJob _ _ yy, ww) = schedule_job_aux_opt  
                    R2L LLf RRf proper_deletion
-                   BBf nps ls000 (jX, jInf) (rs0, ls0, cs0) cc) -> 
-
+                   nps ls000 (jX, jInf) (rs0, ls0, cs0) cc ->
+    prefix ws1 ws ->
+    In cc cs000 ->
     LocAbsCoreSoundness cs000 sst0 cc ->
     (* 4. jX is preemptible, HP-schedulable on c and not blocked (OV 5) *)
-    xx = (cc, jX) /\    
+    (xx, yy) = (jX, cc) /\    
     (exists ls2, LLf ls_j ls000 ls0 jX = inl ls2 /\
                  InList cs0 cc = true /\
                  InList cs_j cc = true /\
@@ -1767,7 +1782,7 @@ Lemma LocAbsSoundness_job_step_S_base {J B R L C}
                           ls0 ++ ls2,
                           remove T_eq_dec cc cs0)) \/
     (* 5. jX is NP-schedulable on c (OV 4) *)
-    xx = (cc, jX) /\    
+    (xx, yy) = (jX, cc) /\    
     (findE nps jX = Some cc /\
      InList cs_j cc = true /\   
      ww = (RRf rs0 (fst dd2), ls0 ++ (snd dd2), remove T_eq_dec cc cs0)).
@@ -1777,8 +1792,7 @@ Proof.
   intros.
   
   remember jInf as jInf1.
-  destruct jInf1 as [qqX bX].
-  destruct qqX as [rsX csX].
+  destruct jInf1 as [rsX csX].
 
   assert (InList cs000 cc = true) as J4.
   eapply InList_aux; eauto.
@@ -1787,12 +1801,8 @@ Proof.
   simpl in H2.
   destruct H2 as [I1 I2].
   
-  unfold schedule_job_aux_list in H1.
-  unfold schedule_jtr in H1.
-  unfold schedule_job_aux_opt in H1.
-  unfold cond_opt_sched_output3 in H1.
   simpl.
-  simpl in H1.
+  simpl in H.
 
   remember (InList csX cc) as acX.
   remember (findE nps jX) as jXnp.
@@ -1819,7 +1829,7 @@ Proof.
   destruct Ncs0.
 
   (****** 1.1.1.1. c is free *)
-  inversion H1; subst.
+  inversion H; subst.
   right.
   split; auto.
   
@@ -1831,7 +1841,7 @@ Proof.
   simpl.
 
   (* true, by the semantics of acX (HeqacX, cc good for jX) and HeqjXnp *)  
-  assert (snd (fst (rsX, csX, bX)) = [cc0]) as J1.
+  assert (snd (rsX, csX) = [cc0]) as J1.
   { eapply K0; eauto.    
     eapply find_nodup_lemma5 with (ls1:=ws0) (ls2:=nil) ; eauto.
    }
@@ -1857,7 +1867,7 @@ Proof.
   reflexivity.
 
   (****** 1.1.1.2. c is not free *)
-  inversion H1.
+  inversion H.
 
   (****** 1.1.2. jX requests are not satisfied *)
   simpl.
@@ -1866,7 +1876,7 @@ Proof.
   destruct Ncs0.
 
   (****** 1.1.2.1. c is free *)
-  inversion H1; subst.
+  inversion H; subst.
 
   right.
   split; auto.
@@ -1878,7 +1888,7 @@ Proof.
   split; auto.
   simpl.
 
-  assert (snd (fst (rsX, csX, bX)) = [cc0]) as J1.
+  assert (snd (rsX, csX) = [cc0]) as J1.
   { eapply K0; eauto.    
     eapply find_nodup_lemma5 with (ls1:=ws0) (ls2:=nil) ; eauto.
    }
@@ -1903,14 +1913,14 @@ Proof.
  
   (****** 1.1.2.2. c is not free *)
 
-  inversion H1.
+  inversion H.
 
   (******* 1.2. the core is not the right one for NP job jX 
         (* rules 5 out, either 1 or 2 *) *)
 
   destruct rsatX.
-  inversion H1.
-  inversion H1.
+  inversion H.
+  inversion H.
 
   (*********** 2. jX is not NP (rules 5 out) *)
   
@@ -1918,10 +1928,10 @@ Proof.
   destruct acX.
 
   (****** 2.1 core is good for jX (rules 2 out) *)
-  rewrite K2 in H1.
+(*  rewrite K2 in H1. *)
   
   (* is the core free? *)
-  destruct Ncs0.
+  destruct Ncs0. 
 
   (****** 2.1.1. c is free (rules 1 out; so it is either 3 or 4) *)
 
@@ -1935,7 +1945,7 @@ Proof.
   destruct rsatX as [ls1 | j1].
 
   (****** 2.1.1.1. jX requests are satisfied (so it is 4) *)
-  inversion H1; subst.
+  inversion H; subst.
 
   left.
   split; auto.
@@ -1957,7 +1967,7 @@ Proof.
 
   (****** 2.1.1.2. jX requests are not satisfied (so it is 3) *)
   rewrite Tmp0.
-  inversion H1.
+  inversion H.
 
   (****** 2.1.2. c is not free (so it is 1) *)
 
@@ -1972,20 +1982,19 @@ Proof.
   destruct rsatX as [ls1 | j1].
   
   (****** 2.1.2.1. jX requests are satisfied *)
-  inversion H1.
+  inversion H.
 
   (****** 2.1.2.2. jX requests are not satisfied *)
-  inversion H1.
+  inversion H.
 
   (****** 2.2 core is not good for jX (so it is either 1 or 2) *)
 
   destruct rsatX.
-  inversion H1.
-  inversion H1.
+  inversion H.
+  inversion H.
 Qed.  
 
 Set Nested Proofs Allowed.
-
 
 Definition NP_wf_state {J R L C} {X1: BDT J} {X5: BDT C}
          (nps: list (J * C))
@@ -2013,6 +2022,156 @@ Definition Some_snd {T1 T2 T3} (x: option (T1 * T2 * T3)) : option T2 :=
 
 
 (**************************************************************************)
+
+Lemma AbsSoundness_schedule_jtocs_intern_aux_lemma {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> RS (SRes J C S)) 
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) 
+  (K: forall ji0 c0 s0 dd,
+        OK _ dd = F ji0 s0 c0 ->
+        (neg_SRes dd = true \/ (core_SRes dd = Some c0 /\
+                       fst (fst dd) = (fst ji0)))) :   
+  forall sst1 ssts, OK _ (Some sst1 :: ssts) =
+                    schedule_jtocs_internS F cs ji ls s -> 
+                    exists c xx, In c cs /\
+                      OK _ (fst ji, SchedJob _ _ c, xx) = F ji s c /\ 
+                        sst1 = ((c, fst ji) :: ls, xx).
+Proof.
+  induction cs.
+  simpl.
+  intros.
+  inversion H; subst.
+  intuition.
+
+  intros.
+  unfold schedule_jtocs_internS in H.
+  simpl in H.
+  unfold UnpackS in H.
+  unfold UnpackS_base in H.
+  unfold RS_lift_map in H.
+  simpl in H.
+  unfold RS_Bind in H.
+
+  remember (F ji s a) as W1.
+  destruct W1.
+  Focus 2.
+  congruence.
+
+  destruct a1 as [a1 sA].
+  destruct a1 as [j1 jstA].
+  simpl in H.
+
+  destruct cs.
+  simpl in H.
+  destruct jstA.
+  unfold RS_Ret in H.
+  inversion H; subst.
+  
+
+
+  
+Lemma AbsSoundness_schedule_jtocs_intern_aux_lemma {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> RS (SRes J C S)) 
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) 
+  (K: forall ji0 c0 s0 dd,
+        OK _ dd = F ji0 s0 c0 ->
+        (neg_SRes dd = true \/ (core_SRes dd = Some c0 /\
+                       fst (fst dd) = (fst ji0)))) :   
+  forall ssts, OK _ ssts = schedule_jtocs_internS F cs ji ls s -> 
+      (forall sst1, In (Some sst1) ssts ->
+                    exists c xx, In c cs /\
+                      OK _ (fst ji, SchedJob _ _ c, xx) = F ji s c /\ 
+                        sst1 = ((c, fst ji) :: ls, xx)).
+Proof.
+  induction cs.
+  simpl.
+  intros.
+  inversion H; subst.
+  intuition.
+
+  intros.
+  unfold schedule_jtocs_internS in H.
+  simpl in H.
+  unfold UnpackS in H.
+  
+  remember (F ji s a) as k1.
+  destruct ji as [j1 i1].
+  destruct k1.
+  
+  destruct a0.
+  destruct p.
+  simpl in *.
+
+  generalize Heqk1.
+  intro Heqk1A.
+  eapply K in Heqk1.
+  destruct Heqk1.
+  simpl in H.
+  unfold neg_SRes in H1.
+  simpl in H1.
+  destruct s1.
+  congruence.
+
+  
+
+  
+  inversion H.
+  unfold Some_fst in H1.
+  unfold Some_snd in H1.
+  simpl in H1.
+  destruct H1.
+  inversion H1; subst.
+  inversion H2; subst.
+  clear H1 H2.
+  
+  simpl in H0.
+  destruct H0.
+  
+  econstructor 1 with (x:= a).
+  econstructor 1 with (x:= s0).
+  inversion H; subst.
+  intuition.
+  
+  eapply IHcs in H.
+
+  destruct H as [c1].
+  destruct H as [xx1].
+  destruct H.
+  destruct H0.
+
+  econstructor 1 with (x:=c1).
+  econstructor 1 with (x:=xx1).
+  split.
+  right; auto.
+  intuition.
+  auto.
+  
+  simpl in *.
+  inversion H; subst.
+  simpl in H0.
+  destruct H0.
+  inversion H.
+
+  eapply IHcs in H.
+
+  destruct H as [c1].
+  destruct H as [xx1].
+  destruct H.
+  destruct H0.
+
+  econstructor 1 with (x:=c1).
+  econstructor 1 with (x:=xx1).
+  split.
+  right; auto.
+  intuition.
+  auto.
+Qed.
+
+
+  
 
 Lemma AbsSoundness_schedule_jtocs_intern_aux_lemma {J I C S: Type}
   {X: BDT J}    
