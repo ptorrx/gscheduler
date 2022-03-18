@@ -18,6 +18,8 @@ Require Import spec_Soundness2.
 
 Import ListNotations.
 
+Check schedule_job_aux_opt.
+
 Definition GeneralizeListProp {S} (P: S -> Prop) (stts: list S) : Prop :=
   (forall stts0, (forall s: S, In s stts0 -> In s stts) ->
                forall s: S, In s stts0 -> P s) ->
