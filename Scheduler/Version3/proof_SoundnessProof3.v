@@ -916,6 +916,7 @@ Lemma LocAbsSoundness_job_step_lemmaE4_prelim {J B R L C}
 *)
 
 (* BASE RESULT, general (was LocAbsSoundness_job_step_lemmaE4) *)  
+(*
 Lemma LocAbsSoundness_job_step_gen_base {J B R L C}
       {X1: BDT J} {X5: BDT C}
          (R2L: R -> L)
@@ -1364,16 +1365,15 @@ Proof.
   split; auto.
   destruct rsatX; auto.
 Qed.  
-
+*)
 
 (* BASE RESULT: job unscheduled *)  
-Lemma LocAbsSoundness_job_step_U_base {J B R L C}
+Lemma LocAbsSoundness_job_step_U_base {J R L C}
       {X1: BDT J} {X5: BDT C}
          (R2L: R -> L)
          (LLf: list L -> list L -> list L ->
                J -> (list L + J)) 
          (RRf: list R -> list R -> list R) 
-         (BBf: B -> bool)
          (* cs000 - present cores *)
          (cs000: list C)
          (* ls000 - locks from previous activations *)
@@ -1384,10 +1384,10 @@ Lemma LocAbsSoundness_job_step_U_base {J B R L C}
          (* the schedule so far *)
          (asgs: list (C * J))
          (* the job being processed *) 
-         (jX: J) (jInf: (list R * list C * B))
+         (jX: J) (jInf: (list R * list C))
          (* sanity condition on NP jobs and cores *)
          (K0: forall c', findE nps jX = Some c' ->
-                              snd (fst jInf) = [c']) 
+                              snd jInf = [c']) 
          (* (K0: forall j' c' x, findE nps j' = Some c' ->
                               findE ws j' = Some x ->
                               snd (fst x) = [c']) *)
@@ -1395,8 +1395,6 @@ Lemma LocAbsSoundness_job_step_U_base {J B R L C}
          (K1: forall c' j', findE nps j' = Some c' ->
                             findE asgs c' = Some j' \/
                             InList (map fst asgs) c' = false)
-       (* there is no spinning *)
-         (K2: forall x, BBf x = true)
 (*    (K3: forall ls0 ls1 ls, LLf ls1 ls000 ls0 jX = inl ls -> ls = ls1)  *)
          (K4: findER asgs jX = None) 
 (*    (K5: forall rs, RRf rs [] = rs) *) 
@@ -1417,26 +1415,30 @@ Lemma LocAbsSoundness_job_step_U_base {J B R L C}
                (cc: C),
      (* let ws1 := ws0 ++ [(jX, jInf)] *)
      (* requests of jX *)                   
-     let rs_j := fst (fst jInf)
+     let rs_j := fst jInf
      (* new locks for jX *)                     
      in let ls_j := map R2L rs_j
 (*     in let dd2 := match LLf ls_j ls000 ls0 jX with
                    | inl _ => (rs_j, ls_j) | inr _ => (nil, nil) end *)
      (* cores where jX can run *)                
-     in let cs_j := snd (fst jInf)                
-     in (* prefix ws1 ws -> *)
-        In cc cs000 ->
-        None = (schedule_job_aux_opt  
+     in let cs_j := snd jInf                
+     in forall sres sjust, 
+            OK _ sres = schedule_job_aux_opt  
                    R2L LLf RRf proper_deletion
-                   BBf nps ls000 (jX, jInf) (rs0, ls0, cs0) cc) -> 
+                   nps ls000 (jX, jInf) (rs0, ls0, cs0) cc ->
+    sjust = snd (fst sres) ->         
+    In cc cs000 ->
     LocAbsCoreSoundness cs000 sst0 cc ->    
     (* 1. c is not in the free set (OV 2 3) *)
-    InList cs0 cc = false \/
+    (forall cc1, sjust = TakenCore _ _ cc1 ->
+    InList cs0 cc = false) \/
     (* 2. jX cannot run on c (OV 1 3) *)    
+    (forall cc1, sjust = BadCore _ _ cc1 ->
     (InList cs0 cc = true /\
-     InList cs_j cc = false) \/
+     InList cs_j cc = false)) \/
     (* 3. jX is preemptible and blocked (OV 1 2) *)            
-    (exists j1, LLf ls_j ls000 ls0 jX = inr j1 /\
+    (forall j1, sjust = Blocking _ _ j1 ->
+                LLf ls_j ls000 ls0 jX = inr j1 /\
                 InList cs0 cc = true /\
                 InList cs_j cc = true /\ 
                 findE nps jX = None).
@@ -1446,8 +1448,7 @@ Proof.
   intros.
   
   remember jInf as jInf1.
-  destruct jInf1 as [qqX bX].
-  destruct qqX as [rsX csX].
+  destruct jInf1 as [rsX csX].
 
   assert (InList cs000 cc = true) as J4.
   eapply InList_aux; eauto.
@@ -1460,14 +1461,12 @@ Proof.
   destruct pp3 as [req3 lock3].
 *)  
 
-  specialize (H1 J4).
-  simpl in H1.
-  destruct H1 as [I1 I2].
+  specialize (H2 J4).
+  simpl in H2.
+  destruct H2 as [I1 I2].
  
-  unfold schedule_job_aux_opt in H0.
-  unfold cond_opt_sched_output3 in H0.
   simpl.
-  simpl in H0.
+  simpl in H.
 
   remember (InList csX cc) as acX.
   remember (findE nps jX) as jXnp.
