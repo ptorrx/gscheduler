@@ -16,6 +16,10 @@ Require Import lang_FuncSpec2.
 Require Import output_Traces2.
 Require Import spec_Soundness2.
 
+(* TO DELETE *)
+Require Import lang_FuncSpec3.
+
+
 Import ListNotations.
 
 Definition GeneralizeListProp {S} (P: S -> Prop) (stts: list S) : Prop :=

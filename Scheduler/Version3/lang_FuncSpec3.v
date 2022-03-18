@@ -636,7 +636,17 @@ Fixpoint RS_concatR {A} (ls: list (RS (list A))) : RS (list A) :=
 Definition RS_lift_map {A B} (F: A -> RS B) (ls: list A) : RS (list B) := 
   fold_right (fun x ys => Bind2 _ (fun z zs => z :: zs) (F x) ys)
              (OK _ nil) ls.
-  
+
+
+Definition fold_leftRS {A B} (F: A -> B -> RS A) (bs: list B) (a: A) :
+  RS A :=
+  let F1 := fun (y : RS A) (x : B) =>
+  match y with
+  | @OK _ z => F z x
+  | @Error _ _ => Error A None
+            end 
+  in fold_left F1 bs (OK _ a).
+
 (*
 Fixpoint RS_mapAR {A B} (F: A -> RS B) (ls: list A) : RS (list B) :=
   match ls with
@@ -767,15 +777,11 @@ Definition schedule_jallA {J I C S: Type}
   RS (list (list (C * J) * S)) :=  
   RS_concat (map (fun xx => FF ji (fst xx) (snd xx)) zs).
 
-
-Definition fold_leftRS {A B} (F: A -> B -> RS A) (bs: list B) (a: A) :
-  RS A :=
-  let F1 := fun (y : RS A) (x : B) =>
-  match y with
-  | @OK _ z => F z x
-  | @Error _ _ => Error A None
-            end 
-  in fold_left F1 bs (OK _ a).
+Definition schedule_jallAS {J I C S: Type}
+  (F: (J * I) -> S -> C -> RS (SRes J C S))         
+  (cs: list C) (zs: list (list (C * J) * S)) (ji: J * I) :
+    RS (list (list (C * J) * S)) :=
+  RS_concat (map (fun xx => schedule_jtocsS F cs ji (fst xx) (snd xx)) zs).
 
 
 Definition schedule_jfoldA {J I C S: Type}
@@ -786,11 +792,24 @@ Definition schedule_jfoldA {J I C S: Type}
   fold_leftRS (schedule_jallA FF cs) ws zs.
 
 
+Definition schedule_jfoldAS {J I C S: Type}
+  (F: (J * I) -> S -> C -> RS (SRes J C S))         
+  (cs: list C) (ws: list (J * I)) (zs: list (list (C * J) * S)) :
+    RS (list (list (C * J) * S)) := 
+  fold_leftRS (schedule_jallAS F cs) ws zs.
+
+
 Definition schedule_all_jobsA (J I C S: Type)
   (FF: (J * I) -> list (C * J) -> S ->
                 RS (list (list (C * J) * S)))         
   (cs: list C) (ws: list (J * I)) (s: S) : RS (list (list (C * J) * S)) :=
   schedule_jfoldA FF cs ws [(nil, s)].
+
+
+Definition schedule_all_jobsAS (J I C S: Type)
+  (F: (J * I) -> S -> C -> RS (SRes J C S))         
+  (cs: list C) (ws: list (J * I)) (s: S) : RS (list (list (C * J) * S)) :=
+  schedule_jfoldAS F cs ws [(nil, s)].
 
 
 Definition mk_schedule_jobsS {J R L C} {X1: BDT J} {X2: BDT C}
@@ -809,6 +828,22 @@ Definition mk_schedule_jobsS {J R L C} {X1: BDT J} {X2: BDT C}
                   (schedule_job_aux_opt R2L LLf RRf CCf nps ls000)
                 cs000)              
                 cs000 ws (rs000, ls000, cs000).
+
+Definition mk_schedule_jobsS1 {J R L C} {X1: BDT J} {X2: BDT C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (nps: list (J * C))
+         (rs000: list R) 
+         (ls000: list L) 
+         (cs000: list C)
+         (ws: list (J * (list R * list C))) :
+  RS (list (list (C * J) * (list R * list L * list C))) := 
+  schedule_all_jobsAS J (list R * list C) C (list R * list L * list C)
+                (schedule_job_aux_opt R2L LLf RRf CCf nps ls000)
+                cs000 ws (rs000, ls000, cs000).
+
 
 Definition mk_schedule_jobsZ {J R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
@@ -830,7 +865,6 @@ Definition mk_schedule_jobsZ {J R L C} {X1: BDT J} {X2: BDT C}
 
 (*******************************************************************)
 
-
 (* B instantiates to PSort. zs is the processor state (all the partial
    traces so far). w is a job from the runqueue. This function tries
    to assing w, given partial trace st, to each of the cores in cs
@@ -846,15 +880,32 @@ Definition schedule_job_to_cores {J R L C} {X1: BDT J} {X2: BDT C}
          (* state st: current partial trace *)
          (st: (list (C * J) * (list R * list L * list C)))
          (w: (J * (list R * list C))) :
-  list (list (C * J) * (list R * list L * list C)) :=
-  schedule_jtocs (schedule_job_aux_opt R2L LLf RRf CCf nps ls000)
+  RS (list (list (C * J) * (list R * list L * list C))) :=
+  schedule_jtocsS (schedule_job_aux_opt R2L LLf RRf CCf nps ls000)
                cs000 w (fst st) (snd st).
+
+
+Definition mk_schedule_jobsSC {J R L C} {X1: BDT J} {X2: BDT C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (nps: list (J * C))
+         (rs000: list R) 
+         (ls000: list L) 
+         (cs000: list C)
+         (ws: list (J * (list R * list C))) :
+  RS (list (list (C * J) * (list R * list L * list C))) := 
+  schedule_all_jobsAS J (list R * list C) C (list R * list L * list C)
+               (schedule_job_aux_opt R2L LLf RRf CCf nps ls000)
+                cs000 ws (rs000, ls000, cs000).
+
 
 (* B instantiates to PSort. zs is the processor state so far. w is a
    job from the runqueue. here cs000 ls000 are for the INITIAL
    assignment. given the job w, tries to assign it to each of the 
    cores, for each of the partial traces. *)
-Definition schedule_job_all {J R L C} {X1: BDT J} {X2: BDT C}
+Definition schedule_job_allSC {J R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list L -> list L -> list L -> J -> (list L + J)) 
          (RRf: list R -> list R -> list R) 
@@ -865,12 +916,13 @@ Definition schedule_job_all {J R L C} {X1: BDT J} {X2: BDT C}
          (* state zs: allocation history so far *)
          (zs: list (list (C * J) * (list R * list L * list C)))
          (w: (J * (list R * list C))) :
-  list (list (C * J) * (list R * list L * list C)) :=
-  schedule_jall (schedule_job_aux_opt R2L LLf RRf CCf nps ls000)
+  RS (list (list (C * J) * (list R * list L * list C))) :=
+  schedule_jallAS
+    (schedule_job_aux_opt R2L LLf RRf CCf nps ls000)
                 cs000 zs w.
 
 (* fold_left: recurse on the runqueue ws, accumulating the changes *)
-Definition schedule_job_fold {J R L C} {X1: BDT J} {X2: BDT C}
+Definition schedule_job_foldSC {J R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list L -> list L -> list L -> J -> (list L + J)) 
          (RRf: list R -> list R -> list R) 
@@ -880,42 +932,10 @@ Definition schedule_job_fold {J R L C} {X1: BDT J} {X2: BDT C}
          (cs000: list C)
          (ws: list (J * (list R * list C)))
          (pr: list (list (C * J) * (list R * list L * list C))) :
-  list (list (C * J) * (list R * list L * list C)) :=
-  schedule_jfold (schedule_job_aux_opt R2L LLf RRf CCf nps ls000)
+  RS (list (list (C * J) * (list R * list L * list C))) :=
+  schedule_jfoldAS (schedule_job_aux_opt R2L LLf RRf CCf nps ls000)
                cs000 ws pr.
 
-
-
-
-
-(*
-Definition schedule_jtocs_internS_aux {J I C S: Type}
-  (F: (J * I) -> S -> C -> RS (SRes J C S))
-  (cs: list C)         
-  (ji: J * I) (ls: list (C * J)) (s: S) :
-  list (RS (option (list (C * J) * S))) := map (UnpackS F ls ji s) cs.  
-
-Definition RS_map_fold {A} (ls: list (RS A)) : RS (list A) :=
-  fold_right (fun x ys => match (x, xs) with (OK y, OK ys) => OK (y :: ys))
-Definition schedule_jtocs_internS_aux {J I C S: Type}
-  (F: (J * I) -> S -> C -> RS (SRes J C S))
-  (cs: list C)         
-  (ji: J * I) (ls: list (C * J)) (s: S) :
-  RS (list (option (list (C * J) * S))) :=
-  
-Definition schedule_jtocs_internS {J I C S: Type}
-           (F: (J * I) -> S -> C -> RS (SRes J C S))
-           (cs: list C)         
-           (ji: J * I) (ls: list (C * J)) (s: S) :
-  list (RS (option (list (C * J) * S))) :=
-  match    
-
-           (ls: list (J * SJust J C)) (ji: J * I) (s: S) (c: C) :
-  RS (list (J * SJust J C) * S) :=
-  match F ji s c with
-  | OK (jst, s1) => OK _ (jst :: ls, s1)                                   
-  | Error _ => Error _ None end.                        
-*)
 
 (****** USELESS *********************************************************)
 
@@ -1028,6 +1048,7 @@ Definition schedule_all_jobs (J I C S: Type)
   (cs: list C) (ws: list (J * I)) (s: S) : list (list (C * J) * S) :=
   schedule_jfold F cs ws [(nil, s)].
 
+(*
 Definition mk_schedule_jobs {J R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list L -> list L -> list L -> J -> (list L + J)) 
@@ -1042,10 +1063,11 @@ Definition mk_schedule_jobs {J R L C} {X1: BDT J} {X2: BDT C}
   schedule_all_jobs J (list R * list C) C (list R * list L * list C)
                 (schedule_job_aux_opt R2L LLf RRf CCf nps ls000)
                 cs000 ws (rs000, ls000, cs000).
+*)
 
 (*******************************************************************)
 
-
+(*
 (* B instantiates to PSort. zs is the processor state (all the partial
    traces so far). w is a job from the runqueue. This function tries
    to assing w, given partial trace st, to each of the cores in cs
@@ -1098,6 +1120,37 @@ Definition schedule_job_fold {J R L C} {X1: BDT J} {X2: BDT C}
   list (list (C * J) * (list R * list L * list C)) :=
   schedule_jfold (schedule_job_aux_opt R2L LLf RRf CCf nps ls000)
                cs000 ws pr.
+
+*)
+
+(*
+Definition schedule_jtocs_internS_aux {J I C S: Type}
+  (F: (J * I) -> S -> C -> RS (SRes J C S))
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) :
+  list (RS (option (list (C * J) * S))) := map (UnpackS F ls ji s) cs.  
+
+Definition RS_map_fold {A} (ls: list (RS A)) : RS (list A) :=
+  fold_right (fun x ys => match (x, xs) with (OK y, OK ys) => OK (y :: ys))
+Definition schedule_jtocs_internS_aux {J I C S: Type}
+  (F: (J * I) -> S -> C -> RS (SRes J C S))
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) :
+  RS (list (option (list (C * J) * S))) :=
+  
+Definition schedule_jtocs_internS {J I C S: Type}
+           (F: (J * I) -> S -> C -> RS (SRes J C S))
+           (cs: list C)         
+           (ji: J * I) (ls: list (C * J)) (s: S) :
+  list (RS (option (list (C * J) * S))) :=
+  match    
+
+           (ls: list (J * SJust J C)) (ji: J * I) (s: S) (c: C) :
+  RS (list (J * SJust J C) * S) :=
+  match F ji s c with
+  | OK (jst, s1) => OK _ (jst :: ls, s1)                                   
+  | Error _ => Error _ None end.                        
+*)
 
 
 (**********************************************************************)
@@ -1285,8 +1338,9 @@ Definition AbsSoundness_statement {J R L1 L2 C}
          (ls0: list (L1 * L2))
          (nps: list (J * C))         
          (ws: list (J * (list R * list C))) : Prop :=
-  let ssts := mk_schedule_jobs R2L LLf RRf CCf nps rs0 ls0 cs0 ws
-  in forall sst, In sst ssts -> 
+  forall ssts,
+    OK _ ssts = mk_schedule_jobsS R2L LLf RRf CCf nps rs0 ls0 cs0 ws -> 
+    forall sst, In sst ssts -> 
       forall j: J, abs_is_pending ws j = true ->
                    AbsSoundness R2L ff2 cs0 ls0 nps ws sst j.             
 
@@ -1340,8 +1394,8 @@ Definition already_held_lock (tm: TimeMod)
 Definition mk_instant_schedules_S (M: Model)  
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : 
-    list (CEnv job_id * (list ReqInfo * list LockInfo * list core_id)) :=
-  @mk_schedule_jobs job_id _ _ _ _ _  
+    RS (list (CEnv job_id * (list ReqInfo * list LockInfo * list core_id))) :=
+  @mk_schedule_jobsS job_id _ _ _ _ _  
                     (new_req2lock M tm jenv renv)
                     compatible_locks_union1
                     delete_reqs_eq
@@ -1376,15 +1430,16 @@ Definition apply_det_policy_S (M: Model)
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : 
     option (CEnv job_id * (list ReqInfo * list LockInfo * list core_id)) :=
-  let fs := mk_instant_schedules_S M tm jenv renv tenv lenv cenv
-  in let ls := map fst fs                               
-  in let x := model_det_pol M jenv ls
-  in let d := match fs with
+  let ffs := mk_instant_schedules_S M tm jenv renv tenv lenv cenv
+  in match ffs with
+  | OK fs => let ls := map fst fs                               
+             in let x := model_det_pol M jenv ls
+             in let d := match fs with
                    | nil => None | v :: _ => Some v end   
-  in match x with
-     | Some y => if InList ls y then findE2 fs y else d
-                   
-     | _ => d end.                
+             in match x with
+                | Some y => if InList ls y then findE2 fs y else d   
+                | _ => d end
+  | _ => None end.                
 
 
 Definition opt_upE {A B C} (t: C) (ls: list (A * B)) :
