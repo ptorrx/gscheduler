@@ -2363,7 +2363,115 @@ Proof.
   inversion H.
   inversion H.
 Qed.
+
+
+Lemma AbsSoundness_schedule_jtocs_intern_aux_lemma2 {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> option ((C * J) * S))
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) 
+  (K: forall ji0 c0 s0 dd,
+        dd = F ji0 s0 c0 ->
+        (dd = None \/ (Some_fst dd = Some c0 /\
+                       Some_snd dd = Some (fst ji0)))) :   
+  forall ssts, ssts = schedule_jtocs_intern F cs ji ls s -> 
+      (forall sst1, In (Some sst1) ssts ->
+           exists c xx, In c cs /\ Some (c, fst ji, xx) = F ji s c /\ 
+                        sst1 = ((c, fst ji) :: ls, xx)).
+Proof.
+  induction cs.
+  { simpl.
+    intros.
+    inversion H; subst.
+    intuition.
+  }  
+
+  { 
+    intros.
+    rename H into ssts_Def.
+    unfold schedule_jtocs_intern in ssts_Def.
+    simpl in ssts_Def.
+    unfold Unpack in ssts_Def.
   
+    remember (F ji s a) as k1.
+    destruct ji as [j1 i1].
+    destruct k1 as [p | ].
+
+    {-
+      destruct p as [p s0].
+      destruct p as [c j].
+      simpl in *.
+
+      generalize Heqk1.
+      intro Heqk1A.
+      eapply K in Heqk1.
+      destruct Heqk1 as [A1 | A1].
+      { inversion A1. }
+      
+      { unfold Some_fst in A1.
+        unfold Some_snd in A1.
+        simpl in A1.
+        destruct A1 as [A0 A1].
+        inversion A0; subst.
+        inversion A1; subst.
+        clear A0 A1.
+  
+        simpl in H0.
+        destruct H0.
+  
+        econstructor 1 with (x:= a).
+        econstructor 1 with (x:= s0).
+        inversion H; subst.
+        { intuition. }
+  
+        { eapply IHcs in H.
+
+          { 
+            destruct H as [c1].
+            destruct H as [xx1].
+            destruct H.
+            destruct H0.
+
+            econstructor 1 with (x:=c1).
+            econstructor 1 with (x:=xx1).
+            split.
+
+            { right; auto. }
+            { intuition. }
+          } 
+
+          auto.
+        }   
+      }
+    }
+
+    {-
+      simpl in *.
+      inversion ssts_Def; subst.
+      simpl in H0.
+      destruct H0.
+      { inversion H0. }
+
+      { eapply IHcs in H0. 
+
+        { 
+          destruct H0 as [c1 H0].
+          destruct H0 as [xx1 H0].
+          destruct H0 as [H0 H1].
+          destruct H1 as [H1 H2].
+  
+          econstructor 1 with (x:=c1).
+          econstructor 1 with (x:=xx1).
+          split.
+          right; auto.
+          intuition.
+        }   
+        { auto. }
+      }
+    }
+ }   
+Qed.
+
 (**** IMPORTANT **)
 Lemma AbsSoundness_job_step_lemma {J B R L1 L2 C}
       {X1: BDT J} {X5: BDT C} {X4: BDT L1}  
