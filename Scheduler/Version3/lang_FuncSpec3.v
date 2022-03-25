@@ -502,13 +502,36 @@ Definition cond_opt_output {J C Rs Ls}
 (**********************************************************************)
 (*** Main algorithm **************)
 
-(* b: bool = true iff the job is NP *)
+(* b: bool = true iff the job is NP *)(*
 Variant SJust (J C: Type) : Type := SchedJob (c: C) 
                            | BadCore (c: C) 
                            | TakenCore (c: C)
                            | Blocking (j: J).               
+*)
+
+(* b: bool = true iff the job is NP *)
+Variant LJust (C: Type) : Type := BCore (c: C) 
+                           | TCore (c: C).               
+
+(* b: bool = true iff the job is NP *)
+Variant NJust (J C: Type) : Type := LocNS (l: LJust C) 
+                           | GlobNS (j: J).
+
+(* b: bool = true iff the job is NP *)
+Variant SJust (J C: Type) : Type := SchedJob (c: C) 
+                           | NSchedJob (l: NJust J C).               
+
+Definition BadCore {J C: Type} (c: C) :=
+  NSchedJob J C (LocNS _ _ (BCore C c)). 
+
+Definition TakenCore {J C: Type} (c: C) :=
+  NSchedJob J C (LocNS _ _ (TCore C c)). 
+
+Definition Blocking {J C: Type} (j: J) :=
+  NSchedJob J C (GlobNS _ _ j). 
 
 Definition SRes (J C K: Type) : Type := (J * SJust J C * K).
+
 
 Definition neg_SRes {J C S} (s: SRes J C S) : bool :=
   match snd (fst s) with
@@ -590,23 +613,23 @@ Definition schedule_job_aux_opt {J R L C} {X1: BDT J} {X2: BDT C}
                               | None => Error _ None end               
                          (* cond_opt_output (c, j) new_rs new_ls (CCf c cs0) *)
                          (* c not good for j *)                            
-                         else OK _ (j, BadCore _ _ c, sts)
+                         else OK _ (j, BadCore c, sts)
              (* j is not NP *)                    
              | None =>                            
                 match InList cs c with
                 (* c not good for j *)  
-                | false => OK _ (j, BadCore _ _ c, sts)     
+                | false => OK _ (j, BadCore c, sts)     
                 (* c good for j *)
                 | true => match pbj with
                         (* not blocked *)  
                         | None => match (CCf c cs0) with
                            | Some cs1 =>
                               OK _ (j, SchedJob _ _ c, (new_rs, new_ls, cs1))
-                           | None => OK _ (j, TakenCore _ _ c, sts) end     
+                           | None => OK _ (j, TakenCore c, sts) end     
                          (* may return None, if c is not free *)
                      (*  cond_opt_output (c, j) new_rs new_ls (CCf c cs0) *)
                           (* blocked *)                  
-                        | Some j1 => OK _ (j, Blocking _ _ j1, sts)     
+                        | Some j1 => OK _ (j, Blocking j1, sts)     
        end end end end end.      
 
 
