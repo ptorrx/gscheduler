@@ -543,6 +543,8 @@ Definition core_SRes {J C S} (s: SRes J C S) : option C :=
   | SchedJob c => Some c
   | _ => None end.
 
+Definition job_SRes {J C S} (s: SRes J C S) : J := fst (fst s).
+
 Definition all_neg_SRes {J C S} (ls: list (SRes J C S)) : bool :=
   fold_right (fun x xs => if (T_eqb (neg_SRes x) true) then false
                           else (T_eqb xs true)) true ls.
