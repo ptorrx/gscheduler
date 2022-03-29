@@ -2715,7 +2715,8 @@ Lemma map_sst_lemma2 (S0 S1: Type) (P: S0 -> S1 -> Prop)
   exists st0a, In st0a sts0a /\ P st0a st1a.
 Admitted.
 
-
+(* WITH -> IN *** IT DOES NOT GUARANTEE THAT ALL THE POSSIBILITIES ARE
+   EXPLORED.  WITH <-> IT SHOULD WORK. *)
 Lemma AbsSoundness_job_step_lemma {J I C S: Type}
   {X: BDT J}    
   (F: (J * I) -> S -> C -> RS (SRes J C S))
@@ -2728,7 +2729,7 @@ Lemma AbsSoundness_job_step_lemma {J I C S: Type}
   (ji: J * I) : 
   forall ssts, OK _ ssts = schedule_jallAS F cs zs ji -> 
       (ssts = zs) \/
-      (forall sst1, In sst1 ssts ->
+      (forall sst1, In sst1 ssts ->   (* *** *)
                     exists sst0, In sst0 zs /\
                      forall ls s,
                        ls = fst sst0 ->
