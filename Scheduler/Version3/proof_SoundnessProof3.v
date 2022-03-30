@@ -2701,7 +2701,7 @@ Lemma unoptL_concat_aux_lemma {J I C S: Type}
 Qed.
 
 
-Lemma unoptL_In_aux_lemma (K C S: Type)    
+Lemma unoptL_In_aux_lemma (K S: Type)    
   (ls : list (list K * S))
   (ops : list (option (list K * S))) :
       ls = unoptL ops -> 
@@ -2729,6 +2729,36 @@ Lemma unoptL_In_aux_lemma (K C S: Type)
   right.
   eapply IHops; eauto.
 Qed.  
+
+Lemma unoptL_In_aux_lemma_rev (K S: Type)    
+  (ls : list (list K * S))
+  (ops : list (option (list K * S))) :
+      ls = unoptL ops -> 
+      forall st, In (Some st) ops -> In st ls.
+  revert ls.
+  induction ops.
+  simpl.
+  intros.
+  intuition.
+  
+  simpl.
+  intros.
+  destruct a.
+  inversion H; subst.
+  clear H1.
+  simpl.
+  destruct H0.
+  inversion H; subst.
+  left; auto.
+
+  right; auto.
+
+  destruct H0.
+  inversion H0.
+  eapply IHops; eauto.
+Qed.  
+  
+
 
 (** GOOD *)  
 Lemma AbsSoundness_schedule_jtocs_main_aux_lemma {J I C S: Type}
@@ -2795,6 +2825,99 @@ Proof.
 Qed.
 
 
+Lemma In_schedule_jtocs_aux1 {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> RS (SRes J C S))
+  (cs: list C)
+  (ji: J * I) (ls: list (C * J)) (st: S)  
+  (ssts ssts0 : list (list (C * J) * S))
+  (K0 : OK (list (list (C * J) * S)) ssts = schedule_jtocsS F cs ji ls st)
+  (ssts_op : list (option (list (C * J) * S)))
+  (sst0 : list (C * J) * S)
+  (K1 : sst0 :: ssts0 = unoptL ssts_op)
+  (K2 : OK (list (option (list (C * J) * S))) ssts_op =
+                schedule_jtocs_internS F cs ji ls st) : 
+  forall sst1, In sst1 ssts -> In (Some sst1) ssts_op.
+
+  unfold schedule_jtocsS in K0.
+  unfold RS_Ret in K0.
+
+  rewrite <- K2 in K0.
+  simpl in K0.
+  rewrite <- K1 in K0.
+
+  inversion K0; subst.
+  
+  intros.
+  simpl in H.
+
+  destruct H.
+  inversion H; subst.
+  eapply unoptL_In_aux_lemma (* with (K:= (J * I)%type) *) ; eauto.
+
+  simpl; left; auto.
+  
+  eapply unoptL_In_aux_lemma (* with (K:= (J * I)%type) *) ; eauto.
+
+  simpl; right; auto.
+Qed.  
+
+
+Lemma In_schedule_jtocs_aux1_rev {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> RS (SRes J C S))
+  (cs: list C)
+  (ji: J * I) (ls: list (C * J)) (st: S)  
+  (ssts ssts0 : list (list (C * J) * S))
+  (K0 : OK (list (list (C * J) * S)) ssts = schedule_jtocsS F cs ji ls st)
+  (ssts_op : list (option (list (C * J) * S)))
+  (sst0 : list (C * J) * S)
+  (K1 : sst0 :: ssts0 = unoptL ssts_op)
+  (K2 : OK (list (option (list (C * J) * S))) ssts_op =
+                schedule_jtocs_internS F cs ji ls st) : 
+  forall sst1, In (Some sst1) ssts_op -> In sst1 ssts.
+
+  unfold schedule_jtocsS in K0.
+  unfold RS_Ret in K0.
+
+  rewrite <- K2 in K0.
+  simpl in K0.
+  rewrite <- K1 in K0.
+
+  inversion K0; subst.
+  
+  intros.
+  simpl.
+
+  destruct ssts_op.
+  simpl in H.
+  intuition.
+
+  destruct o.
+  simpl in K1.
+  inversion K1; subst.
+  simpl in H.
+  destruct H.
+  inversion H; subst.
+  left; auto.
+
+  right.
+  eapply unoptL_In_aux_lemma_rev (* with (K:= (J * I)%type) *) ; eauto.
+  
+  simpl in H.
+  destruct H.
+  inversion H.
+
+  simpl in K1.
+  eapply unoptL_In_aux_lemma_rev in H.
+  instantiate (1:=  sst0 :: ssts0) in H; auto.
+  auto.
+Qed.
+
+
+
+
+
 
 Lemma In_schedule_jtocs_aux1 {J I C S: Type}
   {X: BDT J}    
@@ -2808,13 +2931,27 @@ Lemma In_schedule_jtocs_aux1 {J I C S: Type}
                 schedule_jtocs_internS F cs ji ls s) : 
   forall sst1, In sst1 ssts <-> In (Some sst1) ssts_k0.
 
-    unfold schedule_jtocsS in H.
-    unfold RS_Ret in H.
-    simpl in H.
+  unfold schedule_jtocsS in H.
+  unfold schedule_jtocs_internS in H.
+  unfold RS_Ret in H.
+  unfold RS_Bind in H.
+  unfold RS_lift_map in H.
+  
+  simpl in H.
     rewrite <- Heqssts_k1 in H.
     simpl in H.
     inversion H; subst.
     intros.
+
+    remember (unoptL ssts_k0) as sstsK.
+    destruct sstsK.
+    simpl.
+    split.
+    intro.
+    destruct H0.
+    inversion H0; subst.
+    
+
     split.
     { intro.
       eapply unoptL_In_aux_lemma (* with (K:= (J * I)%type) *) ; eauto.
