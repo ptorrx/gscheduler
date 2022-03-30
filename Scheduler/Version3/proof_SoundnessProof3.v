@@ -2202,6 +2202,238 @@ Proof.
   }
 Qed.
 
+
+
+
+Lemma AbsSoundness_schedule_jtocs_intern_aux_lemma2_di {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> RS (SRes J C S)) 
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) 
+  (K: forall ji0 c0 s0 dd,
+        OK _ dd = F ji0 s0 c0 ->
+        (neg_SRes dd = true \/ (core_SRes dd = Some c0 /\
+                       job_SRes dd = fst ji0))) :   
+  forall ssts, OK _ ssts =
+                    schedule_jtocs_internS F cs ji ls s -> 
+      (forall sst1, In (Some sst1) ssts <->
+                    exists c xx, In c cs /\
+                      OK _ (fst ji, SchedJob _ _ c, xx) = F ji s c /\ 
+                        sst1 = ((c, fst ji) :: ls, xx)).
+Proof.
+  unfold job_SRes in K.
+  induction cs.
+  { simpl.
+    intros.
+    inversion H; subst.
+    split.
+    { intuition. }
+    { intros.
+      destruct H0.
+      destruct H0.
+      destruct H0.
+      auto.
+    }  
+  }  
+
+  { 
+    intros.
+    rename H into ssts_Def.
+    unfold schedule_jtocs_internS in ssts_Def.
+    simpl in ssts_Def.
+    unfold UnpackS in ssts_Def.
+  
+    remember (F ji s a) as k1.
+    destruct ji as [j1 i1].
+    destruct k1 as [p | ].
+
+    {-
+      destruct p as [p s0].
+      destruct p as [j sjust].
+      simpl in *.
+
+      generalize Heqk1.
+      intro Heqk1A.
+      eapply K in Heqk1.
+
+      unfold neg_SRes in Heqk1.
+      unfold core_SRes in Heqk1.
+      simpl in Heqk1.
+
+      remember sjust as sjust1.
+      destruct sjust1.
+
+      {+ 
+        destruct Heqk1 as [A1 | A1].
+        { inversion A1. }
+      
+        {
+          destruct A1 as [A0 A1].
+          inversion A1; subst.
+          inversion A0; subst.
+          clear A0 H.
+
+          unfold RS_Bind in ssts_Def.
+          unfold RS_lift_map in ssts_Def.
+          simpl in ssts_Def.
+
+          remember (fold_right
+                 (fun (x : C) (ys : RS (list (option (list (C * J) * S)))) =>
+                  RS_Bind
+                    match F (j1, i1) s x with
+                    | @OK _ a => RS_Ret (UnpackS_base ls a)
+                    | @Error _ n => Error (option (list (C * J) * S)) n
+                    end
+                    (fun y1 : option (list (C * J) * S) =>
+                     RS_Bind ys
+                       (fun y2 : list (option (list (C * J) * S)) =>
+                        RS_Ret (y1 :: y2))))
+                 (OK (list (option (list (C * J) * S))) []) cs) as WS.
+
+          unfold RS_Ret in ssts_Def.
+          destruct WS.
+          inversion ssts_Def; subst.
+
+          split.
+     
+          {
+            intros.
+            simpl in H.
+            destruct H.
+  
+            econstructor 1 with (x:= a).
+            econstructor 1 with (x:= s0).
+            inversion H; subst.
+            { split. auto. auto. }
+  
+            { eapply IHcs in H.
+
+              { 
+                destruct H as [c1].
+                destruct H as [xx1].
+                destruct H.
+                destruct H0.
+
+                econstructor 1 with (x:=c1).
+                econstructor 1 with (x:=xx1).
+                split.
+
+                { right; auto. }
+                { auto. }
+              } 
+
+              auto.
+            }
+          }
+          {
+            intros.
+            destruct H as [cc1 H].
+            destruct H as [xx1 H].
+            destruct H as [A1 H].
+            destruct H as [A2 A3].
+            inversion A3; subst.
+            simpl.
+            destruct A1.
+            {
+              inversion H0; subst.
+              rewrite <- Heqk1A in A2.
+              inversion A2; subst.
+              left; auto.
+            }
+            {
+              right.
+              eapply IHcs.
+              { auto. }
+              {
+                econstructor 1 with (x:=cc1).
+                econstructor 1 with (x:=xx1).
+                auto.
+              }
+            }
+          }  
+          { inversion ssts_Def. }           
+        }
+      }
+
+      {+
+        unfold RS_Bind in ssts_Def.
+
+        remember (RS_lift_map
+                 (fun c : C =>
+                  match F (j1, i1) s c with
+                  | @OK _ a => RS_Ret (UnpackS_base ls a)
+                  | @Error _ n => Error (option (list (C * J) * S)) n
+                  end) cs) as WS.
+
+        unfold RS_Ret in ssts_Def.
+        destruct WS.
+        inversion ssts_Def; subst.
+
+        split.
+        
+        {
+          intros.  
+          simpl in H.
+          destruct H.
+          inversion H.
+        
+          { eapply IHcs in H.
+
+            { 
+              destruct H as [c1].
+              destruct H as [xx1].
+              destruct H.
+              destruct H0.
+
+              econstructor 1 with (x:=c1).
+              econstructor 1 with (x:=xx1).
+              split.
+
+              { right; auto. }
+              { auto. }
+            } 
+
+            auto.
+          }
+        }
+        {
+          simpl in *.
+          intros.
+          destruct H as [cc1 H].
+          destruct H as [xx1 H].
+          destruct H as [A1 H].
+          destruct H as [A2 A3].
+          inversion A3; subst.
+          destruct A1.
+          {
+            inversion H0; subst.
+            rewrite <- Heqk1A in A2.
+            inversion A2.
+          }
+          {
+            right.
+            eapply IHcs.
+            { auto. }
+            { econstructor 1 with (x:= cc1).
+              econstructor 1 with (x:=xx1).
+              auto.
+            }  
+          }          
+        }    
+        { inversion ssts_Def. } 
+      }
+    }      
+
+    {-
+      simpl in *.
+      inversion ssts_Def.
+    }
+  }
+Qed.
+
+
+
+
 (*
 Lemma AbsSoundness_schedule_jtocs_intern_aux_lemma {J I C S: Type}
   {X: BDT J}    
@@ -2561,6 +2793,115 @@ Proof.
   eapply A2 in H0.
   eapply A1; eauto.
 Qed.
+
+
+
+Lemma In_schedule_jtocs_aux1 {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> RS (SRes J C S))
+  (cs: list C)
+  (ji: J * I) (ls: list (C * J)) (s: S)  
+  (ssts : list (list (C * J) * S))
+  (H : OK (list (list (C * J) * S)) ssts = schedule_jtocsS F cs ji ls s)
+  (ssts_k0 : list (option (list (C * J) * S)))
+  (Heqssts_k1 : OK (list (option (list (C * J) * S))) ssts_k0 =
+                schedule_jtocs_internS F cs ji ls s) : 
+  forall sst1, In sst1 ssts <-> In (Some sst1) ssts_k0.
+
+    unfold schedule_jtocsS in H.
+    unfold RS_Ret in H.
+    simpl in H.
+    rewrite <- Heqssts_k1 in H.
+    simpl in H.
+    inversion H; subst.
+    intros.
+    split.
+    { intro.
+      eapply unoptL_In_aux_lemma (* with (K:= (J * I)%type) *) ; eauto.
+      rewrite <- HeqsstsK in H0.
+      auto.
+    }
+    {
+      intro.
+      rewrite <- HeqsstsK. 
+  }
+  
+
+
+
+
+Lemma AbsSoundness_schedule_jtocs_main_aux_lemma_di {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> RS (SRes J C S))
+  (cs: list C)         
+  (K: forall ji0 c0 s0 dd,
+        OK _ dd = F ji0 s0 c0 ->
+        (neg_SRes dd = true \/ (core_SRes dd = Some c0 /\
+                                job_SRes dd = fst ji0)))
+    (ji: J * I) (ls: list (C * J)) (s: S) : 
+                   (*  /\  Some_fst' (Unpack F ls0 ji0 s0 c0) =
+                       Some ((c0, fst ji0) :: ls)))) : *)  
+  forall ssts, OK _ ssts = schedule_jtocsS F cs ji ls s -> 
+      (ssts = [(ls, s)]) \/
+      (forall sst1, In sst1 ssts <-> 
+                    exists c xx, In c cs /\
+                           OK _ (fst ji, SchedJob _ _ c, xx) = F ji s c /\ 
+                             sst1 = ((c, fst ji) :: ls, xx)).
+Proof.
+(*  unfold schedule_jtocsS. *)
+  intros.
+  remember (schedule_jtocs_internS F cs ji ls s) as ssts_k1.
+
+  destruct ssts_k1 as [ssts_k0 | ].
+
+
+  
+  Focus 2.
+  simpl in H.
+  inversion H.
+  
+  assert (forall sst1, In (Some sst1) ssts_k0 <->
+                       exists c xx, In c cs /\
+                          OK _ (fst ji, SchedJob _ _ c, xx) = F ji s c /\ 
+                             sst1 = ((c, fst ji) :: ls, xx)) as A1. 
+  {
+    eapply AbsSoundness_schedule_jtocs_intern_aux_lemma2_di.
+    auto.
+    auto.
+  }
+  
+  remember (unoptL ssts_k0) as sstsK.
+  destruct sstsK.
+  left; auto.
+  simpl in H.
+  rewrite <- HeqsstsK in H.
+  unfold RS_Ret in H.
+  inversion H; subst.
+  auto.
+  
+  assert (forall sst1, In sst1 ssts <-> In (Some sst1) ssts_k0) as A2.
+  { 
+    unfold RS_Ret in H.
+    simpl in H.
+    inversion H; subst.
+    intros.
+    split.
+    { intro.
+      eapply unoptL_In_aux_lemma (* with (K:= (J * I)%type) *) ; eauto.
+      rewrite <- HeqsstsK in H0.
+      auto.
+    }
+    {
+      intro.
+      rewrite <- HeqsstsK. 
+  }
+
+  right.
+  intros.
+  eapply A2 in H0.
+  eapply A1; eauto.
+Qed.
+
 
 
 
