@@ -2999,28 +2999,63 @@ Proof.
   auto.
   
   assert (forall sst1, In sst1 ssts <-> In (Some sst1) ssts_k0) as A2.
-  { 
-    unfold RS_Ret in H.
-    simpl in H.
-    inversion H; subst.
-    intros.
+  {
     split.
-    { intro.
-      eapply unoptL_In_aux_lemma (* with (K:= (J * I)%type) *) ; eauto.
-      rewrite <- HeqsstsK in H0.
-      auto.
-    }
-    {
-      intro.
-      rewrite <- HeqsstsK. 
-  }
+    eapply In_schedule_jtocs_aux1; eauto.
+    unfold schedule_jtocsS.
+    rewrite <- Heqssts_k1.
+    auto.    
+    eapply In_schedule_jtocs_aux1_rev; eauto.
+    unfold schedule_jtocsS.
+    rewrite <- Heqssts_k1.
+    auto.    
+  }    
 
   right.
   intros.
+  split.
+  intro.
   eapply A2 in H0.
   eapply A1; eauto.
-Qed.
+  
+  intro.
+  simpl in *.
+  rewrite <- HeqsstsK in H.
+  unfold RS_Ret in H.
+  inversion H; subst.
+  clear H.
+  eapply A2; eauto.
 
+  eapply A1; eauto.
+Qed.  
+
+
+(*  
+  destruct H0 as [cc1 H0].
+  destruct H0 as [xx1 H0].
+  destruct H0 as [B1 H0].
+  destruct H0 as [B2 B3].
+  destruct ji as [j1 i1].
+
+  simpl in *.
+
+  specialize (K (j1, i1) cc1 s (j1, SchedJob J C cc1, xx1) B2).
+  destruct K.
+  unfold neg_SRes in H.
+  simpl in H.
+  inversion H.
+
+  simpl in H.
+  unfold core_SRes in H.
+  unfold job_SRes in H.
+  simpl in H.
+  destruct H.
+  
+  unfold schedule_jtocs_internS in Heqssts_k1.
+  unfold UnpackS in Heqssts_k1.
+  unfold UnpackS_base in Heqssts_k1.
+Qed.
+*)
 
 
 
