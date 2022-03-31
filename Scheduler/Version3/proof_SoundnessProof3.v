@@ -2203,8 +2203,6 @@ Proof.
 Qed.
 
 
-
-
 Lemma AbsSoundness_schedule_jtocs_intern_aux_lemma2_di {J I C S: Type}
   {X: BDT J}    
   (F: (J * I) -> S -> C -> RS (SRes J C S)) 
@@ -2524,9 +2522,6 @@ Proof.
   simpl in H1.
   destruct s1.
   congruence.
-
-  
-
   
   inversion H.
   unfold Some_fst in H1.
@@ -2580,8 +2575,6 @@ Proof.
   auto.
 Qed.
 
-
-  
 
 Lemma AbsSoundness_schedule_jtocs_intern_aux_lemma {J I C S: Type}
   {X: BDT J}    
@@ -2759,72 +2752,6 @@ Lemma unoptL_In_aux_lemma_rev (K S: Type)
 Qed.  
   
 
-
-(** GOOD *)  
-Lemma AbsSoundness_schedule_jtocs_main_aux_lemma {J I C S: Type}
-  {X: BDT J}    
-  (F: (J * I) -> S -> C -> RS (SRes J C S))
-  (cs: list C)         
-  (K: forall ji0 c0 s0 dd,
-        OK _ dd = F ji0 s0 c0 ->
-        (neg_SRes dd = true \/ (core_SRes dd = Some c0 /\
-                                job_SRes dd = fst ji0)))
-    (ji: J * I) (ls: list (C * J)) (s: S) : 
-                   (*  /\  Some_fst' (Unpack F ls0 ji0 s0 c0) =
-                       Some ((c0, fst ji0) :: ls)))) : *)  
-  forall ssts, OK _ ssts = schedule_jtocsS F cs ji ls s -> 
-      (ssts = [(ls, s)]) \/
-      (forall sst1, In sst1 ssts -> 
-                    exists c xx, In c cs /\
-                           OK _ (fst ji, SchedJob _ _ c, xx) = F ji s c /\ 
-                             sst1 = ((c, fst ji) :: ls, xx)).
-Proof.
-  unfold schedule_jtocsS.
-  intros.
-  remember (schedule_jtocs_internS F cs ji ls s) as ssts_k1.
-
-  destruct ssts_k1 as [ssts_k0 | ].
- 
-  Focus 2.
-  simpl in H.
-  inversion H.
-  
-  assert (forall sst1, In (Some sst1) ssts_k0 ->
-                       exists c xx, In c cs /\
-                          OK _ (fst ji, SchedJob _ _ c, xx) = F ji s c /\ 
-                             sst1 = ((c, fst ji) :: ls, xx)) as A1. 
-  
-  eapply AbsSoundness_schedule_jtocs_intern_aux_lemma2.
-  auto.
-  auto.
-
-  remember (unoptL ssts_k0) as sstsK.
-  destruct sstsK.
-  left; auto.
-  simpl in H.
-  rewrite <- HeqsstsK in H.
-  unfold RS_Ret in H.
-  inversion H; subst.
-  auto.
-  
-  assert (forall sst1, In sst1 ssts -> In (Some sst1) ssts_k0) as A2.
-  { 
-    unfold RS_Ret in H.
-    simpl in H.
-    inversion H; subst.
-    intros.
-    eapply unoptL_In_aux_lemma (* with (K:= (J * I)%type) *) ; eauto.
-    rewrite <- HeqsstsK in H0.
-    auto.
-  }
-
-  right.
-  intros.
-  eapply A2 in H0.
-  eapply A1; eauto.
-Qed.
-
-
 Lemma In_schedule_jtocs_aux1 {J I C S: Type}
   {X: BDT J}    
   (F: (J * I) -> S -> C -> RS (SRes J C S))
@@ -2915,10 +2842,70 @@ Lemma In_schedule_jtocs_aux1_rev {J I C S: Type}
 Qed.
 
 
+(** GOOD *)  
+Lemma AbsSoundness_schedule_jtocs_main_aux_lemma {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> RS (SRes J C S))
+  (cs: list C)         
+  (K: forall ji0 c0 s0 dd,
+        OK _ dd = F ji0 s0 c0 ->
+        (neg_SRes dd = true \/ (core_SRes dd = Some c0 /\
+                                job_SRes dd = fst ji0)))
+    (ji: J * I) (ls: list (C * J)) (s: S) : 
+                   (*  /\  Some_fst' (Unpack F ls0 ji0 s0 c0) =
+                       Some ((c0, fst ji0) :: ls)))) : *)  
+  forall ssts, OK _ ssts = schedule_jtocsS F cs ji ls s -> 
+      (ssts = [(ls, s)]) \/
+      (forall sst1, In sst1 ssts -> 
+                    exists c xx, In c cs /\
+                           OK _ (fst ji, SchedJob _ _ c, xx) = F ji s c /\ 
+                             sst1 = ((c, fst ji) :: ls, xx)).
+Proof.
+  unfold schedule_jtocsS.
+  intros.
+  remember (schedule_jtocs_internS F cs ji ls s) as ssts_k1.
+  destruct ssts_k1 as [ssts_k0 | ].
+ 
+  Focus 2.
+  simpl in H.
+  inversion H.
+ 
+(*  assert (forall sst1, In sst1 ssts -> In (Some sst1) ssts_k0) as A2. *)
+  
+  assert (forall sst1, In (Some sst1) ssts_k0 ->
+                       exists c xx, In c cs /\
+                          OK _ (fst ji, SchedJob _ _ c, xx) = F ji s c /\ 
+                             sst1 = ((c, fst ji) :: ls, xx)) as A1. 
+  
+  eapply AbsSoundness_schedule_jtocs_intern_aux_lemma2.
+  auto.
+  auto.
+
+  remember (unoptL ssts_k0) as sstsK.
+  destruct sstsK.
+  left; auto.
+  simpl in H.
+  rewrite <- HeqsstsK in H.
+  unfold RS_Ret in H.
+  inversion H; subst.
+  auto.
+  
+  assert (forall sst1, In sst1 ssts -> In (Some sst1) ssts_k0) as A2.
+  {
+    eapply In_schedule_jtocs_aux1; eauto.
+    unfold schedule_jtocsS.
+    rewrite <- Heqssts_k1.
+    auto.    
+  }
+
+  right.
+  intros.
+  eapply A2 in H0.
+  eapply A1; eauto.
+Qed.
 
 
-
-
+(*
 Lemma In_schedule_jtocs_aux1 {J I C S: Type}
   {X: BDT J}    
   (F: (J * I) -> S -> C -> RS (SRes J C S))
@@ -2962,10 +2949,7 @@ Lemma In_schedule_jtocs_aux1 {J I C S: Type}
       intro.
       rewrite <- HeqsstsK. 
   }
-  
-
-
-
+*)  
 
 Lemma AbsSoundness_schedule_jtocs_main_aux_lemma_di {J I C S: Type}
   {X: BDT J}    
@@ -2985,13 +2969,11 @@ Lemma AbsSoundness_schedule_jtocs_main_aux_lemma_di {J I C S: Type}
                            OK _ (fst ji, SchedJob _ _ c, xx) = F ji s c /\ 
                              sst1 = ((c, fst ji) :: ls, xx)).
 Proof.
-(*  unfold schedule_jtocsS. *)
+  unfold schedule_jtocsS. 
   intros.
   remember (schedule_jtocs_internS F cs ji ls s) as ssts_k1.
 
   destruct ssts_k1 as [ssts_k0 | ].
-
-
   
   Focus 2.
   simpl in H.
