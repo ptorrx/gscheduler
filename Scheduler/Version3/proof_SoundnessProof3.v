@@ -2951,6 +2951,7 @@ Lemma In_schedule_jtocs_aux1 {J I C S: Type}
   }
 *)  
 
+(* VERY GOOD *)
 Lemma AbsSoundness_schedule_jtocs_main_aux_lemma_di {J I C S: Type}
   {X: BDT J}    
   (F: (J * I) -> S -> C -> RS (SRes J C S))
@@ -3173,6 +3174,45 @@ Proof.
 Qed.  
 
 
+(*
+Lemma abs_is_running_simpl_lemma2_di {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> RS (SRes J C S))
+  (cs: list C)         
+  (ji: J * I) (ls: list (C * J)) (s: S) 
+(*  (K: forall ji0 c0 s0 dd,
+        dd = F ji0 s0 c0 ->
+        (dd = None \/ (Some_fst dd = Some c0 /\
+                       Some_snd dd = Some (fst ji0)))) *) :   
+  forall ssts, OK _ ssts = schedule_jtocsS F cs ji ls s ->
+  forall sst1, In sst1 ssts ->  
+   ((exists c xx, In c cs /\ OK _ (fst ji, SchedJob _ _ c, xx) = F ji s c /\ 
+                               sst1 = ((c, fst ji) :: ls, xx)) <->
+    abs_is_running sst1 (fst ji) = true).                            
+Proof.
+  unfold abs_is_running.
+  intros.
+  split.
+  intros.
+  destruct H1 as [cc0].
+  destruct H1 as [xx0].
+  destruct H1 as [H1 H2].
+  destruct H2 as [H2 H3].
+  destruct ji as [j1 i1].
+  inversion H3; subst.
+  simpl in *.
+  clear H4.
+  destruct (T_eq_dec j1 j1).
+  auto.
+  intuition.
+
+  intros.
+  destruct sst1.
+  simpl in H1.
+Qed.  
+*)
+
+
 Lemma AbsSoundness_schedule_jtocs_top_aux_lemma {J I C S: Type}
   {X: BDT J}    
   (F: (J * I) -> S -> C -> RS (SRes J C S))
@@ -3210,8 +3250,27 @@ Lemma map_sst_lemma2 (S0 S1: Type) (P: S0 -> S1 -> Prop)
   exists st0a, In st0a sts0a /\ P st0a st1a.
 Admitted.
 
+(* MODIFY? *)
+Lemma map_sst_lemma3 (S0 S1: Type) (R: list S0 -> list S1 -> Prop)
+      (P: S0 -> S1 -> Prop)
+      (ssched: S0 -> (RS (list S1)))
+      (J: forall sts0 sts1 st0, In st0 sts0 -> OK _ sts1 = ssched st0 -> 
+                       R sts0 sts1 \/ forall st1, In st1 sts1 <-> P st0 st1)
+      (sts0a: list S0)
+      (sts1a: list S1)
+      (J0: OK _ sts1a = RS_concat (map ssched sts0a)) :
+  R sts0a sts1a \/ 
+  forall (st1a: S1) (J1: In st1a sts1a),
+  exists st0a, In st0a sts0a /\ P st0a st1a.
+Admitted.
+
+
 (* WITH -> IN *** IT DOES NOT GUARANTEE THAT ALL THE POSSIBILITIES ARE
-   EXPLORED.  WITH <-> IT SHOULD WORK. *)
+   EXPLORED.  WITH <-> IT SHOULD WORK. 
+   use 
+      map_sst_lemma3
+      AbsSoundness_schedule_jtocs_main_aux_lemma_di
+*)
 Lemma AbsSoundness_job_step_lemma {J I C S: Type}
   {X: BDT J}    
   (F: (J * I) -> S -> C -> RS (SRes J C S))
@@ -3224,7 +3283,7 @@ Lemma AbsSoundness_job_step_lemma {J I C S: Type}
   (ji: J * I) : 
   forall ssts, OK _ ssts = schedule_jallAS F cs zs ji -> 
       (ssts = zs) \/
-      (forall sst1, In sst1 ssts ->   (* *** *)
+      (forall sst1, In sst1 ssts <->   (* *** *)
                     exists sst0, In sst0 zs /\
                      forall ls s,
                        ls = fst sst0 ->
@@ -3232,7 +3291,12 @@ Lemma AbsSoundness_job_step_lemma {J I C S: Type}
                     exists c xx, In c cs /\
                            OK _ (fst ji, SchedJob _ _ c, xx) = F ji s c /\ 
                              sst1 = ((c, fst ji) :: ls, xx)).
-
+Proof.
+  unfold schedule_jallAS.
+  intros.
+  eapply 
+  
+  
 
 (*****************************************************************************)
 
