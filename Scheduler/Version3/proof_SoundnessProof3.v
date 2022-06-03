@@ -2961,10 +2961,13 @@ Lemma AbsSoundness_schedule_jtocs_main_aux_lemma_di {J I C S: Type}
         (neg_SRes dd = true \/ (core_SRes dd = Some c0 /\
                                 job_SRes dd = fst ji0)))
     (ji: J * I) (ls: list (C * J)) (s: S) : 
-                   (*  /\  Some_fst' (Unpack F ls0 ji0 s0 c0) =
-                       Some ((c0, fst ji0) :: ls)))) : *)  
-  forall ssts, OK _ ssts = schedule_jtocsS F cs ji ls s -> 
+  (* try to schedule job ji with history ls and state
+  s on the cores cs *)  
+  forall ssts, OK _ ssts = schedule_jtocsS F cs ji ls s ->
+      (* can't do it: then returns input partial schedule *)       
       (ssts = [(ls, s)]) \/
+      (* otherwise, for each partial schedule it returns, the history
+      extends the input history with a new assignment *)            
       (forall sst1, In sst1 ssts <-> 
                     exists c xx, In c cs /\
                            OK _ (fst ji, SchedJob _ _ c, xx) = F ji s c /\ 
@@ -3030,7 +3033,34 @@ Proof.
   eapply A1; eauto.
 Qed.  
 
+Lemma AbsSoundness_schedule_jtocsZ_main_aux_lemma_di {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> RS (SRes J C S))
+  (cs: list C)         
+  (K: forall ji0 c0 s0 dd,
+        OK _ dd = F ji0 s0 c0 ->
+        (neg_SRes dd = true \/ (core_SRes dd = Some c0 /\
+                                  job_SRes dd = fst ji0)))
+  (ssts0: list (list (C * J) * S)) 
+  (ji: J * I) : 
+  (* try to schedule job ji with history ls and state
+  s on the cores cs *)  
+  forall ssts, OK _ ssts1 = schedule_jallAS F cs ssts0 ji ->
+      (* can't do it: then returns input partial schedule *)       
+      (ssts1 = ssts0) \/
+      (* otherwise, for each partial schedule it returns, the history
+      extends the input history with a new assignment *)            
+      (forall st1, In st1 ssts1 <-> 
+                     exists st0 c xx,
+                       In st0 sst0 /\
+                       In c cs /\
+                         OK _ (fst ji, SchedJob _ _ c, xx) =
+                           F ji (snd st0) c /\ 
+                             sst1 = ((c, fst ji) :: (fst st0), xx)).
+Proof.
 
+
+  
 (*  
   destruct H0 as [cc1 H0].
   destruct H0 as [xx1 H0].
