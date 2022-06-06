@@ -3253,7 +3253,7 @@ Proof.
           
       (** the job has not been scheduled *) 
       {+
-         unfold RS_Bind in ssts_Def.
+        unfold RS_Bind in ssts_Def.
 
         remember (RS_lift_map
                  (fun c : C =>
@@ -3262,6 +3262,82 @@ Proof.
                   | @Error _ n =>
                     Error (J * SJust J C * (list (C * J) * S)) n
                   end) cs) as WS.
+
+        unfold RS_Ret in ssts_Def.
+        destruct WS.
+        inversion ssts_Def; subst.
+
+        split.
+        
+        {
+          intros.
+          unfold UnpackW1_list in H.
+          simpl in H.
+        
+          { eapply IHcs in H.
+            
+
+            { 
+              destruct H as [c1].
+              destruct H as [xx1].
+              destruct H.
+              destruct H0.
+              econstructor 1 with (x:=c1).
+              econstructor 1 with (x:=xx1).
+              intuition.
+            }
+
+            {
+              unfold schedule_jtocsW.
+              rewrite HeqWS.
+              reflexivity.
+            }
+          }  
+        }    
+
+        {
+          simpl in *.
+          intros.
+          destruct H as [cc1 H].
+          destruct H as [xx1 H].
+          destruct H as [A1 H].
+          destruct H as [A2 A3].
+          inversion A3; subst.
+          destruct A1.
+          {
+            inversion H0; subst.
+            rewrite <- Heqk1A in A2.
+            inversion A2.
+          }
+          {
+            unfold UnpackW1_list.
+            simpl.
+            eapply IHcs.
+            { auto. }
+            { econstructor 1 with (x:= cc1).
+              econstructor 1 with (x:=xx1).
+              auto.
+            }  
+          }          
+        }    
+        { inversion ssts_Def. } 
+      }
+    }
+}
+Qed.          
+
+
+
+          
+
+        }  
+        
+(unoptL
+           (map
+              (fun x : J * SJust J C * (list (C * J) * S) =>
+               UnpackW_base (fst (snd x)) (snd (snd x)) (fst x))
+              ((j, NSchedJob J C l, (ls, s0)) :: a0)))
+
 
         split.
         intros.
