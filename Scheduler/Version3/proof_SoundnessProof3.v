@@ -3033,56 +3033,6 @@ Proof.
   eapply A1; eauto.
 Qed.  
 
-Lemma AbsSoundness_schedule_jtocsW_main_aux_lemma_di {J I C S: Type}
-  {X: BDT J}    
-  (F: (J * I) -> S -> C -> RS (SRes J C S))
-  (cs: list C)         
-  (K: forall ji0 c0 s0 dd,
-        OK _ dd = F ji0 s0 c0 ->
-        (neg_SRes dd = true \/ (core_SRes dd = Some c0 /\
-                                  job_SRes dd = fst ji0)))
-  (ssts0: list (list (C * J) * S)) 
-  (ji: J * I) : 
-  (* try to schedule job ji with history ls and state
-  s on the cores cs *)  
-  forall ssts1, OK _ ssts1 = schedule_jobW F cs ssts0 ji ->
-      (* can't do it: then returns input partial schedule *)       
-      (ssts1 = ssts0) \/
-      (* otherwise, for each partial schedule it returns, the history
-      extends the input history with a new assignment *)            
-      (forall st1, In st1 ssts1 <-> 
-                     exists st0 c xx,
-                       In st0 ssts0 /\
-                       In c cs /\
-                         OK _ (fst ji, SchedJob _ _ c, xx) =
-                           F ji (snd st0) c /\ 
-                             st1 = ((c, fst ji) :: (fst st0), xx)).
-Proof.
-  unfold schedule_jobW.
-  intros.
-  
-  remember (schedule_jallW F cs ssts0 ji) as ssts_k1.
-  destruct ssts_k1 as [ssts_k0 | ].
-  
-  Focus 2.
-  simpl in H.
-  inversion H.
-  
-  simpl in H.
-
-  remember (all_neg_SJust (map snd (map fst ssts_k0))) as cond1. 
-  destruct cond1.
-
-  inversion H; subst.
-  left; auto.
-
-  right.
-  inversion H; subst.
-  clear H.
-
-  intros.
-  
-  unfold schedule_jallW in Heqssts_k1.
 
 (* K is a case abstraction on F: either F does not assign, or it
 assigns the given core to the given job. Lemma says: the states
@@ -3327,17 +3277,95 @@ Proof.
 Qed.          
 
 
+Lemma concat_RS_lift_lemma {T1 T2: Type} (P1: T1 -> Prop) (P2: T2 -> Prop)
+      (F: T1 -> RS (list T2)) (G1: T2 -> option T2) (G2: T2 -> option T1)
+      (ssts0: list T1)
+  (ssts2: list T2) :
+  (forall st0,       
+  (forall ssts1, OK _ ssts1 = F st0 ->
+                 forall st1, In st1 (unoptL (map G1 ssts1)) <-> P2 st1)) ->
+  OK _ ssts2 = RS_concat (map F ssts0) ->
+                 forall st2, In st2 (unoptL (map G2 ssts2)) <-> P1 st2.
+Admitted.
 
-          
 
-        }  
-        
-(unoptL
-           (map
-              (fun x : J * SJust J C * (list (C * J) * S) =>
-               UnpackW_base (fst (snd x)) (snd (snd x)) (fst x))
-              ((j, NSchedJob J C l, (ls, s0)) :: a0)))
 
+Lemma AbsSoundness_schedule_jtocsW_main_aux_lemma_di {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> RS (SRes J C S))
+  (cs: list C)         
+  (K: forall ji0 c0 s0 dd,
+        OK _ dd = F ji0 s0 c0 ->
+        (neg_SRes dd = true \/ (core_SRes dd = Some c0 /\
+                                  job_SRes dd = fst ji0)))
+  (ssts0: list (list (C * J) * S)) 
+  (ji: J * I) : 
+  (* try to schedule job ji with history ls and state
+  s on the cores cs *)  
+  forall ssts1, OK _ ssts1 = schedule_jobW F cs ssts0 ji ->
+      (* can't do it: then returns input partial schedule *)       
+      (ssts1 = ssts0) \/
+      (* otherwise, for each partial schedule it returns, the history
+      extends the input history with a new assignment *)            
+      (forall st1, In st1 ssts1 <-> 
+                     exists st0 c xx,
+                       In st0 ssts0 /\
+                       In c cs /\
+                         OK _ (fst ji, SchedJob _ _ c, xx) =
+                           F ji (snd st0) c /\ 
+                             st1 = ((c, fst ji) :: (fst st0), xx)).
+Proof.
+  unfold schedule_jobW.
+  intros.
+  
+  remember (schedule_jallW F cs ssts0 ji) as ssts_k1.
+  destruct ssts_k1 as [ssts_k0 | ].
+  
+  Focus 2.
+  simpl in H.
+  inversion H.
+  
+  simpl in H.
+
+  remember (all_neg_SJust (map snd (map fst ssts_k0))) as cond1. 
+  destruct cond1.
+
+  inversion H; subst.
+  left; auto.
+
+  right.
+  inversion H; subst.
+  clear H.
+
+  intros.
+  
+  unfold schedule_jallW in Heqssts_k1.
+  unfold UnpackW1_list.
+  eapply @concat_RS_lift_lemma with
+      (T1 := (list (C * J) * S)%type)
+      (T2 := (J * SJust J C * (list (C * J) * S))%type)
+      
+       (G2 := (fun x : J * SJust J C * (list (C * J) * S) =>
+              UnpackW_base (fst (snd x)) (snd (snd x)) (fst x))).
+     
+      (P := fun st1 =>
+    (exists (st0 : list (C * J) * S) (c : C) (xx : S),
+     In st0 ssts0 /\
+     In c cs /\
+     OK (J * SJust J C * S) (fst ji, SchedJob J C c, xx) = F ji (snd st0) c /\
+     st1 = ((c, fst ji) :: fst st0, xx)))
+      
+     (ssts2 := ssts_k0).                              
+
+  
+
+
+
+  
+
+
+
+(***************************************************************************)
 
         split.
         intros.
