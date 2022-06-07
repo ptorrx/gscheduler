@@ -3277,7 +3277,251 @@ Proof.
 Qed.          
 
 
-Lemma concat_RS_lift_lemma {T1 T2: Type} (P1: T1 -> Prop) (P2: T2 -> Prop)
+Lemma concat_RS_lift_lemma {T1 T2: Type}
+      (F: T1 -> RS (list T2))
+      (G: T2 -> option T1)
+      (P: T1 -> list T1 -> Prop) 
+      (ssts1: list T1) (ssts2: list T2) :
+  (forall st1: T1,       
+  (forall ssts2x: list T2, OK _ ssts2x = F st1 ->
+     forall st1a: T1,
+         In st1a (unoptL (map G ssts2x)) <-> P st1a [st1])) ->
+  OK _ ssts2 = RS_concat (map F ssts1) ->
+                 forall st1b, In st1b (unoptL (map G ssts2)) <-> P st1b ssts1.
+Admitted.
+
+
+Lemma concat_RS_lift_lemma0 {T1 T2: Type}
+      (F: T1 -> RS (list T2))
+      (G: T2 -> option T1)
+      (P: T1 -> T1 -> Prop) 
+      (ssts1: list T1) (ssts2: list T2) :
+  (forall (st1: T1) (ssts2x: list T2),
+      OK _ ssts2x = F st1 ->
+      forall st1a: T1, In st1a (unoptL (map G ssts2x)) <-> P st1 st1a) ->
+  OK _ ssts2 = RS_concat (map F ssts1) ->
+  forall st1b, In st1b (unoptL (map G ssts2)) <->
+                 exists st1c: T1, In st1c ssts1 /\ P st1c st1b.
+(*
+  intros.
+  revert H0.
+  revert ssts2.
+  revert st1b.
+  induction ssts1.
+
+  simpl.
+  intros.
+  inversion H0; subst.
+  simpl.
+  split; intros.
+  intuition.
+  destruct H1.
+  intuition.
+
+  destruct ssts2.
+  simpl; intros.
+  split.
+  intuition.
+  unfold RS_Bind in H0.
+
+  remember (F a) as X1.
+  destruct X1.
+
+  remember (RS_concat (map F ssts1)) as YS.
+  destruct YS.
+  inversion H0; subst.
+
+  assert (a0 = []) as P0.
+  admit.
+  assert (a1 = []) as P1.
+  admit.
+
+  intro.
+  destruct H1 as [st1c].
+  destruct H1.
+  destruct H1.
+  inversion H1; subst.
+
+  specialize (H st1c nil HeqX1 st1b).
+  destruct H.
+  specialize (H1 H3).
+  simpl in H1; auto.
+
+  inversion P1; subst.
+  specialize (IHssts1 st1b nil eq_refl).
+  destruct IHssts1.
+  
+  assert (exists st1c : T1, In st1c ssts1 /\ P st1c st1b) as Q3.
+  econstructor 1 with (x:=st1c).
+  intuition.
+
+  specialize (H6 Q3).
+  simpl in H6; auto.
+
+  inversion H0.
+
+  inversion H0.
+
+  (***)
+
+  rename a into aa.
+  simpl.
+  intros.
+
+  remember (F aa) as X1.
+  destruct X1.
+
+  simpl in H0.
+  unfold RS_Bind in H0.
+  
+  remember (RS_concat (map F ssts1)) as YS.
+  destruct YS.
+  inversion H0; subst.
+
+  Focus 2.
+  inversion H0.
+
+  Focus 2.
+  simpl in *.
+  inversion H0.
+
+  rename a into a1.
+  specialize (H aa a1 HeqX1).
+
+  remember (G t) as X2.
+  destruct X2.
+  simpl.
+
+  Focus 2.
+  split.
+  intros.
+*)
+
+
+Lemma In_append_dist_di {T: Type} (v: T) xs ys:   
+    (In v (xs ++ ys) <-> (In v xs \/ In v ys)).
+  split.
+  eapply in_app_or; eauto.
+  eapply in_or_app; eauto.
+Qed.  
+
+  
+Lemma concat_RS_lift_lemma1 {T1 T2: Type}
+      (F: T1 -> RS (list T2))
+      (G: list T2 -> list T1)
+      (P: T1 -> T1 -> Prop)
+      (K1: G nil = nil)
+      (K2: forall x y, G (x ++ y) = G x ++ G y)
+      (ssts1: list T1) (ssts2: list T2) :
+  (forall (st1: T1) (ssts2x: list T2),
+      OK _ ssts2x = F st1 ->
+      forall st1a: T1, In st1a (G ssts2x) <-> P st1 st1a) ->
+  OK _ ssts2 = RS_concat (map F ssts1) ->
+  forall st1b, In st1b (G ssts2) <->
+                 exists st1c: T1, In st1c ssts1 /\ P st1c st1b.
+  intros.
+  revert H0.
+  revert ssts2.
+  revert st1b.
+  induction ssts1.
+
+  simpl.
+  intros.
+  inversion H0; subst.
+  rewrite K1.
+  simpl.
+  split; intros.
+  intuition.
+  destruct H1.
+  intuition.
+
+  simpl; intros.
+  unfold RS_Bind in H0; simpl in *.
+
+  remember (F a) as X1.
+  destruct X1.
+
+  Focus 2.
+  inversion H0.
+
+  remember (RS_concat (map F ssts1)) as YS.
+  destruct YS.
+  inversion H0; subst.
+
+  Focus 2.
+  inversion H0.
+
+  clear H0.
+
+  rewrite K2.
+
+  assert (In st1b (G a0 ++ G a1) <-> (In st1b (G a0) \/ In st1b (G a1))) as E2.
+  eapply In_append_dist_di.
+  
+  eapply (iff_trans E2).
+  
+  split; intros.
+
+  destruct H0.
+  specialize (H a a0 HeqX1 st1b).
+  econstructor 1 with (x:=a).
+  intuition.
+
+  specialize (IHssts1 st1b a1 eq_refl).
+  destruct IHssts1.
+  eapply H1 in H0.
+  destruct H0.
+  econstructor 1 with (x:= x).
+  intuition.
+
+  specialize (H a a0 HeqX1 st1b).
+  destruct H0.
+  destruct H0.
+  destruct H0.
+  inversion H0; subst.
+  intuition.
+
+  specialize (IHssts1 st1b a1 eq_refl).
+  destruct IHssts1.
+
+  assert (exists st1c : T1, In st1c ssts1 /\ P st1c st1b) as E4.
+  econstructor 1 with (x:= x).
+  intuition.
+  intuition.
+Qed.  
+  
+Lemma unoptL_append_dist {T} (xs ys: list (option T)) :
+    unoptL (xs ++ ys) = unoptL xs ++ unoptL ys.
+  induction xs.
+  simpl; auto.
+
+  simpl.
+  destruct a.
+  simpl.
+  rewrite IHxs; auto.
+  rewrite IHxs; auto.
+Qed.  
+
+Lemma concat_RS_lift_lemma0 {T1 T2: Type}
+      (F: T1 -> RS (list T2))
+      (G: T2 -> option T1)
+      (P: T1 -> T1 -> Prop) 
+      (ssts1: list T1) (ssts2: list T2) :
+  (forall (st1: T1) (ssts2x: list T2),
+      OK _ ssts2x = F st1 ->
+      forall st1a: T1, In st1a (unoptL (map G ssts2x)) <-> P st1 st1a) ->
+  OK _ ssts2 = RS_concat (map F ssts1) ->
+  forall st1b, In st1b (unoptL (map G ssts2)) <->
+                 exists st1c: T1, In st1c ssts1 /\ P st1c st1b.
+  intros.
+  eapply concat_RS_lift_lemma1 with (G0:= fun x => (unoptL (map G x))); eauto.
+  intros.
+  rewrite map_app.
+  eapply unoptL_append_dist.
+Qed.
+
+(*
+Lemma concat_RS_lift_lemma1 {T1 T2: Type} (P1: T1 -> Prop) (P2: T2 -> Prop)
       (F: T1 -> RS (list T2)) (G1: T2 -> option T2) (G2: T2 -> option T1)
       (ssts0: list T1)
   (ssts2: list T2) :
@@ -3287,7 +3531,7 @@ Lemma concat_RS_lift_lemma {T1 T2: Type} (P1: T1 -> Prop) (P2: T2 -> Prop)
   OK _ ssts2 = RS_concat (map F ssts0) ->
                  forall st2, In st2 (unoptL (map G2 ssts2)) <-> P1 st2.
 Admitted.
-
+*)
 
 
 Lemma AbsSoundness_schedule_jtocsW_main_aux_lemma_di {J I C S: Type}
@@ -3340,29 +3584,189 @@ Proof.
   intros.
   
   unfold schedule_jallW in Heqssts_k1.
-  unfold UnpackW1_list.
+  unfold UnpackW1_list. 
   eapply @concat_RS_lift_lemma with
       (T1 := (list (C * J) * S)%type)
       (T2 := (J * SJust J C * (list (C * J) * S))%type)
-      
-       (G2 := (fun x : J * SJust J C * (list (C * J) * S) =>
-              UnpackW_base (fst (snd x)) (snd (snd x)) (fst x))).
-     
-      (P := fun st1 =>
+      (F := (fun xx : list (C * J) * S =>
+                     schedule_jtocsW F cs ji (fst xx) (snd xx)))
+      (G := (fun x : J * SJust J C * (list (C * J) * S) =>
+               UnpackW_base (fst (snd x)) (snd (snd x)) (fst x)))
+      (ssts1 := ssts0) 
+      (P := fun st1 ssts0 =>
     (exists (st0 : list (C * J) * S) (c : C) (xx : S),
      In st0 ssts0 /\
      In c cs /\
      OK (J * SJust J C * S) (fst ji, SchedJob J C c, xx) = F ji (snd st0) c /\
-     st1 = ((c, fst ji) :: fst st0, xx)))
-      
-     (ssts2 := ssts_k0).                              
+     st1 = ((c, fst ji) :: fst st0, xx))); eauto.
 
+  intros.
+  assert (In st1a
+    (unoptL
+       (map
+          (fun x : J * SJust J C * (list (C * J) * S) =>
+             UnpackW_base (fst (snd x)) (snd (snd x)) (fst x)) ssts2x)) =
+             In st1a (UnpackW1_list ssts2x)) as Q1.
+  { reflexivity. }
+  
+  rewrite Q1.
+
+  assert ((exists (st2 : list (C * J) * S) (c : C) (xx : S),
+     In st2 [st0] /\
+     In c cs /\
+     OK (J * SJust J C * S) (fst ji, SchedJob J C c, xx) = F ji (snd st2) c /\
+       st1a = ((c, fst ji) :: fst st2, xx)) <->
+         (exists (c : C) (xx : S),
+     In c cs /\
+     OK (J * SJust J C * S) (fst ji, SchedJob J C c, xx) = F ji (snd st0) c /\
+     st1a = ((c, fst ji) :: fst st0, xx))) as Q2.
+  { split; intro.
+    destruct H0 as [yy H0].
+    destruct H0 as [cc H0].
+    destruct H0 as [xx H0].
+    destruct H0 as [H0 H1].
+    simpl in H0.
+    destruct H0.
+    inversion H0; subst.
+    econstructor 1 with (x:= cc).
+    econstructor 1 with (x:= xx).
+    intuition.
+    intuition.
+    destruct H0 as [cc H0].
+    destruct H0 as [xx H0].
+    destruct H0 as [H0 H1].
+    destruct H1 as [H1 H2].
+    econstructor 1 with (x:= st0).
+    econstructor 1 with (x:= cc).
+    econstructor 1 with (x:= xx).
+    intuition.
+  }
+
+  eapply iff_sym.
+  eapply (iff_trans Q2).
+  eapply iff_sym.
+  eapply AbsSoundness_schedule_jtocsW_intern_aux_lemma2_di; eauto.
+Qed.  
   
 
 
-
+Lemma AbsSoundness_schedule_jtocsW_main_aux_lemma_di2 {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> RS (SRes J C S))
+  (cs: list C)         
+  (K: forall ji0 c0 s0 dd,
+        OK _ dd = F ji0 s0 c0 ->
+        (neg_SRes dd = true \/ (core_SRes dd = Some c0 /\
+                                  job_SRes dd = fst ji0)))
+  (ssts0: list (list (C * J) * S)) 
+  (ji: J * I) : 
+  (* try to schedule job ji with history ls and state
+  s on the cores cs *)  
+  forall ssts1, OK _ ssts1 = schedule_jobW F cs ssts0 ji ->
+      (* can't do it: then returns input partial schedule *)       
+      (ssts1 = ssts0) \/
+      (* otherwise, for each partial schedule it returns, the history
+      extends the input history with a new assignment *)            
+      (forall st1, In st1 ssts1 <-> 
+                     exists st0,
+                       In st0 ssts0 /\
+                       exists c xx, In c cs /\
+                         OK _ (fst ji, SchedJob _ _ c, xx) =
+                           F ji (snd st0) c /\ 
+                             st1 = ((c, fst ji) :: (fst st0), xx)).
+Proof.
+  unfold schedule_jobW.
+  intros.
   
+  remember (schedule_jallW F cs ssts0 ji) as ssts_k1.
+  destruct ssts_k1 as [ssts_k0 | ].
+  
+  Focus 2.
+  simpl in H.
+  inversion H.
+  
+  simpl in H.
 
+  remember (all_neg_SJust (map snd (map fst ssts_k0))) as cond1. 
+  destruct cond1.
+
+  inversion H; subst.
+  left; auto.
+
+  right.
+  inversion H; subst.
+  clear H.
+
+  intros.
+  
+  unfold schedule_jallW in Heqssts_k1.
+  unfold UnpackW1_list. 
+  eapply @concat_RS_lift_lemma0 with
+      (T1 := (list (C * J) * S)%type)
+      (T2 := (J * SJust J C * (list (C * J) * S))%type)
+      (F := (fun xx : list (C * J) * S =>
+                     schedule_jtocsW F cs ji (fst xx) (snd xx)))
+      (G := (fun x : J * SJust J C * (list (C * J) * S) =>
+               UnpackW_base (fst (snd x)) (snd (snd x)) (fst x)))
+      (ssts1 := ssts0) 
+      (P := fun st0 st1 =>
+    (exists (c : C) (xx : S),
+     In c cs /\
+     OK (J * SJust J C * S) (fst ji, SchedJob J C c, xx) = F ji (snd st0) c /\
+     st1 = ((c, fst ji) :: fst st0, xx))); eauto.
+
+  intros.
+  assert (In st1a
+    (unoptL
+       (map
+          (fun x : J * SJust J C * (list (C * J) * S) =>
+             UnpackW_base (fst (snd x)) (snd (snd x)) (fst x)) ssts2x)) =
+             In st1a (UnpackW1_list ssts2x)) as Q1.
+  { reflexivity. }
+  
+  rewrite Q1.
+
+  eapply AbsSoundness_schedule_jtocsW_intern_aux_lemma2_di; eauto.
+Qed.
+
+(*
+  assert ((exists (st2 : list (C * J) * S) (c : C) (xx : S),
+     In st2 [st0] /\
+     In c cs /\
+     OK (J * SJust J C * S) (fst ji, SchedJob J C c, xx) = F ji (snd st2) c /\
+       st1a = ((c, fst ji) :: fst st2, xx)) <->
+         (exists (c : C) (xx : S),
+     In c cs /\
+     OK (J * SJust J C * S) (fst ji, SchedJob J C c, xx) = F ji (snd st0) c /\
+     st1a = ((c, fst ji) :: fst st0, xx))) as Q2.
+  { split; intro.
+    destruct H0 as [yy H0].
+    destruct H0 as [cc H0].
+    destruct H0 as [xx H0].
+    destruct H0 as [H0 H1].
+    simpl in H0.
+    destruct H0.
+    inversion H0; subst.
+    econstructor 1 with (x:= cc).
+    econstructor 1 with (x:= xx).
+    intuition.
+    intuition.
+    destruct H0 as [cc H0].
+    destruct H0 as [xx H0].
+    destruct H0 as [H0 H1].
+    destruct H1 as [H1 H2].
+    econstructor 1 with (x:= st0).
+    econstructor 1 with (x:= cc).
+    econstructor 1 with (x:= xx).
+    intuition.
+  }
+
+  eapply iff_sym.
+  eapply (iff_trans Q2).
+  eapply iff_sym.
+  eapply AbsSoundness_schedule_jtocsW_intern_aux_lemma2_di; eauto.
+Qed.  
+*)  
 
 
 (***************************************************************************)
