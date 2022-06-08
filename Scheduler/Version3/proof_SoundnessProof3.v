@@ -3729,6 +3729,83 @@ Proof.
   eapply AbsSoundness_schedule_jtocsW_intern_aux_lemma2_di; eauto.
 Qed.
 
+
+Lemma fold_left_error_lemma1 {J I C S: Type} FF cs ws s : (fold_left
+       (fun (y : RS (list (list (C * J) * S))) (x : J * I) =>
+        match y with
+        | @OK _ z => schedule_jobW FF cs z x
+        | @Error _ _ => Error (list (list (C * J) * S)) None
+        end) ws (Error (list (list (C * J) * S)) s) =
+                      Error (list (list (C * J) * S)) s).
+  induction ws.
+  simpl; auto.
+  simpl.
+  rewrite <- IHws.
+  f_equal.
+Admitted.
+  
+
+
+Lemma fold_schedule_job_aux1_lemma2 {J I C S: Type}
+  (FF: (J * I) -> S -> C -> RS (SRes J C S))
+  (K: forall ji0 c0 s0 dd,
+        OK _ dd = FF ji0 s0 c0 ->
+        (neg_SRes dd = true \/ (core_SRes dd = Some c0 /\
+                                  job_SRes dd = fst ji0)))
+  (cs: list C) (ws: list (J * I)) (zs: list (list (C * J) * S))
+  (ji: (J * I)) :
+
+    schedule_jfoldW FF cs (ws ++ [ji]) zs = 
+    RS_Bind (schedule_jfoldW FF cs ws zs)
+       (fun zs1 => schedule_jobW FF cs zs1 ji).
+(*  forall qs,
+    schedule_jfoldW FF cs (ws ++ [ji]) zs = OK _ qs -> 
+    RS_Bind (schedule_jfoldW FF cs ws zs)
+       (fun zs1 => schedule_jobW FF cs zs1 ji) = OK _ qs. *)
+Proof.
+  remember (length ws) as n.
+  revert zs.
+  revert Heqn.
+  revert cs ws ji.
+
+  unfold schedule_jfoldW.
+  unfold fold_leftRS.
+(*  unfold RS_Bind. *)
+
+  induction n.
+  intros.
+  admit.
+
+  intros.
+
+  destruct ws.
+(*  rewrite <- H. *)
+  simpl.
+  reflexivity.
+
+  simpl.
+
+  assert (n = length ws) as L1.
+  simpl in Heqn.
+  inversion Heqn; subst.
+  auto.
+
+  remember (schedule_jobW FF cs zs p) as W1.
+  destruct W1.
+  
+  specialize (IHn cs ws ji L1 a). 
+  
+  rewrite IHn.
+  reflexivity.
+
+  rewrite fold_left_error_lemma1.
+  rewrite fold_left_error_lemma1.
+  unfold RS_Bind.
+  reflexivity.
+Admitted.
+  
+
+
 (*
   assert ((exists (st2 : list (C * J) * S) (c : C) (xx : S),
      In st2 [st0] /\

@@ -735,6 +735,8 @@ Definition UnpackZ {J I C S: Type}
   RS_Bind (F ji s c) (fun x => RS_Ret x). 
 
 
+(* flattens the schedulings to options (Some if the job is sheduled,
+None of it isn't) *)
 Definition UnpackW_base {J C S: Type}
            (ls: list (C * J)) (s: S) (jis: J * SJust J C) :
   (option (list (C * J) * S)) :=
@@ -742,12 +744,15 @@ Definition UnpackW_base {J C S: Type}
   | (j1, SchedJob c1, s1) => Some ((c1, j1) :: ls, s1)
   | (j1, _, _) => None end.                        
 
+(* connector to brige over different types *)
 Definition UnpackW {J I C S: Type}
            (F: (J * I) -> S -> C -> RS (SRes J C S))
            (ji: J * I) (ls: list (C * J)) (s: S) (c: C) :
   RS ((J * SJust J C) * (list (C * J) * S)) :=
   RS_Bind (F ji s c) (fun x => RS_Ret (fst x, (ls, snd x))). 
 
+(* deals with only one partial schedule (ls, s). Returns all the
+possible schedulings of ji on top of it. *)
 Definition schedule_jtocsW {J I C S: Type}
   (F: (J * I) -> S -> C -> RS (SRes J C S))
   (cs: list C)         
@@ -755,19 +760,15 @@ Definition schedule_jtocsW {J I C S: Type}
   RS (list ((J * SJust J C) * (list (C * J) * S))) :=
   let FF := UnpackW F ji ls s
   in RS_lift_map FF cs.
-                                   
+
+(* maps schedule_jtocsW to all the partial schedules zs *)
 Definition schedule_jallW {J I C S: Type}
   (F: (J * I) -> S -> C -> RS (SRes J C S))         
   (cs: list C) (zs: list (list (C * J) * S)) (ji: J * I) :
     RS (list ((J * SJust J C) * (list (C * J) * S))) :=
   RS_concat (map (fun xx => schedule_jtocsW F cs ji (fst xx) (snd xx)) zs).
 
-(*
-Definition all_neg_SRes {J C S} (ls: list (SRes J C S)) : bool :=
-  fold_right (fun x xs => if (T_eqb (neg_SRes x) true) then false
-                          else (T_eqb xs true)) true ls.
-*)
-
+(* flattens the result of UnpackW_base by unopting the option list *)
 Definition UnpackW1_list {J C S: Type}
           (jiss: list ((J * SJust J C) * (list (C * J) * S))) :
    list (list (C * J) * S) :=
@@ -778,10 +779,14 @@ Definition UnpackW_list {J C S: Type}
    list (list (C * J) * S) :=
   unoptL (map (fun x => UnpackW_base (snd x) (snd (fst x)) (fst (fst x))) jiss).
 
-  
+(* deals with all the possible schedulings of a job ji (relative to all
+the partial schedules zs); uses the all_neg_SJust condition to cut off
+the narrowing in case ji can't be scheduled. Notice that this
+condition could have been replaced by case on on UnpackW1_list gg,
+which is empty iff the all_neg condition is satisfied. *)  
 Definition schedule_jobW {J I C S: Type}
   (F: (J * I) -> S -> C -> RS (SRes J C S))
-  (cs: list C)  (zs: list (list (C * J) * S)) (ji: J * I) :
+  (cs: list C) (zs: list (list (C * J) * S)) (ji: J * I) :
   RS (list (list (C * J) * S)) :=
   let FF := schedule_jallW F cs zs ji
   in RS_Bind FF (fun gg => RS_Ret match
@@ -789,17 +794,17 @@ Definition schedule_jobW {J I C S: Type}
                 | true  => zs
                 | false => UnpackW1_list gg end).           
 
+(* deals with all the jobs in the ordered list ws to be scheduled,
+relative to the partial schedules zs. If applied to all the jobs,
+starting from the empty partial schedule, returns all the possible
+full schedules *)
 Definition schedule_jfoldW {J I C S: Type}
-  (* (FF: (J * I) -> list (C * J) -> S ->
-                RS (list (list (C * J) * S))) *)        
   (FF: (J * I) -> S -> C -> RS (SRes J C S))
   (cs: list C) (ws: list (J * I)) (zs: list (list (C * J) * S)) :
     RS (list (list (C * J) * S)) := 
   fold_leftRS (schedule_jobW FF cs) ws zs.
 
 Definition schedule_all_jobsW {J I C S: Type}
-  (* (FF: (J * I) -> list (C * J) -> S ->
-                RS (list (list (C * J) * S))) *)        
   (FF: (J * I) -> S -> C -> RS (SRes J C S))
   (cs: list C) (ws: list (J * I)) (s: S) : RS (list (list (C * J) * S)) :=
   schedule_jfoldW FF cs ws [(nil, s)].
