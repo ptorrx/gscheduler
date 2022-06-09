@@ -731,6 +731,369 @@ Definition mk_schedule_jobsW {J R L C} {X1: BDT J} {X2: BDT C}
 
 
 
+(**********************************************************************)
+(*** Abstract specification *****************************)
+
+Definition abs_is_running {J C S} {X: BDT J}
+           (sst: (list (C * J) * S))
+           (j: J) : bool :=
+  let ls := fst sst
+  in InList (map snd ls) j.
+
+(*
+Definition abs_is_running_old {J R L C} {X: BDT J}
+           (sst: (list (C * J) * (list R * list L * list C)))
+           (j: J) : bool :=
+  let ls := fst sst
+  in InList (map snd ls) j.
+*)
+
+Definition abs_is_running_on_core {J R L C} {X: BDT J} {X1: BDT C}
+           (sst: (list (C * J) * (list R * list L * list C)))
+           (j: J) (c: C) : bool :=
+  let ls := map (fun x => (snd x, fst x)) (fst sst)
+  in match findE ls j with
+     | Some x => T_eqb x c
+     | _ => false end.                      
+
+Definition abs_has_gteq_priority {J R C} {X: BDT J}
+           (ws: list (J * (list R * list C)))
+           (j1 j2: J) : bool :=
+  is_before (map fst ws) j1 j2.
+
+
+(* OK - requires global pre-computation of non-preemptible jobs, to
+   obtain ws *)
+Definition abs_is_not_preemptible {J C} {X: BDT J}
+           (ws: list (J * C))
+           (j: J) : bool :=
+  match findE ws j with
+  | None => false
+  | Some x => true end.
+
+
+(* j1 is blocked by j2 when the list is non-empty *)
+Definition blocking_list {J L D}
+         {X1: BDT J} {X2: BDT D}
+         (L2JL: list L -> J -> list L)
+         (L2D: L -> D)
+         (* ls0 are the old locks (may be old activation locks, 
+                                   or current activation locks);
+            ls1 are the locks that are requested (not assigned yet) by j1 *)
+         (ls0 ls1: list L)
+         (j1 j2: J) : list D :=
+  (* old locks of j2 *)   
+  let ls_old_J2 := L2JL ls0 j2               
+  (* the intersection between new requests from j1 and
+     lock already owned by j2 *)                     
+  in intersect (map L2D ls1) (map L2D ls_old_J2).
+
+(* ls0 can be instantiated in two different ways:
+   with old activation locks (past), or current activation locks (hpj) *) 
+Definition abs_has_been_blocked {J R C L1 L2}
+         {X1: BDT J} {X2: BDT L1}
+         (R2L: R -> (L1 * L2))
+         (L2JL: list (L1 * L2) -> J -> list (L1 * L2))
+         (ls0: list (L1 * L2))
+         (ws: list (J * (list R * list C)))
+         (j1 j2: J) : bool :=
+  let xs := match findE ws j1 with
+            | (Some xi1) => let ls1 := map R2L (fst xi1)
+                            in blocking_list L2JL fst ls0 ls1 j1 j2
+            (* j not in ws, this is actually an error *)    
+            | _ => nil end                      
+  in match xs with
+     | _ :: _ => true  
+     | nil => false end.
+
+Definition abs_has_just_been_blocked_by_hpj {J R C L1 L2}
+         {X1: BDT J} {X2: BDT L1}
+         (R2L: R -> (L1 * L2))
+         (L2JL: list (L1 * L2) -> J -> list (L1 * L2))
+         (sst: (list (C * J) * (list R * list (L1 * L2) * list C))) 
+         (ws: list (J * (list R * list C)))
+         (j1 j2: J) : bool :=
+  let ls0 := snd (fst (snd sst))
+  in abs_has_been_blocked R2L L2JL ls0 ws j1 j2.
+
+                       
+Definition abs_can_run_on_core {J R C} {X1: BDT J} {X2: BDT C}  
+         (ws: list (J * (list R * list C)))
+         (j: J) (c: C) : bool :=
+  match findE ws j with
+  | None => false
+  | Some x => InList (snd x) c end.            
+ 
+Definition abs_is_pending {J R C} {X1: BDT J}
+         (ws: list (J * (list R * list C)))
+         (j: J) : bool :=           
+  InList (map fst ws) j.  
+
+Definition AbsSoundPrefix {J R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C} 
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C))) 
+         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (j: J) : Prop :=
+  forall j' c', 
+    abs_is_running_on_core sst j' c' = true ->
+         (abs_has_gteq_priority ws j' j = true \/
+          abs_is_not_preemptible nps j' = true).
+    
+Definition AbsSoundnessConseq {J R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ls000: list (L1 * L2))
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C))) 
+         (sst: (list (C * J) * (list R * list (L1 * L2) * list C))) 
+         (j: J) (c: C) : Prop :=
+    abs_can_run_on_core ws j c = true ->
+       (exists j': J,
+         (abs_is_running_on_core sst j' c = true) /\
+         (abs_has_gteq_priority ws j' j = true \/
+          abs_is_not_preemptible nps j' = true))
+       \/ (exists j': J,
+        abs_has_been_blocked R2L ff2 ls000 ws j j' = true
+        \/ abs_has_just_been_blocked_by_hpj R2L ff2 sst ws j j' = true). 
+
+Definition LocAbsSoundness {J R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (ls000: list (L1 * L2))
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C))) 
+         (sst: (list (C * J) * (list R * list (L1 * L2) * list C))) 
+         (j: J) (c: C) : Prop :=
+  not (abs_is_running sst j = true) ->
+  AbsSoundnessConseq R2L ff2 ls000 nps ws sst j c.
+
+Definition AbsSoundness {J R L1 L2 C}
+         {X1: BDT J} {X2: BDT C} {X3: BDT L1}
+         (R2L: R -> (L1 * L2))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (cs000: list C)  
+         (ls000: list (L1 * L2))
+         (nps: list (J * C))
+         (ws: list (J * (list R * list C))) 
+         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
+         (j: J) : Prop :=
+    not (abs_is_running sst j = true) ->
+    forall c: C, In c cs000 ->
+        AbsSoundnessConseq R2L ff2 ls000 nps ws sst j c.
+
+Definition LocAbsCoreSoundness {J R L C}
+      {X1: BDT J} {X5: BDT C}
+         (cs0: list C)
+         (sst: (list (C * J) * (list R * list L * list C)))
+         (c: C) : Prop :=
+  let fcs := snd (snd sst)
+  in let acs := map fst (fst sst)                             
+  in InList cs0 c = true ->
+     (InList fcs c = true
+      \/ InList acs c = true) /\
+     (InList fcs c = true /\ InList acs c = true -> False).
+
+Definition AbsCoreSoundness {J R L C}
+      {X1: BDT J} {X5: BDT C}
+         (cs0: list C)
+         (sst: (list (C * J) * (list R * list L * list C))) : Prop :=
+  forall c: C, LocAbsCoreSoundness cs0 sst c.
+
+
+Definition AbsSoundness_statement {J R L1 L2 C}
+      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
+         (R2L: R -> (L1 * L2))
+         (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2)
+               -> J -> (list (L1 * L2) + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list (L1 * L2))
+         (nps: list (J * C))         
+         (ws: list (J * (list R * list C))) : Prop :=
+  forall ssts,
+    OK _ ssts = mk_schedule_jobsW R2L LLf RRf CCf nps rs0 ls0 cs0 ws -> 
+    forall sst, In sst ssts -> 
+      forall j: J, abs_is_pending ws j = true ->
+                   AbsSoundness R2L ff2 cs0 ls0 nps ws sst j.             
+
+
+(**********************************************************************)
+(*** concrete instantiation of the main abstract algorithm 
+  and of the abstract spec ******************)
+
+(* deals with lock requests. P job: either it can satisfy all the
+   reqs, or returns None for locks. NP job: returns unchanged if not
+   satisfiable. This guarantees that NP jobs won't be preempted (only
+   None triggers premption) *)
+Definition cond_renv_P_trafo1 (rs1 rs2: list ReqInfo)
+           (ls1 ls2 ls3: list LockInfo) (j: job_id) :
+  ((list LockInfo + job_id) * list ReqInfo) :=
+  let rs3 := delete_reqs_eq rs1 rs2
+  in let pls3 := compatible_locks_union1 ls1 ls2 ls3 j
+  in match pls3 with
+     | inl _ => (pls3, rs3)
+     | inr _ => (pls3, rs1) end.               
+
+(*
+(* WRONG: should ensure spinning behaviour, not necessarily NP.
+   useless: does not ensure NP behaviour *)
+Definition inst_is_not_spinning (ps: PSort) : bool :=
+  match ps with
+  | NP_job => true
+  | _ => false end.              
+*)
+
+Definition base_already_running (t: time)
+           (env: JEnv (time * option nat)) (j: job_id) : bool :=
+  match (findE env j) with 
+  | Some x => negb (just_rescheduled t (snd x))
+  | _ => false end.                 
+
+Definition already_running (tm: TimeMod)
+           (env: Job_envs) (j: job_id) : bool :=
+  base_already_running (TM_time tm) (TJE_budget env) j.              
+
+(* TO BE CHECKED: this says that all the blocking locks were obtained
+   before the current activation. possible alternative: replace
+   list_max with list_min, to say that at least one was obtained
+   before. However, the latter seems unreasonably weak. *)
+Definition already_held_lock (tm: TimeMod)
+           (lenv: list Lock) : bool :=  
+  let ls := map snd (map snd lenv)
+  in let t1 := list_max ls              
+  in ltb t1 (TM_time tm).
+
+(* concrete algorithm (abstract algorithm instantiation) *)
+Definition mk_instant_schedules_S (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : 
+    RS (list (CEnv job_id * (list ReqInfo * list LockInfo * list core_id))) :=
+  @mk_schedule_jobsW job_id _ _ _ _ _  
+                    (new_req2lock M tm jenv renv)
+                    compatible_locks_union1
+                    delete_reqs_eq
+                    properly_remove_core
+                    (non_preemptible_cores2 M tm renv jenv tenv cenv)
+                    (RE_reqs renv)
+                    (RE_locks renv)
+                    (present_cores M)
+                    (SchedInfoCLG_env M tm jenv renv tenv lenv).
+
+(* concrete specification *)
+Definition InstSoudness_statement (M: Model)
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : Prop :=
+  @AbsSoundness_statement job_id ReqInfo Lock _ core_id _ _ _  
+                    (new_req2lock M tm jenv renv)
+                    compatible_locks_union1
+                    delete_reqs_eq
+                    properly_remove_core
+                    job_locks
+                    (present_cores M)
+                    (RE_reqs renv)
+                    (RE_locks renv)
+                    (non_preemptible_cores2 M tm renv jenv tenv cenv)
+                    (SchedInfoCLG_env M tm jenv renv tenv lenv).
+
+
+(************************************************************************)
+(*** Deterministic algorithm ***************************************)
+
+Definition apply_det_policy_S (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : 
+    option (CEnv job_id * (list ReqInfo * list LockInfo * list core_id)) :=
+  let ffs := mk_instant_schedules_S M tm jenv renv tenv lenv cenv
+  in match ffs with
+  | OK fs => let ls := map fst fs                               
+             in let x := model_det_pol M jenv ls
+             in let d := match fs with
+                   | nil => None | v :: _ => Some v end   
+             in match x with
+                | Some y => if InList ls y then findE2 fs y else d   
+                | _ => d end
+  | _ => None end.                
+
+
+Definition opt_upE {A B C} (t: C) (ls: list (A * B)) :
+  list (option (B * C) * A) :=
+  map (fun x => (Some (snd x, t), fst x)) ls.
+
+(* main deterministic algorithm *)
+Definition QM_apply_scheduling (M: Model) :
+  @State (model_imms M) -> RS State :=
+  fun sst =>
+    match sst with
+    | SST tenv cenv jenv lenv renv tm =>
+      let lls := apply_det_policy_S M tm jenv renv tenv lenv cenv
+      in match lls with
+         | (Some (cjs, (reqs, locks, _))) =>
+           let jcenvs := (JEnv_reschedule_list tm jenv cenv
+                                         (opt_upE (TM_time tm) cjs))
+           in OK _ (SST (model_imms M) tenv (snd jcenvs) (fst jcenvs) lenv
+                                       (R_envs reqs locks) tm)
+         | _ => Error _ end end.          
+      
+
+(****************************************************************************)
+(*** Scheduler routine ***********************************************)
+
+Definition Arrival_Manager (M: Model) (MD: ModelData)
+           (t: time) : SA State :=
+    SLift (TM_sched_time_update M MD t)
+    >s> (AM_add_new_jobs M MD)
+    >sl> AM_add_lock_reqs M MD.  
+
+Definition Observation_Manager (M: Model) (MD: ModelData) : SA State :=
+  SLift (OM_update_rec_service M)                    
+  >sl> OM_delete_complete M MD
+  >sl> LL_update_task_budgets M.                        
+
+Definition Method_Update_Manager (M: Model) : SA State :=
+  SLift (TT_update_task_priority M)
+  >sl> LL_update_active_tasks M
+  >sl> JJ_update_job_cluster M
+  >sl> JJ_update_job_affinity M                            
+  >sl> JJ_update_job_full_budget M
+  >sl> JJ_update_job_nptag M.                               
+
+(* budget update and reset needs to precede priority update *)
+Definition Attribute_Update_Manager (M: Model) : SA State :=
+  SLift (UM_budget_reset M)
+  >sl> JJ_update_job_priority M.
+
+Definition Lock_Manager (M: Model) (MD: ModelData) : SA State :=
+  SLift (QM_process_unconditional_reqs M)
+  >sl> (QM_process_spinning_reqs M)      
+  >sl> (AM_release_locks M MD)
+  >sl> (AM_delete_timers M)       
+  >sl> QM_update_LPPS M.      
+
+Definition Scheduling_Manager (M: Model) (MD: ModelData) : SA State :=
+  QM_apply_scheduling M
+  >sl> TM_act_time_update M MD.
+
+
+Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) :
+  SA State :=
+  Arrival_Manager MM MD t
+  >s> Observation_Manager MM MD
+  >s> Method_Update_Manager MM
+  >s> Attribute_Update_Manager MM
+  >s> Lock_Manager MM MD
+  >s> Scheduling_Manager MM MD.                       
+
+
+(**** END ********************************************************)
+
+
+
 (*********************************************************************)
 (*********************************************************************)
 (**** NOT NEEDED ***************************************************)
@@ -1226,365 +1589,6 @@ Definition schedule_jtocs_internS {J I C S: Type}
 *)
 
 
-(**********************************************************************)
-(*** Abstract specification *****************************)
-
-Definition abs_is_running {J C S} {X: BDT J}
-           (sst: (list (C * J) * S))
-           (j: J) : bool :=
-  let ls := fst sst
-  in InList (map snd ls) j.
-
-(*
-Definition abs_is_running_old {J R L C} {X: BDT J}
-           (sst: (list (C * J) * (list R * list L * list C)))
-           (j: J) : bool :=
-  let ls := fst sst
-  in InList (map snd ls) j.
-*)
-
-Definition abs_is_running_on_core {J R L C} {X: BDT J} {X1: BDT C}
-           (sst: (list (C * J) * (list R * list L * list C)))
-           (j: J) (c: C) : bool :=
-  let ls := map (fun x => (snd x, fst x)) (fst sst)
-  in match findE ls j with
-     | Some x => T_eqb x c
-     | _ => false end.                      
-
-Definition abs_has_gteq_priority {J R C} {X: BDT J}
-           (ws: list (J * (list R * list C)))
-           (j1 j2: J) : bool :=
-  is_before (map fst ws) j1 j2.
-
-
-(* OK - requires global pre-computation of non-preemptible jobs, to
-   obtain ws *)
-Definition abs_is_not_preemptible {J C} {X: BDT J}
-           (ws: list (J * C))
-           (j: J) : bool :=
-  match findE ws j with
-  | None => false
-  | Some x => true end.
-
-
-(* j1 is blocked by j2 when the list is non-empty *)
-Definition blocking_list {J L D}
-         {X1: BDT J} {X2: BDT D}
-         (L2JL: list L -> J -> list L)
-         (L2D: L -> D)
-         (* ls0 are the old locks (may be old activation locks, 
-                                   or current activation locks);
-            ls1 are the locks that are requested (not assigned yet) by j1 *)
-         (ls0 ls1: list L)
-         (j1 j2: J) : list D :=
-  (* old locks of j2 *)   
-  let ls_old_J2 := L2JL ls0 j2               
-  (* the intersection between new requests from j1 and
-     lock already owned by j2 *)                     
-  in intersect (map L2D ls1) (map L2D ls_old_J2).
-
-(* ls0 can be instantiated in two different ways:
-   with old activation locks (past), or current activation locks (hpj) *) 
-Definition abs_has_been_blocked {J R C L1 L2}
-         {X1: BDT J} {X2: BDT L1}
-         (R2L: R -> (L1 * L2))
-         (L2JL: list (L1 * L2) -> J -> list (L1 * L2))
-         (ls0: list (L1 * L2))
-         (ws: list (J * (list R * list C)))
-         (j1 j2: J) : bool :=
-  let xs := match findE ws j1 with
-            | (Some xi1) => let ls1 := map R2L (fst xi1)
-                            in blocking_list L2JL fst ls0 ls1 j1 j2
-            (* j not in ws, this is actually an error *)    
-            | _ => nil end                      
-  in match xs with
-     | _ :: _ => true  
-     | nil => false end.
-
-Definition abs_has_just_been_blocked_by_hpj {J R C L1 L2}
-         {X1: BDT J} {X2: BDT L1}
-         (R2L: R -> (L1 * L2))
-         (L2JL: list (L1 * L2) -> J -> list (L1 * L2))
-         (sst: (list (C * J) * (list R * list (L1 * L2) * list C))) 
-         (ws: list (J * (list R * list C)))
-         (j1 j2: J) : bool :=
-  let ls0 := snd (fst (snd sst))
-  in abs_has_been_blocked R2L L2JL ls0 ws j1 j2.
-
-                       
-Definition abs_can_run_on_core {J R C} {X1: BDT J} {X2: BDT C}  
-         (ws: list (J * (list R * list C)))
-         (j: J) (c: C) : bool :=
-  match findE ws j with
-  | None => false
-  | Some x => InList (snd x) c end.            
- 
-Definition abs_is_pending {J R C} {X1: BDT J}
-         (ws: list (J * (list R * list C)))
-         (j: J) : bool :=           
-  InList (map fst ws) j.  
-
-Definition AbsSoundPrefix {J R L1 L2 C}
-      {X1: BDT J} {X4: BDT L1} {X5: BDT C} 
-         (nps: list (J * C))
-         (ws: list (J * (list R * list C))) 
-         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (j: J) : Prop :=
-  forall j' c', 
-    abs_is_running_on_core sst j' c' = true ->
-         (abs_has_gteq_priority ws j' j = true \/
-          abs_is_not_preemptible nps j' = true).
-    
-Definition AbsSoundnessConseq {J R L1 L2 C}
-      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
-         (R2L: R -> (L1 * L2))
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ls000: list (L1 * L2))
-         (nps: list (J * C))
-         (ws: list (J * (list R * list C))) 
-         (sst: (list (C * J) * (list R * list (L1 * L2) * list C))) 
-         (j: J) (c: C) : Prop :=
-    abs_can_run_on_core ws j c = true ->
-       (exists j': J,
-         (abs_is_running_on_core sst j' c = true) /\
-         (abs_has_gteq_priority ws j' j = true \/
-          abs_is_not_preemptible nps j' = true))
-       \/ (exists j': J,
-        abs_has_been_blocked R2L ff2 ls000 ws j j' = true
-        \/ abs_has_just_been_blocked_by_hpj R2L ff2 sst ws j j' = true). 
-
-Definition LocAbsSoundness {J R L1 L2 C}
-      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
-         (R2L: R -> (L1 * L2))
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (ls000: list (L1 * L2))
-         (nps: list (J * C))
-         (ws: list (J * (list R * list C))) 
-         (sst: (list (C * J) * (list R * list (L1 * L2) * list C))) 
-         (j: J) (c: C) : Prop :=
-  not (abs_is_running sst j = true) ->
-  AbsSoundnessConseq R2L ff2 ls000 nps ws sst j c.
-
-Definition AbsSoundness {J R L1 L2 C}
-         {X1: BDT J} {X2: BDT C} {X3: BDT L1}
-         (R2L: R -> (L1 * L2))
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (cs000: list C)  
-         (ls000: list (L1 * L2))
-         (nps: list (J * C))
-         (ws: list (J * (list R * list C))) 
-         (sst: (list (C * J) * (list R * list (L1 * L2) * list C)))
-         (j: J) : Prop :=
-    not (abs_is_running sst j = true) ->
-    forall c: C, In c cs000 ->
-        AbsSoundnessConseq R2L ff2 ls000 nps ws sst j c.
-
-Definition LocAbsCoreSoundness {J R L C}
-      {X1: BDT J} {X5: BDT C}
-         (cs0: list C)
-         (sst: (list (C * J) * (list R * list L * list C)))
-         (c: C) : Prop :=
-  let fcs := snd (snd sst)
-  in let acs := map fst (fst sst)                             
-  in InList cs0 c = true ->
-     (InList fcs c = true
-      \/ InList acs c = true) /\
-     (InList fcs c = true /\ InList acs c = true -> False).
-
-Definition AbsCoreSoundness {J R L C}
-      {X1: BDT J} {X5: BDT C}
-         (cs0: list C)
-         (sst: (list (C * J) * (list R * list L * list C))) : Prop :=
-  forall c: C, LocAbsCoreSoundness cs0 sst c.
-
-
-Definition AbsSoundness_statement {J R L1 L2 C}
-      {X1: BDT J} {X4: BDT L1} {X5: BDT C}
-         (R2L: R -> (L1 * L2))
-         (LLf: list (L1 * L2) -> list (L1 * L2) -> list (L1 * L2)
-               -> J -> (list (L1 * L2) + J)) 
-         (RRf: list R -> list R -> list R) 
-         (CCf: C -> list C -> option (list C))
-         (ff2: list (L1 * L2) -> J -> list (L1 * L2))
-         (cs0: list C)
-         (rs0: list R)
-         (ls0: list (L1 * L2))
-         (nps: list (J * C))         
-         (ws: list (J * (list R * list C))) : Prop :=
-  forall ssts,
-    OK _ ssts = mk_schedule_jobsS R2L LLf RRf CCf nps rs0 ls0 cs0 ws -> 
-    forall sst, In sst ssts -> 
-      forall j: J, abs_is_pending ws j = true ->
-                   AbsSoundness R2L ff2 cs0 ls0 nps ws sst j.             
-
-
-(**********************************************************************)
-(*** concrete instantiation of the main abstract algorithm 
-  and of the abstract spec ******************)
-
-(* deals with lock requests. P job: either it can satisfy all the
-   reqs, or returns None for locks. NP job: returns unchanged if not
-   satisfiable. This guarantees that NP jobs won't be preempted (only
-   None triggers premption) *)
-Definition cond_renv_P_trafo1 (rs1 rs2: list ReqInfo)
-           (ls1 ls2 ls3: list LockInfo) (j: job_id) :
-  ((list LockInfo + job_id) * list ReqInfo) :=
-  let rs3 := delete_reqs_eq rs1 rs2
-  in let pls3 := compatible_locks_union1 ls1 ls2 ls3 j
-  in match pls3 with
-     | inl _ => (pls3, rs3)
-     | inr _ => (pls3, rs1) end.               
-
-
-(* WRONG: should ensure spinning behaviour, not necessarily NP.
-   useless: does not ensure NP behaviour *)
-Definition inst_is_not_spinning (ps: PSort) : bool :=
-  match ps with
-  | NP_job => true
-  | _ => false end.              
-
-Definition base_already_running (t: time)
-           (env: JEnv (time * option nat)) (j: job_id) : bool :=
-  match (findE env j) with 
-  | Some x => negb (just_rescheduled t (snd x))
-  | _ => false end.                 
-
-Definition already_running (tm: TimeMod)
-           (env: Job_envs) (j: job_id) : bool :=
-  base_already_running (TM_time tm) (TJE_budget env) j.              
-
-(* TO BE CHECKED: this says that all the blocking locks were obtained
-   before the current activation. possible alternative: replace
-   list_max with list_min, to say that at least one was obtained
-   before. However, the latter seems unreasonably weak. *)
-Definition already_held_lock (tm: TimeMod)
-           (lenv: list Lock) : bool :=  
-  let ls := map snd (map snd lenv)
-  in let t1 := list_max ls              
-  in ltb t1 (TM_time tm).
-
-(* concrete algorithm (abstract algorithm instantiation) *)
-Definition mk_instant_schedules_S (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
-           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : 
-    RS (list (CEnv job_id * (list ReqInfo * list LockInfo * list core_id))) :=
-  @mk_schedule_jobsS job_id _ _ _ _ _  
-                    (new_req2lock M tm jenv renv)
-                    compatible_locks_union1
-                    delete_reqs_eq
-                    properly_remove_core
-                    (non_preemptible_cores2 M tm renv jenv tenv cenv)
-                    (RE_reqs renv)
-                    (RE_locks renv)
-                    (present_cores M)
-                    (SchedInfoCLG_env M tm jenv renv tenv lenv).
-
-(* concrete specification *)
-Definition InstSoudness_statement (M: Model)
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
-           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : Prop :=
-  @AbsSoundness_statement job_id ReqInfo Lock _ core_id _ _ _  
-                    (new_req2lock M tm jenv renv)
-                    compatible_locks_union1
-                    delete_reqs_eq
-                    properly_remove_core
-                    job_locks
-                    (present_cores M)
-                    (RE_reqs renv)
-                    (RE_locks renv)
-                    (non_preemptible_cores2 M tm renv jenv tenv cenv)
-                    (SchedInfoCLG_env M tm jenv renv tenv lenv).
-
-
-(************************************************************************)
-(*** Deterministic algorithm ***************************************)
-
-Definition apply_det_policy_S (M: Model)  
-           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
-           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : 
-    option (CEnv job_id * (list ReqInfo * list LockInfo * list core_id)) :=
-  let ffs := mk_instant_schedules_S M tm jenv renv tenv lenv cenv
-  in match ffs with
-  | OK fs => let ls := map fst fs                               
-             in let x := model_det_pol M jenv ls
-             in let d := match fs with
-                   | nil => None | v :: _ => Some v end   
-             in match x with
-                | Some y => if InList ls y then findE2 fs y else d   
-                | _ => d end
-  | _ => None end.                
-
-
-Definition opt_upE {A B C} (t: C) (ls: list (A * B)) :
-  list (option (B * C) * A) :=
-  map (fun x => (Some (snd x, t), fst x)) ls.
-
-(* main deterministic algorithm *)
-Definition QM_apply_scheduling (M: Model) :
-  @State (model_imms M) -> RS State :=
-  fun sst =>
-    match sst with
-    | SST tenv cenv jenv lenv renv tm =>
-      let lls := apply_det_policy_S M tm jenv renv tenv lenv cenv
-      in match lls with
-         | (Some (cjs, (reqs, locks, _))) =>
-           let jcenvs := (JEnv_reschedule_list tm jenv cenv
-                                         (opt_upE (TM_time tm) cjs))
-           in OK _ (SST (model_imms M) tenv (snd jcenvs) (fst jcenvs) lenv
-                                       (R_envs reqs locks) tm)
-         | _ => Error _ end end.          
-      
-
-(****************************************************************************)
-(*** Scheduler routine ***********************************************)
-
-Definition Arrival_Manager (M: Model) (MD: ModelData)
-           (t: time) : SA State :=
-    SLift (TM_sched_time_update M MD t)
-    >s> (AM_add_new_jobs M MD)
-    >sl> AM_add_lock_reqs M MD.  
-
-Definition Observation_Manager (M: Model) (MD: ModelData) : SA State :=
-  SLift (OM_update_rec_service M)                    
-  >sl> OM_delete_complete M MD
-  >sl> LL_update_task_budgets M.                        
-
-Definition Method_Update_Manager (M: Model) : SA State :=
-  SLift (TT_update_task_priority M)
-  >sl> LL_update_active_tasks M
-  >sl> JJ_update_job_cluster M
-  >sl> JJ_update_job_affinity M                            
-  >sl> JJ_update_job_full_budget M
-  >sl> JJ_update_job_nptag M.                               
-
-(* budget update and reset needs to precede priority update *)
-Definition Attribute_Update_Manager (M: Model) : SA State :=
-  SLift (UM_budget_reset M)
-  >sl> JJ_update_job_priority M.
-
-Definition Lock_Manager (M: Model) (MD: ModelData) : SA State :=
-  SLift (QM_process_unconditional_reqs M)
-  >sl> (QM_process_spinning_reqs M)      
-  >sl> (AM_release_locks M MD)
-  >sl> (AM_delete_timers M)       
-  >sl> QM_update_LPPS M.      
-
-Definition Scheduling_Manager (M: Model) (MD: ModelData) : SA State :=
-  QM_apply_scheduling M
-  >sl> TM_act_time_update M MD.
-
-
-Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) :
-  SA State :=
-  Arrival_Manager MM MD t
-  >s> Observation_Manager MM MD
-  >s> Method_Update_Manager MM
-  >s> Attribute_Update_Manager MM
-  >s> Lock_Manager MM MD
-  >s> Scheduling_Manager MM MD.                       
-
-
-(**** END ********************************************************)
 
 (*
 Print intersect.

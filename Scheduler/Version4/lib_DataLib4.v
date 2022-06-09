@@ -493,11 +493,13 @@ Definition non_preemptible IM (tm: TimeMod) (res: Res_envs)
            (j: job_id) : option bool :=                           
   match (currentSchedInfoP IM jenv res tenv j,
          findE (TJE_budget jenv) j) with         
-  | (Some x, Some y) => Some (andb (CR_nptag x)
-                                   (just_rescheduled (TM_time tm) (snd y))) 
+  | (Some x, Some y) =>
+      Some (andb (CR_nptag x)
+                 (negb (just_rescheduled (TM_time tm) (snd y)))) 
   | _ => None end.     (* error *)         
 
-(* can be preempted by higher-priority jobs, won't be preempted just
+(* NOT COVERED: 
+   can be preempted by higher-priority jobs, won't be preempted just
    for being blocked. Notice that the blocktag is set so that it is
    true iff all the unsatisfied reqs are spinning reqs. *)
 Definition non_B_preemptible (tm: TimeMod) (res: Res_envs)  
@@ -505,7 +507,7 @@ Definition non_B_preemptible (tm: TimeMod) (res: Res_envs)
            (j: job_id) : option bool :=                           
   match (findE (TJE_budget jenv) j) with         
   | Some y => Some (andb (current_blocktag (RE_reqs res) j)
-                         (just_rescheduled (TM_time tm) (snd y))) 
+                         (negb (just_rescheduled (TM_time tm) (snd y)))) 
   | _ => None end.     (* error *)         
 
 (*
@@ -521,7 +523,8 @@ Definition preemptible IM (tm: TimeMod) (res: Res_envs)
   Lift negb (non_preemptible IM tm res tenv jenv j).
 *)
 
-(* strongly preemptible: will be preempted as soon as gets blocked *)
+(* TRIVIALLY COVERED (we only allow for B-preemptible jobs): 
+   strongly preemptible: will be preempted as soon as gets blocked *)
 Definition B_preemptible (tm: TimeMod) (res: Res_envs)  
            (jenv: Job_envs)
            (j: job_id) : option bool :=
@@ -533,7 +536,7 @@ Definition preemptible IM (tm: TimeMod) (res: Res_envs)
            (j: job_id) : option bool :=
   Lift negb (non_preemptible IM tm res tenv jenv j).
 
-
+(* BNP_job NOT COVERED *)
 Variant PSort : Type := NP_job | BNP_job | P_job. 
 
 Definition compute_PSort IM (tm: TimeMod) (res: Res_envs)  

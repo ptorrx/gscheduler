@@ -211,20 +211,25 @@ Definition JRDSTEnv : Type -> Type := Env Req.
    scheduler time; bool is the suspend tag *)
 Definition ReqInfo : Type := (Req * (bool * (time * core_id))).
 
-(* spinning section access *)
+(* silent section access (i.e. not detected by the scheduler). if
+   locks are requested, this may involve spinning. here we actually do
+   not cover spinning, so we only want silent access when no requests
+   are involved (i.e. unconditional access) *)
 Definition SpinReq (r: ReqInfo) : bool :=
   match r with
   | (_, _, _, _, (true, _)) => true | _ => false end.
 
-(* spinning section access *)
+(* non-silent section access (if locks are requested, this may involve
+yielding) *)
 Definition NonSilentReq (r: ReqInfo) : bool :=
   match r with
   | (_, _, _, _, (false, _)) => true | _ => false end.
 
 (* yielding section access *)
-Definition YieldReq (r: ReqInfo) : bool :=
+(*Definition YieldReq (r: ReqInfo) : bool :=
   match r with
   | (_, _, _, _, (false, _)) => true | _ => false end.
+*)
 
 (* conditional (some resource), no timer *)
 Definition SecResReq (r: ReqInfo) : bool :=
@@ -252,9 +257,21 @@ Definition CondReq (r: ReqInfo) : bool :=
   | (_, _, Some _, _, _) => true | _ => false end.
 
 (* unconditional *)
+(*
 Definition UncondReq (r: ReqInfo) : bool :=
   match r with
   | (_, _, None, _, _) => SpinReq r | _ => false end.
+*)
+
+(* admissibly unconditional *)
+Definition AdmUncondReq (r: ReqInfo) : bool :=
+  match r with
+  | (_, None, _, _, _) => SpinReq r | _ => false end.
+
+
+Definition AdmReq (r: ReqInfo) : bool :=
+  orb (AdmUncondReq r) (NonSilentReq r).
+
 
 (* t is the system time *)
 Definition flatten_ReqMs {A: Type} (t: time) (a: A)
