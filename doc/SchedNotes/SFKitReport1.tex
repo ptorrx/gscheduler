@@ -315,11 +315,18 @@ different from the arrival time in case of preemption), used budget
 (cumulative and since the last scheduling), received service
 (coinciding with cumulative used budget in absence of spinning), and
 list of the sections the job is currently in (each with its own local
-information). This information ensures that also comparatively complex
-policies such as LLF (least laxity first) can be derived at each point
-in discrete time from the current state of the scheduler. It also
-allows the definion of policies that combine spatial separation (by
-means of core task-activation) and temporal one (by means of budgets).
+information). Resources are associated with lists of lock requests and
+of lock assignments.
+
+All this information ensures that also comparatively complex policies
+such as LLF (least laxity first) can be derived at each point in
+discrete time from the current state of the scheduler. It also allows
+the definion of policies that combine spatial separation (by means of
+core task-activation) and temporal one (by means of budgets). Clearly,
+in case of simple policies, it may be unnecessary to maintain all the
+information. In the current form the framework defines the state as a
+record that includes all of it (this is going to be fixed in future
+using type classes). 
 
 
 \section{Policies}
@@ -347,6 +354,47 @@ their priority. This order, which can be partial, can always be turned
 into a total one relying on a default order on job identifiers. This
 is an important point as the generic scheduling algorithm relies on
 this order. 
+
+
+\section{State update}
+
+The state information needs to be updated at each activation of the
+scheduler, by adding the newly arrived jobs and new lock requests,
+removing completed jobs and released locks, then updating all the
+state information. This is mostly incremental update, in some cases
+recomputation, but always depends only on the current state
+information (which essentially works as a form of memoization).
+
+Most of the updates acts separately on some environemnts, and are
+defined independently of each other as functions which we call
+actions. These definitions are meant to be design specifications of
+concrete implementations, and for this reason they already deal with a
+notion of error, relying on an error monad (analogous to option, but
+distinct from it in order to avoid confusion between partiality and
+errors). Actions are designed to be executed sequentially, with
+possible constraints on the order (e.g. updating the received service
+needs to be done before updating the priority with LLF).
+
+The set of the actions forms a small DSL. Clearly, we only need to
+update the information that is needed, and therefore in general we do
+not need all the actions. Under the assumption that we want to
+maintain all the information, we can group all the actions in a
+sequence of phases, resulting in the following sequential program.
+
+
+\begin{lstlisting}
+Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) :
+  SA State :=
+  Arrival_Manager MM MD t
+  >s> Observation_Manager MM MD
+  >s> Method_Update_Manager MM
+  >s> Attribute_Update_Manager MM
+  >s> Lock_Manager MM MD
+  >s> Scheduling_Manager MM MD.                       
+\end{lstlisting}
+
+
+
 
 
 
