@@ -275,7 +275,8 @@ Definition AdmReq (r: ReqInfo) : bool :=
 
 (* t is the system time *)
 Definition flatten_ReqMs {A: Type} (t: time) (a: A)
-           (c: core_id) (j: job_id) (rm: ReqMs) : (Req * (bool * (A * core_id))) :=
+                         (c: core_id) (j: job_id) (rm: ReqMs) :
+  (Req * (bool * (A * core_id))) :=
   match rm with
   | LReq r z d b => (j, r, d, (z, t), (b, (a, c))) end.
 

@@ -1,0 +1,1701 @@
+%\documentclass[sigplan, review]{acmart}
+%\documentclass[sigplan,nonacm]{article}
+\documentclass{article}
+
+
+\usepackage{booktabs} % For formal tables
+\usepackage{comment}
+
+
+\usepackage{varwidth}
+\usepackage[pdf]{pstricks}
+\usepackage{epstopdf}
+
+\usepackage{pgf}
+\usepackage{tikz-cd}
+
+\usepackage{listings,amsfonts}
+
+\definecolor{myviolet}{rgb}{0.6,0.0,0.65}
+\definecolor{myblue}{rgb}{0.1,0.0,0.8}
+\definecolor{mygreen}{rgb}{0.2,0.6,0.2}
+
+\usepackage[normalem]{ulem}
+
+\lstdefinelanguage{coq}[]{Caml}{
+ keywords={Program,Definition,Variable,Variables,Inductive,Fixpoint,Parameter,Module,Import,Record,Lemma,Notation,End,Proof,Goal,Qed,eapply bind_wp. intro s.},
+ sensitive=true
+}
+
+\lstset{
+language=coq,
+keepspaces=true,
+columns=flexible,
+basicstyle=\small\ttfamily,
+morecomment=[s][\small\itshape\rmfamily]{(*}{*)},
+morestring=[b][\small\rmfamily]",
+showstringspaces=false,
+%identifierstyle=\itshape,
+classoffset=0,
+keywordstyle=\color{myviolet},
+classoffset=1,
+morekeywords={match,with,end,Set,Prop,Type,fun,of,let,in,struct,if,then,else},keywordstyle=\color{mygreen},
+classoffset=2,
+morekeywords={seq,while,ifte},keywordstyle=\underbar,
+classoffset=3,
+morekeywords={Z_of_nat,Zabs_nat},keywordstyle=\footnotesize,
+classoffset=0,
+%identifierstyle=\small\ttfamily,
+literate={->}{$\rightarrow$}{1} {=>}{$\Rightarrow$}{1} {forall}{$\forall$}{1}
+ {Z}{$\mathbb{Z}$}{1} {<=}{$\leq$}{2} {/\\}{{$\wedge$}}{2} {\\/}{{$\vee$}}{2}
+ {<>}{$\neq$}{2} {<->}{{$\longleftrightarrow$}}{3}
+ {IN}{{$\in$}}{2} {INCL}{{$\subseteq$}}{1},
+ belowskip=2pt,
+ aboveskip=3pt
+}
+
+
+%\usetikzlibrary{matrix,shapes,arrows}
+
+%\include{styles/lightmacros2} 
+
+\newcommand{\escmathcom}[3]{ \newcommand{#1}[#2]{\mbox{#3}}}
+
+\escmathcom{\mcal}{1}{$\mathcal{#1}$}
+\escmathcom{\msf}{1}{$\mathsf{#1}$}
+\escmathcom{\SEP}{0}{$ \ \triangleright \ $}
+\escmathcom{\LANG}{0}{$ \langle \ $}
+\escmathcom{\RANG}{0}{$ \ \rangle $}
+
+\escmathcom{\ft}{0}{$ \mbox{\it ft} $}
+\escmathcom{\tys}{0}{$ \mbox{\it ts} $}
+\escmathcom{\vs}{0}{$ \mbox{\it vs} $}
+\escmathcom{\ks}{0}{$ \mbox{\it ks} $}
+\escmathcom{\fc}{0}{$ \mbox{\it fc} $}
+\escmathcom{\es}{0}{$ \mbox{\it es} $}
+
+
+\sloppy
+
+% Copyright
+%\setcopyright{none}
+%\setcopyright{acmcopyright}
+%\setcopyright{acmlicensed}
+%\setcopyright{rightsretained}
+%\setcopyright{usgov}
+%\setcopyright{usgovmixed}
+%\setcopyright{cagov}
+%\setcopyright{cagovmixed}
+
+
+
+
+\begin{document}
+
+\title{Building a formal scheduling kit (FSKit) in Coq}
+%\title{Ensuring control-flow integrity by encryption using CompCert}
+%\title{A RISC-V-based CompCert backend with symbolic encryption}
+%\title{Extending the CompCert RISC-V backend with symbolic encryption}
+%\title{Extending verified compilation in CompCert with symbolic code
+% encryption}
+%\title{A CompCert compiler backend with symbolic binary
+%  code encryption}
+%\title{Modelling control-flow integrity by encryption using CompCert}
+%\title{Supporting control-flow integrity by encryption using CompCert}
+%\title{Securing control-flow integrity by encryption using CompCert}
+%\title{Securing compilation with CompCert by symbolic encryption}
+%\title{Extending the CompCert backend model with symbolic encryption}
+%\titlenote{Produces the permission block, and copyright
+%  information}
+%\subtitle{Report}
+%\subtitlenote{The full
+%  version of the author's guide is available as \texttt{acmart.pdf}
+%  document}
+
+\author{Paolo Torrini, Sophie Quinton, Pascal Fradet }
+%\authornote{Dr.~Trovato insisted his name be first.}
+%\orcid{1234-5678-9012}
+%\affiliation{%
+%\institution{Verimag, Grenoble, France}
+%  \streetaddress{P.O. Box 1212}
+%  \city{Dublin}
+%  \state{Ohio}
+%  \postcode{43017-6221}
+%}
+%\email{ptorrx@gmail.com}
+
+
+% The default list of authors is too long for headers.
+%\renewcommand{\shortauthors}{P. Torrini, S. Boulm\'{e}}
+
+
+\maketitle
+
+\newcommand{\mybox}[1]{\colorbox{yellow}{$\!\!${#1}$\!\!$}}
+\newcommand{\sylvainADD}[1]{\mybox{#1}}
+\newcommand{\sylvainDEL}[1]{\mybox{\sout{#1}}}
+\newcommand{\sylvainREP}[2]{\mybox{\sout{#1} {#2}}}
+
+\begin{abstract}
+We present ongoing work on the development of a functional model of
+generic schedulers in Coq.
+\end{abstract}
+
+\section{Introduction}
+
+Concrete CPU schedulers can vary a lot in terms of the architecture
+they target, the policies they implement, and the model of interaction
+with other system components.
+
+While Prosa provides a framework for verified schedulability analysis,
+and it has already been used in the verification of concrete
+schedulers \cite{}, its abstractions are oriented to the mathematical
+definition of scheduling policies rather than toward the design
+specification of a scheduler. On the other hand, schedulers generally
+tend to share a common structure that can be captured abstractly and
+instantiated modularly. Behavior properties that relies on the
+abstract structure can be proved once and for all, therefore making
+simpler the verification of specific schedulers. The experience in
+\cite{} suggests that there is good gain to be made by providing a
+generic framework based on a suffifiently rich notion of scheduler
+state and on a functional characterisation of the scheduling
+algorithm, which is what FSKit is about.
+
+FSKit consists of a discrete-time generic scheduling model, allowing
+for a set of parameters to be instantiated, based on a notion of
+scheduler state which is used to represent declaratively the update of
+mutable scheduling information, on an extensible set of actions that
+can be used to update the scheduling information, and on an abstract,
+monadic scheduling engine.
+
+The scheduling model includes a set of tasks, an architectural model,
+an event model and a policy model.
+
+The architectural model consists of the CPU architecture (number of
+cores and their speed, available resources and their mutual exclusion,
+affinities between cores and resources) and of the scheduling queue
+model (global, partitioned, clustered).
+
+The event model consists of the activation model of the scheduler
+components (event based or quantum based) which can actually be more
+than one entity (processing of incoming interrupts with maintenance of
+the queues for ready jobs, similar for lock requests, actual
+scheduling with context switching).
+
+The policy model includes functions that set priority and budget of
+tasks and/or jobs (scheduling policies), functions that determine
+which tasks can run on which cores (time partitioning policies),
+functions that set the priority of lock requests (locking protocols),
+functions that set or update the preemptive/non-preemptive character
+of jobs and tasks, migration and load-balancing policies.
+
+Some scheduling policies may depend on specific time information,
+e.g. the arrival time of a job, or the last time it has been put on
+the ready queue if the job is preemptive, the available budget of a
+job or the available budget for a task on a core. They may also depend
+on time partitioning (e.g. TDMA).
+
+The SKIT model can cover most aspects, with a few limitations (mainly,
+at the moment it does not handle spin locking). 
+
+\section{Basic entities}
+
+We have identifiers for clusters, affinities, cores, resources, tasks,
+jobs and sections.
+
+\begin{lstlisting}
+(* identifier types *)
+Variant clus_id := LId (x: nat).
+Variant aff_id := AId (x: nat).
+Variant core_id := CId (x: nat).
+Variant res_id := RId (x: nat).
+Variant task_id := TId (x: nat).
+Variant job_id := JId (x: nat).
+Variant sec_id := SId (x: nat).
+\end{lstlisting}
+
+Each type is defined as a separate dataype so that type checking makes
+confusion impossible. Using type classes, we make decidable equality
+and Boolean equality are available for each of them.
+
+As a design approach, we tend to use functions on identifiers to
+associate entities to immutable information (e.g. the task of a
+job). In order to store richer or mutable information about an entity,
+we use association lists (which we also call environments),
+e.g. \lstinline{list (JId * time)}. When the information is
+comparatively static, we tend to represent it using a record with
+multiple fields. When the pieces of information are highly dynamic and
+not really depending on each other, we prefer to associate each entity
+with multiple environments.
+
+
+\section{Architecture}
+
+The architecture model is specified as a record, including a core
+list.
+
+\begin{lstlisting}
+Record Arch : Type := AA {
+
+  (* 1: core list *)
+  A_base_core_list : list core_id ;
+                          
+  (* 2: maps cores to affinities *)
+  A_core2affinities : core_id -> list aff_id ;
+  
+  (* 3: maps cores to clusters *)
+  A_core2cluster : core_id -> clus_id ;
+
+  (* 4: maps affinities to resources *)  
+  A_affinity2ress (a: aff_id) : list res_id ;
+
+  (* 5: mutual exclusion
+        (max number of simultaneously accessing jobs) *)
+  A_res_mutex (r: res_id) : option nat ;
+
+  (* 6: cluster core speed *)
+  A_core_speed (c: clus_id) : nat ;  
+}. 
+\end{lstlisting}
+
+Affinities are subsets of cores, whereas clusters form a partition. 
+
+Notice that while resources are statically and spatially associated
+with affinities, sections are statically associated with tasks (with
+relative bounds on their duration), and dynamically with jobs.
+
+
+\section{Events}
+
+In order to generalize over the notion of job arrival, timer and lock
+request, we introduce a type of events.
+
+\begin{lstlisting}
+Variant Event : Type :=  ACT : Event 
+  | JA : forall (c: core_id) (i: job_id), Event
+  | JC : forall (j: job_id), Event
+  | EN : forall (le: list SEntry), Event
+  | EX : forall (le: list SExit), Event.  
+\end{lstlisting}
+
+This includes: scheduler activations, job arrivals (with default
+target core), job completions, section entering, section exiting.  A
+section may be associated with access to a resource (i.e. a lock, in
+the case of mutually exclusive access). Entering a section involves a
+request. In case of lock requests, it needs to be handled by the lock
+manager as soon as it is activated. Then the lock request can be
+granted (allowing the job to enter the section) or denied (blocking
+the job execution). Realistic spin locking is not covered in the
+current model (that is, jobs cannot help themselved to the
+locks). Nonethess, with each section we can also specify a preemption
+policy (this includes: the job being preemptible or not by higher
+priority ones; the job being preempted or not as soon as it is
+blocked). Each lock is identified by job, section, resource and
+granting time. Each section may be timed, hence expire automatically
+after a timeout, or may be associated with the arrival of an exit
+notification, in either case also involving the release of the
+corresponding lock.
+
+
+\section{Scheduler state}
+
+Mutable information is associated to clusters, cores, jobs and
+resources in the forms of environments. All together, these give the
+notion of scheduler state. Each cluster associates each of its cores
+and task with a value that signals whether the task can be currently
+executed on that core (we will also say that the core is task-active
+w.r.t. a specific task; in particular, this can be used to implement
+TDMA). Alternatively, the value can represent a budget, track being
+kept of how much of it has been used. Each core is (optionally)
+associated with the job that is running on it and the time at which it
+has been scheduled. Each job is associated with task and arrival time,
+affinity, base priority (possibly inherited from the task), optional
+budget, preemptiveness (P or NP), last enqueing time (possibly
+different from the arrival time in case of preemption), used budget
+(cumulative and since the last scheduling), received service
+(coinciding with cumulative used budget in absence of spinning), and
+list of the sections the job is currently in (each with its own local
+information). This information ensures that also comparatively complex
+policies such as LLF (least laxity first) can be derived at each point
+in discrete time from the current state of the scheduler. It also
+allows the definion of policies that combine spatial separation (by
+means of core task-activation) and temporal one (by means of budgets).
+
+
+\section{Policies}
+
+Policies are represented as functions that depend locally on parts of
+the state. These include the definition of the base scheduling policy
+(e.g. Fixed task, FIFO, EDF, Round Robin, LLF, TDMA), the task
+activation and budget policies (setting spatial restrictions and time
+budgets), and the locking protocol. In particular, locking protocols
+involve two elements. The first one is a notion of priority for the
+lock requests in the current state. The second one is a notion of
+priority update in the next state for the jobs that are granted the
+locks, usually employed to avoid priority inversions. For example, the
+request priority may be first-come-first-served, and the priority
+update may be defined by priority inheritance (the job which gets the
+lock gets the priority of the highest priority job that is waiting for
+that lock). Alternatively, request priority may coincide with job
+priority, while the priority of the accessing jobs may get boosted to
+the highest possible one (many variations are possible).
+
+Crucially, the FSKit model relies on the possibility, given the state,
+to compute the effective priority (possibly different from the base
+one) for each job, so that within each cluster, jobs can be ordered by
+their priority. This order, which can be partial, can always be turned
+into a total one relying on a default order on job identifiers. This
+is an important point as the generic scheduling algorithm relies on
+this order. 
+
+
+
+
+
+
+
+
+\subsection{Language infra-structure}  
+
+A considerable amount of infrastructure is shared between all the
+intermediate languages. All the languages down from C-Minor share the
+definition of object types (of type \lstinline{typ}) as well as that
+of values.
+
+\begin{lstlisting}
+Inductive val: Type :=
+  | Vundef: val
+  | Vint: int -> val
+  | Vlong: int64 -> val
+  | Vfloat: float -> val
+  | Vsingle: float32 -> val
+  | Vptr: block -> ptrofs -> val.
+\end{lstlisting}
+
+Here \lstinline{ptrofs} is a synonym of the CompCert type
+\lstinline{int} of machine integers. This is essentially a fixed-range
+version of the Coq type \lstinline{Z} of mathematical integers,
+defined on top of the type \lstinline{positive} of positive integers,
+based on a binary representation.
+
+\begin{lstlisting}
+Record int: Type :=
+  mkint { intval: Z; intrange: -1 < intval < modulus }.
+\end{lstlisting}
+
+Positive integers are widely used in CompCert, to represent symbols
+(type \lstinline{ident}), labels (type \lstinline{label}) and memory
+blocks (type \lstinline{block}), thus implicitly allowing for a
+potential infinity of each.
+
+The register state (\lstinline{regset}) maps registers to values. The
+registers are 28 for single-precision and 32 for double-precision
+arithmetics and have type \lstinline{mreg} from LTL down to Mach. This
+set becomes larger in RISC-V (corresponding to type \lstinline{preg}),
+where it includes 32 single-precision registers of type
+\lstinline{ireg}, inclusive of the return address register
+(\lstinline{RA}) and the stack pointer one (\lstinline{SP}), 32
+double-precision registers of type \lstinline{freg}, and the program
+counter (\lstinline{PC}).
+
+The memory model \cite{memoryV2}, shared by all the languages, is
+comparatively abstract. It is based on a separation between data,
+stored in the data memory (type \lstinline{mem}), and code (associated
+with the structure of functions). Memory is split into memory
+blocks. Data memory blocks can be allocated and freed. Data locations,
+associated with memory types (of type \lstinline{memory_chunk}) and
+with permissions, can be accessed by means of block and offset
+(corresponding to pointer values) by the load and store
+operations. Pointer arithmetics is restricted to the inside of blocks.
+
+The global environment (\lstinline{genv}) keeps a record of the
+allocated memory blocks, it maps symbols to code blocks (in an
+invertible way), and it maps code blocks to global definitions. The
+type of function definitions (\lstinline{fundef}), which can
+characterise a function as either internal or external, is parametric
+in the language-specific type of object functions
+(\lstinline{function}). For example, at the assembly level an object
+function is simply given by its signature and its code.
+
+\begin{lstlisting}
+Record function : Type := mkfunction { fn_sig: signature; fn_code: code }.
+\end{lstlisting}
+
+On the other hand, the Mach notion of object function is richer,
+insofar as it includes a back-link from the head of the stack to the
+head of its tail, and a return address.
+
+\begin{lstlisting}
+Record function: Type := mkfunction
+  { fn_sig: signature;
+    fn_code: code;
+    fn_stacksize: Z;
+    fn_link_ofs: ptrofs;
+    fn_retaddr_ofs: ptrofs }.
+\end{lstlisting}
+
+Given a global environment \lstinline{ge : genv}, the function
+\lstinline{find_symbol : ident -> option block} returns the optional
+block associated with the identifier. The Coq function
+\lstinline{find_funct_ptr : block -> option fundef} the function
+definition associated to the block in \lstinline{ge}. The following
+function associates a pointer to a symbol and an offset.
+
+\begin{lstlisting}
+Definition symbol_address (id: ident) (ofs: ptrofs) : val :=
+  match find_symbol ge id with
+  | Some b => Vptr b ofs
+  | None => Vundef
+  end.
+\end{lstlisting}
+
+Code is a list of instructions in all linear languages (from LTLin
+down) as well as in assembly. For example, the instruction set of Mach
+is the following.
+
+\begin{lstlisting}
+Inductive instruction: Type :=
+  | Mgetstack: ptrofs -> typ -> mreg -> instruction
+  | Msetstack: mreg -> ptrofs -> typ -> instruction
+  | Mgetparam: ptrofs -> typ -> mreg -> instruction
+  | Mop: operation -> list mreg -> mreg -> instruction
+  | Mload: memory_chunk -> addressing -> list mreg -> mreg -> instruction
+  | Mstore: memory_chunk -> addressing -> list mreg -> mreg -> instruction
+  | Mcall: signature -> mreg + ident -> instruction
+  | Mtailcall: signature -> mreg + ident -> instruction
+  | Mbuiltin: external_function -> list (builtin_arg mreg) ->
+                                           builtin_res mreg -> instruction
+  | Mlabel: label -> instruction
+  | Mgoto: label -> instruction
+  | Mcond: condition -> list mreg -> label -> instruction
+  | Mjumptable: mreg -> list label -> instruction
+  | Mreturn: instruction.
+\end{lstlisting}
+
+Programs are given by a list of global
+definitions (either function definitions or global variables) paired
+with identifiers, a list of identifiers for the public variables, and
+an identifier for the main.
+
+The call stack, treated as a separate data-structure down to Mach,
+becomes in assembly part of the data memory, pointed to by
+\lstinline{SP}. Nonetheless, Mach already provides the layout for the
+stackframes, and executes symbolically the store and load operations
+associated with function prologues and epilogues. Indeed, Mach
+semantics relies on a \lstinline{return_address_offset} parameter,
+used to guess the value of the return address that the Asm generated
+code will later store in the reserved location.
+
+
+  
+%Inductive stackframe: Type :=
+%  | Stackframe:
+%      forall (f: block)       (**r pointer to calling function *)
+%             (sp: val)        (**r stack pointer in calling function *)
+%             (retaddr: val)   (**r Asm return address in calling function *) 
+%             (c: code),       (**r program point in calling function *)
+%      stackframe.
+
+
+%Definition code := list instruction.
+%Record function : Type := mkfunction { fn_sig: signature; fn_code: code }.
+%Definition fundef := AST.fundef function.
+%Definition program := AST.program fundef unit.
+
+\subsection{Semantics}  
+
+Each language in the CompCert compilation chain is associated with a
+small-step semantics that specifies the operational meaning of each
+instruction, characterised by the following type (here we show it in a
+slightly simplified form):
+
+\begin{lstlisting}
+Definition Semantics {state: Type}
+                     (step: genv -> state -> trace -> state -> Prop)
+                     (initial_state: state -> Prop)
+                     (final_state: state -> int -> Prop)
+                     (globalenv: genv)
+\end{lstlisting}
+
+Possible behaviours include normal termination, eventful
+non-termination, silent non-termination, and going wrong (which means
+hitting the undefined behaviour). Traces are made of events emitted by
+external function calls.
+
+Compiler correctness consists in proving that, provided a source
+program does not go wrong and that running the compiler on it gives an
+Asm output, every possible behaviour of the Asm translation is already
+a behaviour of the source program (corresponding to a backward
+simulation relation). Relying on the determinism of the target
+language, it is possible to derive this result from the proof of a
+forward simulation (which is what we call semantics preservation):
+every behaviour of the source program is also a behaviour of its
+translation to the target language. The general preservation result
+for CompCert C can be established step-wise, by chaining together the
+preservation result for each pass, each of which can be proved by
+induction on the source language. The following specifies abstractly
+the step case in the preservation proof.
+
+\begin{lstlisting}
+Record fsim_properties
+   (L1 L2: Semantics) (index: Type)
+   (order: index -> index -> Prop)
+   (match_states: index -> state L1 -> state L2 -> Prop) : Prop :=
+{ ...
+  fsim_simulation:
+      forall s1 t s1', Step L1 s1 t s1' ->
+      forall i s2, match_states i s1 s2 ->
+      exists i', exists s2',
+         (Plus L2 s2 t s2' \/ (Star L2 s2 t s2' /\ order i' i))
+      /\ match_states i' s1' s2';
+  ...
+}      
+\end{lstlisting}
+
+The \lstinline{order} relation is essentially an anti-stuttering
+measure used in the right case of the disjunction, to rule out cases
+in which a step in the source program might otherwise correspond to a
+reflexive transition in the target (the decreasing order is thus
+needed to avoid potentially turning a silently non-terminating
+behaviour into a terminating one).
+
+The notion of state in Mach is given by the following datatype, which
+structurally distinguishes between normal states, call states
+(immediately following a function call) and return state (immediately
+following a function return).
+
+\begin{lstlisting}
+Inductive state: Type :=
+  | State:
+      forall (stack: list stackframe)  (**r call stack *)
+             (f: block)                (**r pointer to current function *)
+             (sp: val)                 (**r stack pointer *)
+             (c: code)                 (**r current program point *)
+             (rs: regset)              (**r register state *)
+             (m: mem),                 (**r memory state *)
+      state
+  | Callstate:
+      forall (stack: list stackframe)  (**r call stack *)
+             (f: block)                (**r pointer to function to call *)
+             (rs: regset)              (**r register state *)
+             (m: mem),                 (**r memory state *)
+      state
+  | Returnstate:
+      forall (stack: list stackframe)  (**r call stack *)
+             (rs: regset)              (**r register state *)
+             (m: mem),                 (**r memory state *)
+      state.
+\end{lstlisting}
+
+The notion of Asm state is much simpler, and it is simply determined
+by the register state and the memory state.
+
+\begin{lstlisting}
+Inductive state: Type :=
+  | State: regset -> mem -> state.
+\end{lstlisting}
+
+The main difference comes from the fact that control is shifted from
+structure to registers, and that the stack becomes part of the data
+memory.
+
+The notions of initial and final state for Mach are the following.
+
+\begin{lstlisting}
+Inductive initial_state (p: program): state -> Prop :=
+  | initial_state_intro: forall fb m0,
+      let ge := Genv.globalenv p in
+      Genv.init_mem p = Some m0 ->
+      Genv.find_symbol ge p.(prog_main) = Some fb ->
+      initial_state p (Callstate nil fb (Regmap.init Vundef) m0).
+
+Inductive final_state: state -> int -> Prop :=
+  | final_state_intro: forall rs m r retcode,
+      loc_result signature_main = One r ->
+      rs r = Vint retcode ->
+      final_state (Returnstate nil rs m) retcode.
+\end{lstlisting}
+
+Notice the stack is required to be empty, in the initial states as
+well as in the final ones. The definitions of initial and final states
+for RISC-V are the following.
+
+\begin{lstlisting}
+Inductive initial_state (p: program): state -> Prop :=
+  | initial_state_intro: forall m0,
+      let ge := Genv.globalenv p in
+      let rs0 :=
+        (Pregmap.init Vundef)
+        # PC <- (Genv.symbol_address ge p.(prog_main) Ptrofs.zero)
+        # SP <- Vnullptr
+        # RA <- Vnullptr in
+      Genv.init_mem p = Some m0 ->
+      initial_state p (State rs0 m0).
+
+Inductive final_state: state -> int -> Prop :=
+  | final_state_intro: forall rs m r,
+      rs PC = Vnullptr ->
+      rs X10 = Vint r ->
+      final_state (State rs m) r.
+\end{lstlisting}
+
+In general, the small-step semantics of a language is given by an
+inductive definition of step.
+
+\begin{lstlisting}
+Inductive step: state -> trace -> state -> Prop 
+\end{lstlisting}
+
+In Asm, this definition relies on that of a step function, which
+defines the outcome of executing an instruction \lstinline{i}, from
+the code of a function \lstinline{f}, in a state given by
+\lstinline{rs} and \lstinline{m}.
+
+\begin{lstlisting}
+Definition exec_instr (f: function) (i: instruction) (rs: regset) (m: mem) :
+  outcome 
+\end{lstlisting}
+
+The outcome of the step function may be either a new state, or the
+stuck state (which corresponds to going wrong).
+
+\begin{lstlisting}
+Inductive outcome: Type :=
+  | Next:  regset -> mem -> outcome
+  | Stuck: outcome.
+\end{lstlisting}
+
+The definition of \lstinline{exec_instr} relies on auxiliary functions
+such as the following load and store ones, used to access memory.
+
+\begin{lstlisting}
+Definition exec_load (chunk: memory_chunk) (rs: regset) (m: mem)
+                     (d: preg) (a: ireg) (ofs: offset) :=
+ match Mem.loadv chunk m (Val.offset_ptr (rs a) (eval_offset ofs)) with
+ | None => Stuck
+ | Some v => Next (nextinstr (rs#d <- v)) m
+ end.
+
+Definition exec_store (chunk: memory_chunk) (rs: regset) (m: mem)
+                      (s: preg) (a: ireg) (ofs: offset) :=
+ match Mem.storev chunk m (Val.offset_ptr (rs a) (eval_offset ofs)) (rs s)
+ with
+ | None => Stuck
+ | Some m' => Next (nextinstr rs) m'
+ end.
+\end{lstlisting}
+
+
+
+\section{Abstract encryption model} \label{section:abstract}
+
+Conceptually, our model relies implicitly on symbolic encryption (in
+the style of Dolev-Yao encryption \cite{DolevYao}). Given types
+$\msf{PText}$ of plaintext, $\msf{EText} $ of encrypted text and
+$\msf{Key}$ of secret keys, symbolic encryption consists in assuming
+the existence of an encryption function $E: \msf{Key} \to \msf{PText}
+\to \msf{EText}$ and a decryption one $D : \msf{Key} \to \msf{EText}
+\to \msf{option} \ \msf{PText} $ such that, for each $t: \msf{PText}$
+and $k_1: \msf{Key}$, $k_2: \msf{Key}$
+
+$$ \frac{k_1 = k_2}{ D \ k_2 \ (E \ k_1 \ t) \ = \ \msf{Some} \ t } $$
+
+Concretely, in our Coq model we do not need to model the encryption
+and decryption functions explicitly. We simply represent the
+encryption of $t$ as $(t, k_1)$.
+
+A keystream is a sequence of tokens generated from an initial seed. A
+stream cypher combines a keystream with a stream of plaintext
+elements, using each token to encrypt the corresponding element.
+Stream cyphers can be naturally used to encrypt code blocks in a
+point-wise way \cite{hiscock19}. In our concrete case, stream cyphers
+are actually meant to be finite sequences. The plaintexts elements are
+the instructions of a block, the tokens are binary masks, encryption
+and decryption are both defined by XOR -- though we are actually
+abstracting away from all these details in our formal model. In our
+Coq model, masks are modelled as CompCert machine integers.
+
+\begin{lstlisting}
+  Definition msk_val := Int.int.
+\end{lstlisting}
+
+Our encryption scheme consists in associating each code block with a
+keystream, and each instruction in the block with the corresponding
+mask in the stream. Keystreams are implicitly represented by means of
+two axioms.
+
+\begin{lstlisting}
+Axiom generate_mskA: block -> msk_val.
+
+Axiom next_mskA: msk_val -> msk_val.
+\end{lstlisting}
+
+The first axiom generates the initial mask in the stream associated
+with the code block (hence implicitly, \emph{via} global environment,
+with the corresponding function). The second axiom can be used to
+generate all the following masks (implicitly, in the same stream). The
+following function defines generation of each mask in the stream.
+
+\begin{lstlisting}
+Fixpoint encrypt_blockF (pos: nat) (msk: msk_val) {struct pos} :
+  msk_val :=
+  match pos with
+  | 0%nat => msk
+  | Datatypes.S n => next_mskA (encrypt_blockF n msk)            
+  end.               
+\end{lstlisting}
+
+The following function further computes the encryption mask for each
+instruction in a block, based on its position (expressed in CompCert
+as a mathematical integer). In fact, it gives abstractly the basis for
+the specification of the encryption function (which in reality is
+applied at link-time). By abuse of language, we will sometimes call
+this our encryption function.
+
+\begin{lstlisting}
+Definition encrypt_msk (pos: Z) (b: block) : msk_val :=
+  encrypt_blockF (Z.to_nat pos) (generate_mskA b).
+\end{lstlisting}
+
+On the other hand, we use the following function to represent, given a
+mask value in a stream, the computation of the next one, corresponding
+to the run-time operation performed by the processor. This gives the
+basis for the implicit definition of the decryption function.
+
+\begin{lstlisting}
+Definition next_msk_val (pos: Z) (v: val) (b: block) : val :=
+  match v with
+  | Vint x => match (zlt pos Ptrofs.max_unsigned) with
+              | left l => Vint (next_mskA x)           
+              | _ => Vint (generate_mskA b)
+              end                     
+  | _ => Vundef
+  end.
+\end{lstlisting}
+
+Notice that since here we pass the position as a mathematical integer,
+we need a check to rectify the result in case it overflows with
+respect to machine integers (\lstinline{pos} needs to be strictly less
+than the maximum value a machine integer can take, which is 
+\lstinline{ Ptrofs.max_unsigned}, equal to the modulus minus one).
+
+This axiomatic specification makes it quite easy to prove that
+encryption and decryption ultimately agree, in particular given the
+tail-recursive character of \lstinline{encrypt_blockF}.
+
+
+
+\section{Instrumention of RISC-V} \label{section:instr}
+
+Our encryption model requires that each function is associated with a
+stream cypher, therefore with an initial mask for the first
+instruction in its code (entry mask), and that each further
+instruction in the function code is sequentially associated with a
+further mask. In order to decrypt an instruction, the processor needs
+to be given the correct mask. To this purpose, we rely on dedicated
+registers that we call mask registers. In the case of sequential code,
+the processor can compute the next mask relying on
+\lstinline{next_msk_val}. In the case of jumps, particularly indirect
+ones, we can assume that the correct masks have been stored in the
+memory at conventional locations, either associated with internal
+functions or with labels, and can therefore be loaded to registers by
+means of crypto instructions.
+
+\subsection{Registers and crypto instructions} \label{section:reg}
+
+We need three mask registers, two of which can be target of load
+instructions.
+
+\begin{lstlisting}
+Inductive mskreg: Type := MSK_BRN | RET_MSK.
+
+Inductive mskregI: Type :=
+| MSK_CNT
+| MS : mskreg -> mskregI.
+\end{lstlisting}
+
+The mask counter register \lstinline{SMK_CNT} holds the mask that the
+processor needs to decrypt the next instruction to be executed,
+i.e. the instruction pointed to by \lstinline{PC}. The auxiliary mask
+registers \lstinline{MSK_BRN, RET_MSK} are used to load masks in
+connection with jumps. In particular, the return mask register
+\lstinline{RET_MSK} is needed to deal with function returns: just
+before the function returns, it holds the mask of the return address,
+i.e. that of the instruction pointed to by \lstinline{RA}. The branch
+mask register \lstinline{MSK_BRN} is used in connection with jumps to
+either internal functions or labels, to load from memory the mask
+stored at the conventional locations. The \lstinline{preg} RISC-V
+datatypes is correspondingly extended.
+
+
+\begin{lstlisting}
+Inductive preg: Type :=
+  | IR: ireg -> preg          (** integer registers *)
+  | FR: freg -> preg          (** double-precision float registers *)
+  | VR: mskregI -> preg       (** mask registers *)                
+  | PC: preg.                 (** program counter *)
+\end{lstlisting}
+
+The RISC-V instruction set is extended with four crypto instructions,
+the first two ones to load masks to auxiliary mask registers, the last
+two ones to deal with the stack.
+
+\begin{lstlisting}
+Inductive instruction : Type :=
+  ...          
+  | LoadCodeMSK_name: mskreg -> mskname -> instruction
+  | LoadCodeMSK_reg: mskreg -> ireg -> instruction
+  | LoadMSK (rd:mskreg) (r:ireg) (ofs: offset) : instruction
+  | StoreMSK (rs:mskreg) (r:ireg) (ofs:offset): instruction.
+\end{lstlisting}
+
+The \lstinline{LoadCodeMSK_name} instruction is used before direct
+jumps to load a mask that is stored either in connection with a label
+or with the identifier of an internal function in a direct call,
+relying on the following auxiliary datatype.
+
+\begin{lstlisting}
+Inductive mskname: Type :=
+| MSK_label (l: label)  
+| MSK_ident (i: ident).
+\end{lstlisting}
+
+The \lstinline{LoadCodeMSK_reg} instruction is used before indirect
+jumps, when the function is called by passing its address (loaded to
+the \lstinline{ireg} argument).
+
+The \lstinline{LoadMSK} and \lstinline{StoreMSK} are used to store and
+load the return mask value to and from the stackframe memory,
+analogously to what happens with the return address, in function
+prologues and epilogues.
+
+The semantics of our crypto instructions requires that we make the step
+function additionally dependent on the block (\lstinline{blk})
+associated with the function (\lstinline{f}) through the global
+environment.
+
+\begin{lstlisting}
+Definition exec_instr (blk: block) (f: function) (i: instruction)
+           (rs: regset) (m: mem) : outcome 
+\end{lstlisting}
+
+The application of the sequential next mask computation
+(\lstinline{next_msk_val}) is managed by the following wrapper
+function.
+
+\begin{lstlisting}
+Definition ptr_destr (v: val) := match v with
+                                 | Vptr b ofs => (b, ofs)
+                                 | _ => (xH, Ptrofs.zero)
+                                 end.         
+
+Definition next_msk_val_v (v1 v2: val) : val :=
+  let p := ptr_destr v1 in
+  let z := Ptrofs.unsigned (snd p) in
+  let b := fst p in
+  next_msk_val z v2 b.
+\end{lstlisting}
+
+Most of the state-update auxiliary functions used in
+\lstinline{exec_instr} need to be revised to make place for the update
+of the mask registers. This is the case 
+of \lstinline{nextinstr}
+
+\begin{lstlisting}
+Definition nextinstr (rs: regset) :=
+  let x := rs#PC in
+  rs#PC      <- (Val.offset_ptr x Ptrofs.one)
+    #MSK_CNT <- (next_msk_val_v x rs#MSK_CNT).
+\end{lstlisting}
+
+which is used, for example, in the semantics of \lstinline{Pmv}.
+
+\begin{lstlisting}
+  | Pmv d s => Next (nextinstr (rs#d <- (rs#s))) m
+\end{lstlisting}
+
+This is also the case of the functions used to update the state in
+connection with function calls, in which the \lstinline{MSK_BRN}
+register (already loaded with the correct value) is used to update
+\lstinline{MSK_CNT}. Additionally, in the case of non-tail calls, the
+\lstinline{RET_MSK} register needs to be updated correspondingly to
+the \lstinline{RA} update. Gotos are treated analogously to tailcalls.
+
+
+\begin{lstlisting}
+Definition nextinstrTail (rs: regset) (v: val) := 
+  rs#PC      <- v
+    #MSK_CNT <- (rs#MSK_BRN).
+
+  Definition nextinstrCall (rs: regset) (v: val) :=
+   let x:= rs#PC in 
+   rs#RA      <- (Val.offset_ptr x Ptrofs.one)
+     #PC      <- v
+     #RET_MSK <- (next_msk_val_v x (rs#MSK_CNT))
+     #MSK_CNT <- (rs#MSK_BRN).
+
+Definition goto_label (f: function) (lbl: label) (rs: regset) (m: mem) :=
+  match label_pos lbl 0 (fn_code f) with
+  | None => Stuck
+  | Some pos =>
+      match rs#PC with
+      | Vptr b ofs => Next (nextinstrTail rs (Vptr b (Ptrofs.repr pos))) m
+      | _          => Stuck
+      end
+  end.
+\end{lstlisting}
+
+
+The above functions are used in the semantics of unconditional jumps,
+as shown by the \lstinline{exec_instr} entries below.
+
+\begin{lstlisting}
+  | Pj_l l =>
+      goto_label f l rs m
+  | Pj_s s sg =>
+      Next (nextinstrTail rs (Genv.symbol_address ge s Ptrofs.zero)) m
+  | Pj_r r sg =>
+      Next (nextinstrTail rs (rs#r)) m
+  | Pjal_s s sg =>
+    Next (nextinstrCall rs (Genv.symbol_address ge s Ptrofs.zero)) m
+  | Pjal_r r sg =>
+    Next (nextinstrCall rs (rs#r)) m 
+\end{lstlisting}
+
+
+\subsection{Semantics of the crypto instructions} \label{section:crypto}
+
+
+The semantics of the crypto instructions is then defined as follows
+(still part of the \lstinline{exec_instr} definition).
+               
+\begin{lstlisting}
+  | LoadCodeMSK_name rd nm => match nm with
+     | MSK_label lbl => exec_loadCodeMSK_byLabel blk f rd lbl rs m 
+     | MSK_ident idn => exec_loadCodeMSK_byIdent idn rd rs m 
+     end                                       
+  | LoadCodeMSK_reg rd r => exec_loadCodeMSK_byReg r rd rs m
+  | LoadMSK rd r ofs => exec_load Mint32 rs m rd r ofs 
+  | StoreMSK s a ofs => exec_store Mint32 rs m s a ofs                          
+\end{lstlisting}
+
+%(* NOTE: LoadMSK_name loads to a mask register
+% the mask value associated in memory either
+%with a label (in conditional branching and goto) or with a function
+%identifier *)   
+%(* NOTE: LoadMSK_name loads to an mask register
+% the mask value associated with a register
+%in a function call by pointer *)   
+
+The following auxiliary function is used to update a mask register
+with a value, while also applying the sequential \lstinline{nextinstr}
+state update.
+
+\begin{lstlisting}
+Definition exec_loadCodeMSK (rd: mskreg) (rs: regset) (m: mem)
+           (k: msk_val): outcome :=
+  Next (nextinstr (rs#rd <- (Vint k))) m.                   
+\end{lstlisting}
+
+In our operational model of jumps, we do not actually model the load
+of the destination masks from the corresponding conventional memory
+locations. We rather symbolically re-compute the correct mask in each
+case. In the case of label masks, we rely on \lstinline{label_pos} to
+obtain the position of the label in the function code, and we compute
+the mask based on that position using the encryption function
+(besides, in case the label does not appear in the code, we use a
+default value).
+
+\begin{lstlisting}
+Definition exec_loadCodeMSK_byLabel (b: block) (f: function)
+           (rd: mskreg) (lbl: label) (rs: regset) (m: mem) : outcome :=
+  let cd := fn_code f in
+  let pos := label_pos lbl 0 cd in (* the position of lbl in the code *)
+  let x := match pos with
+           | Some zpos => encrypt_msk zpos b
+           | None      => generate_mskA b (* default value *)
+           end
+  in exec_loadCodeMSK rd rs m x.           
+\end{lstlisting}
+
+In the case of function identifiers, we first check that the
+identifier is a valid internal function name, and then put the entry
+mask of the corresponding block into the mask register, taking
+advantage of the fact that, by the semantics of the linearised
+languages and the correctness of the compilation chain, function code
+can only be accessed from a unique entry point, i.e. from the first
+instruction.
+
+\begin{lstlisting}
+Definition exec_loadCodeMSK_byIdent (idn: ident) (rd: mskreg)
+           (rs: regset) (m: mem) : outcome :=
+  let mb := Genv.find_symbol ge idn in
+        (* block option associated with the function identifier *)
+  match mb with
+  | Some b => let fd := Genv.find_funct_ptr ge b in
+                (* check that idn is an internal function id *)
+              exec_loadCodeMSK rd rs m (generate_mskA b)
+  | None => Stuck
+  end.
+\end{lstlisting}
+
+The case of function pointers is superficially similar. We first check
+that the pointer held in the register is a pointer to the beginning of
+the function. If so, we symbolically load the corresponding entry mask
+to the mask register.
+
+\begin{lstlisting}
+Definition exec_loadCodeMSK_byReg (r: ireg) (rd: mskreg) 
+           (rs: regset) (m: mem) : outcome :=
+  match (rs#r) with
+  | Vptr b ofs =>  (* the register needs to contain a pointer value *)
+    if Ptrofs.eq ofs Ptrofs.zero then
+      exec_loadCodeMSK rd rs m (generate_mskA b)
+    else
+      Stuck (* not on the beginning of a block *)
+  | _ => Stuck
+  end.
+\end{lstlisting}
+
+However, there is a crucial difference between the direct and the
+indirect case from the point of view of its concrete interpretation --
+with important implications from the point of view of security. While
+in the case of labels and function names the corresponding mask can be
+worked out statically at compile-time, and therefore can be included
+in the encrypted instruction, in the case of a pointer held in a
+register, the value becomes known only at run-time. For this reason,
+and only in this case, the entry mask need necessarily to be
+pre-stored in memory at a conventional location, which for us is in
+fact the function address. This means that in some sense, at least
+from the point of view of our current model, without considering
+further forms of protection, the entry mask of each function is a
+piece of public data, and it is therefore potentially exposed to
+attacks.
+
+This also means that while in \lstinline{exec_loadCodeMSK_byLabel} and
+\lstinline{exec_loadCodeMSK_byIdent} the computation of the mask is
+effectively part of the compile-time encryption model, in
+\lstinline{exec_loadCodeMSK_byReg} it stands symbolically for an
+actual load operation executed at run-time.
+
+
+\section{Translation from Mach} \label{section:mach}
+
+The translation of each function from Mach involves a prologue, in
+which the stack, pointed to by the pointer \lstinline{SP}, is extended
+by allocating a new stackframe. As in RISC-V, this is needed to store
+the callee-saved registers, as well as the local variables, and the
+back-pointer to the caller stackframe (all this is carried out by the
+\lstinline{Pallocframe} pseudo-instruction, together with creating the
+new frame), and moreover the current value of the return address
+contained in \lstinline{RA}. In IntrinSec we additionally need to save
+the return mask contained in \lstinline{MSK_RTN}.
+
+\begin{lstlisting}
+Definition transl_function (f: Mach.function) :=
+  do c <- transl_code' f f.(Mach.fn_code) true;
+  OK (mkfunction f.(Mach.fn_sig)                     (* Prologue *)
+      (Pallocframe f.(fn_stacksize) f.(fn_link_ofs) 
+     :: storeind_ptr RA SP f.(fn_retaddr_ofs)            (* PUSH RA *)  
+     (storeind_mskptr RET_MSK SP f.(fn_retmsk_ofs) c))). (* PUSH retmsk *)
+\end{lstlisting}
+
+Conversely, at the end of a function execution the return address and
+mask in the call stackframe need to be loaded back to the appropriate
+registers before the stackframe is deallocated.
+
+\begin{lstlisting}
+Definition make_epilogue (f: Mach.function) (retmsk: mskreg) (k: code) :=
+  loadind_ptr SP f.(fn_retaddr_ofs) RA         (* POP RA *)
+  (loadind_mskptr SP f.(fn_retmsk_ofs) retmsk  (* POP retmsk *)
+  (Pfreeframe f.(fn_stacksize) f.(fn_link_ofs) :: k)).
+\end{lstlisting}
+
+In order to deal with the return mask, we need to modify the stackframe layout,
+making space for the extra value.
+
+\begin{lstlisting}
+Definition make_env (b: bounds) : frame_env :=
+  let w := if Archi.ptr64 then 8 else 4 in
+  let olink := align (4 * b.(bound_outgoing)) w in  (* back link *)
+  let oretaddr := olink + w in                    (* return address *)
+  let oretmsk := oretaddr + w in                    (* return mask *)
+  let ocs := oretmsk + w in                        (* callee-saves *)
+  let ol :=  align (size_callee_save_area b ocs) 8 in  (* locals *)
+  let ostkdata := align (ol + 4 * b.(bound_local)) 8 in (* stack data *)
+  let sz := align (ostkdata + b.(bound_stack_data)) 16 in
+  {| fe_size := sz;
+     fe_ofs_link := olink;  (* frame pointer of the caller (parent sp) *)
+     fe_ofs_retaddr := oretaddr; 
+     fe_ofs_retmsk := oretmsk; 
+     fe_ofs_local := ol;    (* place for local variables *)
+     fe_ofs_callee_save := ocs; (* place for callee-saved registers *)
+     fe_stack_data := ostkdata; (* place for caller-saved registers *)
+     fe_used_callee_save := b.(used_callee_save) |}.
+\end{lstlisting}
+
+The layout makes it possible to ensure the separation of the dedicated
+memory slots in the stackframe.
+
+\begin{lstlisting}
+Lemma frame_env_separated:
+  forall b sp m P,
+  let fe := make_env b in
+  m |= range sp 0 (fe_stack_data fe) **
+  range sp (fe_stack_data fe + bound_stack_data b) (fe_size fe) ** P ->
+  m |= range sp (fe_ofs_local fe) (fe_ofs_local fe + 4 * bound_local b)
+       ** range sp fe_ofs_arg (fe_ofs_arg + 4 * bound_outgoing b)
+       ** range sp (fe_ofs_link fe) (fe_ofs_link fe + size_chunk Mptr)
+       ** range sp (fe_ofs_retaddr fe) (fe_ofs_retaddr fe + size_chunk Mptr)
+       ** range sp (fe_ofs_retmsk fe) (fe_ofs_retmsk fe + size_chunk Mptr) 
+       ** range sp (fe_ofs_callee_save fe)
+           (size_callee_save_area b (fe_ofs_callee_save fe))
+       ** P.
+\end{lstlisting}
+
+The translation of Mach code to IntrinSec code is defined along the
+lines of the corresponding translation to RISC-V.
+
+\begin{lstlisting}
+Definition transl_instr (f: Mach.function) (i: Mach.instruction)
+           (ep: bool) (k: list instruction) : res (list instruction) 
+\end{lstlisting}
+
+where \lstinline{res} gives a more informative version of option
+types, allowing for error messages.
+
+\begin{lstlisting}
+Inductive res (A : Type) : Type :=  OK : A -> res A
+                                  | Error : errmsg -> res A
+\end{lstlisting}
+
+In particular, the translation of the Mach instructions
+\lstinline{Mgetstack}, \lstinline{Msetstack}, \lstinline{Mgetparam}
+\lstinline{Mop}, \lstinline{Mload}, \lstinline{Mstore} and
+\lstinline{Mlabel} is left unchanged with respect to RISC-V.
+
+\begin{lstlisting}
+  | Mgetstack ofs ty dst =>
+      (loadind SP ofs ty dst k)
+  | Msetstack src ofs ty =>
+      (storeind src SP ofs ty k)
+  | Mgetparam ofs ty dst =>
+      (* load via the frame pointer if it is valid *)
+      do c <- (loadind X30 ofs ty dst k);
+      OK (if ep then c
+                else (loadind_ptr SP f.(fn_link_ofs) X30 c))
+  | Mop op args res =>
+      (transl_op op args res k)
+  | Mload chunk addr args dst =>
+      (transl_load chunk addr args dst k)
+  | Mstore chunk addr args src =>
+      (transl_store chunk addr args src k)
+  | Mlabel lbl =>
+      OK (Plabel lbl :: k)
+\end{lstlisting}
+
+The translation of \lstinline{Mbuiltin} and \lstinline{Mjumptable} is
+not supported.
+
+\begin{lstlisting}
+  | Mbuiltin ef args res =>
+    Error (msg "NanoAsm.transl_instr, no Pbuiltin")
+  | Mjumptable arg tbl =>
+    Error (msg "NanoAsm.transl_instr, no Pbtbl")
+\end{lstlisting}
+
+In the case of gotos and conditional jumps, we need first to load to
+\lstinline{MSK_BRN} the mask value associated with the label. 
+
+\begin{lstlisting}
+  | Mgoto lbl =>
+         (* load the mask of the jump label *)    
+    OK (LoadCodeMSK_name MSK_BRN (MSK_label lbl)    
+        :: (Pj_l lbl :: k))
+  | Mcond cond args lbl =>
+    do k' <- transl_cbranch cond args lbl k;
+         (* load the mask of the branching label *)    
+    OK (LoadCodeMSK_name MSK_BRN (MSK_label lbl) :: k')  
+\end{lstlisting}
+
+The actual instruction (or instructions) that translate branching is
+determined by the following function.
+
+\begin{lstlisting}
+Definition transl_cbranch
+   (cond: condition) (args: list mreg) (lbl: label) (k: code) : code
+\end{lstlisting}
+
+The return instruction, which is translated as a jump to
+\lstinline{RA}, requires that the return mask is loaded to
+\lstinline{MSK_BRN} (this will suffice, as the semantics of
+\lstinline{Pj_r} already requires that the content of this register be
+copied to \lstinline{MSK_RNT}).
+
+\begin{lstlisting}
+  | Mreturn =>
+    OK (make_epilogue f MSK_BRN (Pj_r RA f.(Mach.fn_sig) :: k))
+\end{lstlisting}
+    
+In the case of non-tail calls, the RISC-V jump instruction need to be
+preceded by a mask load to \lstinline{MSK_BRN}, which may be
+associated either with an identifier or a register depending on
+whether the call is direct or indirect.
+
+\begin{lstlisting}
+  | Mcall sig (inl r) =>
+    do r1 <- ireg_of r;
+         (* load the mask of the callee (by reg) *)
+      OK (LoadCodeMSK_reg MSK_BRN r1 :: Pjal_r r1 sig :: k)
+  | Mcall sig (inr symb) =>
+         (* load the mask of the callee (by ident) *) 
+      OK (LoadCodeMSK_name MSK_BRN (MSK_ident symb):: Pjal_s symb sig :: k)
+\end{lstlisting}
+
+Finally, tailcalls essentially join an internal function call (either
+indirect or direct) together with a return, performing the caller
+epilogue (hence deallocating the caller stackframe) before the
+call. In this case, the return mask is loaded directly to
+\lstinline{MSK_RNT}.
+  
+\begin{lstlisting}
+  | Mtailcall sig (inl r) =>
+    do r1 <- ireg_of r;
+         (* load the mask of the callee (by reg) *)
+        OK (make_epilogue f RET_MSK (LoadCodeMSK_reg MSK_BRN r1 
+            :: Pj_r r1 sig :: k))
+  | Mtailcall sig (inr symb) =>
+         (* load the mask of the callee (by ident) *)
+    OK (make_epilogue f RET_MSK (LoadCodeMSK_name MSK_BRN (MSK_ident symb)
+        :: Pj_s symb sig :: k))
+\end{lstlisting}
+
+
+\section{Semantics and preservation proof for Mach} \label{section:mach2}
+
+As already mentioned, the semantics of Mach includes a symbolic form
+of memory allocation of function call stackframes based on the given
+layout, and it depends on an oracle variable for the return address
+value to be stored therein.
+
+\begin{lstlisting}
+Variable return_address_offset: function -> code -> ptrofs -> Prop.
+\end{lstlisting}
+
+At the Asm level, the oracle variable gets instantiated with a
+specific relation.
+
+\begin{lstlisting}
+Definition return_address_offset (f: Mach.function) (c: Mach.code)
+           (ofs: ptrofs) : Prop :=
+  forall tf tc,
+  transf_function f = OK tf ->
+  transl_code f c false = OK tc ->
+  code_tail (Ptrofs.unsigned ofs) (fn_code tf) tc.
+\end{lstlisting}
+
+Here \lstinline{tf} is the translation of \lstinline{f}, and the
+\lstinline{code_tail} relation states that \lstinline{tc} is the
+suffix of \lstinline{fn_code tf} from offset \lstinline{ofs}.
+
+In IntrinSec we additionally need to instrument Mach with a variable
+to represent the return mask that has to be stored in the stackframe.
+
+\begin{lstlisting}
+Variable return_mask: block -> ptrofs -> val -> Prop. 
+\end{lstlisting}
+
+At the Asm level, this will simply be instantiated as follows.
+  
+\begin{lstlisting}
+Definition return_mask (fb: block) (ofs: ptrofs) (msk: val) : Prop :=
+  msk = Vint (encrypt_msk (Ptrofs.unsigned ofs) fb).
+\end{lstlisting}
+
+There are minor differences which we need to introduce in the Mach
+notion of small step, all in connection with the extended layout and
+the return mask variable.
+
+\begin{lstlisting}
+Inductive step: state -> trace -> state -> Prop :=
+  ...
+  | exec_Mcall:
+      forall s fb sp sig ros c rs m f f' ra rm,
+      find_function_ptr ge ros rs = Some f' ->
+      Genv.find_funct_ptr ge fb = Some (Internal f) ->
+      return_address_offset f c ra ->
+      return_mask fb ra rm -> 
+      step (State s fb sp (Mcall sig ros :: c) rs m)
+        E0 (Callstate (Stackframe fb sp (Vptr fb ra) rm c :: s)
+                       f' rs m)
+  | exec_Mtailcall:
+      forall s fb stk soff sig ros c rs m f f' m',
+      find_function_ptr ge ros rs = Some f' ->
+      Genv.find_funct_ptr ge fb = Some (Internal f) ->
+      load_stack m (Vptr stk soff) Tptr f.(fn_link_ofs) =
+                                            Some (parent_sp s) ->
+      load_stack m (Vptr stk soff) Tptr f.(fn_retaddr_ofs) =
+                                            Some (parent_ra s) ->
+      load_stack m (Vptr stk soff) Tptr f.(fn_retmsk_ofs) =
+                                            Some (parent_msk s) ->
+      Mem.free m stk 0 f.(fn_stacksize) = Some m' ->
+      step (State s fb (Vptr stk soff) (Mtailcall sig ros :: c) rs m)
+      E0 (Callstate s f' rs m')
+  ...    
+  | exec_Mreturn:
+      forall s fb stk soff c rs m f m',
+      Genv.find_funct_ptr ge fb = Some (Internal f) ->
+      load_stack m (Vptr stk soff) Tptr f.(fn_link_ofs) =
+                                            Some (parent_sp s) ->
+      load_stack m (Vptr stk soff) Tptr f.(fn_retaddr_ofs) =
+                                            Some (parent_ra s) ->
+      load_stack m (Vptr stk soff) Tptr f.(fn_retmsk_ofs) =
+                                            Some (parent_msk s) ->
+      Mem.free m stk 0 f.(fn_stacksize) = Some m' ->
+      step (State s fb (Vptr stk soff) (Mreturn :: c) rs m)
+        E0 (Returnstate s rs m')
+  | exec_function_internal:
+      forall s fb rs m f m1 m2 m3 m4 stk rs',
+      Genv.find_funct_ptr ge fb = Some (Internal f) ->
+      Mem.alloc m 0 f.(fn_stacksize) = (m1, stk) ->
+      let sp := Vptr stk Ptrofs.zero in
+      store_stack m1 sp Tptr f.(fn_link_ofs) (parent_sp s) =
+                                             Some m2 ->
+      store_stack m2 sp Tptr f.(fn_retaddr_ofs) (parent_ra s) =
+                                             Some m3 ->
+      store_stack m3 sp Tptr f.(fn_retmsk_ofs) (parent_msk s) =
+                                             Some m4 ->
+      rs' = undef_regs destroyed_at_function_entry rs ->
+      step (Callstate s fb rs m)
+        E0 (State s fb sp f.(fn_code) rs' m4)
+  ...
+  | exec_return:
+      forall s f sp ra rm c rs m,
+      step (Returnstate (Stackframe f sp ra rm c :: s) rs m)
+        E0 (State s f sp c rs m).
+\end{lstlisting}
+
+Here \lstinline{load_stack} and \lstinline{store_stack} are Coq
+functions that represent symbolically load and store operations, and
+the correctness of these operations with respect to the stack is
+ensured by means of equations, which in fact specify their
+behaviour. Each of the \lstinline{parent_*} functions extract the
+corresponding value from the last stackframe of \lstinline{s}.
+
+Semantics preservation between Linear and Mach is stated as follows.
+
+\begin{lstlisting}
+Theorem transf_step_correct:
+  forall s1 t s2, Linear.step ge s1 t s2 ->
+  forall (WTS: wt_state s1) s1' (MS: match_states s1 s1'),
+  exists s2', plus step tge s1' t s2' /\ match_states s2 s2'.
+\end{lstlisting}
+
+The proof of this statement (stacking proof) required minor changes in
+relationship with the above-mentioned differences. We relied on a
+slightly modified notion of the \lstinline{match_stack} and
+\lstinline{match_states} relations, specifically with respect to the
+memory separation requirement.
+
+\begin{lstlisting}
+Inductive match_stacks (j: meminj):
+       list Linear.stackframe -> list stackframe -> signature -> Prop :=
+  | match_stacks_empty: ... match_stacks j nil nil sg
+  | match_stacks_cons: forall f sp ls c cs fb sp' ra msk c' cs' sg trf
+        ...
+        (TY_RA: Val.has_type ra Tptr)
+        (TY_RMSK: Val.has_type msk Tptr)
+        ...  
+        (STK: match_stacks j cs cs' (Linear.fn_sig f)),
+    match_stacks j (Linear.Stackframe f (Vptr sp Ptrofs.zero) ls c :: cs)
+                   (Stackframe fb (Vptr sp' Ptrofs.zero) ra msk c' :: cs')
+                   sg.
+\end{lstlisting}
+
+
+\begin{lstlisting}
+Inductive match_states: Linear.state -> Mach.state -> Prop :=
+  | match_states_intro:
+      forall cs f sp c ls m cs' fb sp' rs m' j tf
+      (STACKS: match_stacks j cs cs' f.(Linear.fn_sig))
+      ...
+      (SEP: m' |= frame_contents f j sp' ls
+        (parent_locset cs) (parent_sp cs') (parent_ra cs') (parent_msk cs')
+                 ** stack_contents j cs cs'
+                 ** minjection j m
+                 ** globalenv_inject ge j),
+      match_states (Linear.State cs f (Vptr sp Ptrofs.zero) c ls m)
+                   (Mach.State cs' fb (Vptr sp' Ptrofs.zero)
+                       (transl_code (make_env (function_bounds f)) c) rs m')
+  | match_states_call:
+      forall cs f ls m cs' fb rs m' j tf
+        (STACKS: match_stacks j cs cs' (Linear.funsig f))
+        ..., 
+      match_states (Linear.Callstate cs f ls m)
+                   (Mach.Callstate cs' fb rs m')
+  | match_states_return:
+      forall cs ls m cs' rs m' j sg
+        (STACKS: match_stacks j cs cs' sg)
+        ..., 
+      match_states (Linear.Returnstate cs ls m)
+                   (Mach.Returnstate cs' rs m').
+\end{lstlisting}
+
+
+\section{Semantics preservation proof for Asm} \label{section:proof}
+
+The semantic soundness theorem for IntrinSec joins the semantics
+preservation statement for the extended RISC-V instruction set with
+respect to Mach, together with validity conditions that in fact
+suffice for the decryption of code obtained from the translation of
+Mach programs.
+
+\subsection{Mask validity relations} \label{section:valid}
+
+The mask validity invariants used to ensure decryptability are the
+following ones.
+
+\begin{lstlisting}
+Inductive valid_mask_at_pc (v1 v2: val) : Prop := 
+   | valid_mask_at_pc_intro : forall (fb: block) (ofs: ptrofs),
+      v1 = Vptr fb ofs -> 
+      v2 = Vint (encrypt_msk (Ptrofs.unsigned ofs) fb) ->
+      valid_mask_at_pc v1 v2.
+\end{lstlisting}
+      
+\begin{lstlisting}
+Inductive valid_mask_at_reg (v1 v2: val) : Prop := 
+| valid_mask_at_reg_pc : valid_mask_at_reg v1 v2
+| valid_mask_at_reg_null :
+    v1 = Vnullptr -> v2 = Vnullptr -> 
+    valid_mask_at_reg v1 v2.
+\end{lstlisting}
+
+The first relation express the agreement between a pointer value (in
+fact, the content of \lstinline{PC}) and a mask value (the content of
+\lstinline{MSK_CNT}), from the point of view of the encryption
+function.  The second relation is a weakening of the first, obtained
+by allowing both values to be \lstinline{Vnullptr}.
+
+\subsection{Main preservation proof} \label{section:preservation}
+
+The strong mask validity condition is included in the notion of step,
+which we consider limitedly to internal functions.
+
+\begin{lstlisting}
+Inductive step: state -> trace -> state -> Prop :=
+| exec_step_internal:
+      forall b ofs f i rs m rs' m',
+      rs PC = Vptr b ofs ->
+      Genv.find_funct_ptr ge b = Some (Internal f) ->
+      find_instr (Ptrofs.unsigned ofs) (fn_code f) = (Some i) ->
+      valid_mask_at_pc (rs PC) (rs MSK_CNT) ->
+      exec_instr b f i rs m = Next rs' m' ->
+      step (State rs m) E0 (State rs' m')
+\end{lstlisting}
+
+For now, we rule out external functions (as they still appear somehow
+problematic from the point of view of our encryption approach) by
+means of an axiom.
+
+\begin{lstlisting}
+Axiom NoExternal : forall fb ef,
+    (Genv.find_funct_ptr ge fb = Some (External ef)) -> False. 
+\end{lstlisting}
+
+%The definition of semantics is unchanged with respect to RISC-V. 
+
+%\begin{lstlisting}
+%Definition semantics (p: program) :=
+%  Semantics step (initial_state p) final_state (Genv.globalenv p).
+%\end{lstlisting}
+
+The RISC-V match state relation is strengthened by requiring
+\lstinline{PC} mask validity in all cases (\lstinline{VALID_MASK} and
+\lstinline{VALID_MASK_WK}, weakly in the return state case to
+accommodate for the final state, where the stack is empty), and
+additionally constraints associating the stackframe mask value either
+to \lstinline{MSK_RET} in case of matching a Mach call state
+(\lstinline{ATRM}), or to \lstinline{MSK_CNT} in case of matching a
+Mach return state (\lstinline{ATMC}).
+
+\begin{lstlisting}
+Inductive match_states: Mach.state -> Asm.state -> Prop :=
+| match_states_intro:
+    forall s fb sp c ep ms m m' rs f tf tc
+    (STACKS: match_stack ge s)
+    (FIND: Genv.find_funct_ptr ge fb = Some (Internal f))
+    (MEXT: Mem.extends m m')
+    (AT: transl_code_at_pc ge (rs PC) fb f c ep tf tc)
+    (VALID_MASK: valid_mask_at_pc (rs PC) (rs MSK_CNT))
+    (AG: agree ms sp rs)
+    (DXP: ep = true -> rs#X30 = parent_sp s),
+    match_states (Mach.State s fb sp c ms m)
+                 (Asm.State rs m')
+| match_states_call:
+    forall s fb ms m m' rs 
+    (STACKS: match_stack ge s)
+    (MEXT: Mem.extends m m')
+    (AG: agree ms (parent_sp s) rs)
+    (ATPC: rs PC = Vptr fb Ptrofs.zero)
+    (VALID_MASK: valid_mask_at_pc (rs PC) (rs MSK_CNT))   
+    (ATLR: rs RA = parent_ra s)
+    (ATRM: rs RET_MSK = parent_msk s),
+    match_states (Mach.Callstate s fb ms m) (Asm.State rs m')
+| match_states_return:
+    forall s ms m m' rs 
+    (STACKS: match_stack ge s)
+    (MEXT: Mem.extends m m')
+    (AG: agree ms (parent_sp s) rs)
+    (ATPC: rs PC = parent_ra s)
+    (ATMC: rs MSK_CNT = parent_msk s)
+    (VALID_MASK_WK: valid_mask_at_reg (rs PC) (rs MSK_CNT)), 
+    match_states (Mach.Returnstate s ms m) (Asm.State rs m').
+\end{lstlisting}
+
+This definition relies on a notion of stack match which also requires,
+inductively for each stackframe, that the value stored as return mask
+is strongly valid with respect to that stored as return address.
+
+\begin{lstlisting}
+Inductive match_stack: list Mach.stackframe -> Prop :=
+  | match_stack_nil:
+      match_stack nil
+  | match_stack_cons: forall fb sp ra rm c s f tf tc,
+      Genv.find_funct_ptr ge fb = Some (Internal f) ->
+      transl_code_at_pc ge ra fb f c false tf tc ->
+      sp <> Vundef ->
+      valid_mask_at_pc ra rm -> 
+      match_stack s ->
+      match_stack (Stackframe fb sp ra rm c :: s).
+\end{lstlisting}
+
+The behaviour preservation theorem is proved only for the 32 bits
+architecture. It states that, given a Mach step parametrised by the
+Asm definitions of \lstinline{return_address_offset} and
+\lstinline{return_mask}, by Mach states \lstinline{S1} and
+\lstinline{S2}, and by trace \lstinline{t}, given an IntrinSec state
+\lstinline{S1'} that matches \lstinline{S1}, either it is possible to
+find an IntrinSec state \lstinline{S2'} that is non-trivially
+reachable from \lstinline{S1'} with the same trace, and that matches
+\lstinline{S2}, or else \lstinline{S2} is measure-decreasing with
+respect to \lstinline{S1} and it matches \lstinline{S1'}, while the
+trace is empty.
+
+\begin{lstlisting}
+Theorem step_simulation (A32: Archi.ptr64 = false) :
+  forall S1 t S2, Mach.step return_address_offset return_mask ge S1 t S2 ->
+  forall S1' (MS: match_states S1 S1'),
+  (exists S2', plus step tge S1' t S2' /\ match_states S2 S2')
+  \/ (measure S2 < measure S1 /\ t = E0 /\ match_states S2 S1')%nat.
+\end{lstlisting}
+
+The \lstinline{A32} hypothesis can be dischared, as in fact we have an
+axiom to rule out the 64 bits architecture.
+
+\begin{lstlisting}
+Axiom ArchiAx : ptr64 = false.
+\end{lstlisting}
+
+\subsection{Straightline code} \label{section:straight}
+
+A significant amount of refactoring was needed to update the proofs
+concerning straightline code, which play an important role in the
+CompCert proofs. This notion is essentially meant to capture code
+without jumps. The CompCert definition of straightline code has a
+semantic character, which involves not only sequential execution, but
+also a condition on the shift in the \lstinline{PC} (available in all
+the backends), rather than being associated with a set of instructions
+(those that are not jumps). This definition results in subtler notion
+than a syntactic one could be (e.g. a jump instruction which advances
+the counter by one does not break it) and moreover, in a notion that
+has a comparatively modular character, insofar as it does not depend
+directly on the Asm syntax. Apparently this sort of modularity plays
+well with respect to the usual CompCert backends. Nonetheless, the
+reference to \lstinline{PC} means that the definition is actually
+rather low-level, and this does not play effortlessly with model
+extensions such as the one we are considering, where the
+\lstinline{PC} actually involves further constraints. In order to make
+it work with IntrinSec, at what we consider as a comparatively low
+refactoring cost, we strengthened it with mask validity conditions --
+but this of course makes the notion no more Asm-independent.
+
+\begin{lstlisting}
+Inductive exec_straight: block -> code -> regset -> mem ->
+                         code -> regset -> mem -> Prop :=
+  | exec_straight_one:
+      forall blk i1 c rs1 m1 rs2 m2,
+      valid_mask_at_pc (rs1#PC) (rs1#MSK_CNT) ->
+      exec_instr ge blk fn i1 rs1 m1 = Next rs2 m2 ->
+      rs2#PC = Val.offset_ptr rs1#PC Ptrofs.one -> 
+      rs2#MSK_CNT = (next_msk_val_v rs1#PC rs1#MSK_CNT) ->
+      exec_straight blk (i1 :: c) rs1 m1 c rs2 m2
+  | exec_straight_step:
+      forall blk i c rs1 m1 rs2 m2 c' rs3 m3,
+      valid_mask_at_pc (rs1#PC) (rs1#MSK_CNT) ->
+      exec_instr ge blk fn i rs1 m1 = Next rs2 m2 ->
+      rs2#PC = Val.offset_ptr rs1#PC Ptrofs.one ->
+      rs2#MSK_CNT = (next_msk_val_v rs1#PC rs1#MSK_CNT) -> 
+      exec_straight blk c rs2 m2 c' rs3 m3 ->
+      exec_straight blk (i :: c) rs1 m1 c' rs3 m3.
+\end{lstlisting}
+
+We proved propagation results for the new notion of straightline code,
+such as the following lemma.
+
+\begin{lstlisting}
+Lemma msk_straight_preserve :
+      forall fb c rs m c' rs' m',
+      valid_mask_at_pc (rs PC) (rs MSK_CNT) ->    
+      exec_straight fb c rs m c' rs' m' ->
+      valid_mask_at_pc (rs' PC) (rs' MSK_CNT).
+\end{lstlisting}
+
+We also proved a more general propagation result which applies to
+every instruction, jumps included, with a weaker conclusion.
+
+\begin{lstlisting}
+Lemma msk_preserve2 :
+      forall fb f i rs m rs' m',
+      valid_mask_at_pc (rs PC) (rs MSK_CNT) ->    
+      exec_instr ge fb f i rs m = Next rs' m' ->
+      (valid_mask_at_pc (rs' PC) (rs' MSK_CNT) \/
+       (valid_mask_at_pc (rs' PC) (rs MSK_BRN) ->
+        valid_mask_at_pc (rs' PC) (rs' MSK_CNT))).
+\end{lstlisting}
+
+Lemmas such as \lstinline{msk_straight_preserve} and
+\lstinline{msk_preserve2} has helped us in separating as much as
+possible the reasoning about mask validity from the proper refactoring
+of the semantics preservation proof (which is based on the RISC-V
+one).
+
+
+\section{Conclusions}
+
+The code of IntrinSec is significantly larger than that of RISC-V (an
+increase of about 50$\%$ if one considers Asm.v, Asmgen.v,
+Asmgenproof0.v, Asmgenproof1.v, and Asmgenproof.v), with the larger
+difference in Asmgenproof0.v, where the new proofs about the
+propagation of mask validity can be found. The development took approx
+7 months/person (6 + 1). We used Coq 8.8.2 and CompCert 3.6.
+
+A significant amount of refactoring was needed in connection with
+straightline code, at least partly due to the semantic but
+comparatively concrete character of its definition. In principle at
+least, there could be alternative way to formalise this notion. For
+example, one could consider a more abstract characterisation of
+straightline code (e.g. one that does not rely on \lstinline{PC}), or
+even rely on type classes to obtain an abstract specification, while
+allowing for syntax-based proofs for each backend.
+
+A possible weakness in the current encryption model comes from the
+fact that the size of our stream cyphers is determined by that of the
+function code blocks. An extension of the model with a mask reset
+instruction would solve this problem and it is being considered.
+
+
+\bibliographystyle{alpha}
+\bibliography{nano}
+
+\end{document}
