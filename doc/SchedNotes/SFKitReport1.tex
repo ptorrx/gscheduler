@@ -490,8 +490,47 @@ Definition Scheduler (M: Model) (arv: Arrival_seq) (t: time) :
 
 \subsection{Scheduling algorithm}
 
+At each round, the scheduler is meant to schedule the highest priority
+jobs that are not blocked in the current state (at most one, if the
+architecture is monocore, but generally an arbitrary large finite
+number). We will call this pointwise schedule, or state local schedule
+(sl schedule). At each activation round, the scheduling algorithm
+should find an sl schedule that satisfy this basic constraint. Doing
+this efficiently may depend very much on the specific model. In
+general, we can provide a declarative algorithm that computes all the
+possible sl schedules which are optimal from the point of view of the
+soundness criterion.
 
+In order to that, first of all we rely on the fact that jobs can be
+ordered partially, using their effective priorities, and that the
+ordering can be made total using a default ordering on the job
+identifiers. We then build an abstract representation which associates
+each job with the set of the lock requests it needs to satisfy to run,
+and the set of cores on which it could run (hence e.g. excluding the
+cores on which its task is not active, or excluding any core on which
+it is not running in case it is non-preemptively executing). Each step
+in the algorithm consists in finding all the possible core assignments
+for a job. The algorithm will recurse on the ordered list of jobs,
+thus always trying to schedule the highest priority ones. This lead to
+generate a set of (partial) schedules. When a core assignment is found
+for a job, this is added to the given partial schedule so far. If the
+job can be scheduled somehow, the partial schedules in which it can be
+shceduled are returned, extended, while the partial schedules in which
+it cannot be scheduled are dropped. In case the job cannot be
+scheduled at all, all the partial schedules are returned, unchanged.
 
+The declarative algorithm returns the set of all and only the sl
+schedules which satisfy the optimality criterion (and this is what we
+want to prove). The model need then to supply a policy to choose a
+schedule, in order to make the scheduling deterministic as expected.
+
+The formulation of the algorithm is completely abstract and
+independent of the model representation. The parameters of the
+abstract algorithm are then instantiated with model-based definitions.
+It is possible to give a similarly abstract definition of the
+soundness property, and carry out the essential part of the
+verification at the abstract level, independently of the model
+definitions. 
 
 
 \section{Verification}
@@ -500,8 +539,8 @@ Definition Scheduler (M: Model) (arv: Arrival_seq) (t: time) :
 
 The basic property we want to prove is one that expresses the
 correctness of the scheduler with respect to the scheduling policy it
-implements. This property can be expressed temporally pointwise, as a
-property of the scheduler state.
+implements. This property can be expressed pointwise with respect to
+discrete time, as a property of the scheduler state.
 
 \begin{lstlisting}[escapeinside=!?]  
 Definition Soundness M (sst: @State M) (j: job_id) : Prop :=
@@ -529,6 +568,62 @@ Definition apply_scheduling_OK M (sst: @State M) : Prop :=
   forall j: job_id, In j (present_jobs sst) ->
   Soundness M sst1.
 \end{lstlisting}
+
+
+\subsection{Current state of the verification}
+
+
+The following function deals with all the possible schedulings of a
+job ji (relative to all the partial schedules zs); uses the
+all_neg_SJust condition to cut off the narrowing in case ji can't be
+scheduled, and which is otherwise carried out by UnpackW1_list. Notice
+that this condition could have been replaced by case on on
+UnpackW1_list gg, which is empty iff the all_neg condition is
+satisfied.
+
+\begin{lstlisting}[escapeinside=!?]  
+Definition schedule_jobW {J I C S: Type}
+  (F: (J * I) -> S -> C -> RS (SRes J C S))
+  (cs: list C) (zs: list (list (C * J) * S)) (ji: J * I) :
+  RS (list (list (C * J) * S)) :=
+  let FF := schedule_jallW F cs zs ji
+  in RS_Bind FF (fun gg => RS_Ret match
+                               all_neg_SJust (map snd (map fst gg)) with
+                | true  => zs
+                | false => UnpackW1_list gg end).           
+\end{lstlisting}
+
+This is folded to be applied to all the jobs in the ordered ready list.
+
+\begin{lstlisting}[escapeinside=!?]  
+Definition schedule_jfoldW {J I C S: Type}
+  (FF: (J * I) -> S -> C -> RS (SRes J C S))
+  (cs: list C) (ws: list (J * I)) (zs: list (list (C * J) * S)) :
+    RS (list (list (C * J) * S)) := 
+  fold_leftRS (schedule_jobW FF cs) ws zs.
+\end{lstlisting}
+
+We can then define the abstract pointwise scheduler.
+
+\begin{lstlisting}[escapeinside=!?]  
+Definition mk_schedule_jobsW {J R L C} {X1: BDT J} {X2: BDT C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (nps: list (J * C))
+         (rs000: list R) 
+         (ls000: list L) 
+         (cs000: list C)
+         (ws: list (J * (list R * list C))) :
+  RS (list (list (C * J) * (list R * list L * list C))) := 
+  schedule_all_jobsW 
+                [(nil, (schedule_job_aux_opt R2L LLf RRf CCf nps ls000)
+                        cs000 ws (rs000, ls000, cs000))].
+\end{lstlisting}
+
+This calls the \lstinline{schedule_job_aux_opt} that does the case
+analysis to decide whether the a job can be scheduled on a core.
 
 
 
