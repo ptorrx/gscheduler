@@ -491,6 +491,9 @@ Definition Scheduler (M: Model) (arv: Arrival_seq) (t: time) :
 \subsection{Scheduling algorithm}
 
 
+
+
+
 \section{Verification}
 
 \subsection{Soundness property}
@@ -513,8 +516,12 @@ Definition Soundness M (sst: @State M) (j: job_id) : Prop :=
                             was_already_blocked_by sst j j'). 
 \end{lstlisting}
 
-
-The soundness of the scheduler can then be specified as follows.
+It can be read as saying that if a job is not scheduled, either every
+core on which it could run is occupied by a job that either has higher
+priority, or is not preemptible, or else the job is blocked by a job
+that either has higher priority, or has been assigned the critical
+lock at a previous time. The soundness of the scheduler can then be
+specified as follows.
 
 \begin{lstlisting}[escapeinside=!?]  
 Definition apply_scheduling_OK M (sst: @State M) : Prop :=
