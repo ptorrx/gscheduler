@@ -109,6 +109,7 @@ Fixpoint modelframe_rec (M: Model) (arv: Arrival_seq) (t d: time)
                                  (fun rc => F (fst rc) (snd rc))
      end.
 
+
 (*** The deterministic scheduler *)
 Definition Scheduler (M: Model) (arv: Arrival_seq) (t: time) :
   RS (ModelFrame M) :=

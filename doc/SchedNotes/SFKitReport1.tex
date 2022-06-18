@@ -574,12 +574,13 @@ Definition apply_scheduling_OK M (sst: @State M) : Prop :=
 
 
 The following function deals with all the possible schedulings of a
-job ji (relative to all the partial schedules zs); uses the
-all_neg_SJust condition to cut off the narrowing in case ji can't be
-scheduled, and which is otherwise carried out by UnpackW1_list. Notice
-that this condition could have been replaced by case on on
-UnpackW1_list gg, which is empty iff the all_neg condition is
-satisfied.
+job \lstinline{ji} (relative to all the partial schedules
+\lstinline{zs}). It uses the \lstinline{all_neg_SJust} condition to
+cut off the narrowing in case ji can't be scheduled, and which is
+otherwise carried out by \lstinline{UnpackW1_list}. Notice that this
+condition could have been replaced by case on on
+\lstinline{UnpackW1_list gg}, which is empty iff the
+\lstinline{all_neg} condition is satisfied.
 
 \begin{lstlisting}[escapeinside=!?]  
 Definition schedule_jobW {J I C S: Type}
@@ -622,8 +623,91 @@ Definition mk_schedule_jobsW {J R L C} {X1: BDT J} {X2: BDT C}
                         cs000 ws (rs000, ls000, cs000))].
 \end{lstlisting}
 
-This calls the \lstinline{schedule_job_aux_opt} that does the case
-analysis to decide whether the a job can be scheduled on a core.
+This calls the \lstinline{schedule_job_aux_opt}, which does the case
+analysis to decide whether the a job can be scheduled on a core, based
+on the job lock requests and the partial state info (which cores and
+locks have already been assigned). 
+
+\begin{lstlisting}[escapeinside=!?]  
+Definition schedule_job_aux_opt {J R L C} {X1: BDT J} {X2: BDT C} 
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (* NP core allocations *)
+         (nps: list (J * C))
+         (* old locks *)
+         (ls000: list L)
+         (* job to be scheduled *)
+         (w: (J * (list R * list C)))
+         (* partial state info *)
+         (sts: list R * list L * list C) 
+         (* core to allocate *)
+         (c: C) :        
+   RS (SRes J C (list R * list L * list C)) := ...
+\end{lstlisting}
+
+The abstract scheduling algorithm can then be instantiated to obtain
+the concrete one for the model (and similarly for the abstract
+soundness property).
+
+\begin{lstlisting}[escapeinside=!?]  
+Definition mk_instant_schedules_S (M: Model)  
+           (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
+           (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : 
+    RS (list (CEnv job_id * (list ReqInfo * list LockInfo * list core_id))) :=
+  @mk_schedule_jobsW job_id _ _ _ _ _  
+                    (new_req2lock M tm jenv renv)
+                    compatible_locks_union1
+                    delete_reqs_eq
+                    properly_remove_core
+                    (non_preemptible_cores2 M tm renv jenv tenv cenv)
+                    (RE_reqs renv)
+                    (RE_locks renv)
+                    (present_cores M)
+                    (SchedInfoCLG_env M tm jenv renv tenv lenv).
+\end{lstlisting}
+
+\subsection{Current proofs}
+
+The main challenge in the proof involves choosing the right level of
+abstraction, to make it possible to make proofs for
+\lstinline{schedule_job_aux_opt} and lift them up to
+\lstinline{mk_schedule_jobsW}. 
+
+The following lemma gives a complete description of the output of
+\lstinline{ schedule_jobW}, in fact it gives its characterisitc
+formula.
+
+
+\begin{lstlisting}[escapeinside=!?]  
+Lemma AbsSoundness_schedule_jtocsW_main_aux_lemma_di2 {J I C S: Type}
+  {X: BDT J}    
+  (F: (J * I) -> S -> C -> RS (SRes J C S))
+  (cs: list C)         
+  (K: forall ji0 c0 s0 dd,
+        OK _ dd = F ji0 s0 c0 ->
+        (neg_SRes dd = true \/ (core_SRes dd = Some c0 /\
+                                  job_SRes dd = fst ji0)))
+  (ssts0: list (list (C * J) * S)) 
+  (ji: J * I) : 
+  (* try to schedule job ji with history ls and state
+  s on the cores cs *)  
+  forall ssts1, OK _ ssts1 = schedule_jobW F cs ssts0 ji ->
+      (* can't do it: then returns input partial schedule *)       
+      (ssts1 = ssts0) \/
+      (* otherwise, for each partial schedule it returns, the history
+      extends the input history with a new assignment *)            
+      (forall st1, In st1 ssts1 <-> 
+                     exists st0,
+                       In st0 ssts0 /\
+                       exists c xx, In c cs /\
+                         OK _ (fst ji, SchedJob _ _ c, xx) =
+                           F ji (snd st0) c /\ 
+                             st1 = ((c, fst ji) :: (fst st0), xx)).
+\end{lstlisting}
+
+
 
 
 
