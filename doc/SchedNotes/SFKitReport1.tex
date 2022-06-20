@@ -112,7 +112,7 @@ literate={->}{$\rightarrow$}{1} {=>}{$\Rightarrow$}{1} {forall}{$\forall$}{1}
 %  version of the author's guide is available as \texttt{acmart.pdf}
 %  document}
 
-\author{Paolo Torrini, Sophie Quinton, Pascal Fradet }
+\author{Paolo Torrini, Pascal Fradet, Sophie Quinton }
 %\authornote{Dr.~Trovato insisted his name be first.}
 %\orcid{1234-5678-9012}
 %\affiliation{%
@@ -137,52 +137,61 @@ literate={->}{$\rightarrow$}{1} {=>}{$\Rightarrow$}{1} {forall}{$\forall$}{1}
 \newcommand{\sylvainREP}[2]{\mybox{\sout{#1} {#2}}}
 
 \begin{abstract}
-We present ongoing work on the development of a functional model of
+We present ongoing work on the development of a functional model for
 generic schedulers in Coq.
 \end{abstract}
 
 \section{Introduction}
 
-Concrete CPU schedulers can vary a lot in terms of the architecture
-they target, the policies they implement, and the model of interaction
-with other system components.
+Concrete CPU schedulers can vary in terms of the architecture they
+target, the policies they implement, and the model of interaction with
+other system components.
 
 While Prosa provides a framework for verified schedulability analysis,
 and it has already been used in the verification of concrete
 schedulers \cite{}, its abstractions are oriented to the mathematical
 definition of scheduling policies rather than toward the design
-specification of a scheduler. On the other hand, schedulers generally
-tend to share a common structure that can be captured abstractly and
-instantiated modularly. Behavior properties that relies on the
+specification of a scheduler. On the other hand, schedulers tend to
+share a common structure that can be captured abstractly and
+instantiated modularly. Behavior properties that rely solely on the
 abstract structure can be proved once and for all, therefore making
 simpler the verification of specific schedulers. The experience in
-\cite{} suggests that there is good gain to be made by providing a
-generic framework based on a suffifiently rich notion of scheduler
-state and on a functional characterisation of the scheduling
-algorithm, which is what FSKit is about.
+\cite{} suggests that there is significant gain to be made by
+providing a generic framework based on a suffifiently rich notion of
+scheduler state and on a functional characterisation of the scheduling
+algorithm, which is what the current formalization is about.
 
-FSKit consists of a discrete-time generic scheduling model, allowing
-for a set of parameters to be instantiated, based on a notion of
-scheduler state which is used to represent declaratively the update of
-mutable scheduling information, on an extensible set of actions that
-can be used to update the scheduling information, and on an abstract,
-monadic scheduling engine.
+CSMK (concurrent scheduling modeling kit) consists of a discrete-time
+model of a generic scheduler allowing for concurrency with locks. It
+relies on a set of parameters which can be instantiated according to
+particular scheduling models, and it uses a notion of scheduler state,
+formalised as a record type, to represent declaratively mutable
+scheduling information and its update. The generic model is
+implemented as an extensible set of funtions (here called actions)
+which can be used to update separately and (almost) independently
+different pieces of scheduling information, and on a monadic
+scheduling engine based on an abstract design which can be proved to
+satisfy a minimal correctness condition (the proof is not complete,
+but we have proved one of the main lemmas).
 
 The scheduling model includes a set of tasks, an architectural model,
 an event model and a policy model.
 
-The architectural model consists of the CPU architecture (number of
-cores and their speed, available resources and their mutual exclusion,
-affinities between cores and resources) and of the scheduling queue
-model (global, partitioned, clustered).
+The architectural model consists of the CPU architecture (includive of
+number of cores and their speed, available resources and their mutual
+exclusion, affinities between cores and resources) and of the
+scheduling queue model (which may be either global, partitioned, or
+more generally clustered).
 
 The event model consists of the activation model of the scheduler
-components (event based or quantum based) which can actually be more
-than one entity (processing of incoming interrupts with maintenance of
-the queues for ready jobs, similar for lock requests, actual
-scheduling with context switching).
+(event based or quantum based). In principle, the scheduler could be
+implemented as more than one entity (e.g. processing of incoming
+interrupts and maintenance of the queues for the ready jobs, similarly
+for the lock requests, and actual scheduling with context switching),
+each of them with its own activations, but this is not covered by the
+current model.
 
-The policy model includes functions that set priority and budget of
+The policy model includes functions that set priority and budget for
 tasks and/or jobs (scheduling policies), functions that determine
 which tasks can run on which cores (time partitioning policies),
 functions that set the priority of lock requests (locking protocols),
@@ -190,13 +199,12 @@ functions that set or update the preemptive/non-preemptive character
 of jobs and tasks, migration and load-balancing policies.
 
 Some scheduling policies may depend on specific time information,
-e.g. the arrival time of a job, or the last time it has been put on
-the ready queue if the job is preemptive, the available budget of a
-job or the available budget for a task on a core. They may also depend
-on time partitioning (e.g. TDMA).
-
-The SKIT model can cover most aspects, with a few limitations (mainly,
-at the moment it does not handle spin locking). 
+e.g. the arrival time of each job, or the last time it has been put on
+the ready queue, the available budget either for a job or for a task
+on a core. They may also depend on time partitioning (e.g. TDMA). The
+generic model supports locking protocols that udpate priorities based
+on lock assignment (priority boosting), but currently does not support
+spin locking (blocked jobs are bound to yield).
 
 
 
@@ -204,8 +212,8 @@ at the moment it does not handle spin locking).
 
 \subsection{Basic entities}
 
-We have identifiers for clusters, affinities, cores, resources, tasks,
-jobs and sections.
+The model has identifiers for clusters, affinities, cores, resources,
+tasks, jobs and sections.
 
 \begin{lstlisting}
 (* identifier types *)
@@ -218,25 +226,30 @@ Variant job_id := JId (x: nat).
 Variant sec_id := SId (x: nat).
 \end{lstlisting}
 
-Each type is defined as a separate dataype so that type checking makes
-confusion impossible. Using type classes, we make decidable equality
-and Boolean equality are available for each of them.
+Each identifier type is defined as a separate dataype so that type
+checking makes confusion impossible. Using type classes, we make
+decidable equality and Boolean equality available for each of these
+types.
 
 As a design approach, we tend to use functions on identifiers to
 associate entities to immutable information (e.g. the task of a
 job). In order to store richer or mutable information about an entity,
 we use association lists (which we also call environments),
-e.g. \lstinline{list (JId * time)}. When the information is
-comparatively static, we tend to represent it using a record with
-multiple fields. When the pieces of information are highly dynamic and
-not really depending on each other, we prefer to associate each entity
-with multiple environments.
+e.g. \lstinline{list (JId * time)} for remaining budgets. When the
+information is comparatively static, we tend to represent it using a
+record with multiple fields. When the pieces of information are highly
+dynamic and not really depending on each other, we prefer to associate
+each entity with multiple environments, one for each piece of
+information.
 
 
 \subsection{Architecture}
 
-The architecture model is specified as a record, including a core
-list.
+The architecture model is specified as a record, inclusive of a core
+list. Affinities are subsets of cores (typically associated with the
+use of particular resources), whereas clusters form a partition
+(associated with separate ready-queues and thus with partitioned
+scheduling).
 
 \begin{lstlisting}
 Record Arch : Type := AA {
@@ -262,17 +275,17 @@ Record Arch : Type := AA {
 }. 
 \end{lstlisting}
 
-Affinities are subsets of cores, whereas clusters form a partition. 
-
 Notice that while resources are statically and spatially associated
-with affinities, sections are statically associated with tasks (with
-relative bounds on their duration), and dynamically with jobs.
+with affinities, sections are statically associated with tasks (by
+defining relative bounds on their duration), and dynamically with jobs
+(a section identifies part of the execution of a job, compatibly with
+the static bounds).
 
 
 \subsection{Events}
 
 In order to generalize over the notion of job arrival, timer and lock
-request, we introduce a type of events.
+request, we introduce a abstract datatype of events.
 
 \begin{lstlisting}
 Variant Event : Type :=  ACT : Event 
@@ -282,30 +295,35 @@ Variant Event : Type :=  ACT : Event
   | EX : forall (le: list SExit), Event.  
 \end{lstlisting}
 
-This includes: scheduler activations, job arrivals (with default
-target core), job completions, section entering, section exiting.  A
-section may be associated with access to a resource (i.e. a lock, in
-the case of mutually exclusive access). Entering a section involves a
-request. In case of lock requests, it needs to be handled by the lock
-manager as soon as it is activated. Then the lock request can be
-granted (allowing the job to enter the section) or denied (blocking
-the job execution). Realistic spin locking is not covered in the
-current model (that is, jobs cannot help themselved to the
-locks). Nonethess, with each section we can also specify a preemption
-policy (this includes: the job being preemptible or not by higher
-priority ones; the job being preempted or not as soon as it is
-blocked). Each lock is identified by job, section, resource and
-granting time. Each section may be timed, hence expire automatically
-after a timeout, or may be associated with the arrival of an exit
-notification, in either case also involving the release of the
-corresponding lock.
+Generic events include: scheduler activations, job arrivals (inclusive
+of default target core), job completions, section entering, section
+exiting. A section can be associated with access to a resource (i.e. a
+lock, in the case of concurrent access). Entering a section can be
+unconditional (in case no lock request is involved). In case there is
+a lock request, it needs to be handled by the lock manager, as soon as
+this component is activated. A lock request can be granted (allowing
+the job to enter the section) or denied (blocking the job
+execution). Realistic spin locking is not covered in the current model
+(that is, jobs cannot help themselved to the locks). Nonethess, with
+each section we can also specify a preemption policy (this includes:
+the job being preemptible or not by higher priority ones; the job
+being preempted or not as soon as it is blocked; though currently in
+the proofs we inist on blocked jobs to be preempted).
+
+Each lock is identified by section (hence implicitly by job), resource
+(more resources can be requested by a section) and granting time (only
+when the request is granted a lock is assigned). Each section may be
+timed, hence expire automatically after a timeout, or may be
+associated with the arrival of an exit notification, in either case
+also involving the release of the corresponding lock.
 
 
 \subsection{Scheduler state}
 
 Mutable information is associated to clusters, cores, tasks, jobs and
 resources in the forms of environments. All together, these give the
-notion of scheduler state (parametrized by the immutable information).
+notion of scheduler state as a record (parametrized by the immutable
+information, related to the architecture).
 
 \begin{lstlisting}
 Record State {IM: ImmS} := SST {
