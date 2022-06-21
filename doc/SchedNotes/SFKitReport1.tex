@@ -401,6 +401,24 @@ job identifiers. This is an important point as the generic scheduling
 algorithm relies on this ordering.
 
 
+\begin{lstlisting}
+Record Model : Type := MM {
+  (* 1 *)                           
+  model_imms :> ImmS ;
+  (* 2 *)  
+  model_activation_pol :> ActPol ;
+  (* 3 *)
+  model_scheduling_pol :> SchedPolicies ;
+  (* 4 *)
+  model_lock_protocol :> LockingProtocol ;
+  (* 5 *)
+  model_load_balance :> LoadBalance ;
+  (* 6 *)
+  model_det_pol :> DetPolicy ;
+}.
+\end{lstlisting}
+
+
 \subsection{State update}
 
 The state information needs to be updated at each activation of the
@@ -633,7 +651,7 @@ comply with. Notice that this property is inclusive of work
 conservation, insofar as it excludes the possibility of a job not
 being run while a an available core is left idle. This property can be
 expressed pointwise with respect to discrete time, as a property of
-the scheduler state.
+the scheduler state (given a model \lstinline{M}).
 
 \begin{lstlisting}[escapeinside=!?]  
 Definition Soundness M (sst: @State M) (j: job_id) : Prop :=
@@ -654,19 +672,67 @@ respect to each core, is that every core on which the job could run is
 occupied by another job which either has higher priority or is not
 preemptible. The second reason, globally justifiable, is that the job
 is blocked by another job which either has higher priority, or has
-been assigned the critical lock at a previous activation time.
+been assigned the critical lock at a previous activation time.   
 
-The soundness of a scheduler state can then be specified as follows.
+The pointwise soundness of a scheduler state can then be specified as
+follows.
 
 \begin{lstlisting}[escapeinside=!?]  
-Definition apply_scheduling_OK M (sst: @State M) : Prop :=
-  forall sst1, OK _ sst1 = apply_scheduling M sst ->
+Definition SoundState (M: Model) (sst: @State M) : Prop :=
   forall j: job_id, In j (present_jobs sst) ->
-  Soundness M sst1.
+                    Soundness M sst j.
 \end{lstlisting}
 
 The correctness of the scheduler then consists in proving that each
-state produced by the scheduler is sound.
+state produced by the scheduler is pointwise sound.
+
+\begin{lstlisting}[escapeinside=!?]  
+  Definition Scheduler_POintwise_OK (MM: Model)
+                                   (arv: Arrival_seq) (t: time) : Prop :=
+  forall mfr, OK _ mfr = Scheduler MM arv t ->
+               SoundState MM (snd mfr).
+\end{lstlisting}
+  
+We also need to ensure that at each scheduler state update, the
+present jobs those in the previous state, plus those that have arrived
+during the last time slice, less those that are complete. Similarly,
+the lock requests should be those in the previous state, plus those
+arrived during the last slice, less those that have been
+granted. Similarly, the locks should be those in the previous state,
+plus the newly assigned ones, less those that either are expired or
+have been released. Formally:
+
+\begin{lstlisting}[escapeinside=!?]  
+Definition SoundStep (MM: Model) (MD: ModelData) (t: time)  
+           (sst: @State MM) : Prop :=
+  forall sst1, OK _ sst1 = SchedStateUpdate MM MD t sst ->
+               present_items sst1 = update_present_items sst0 MD.
+\end{lstlisting}
+
+And so for the scheduler:
+
+\begin{lstlisting}[escapeinside=!?]  
+  Definition Scheduler_Stepwise_OK (MM: Model)
+                                   (arv: Arrival_seq) (t: time) : Prop :=
+  forall mfr, OK _ mfr = Scheduler MM arv t ->
+               SoundStep MM (snd mfr).
+\end{lstlisting}
+
+
+%\begin{lstlisting}[escapeinside=!?]  
+%Definition apply_scheduling_OK M (sst: @State M) : Prop :=
+%  forall sst1, OK _ sst1 = apply_scheduling M sst ->
+%  forall j: job_id, In j (present_jobs sst) ->
+%  Soundness M sst1.
+%\end{lstlisting}
+
+%\begin{lstlisting}[escapeinside=!?]  
+%Definition apply_scheduling_OK M (sst: @State M) : Prop :=
+%  forall sst1, OK _ sst1 = apply_scheduling M sst ->
+%  forall j: job_id, In j (present_jobs sst) ->
+%  Soundness M sst1.
+%\end{lstlisting}
+
 
 
 \subsection{Current state of the verification}
