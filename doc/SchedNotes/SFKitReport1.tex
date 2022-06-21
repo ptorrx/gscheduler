@@ -161,18 +161,18 @@ providing a generic framework based on a suffifiently rich notion of
 scheduler state and on a functional characterisation of the scheduling
 algorithm, which is what the current formalization is about.
 
-CSMK (concurrent scheduling modeling kit) consists of a discrete-time
-model of a generic scheduler allowing for concurrency with locks. It
-relies on a set of parameters which can be instantiated according to
-particular scheduling models, and it uses a notion of scheduler state,
-formalised as a record type, to represent declaratively mutable
-scheduling information and its update. The generic model is
-implemented as an extensible set of funtions (here called actions)
-which can be used to update separately and (almost) independently
-different pieces of scheduling information, and on a monadic
-scheduling engine based on an abstract design which can be proved to
-satisfy a minimal correctness condition (the proof is not complete,
-but we have proved one of the main lemmas).
+CSK (concurrent scheduling kit) consists of a discrete-time model of a
+generic scheduler allowing for concurrency with locks. It relies on a
+set of parameters which can be instantiated according to particular
+scheduling models, and it uses a notion of scheduler state, formalised
+as a record type, to represent declaratively mutable scheduling
+information and its update. The generic model is implemented as an
+extensible set of funtions (here called actions) which can be used to
+update separately and (almost) independently different pieces of
+scheduling information, and on a monadic scheduling engine based on an
+abstract design which can be proved to satisfy a minimal correctness
+condition (the proof is not complete, but we have proved one of the
+main lemmas).
 
 The scheduling model includes a set of tasks, an architectural model,
 an event model and a policy model.
@@ -189,7 +189,8 @@ implemented as more than one entity (e.g. processing of incoming
 interrupts and maintenance of the queues for the ready jobs, similarly
 for the lock requests, and actual scheduling with context switching),
 each of them with its own activations, but this is not covered by the
-current model.
+current model. The induced trace model is based on a slicing of
+discrete time by the scheduler activations.
 
 The policy model includes functions that set priority and budget for
 tasks and/or jobs (scheduling policies), functions that determine
@@ -310,20 +311,24 @@ the job being preemptible or not by higher priority ones; the job
 being preempted or not as soon as it is blocked; though currently in
 the proofs we inist on blocked jobs to be preempted).
 
-Each lock is identified by section (hence implicitly by job), resource
-(more resources can be requested by a section) and granting time (only
-when the request is granted a lock is assigned). Each section may be
-timed, hence expire automatically after a timeout, or may be
-associated with the arrival of an exit notification, in either case
-also involving the release of the corresponding lock.
+Each lock is identified by a triple that consists of section
+(associated to a job), resource (in fact, more resources can be
+requested by a section) and granting time (the lock is assigned only
+when the request is granted). Each section may be timed, hence expire
+automatically after a timeout, or may be associated with the arrival
+of an exit notification, in either case also involving the release of
+the corresponding lock.
 
 
 \subsection{Scheduler state}
 
 Mutable information is associated to clusters, cores, tasks, jobs and
 resources in the forms of environments. All together, these give the
-notion of scheduler state as a record (parametrized by the immutable
-information, related to the architecture).
+notion of scheduler state as a record, parametrized by the immutable,
+architecture-related information. In an object-oriented perspective,
+some of the stored information may be thought of parameters (e.g. the
+priority function can be upadted), the rest as attributes (e.g. time
+values).
 
 \begin{lstlisting}
 Record State {IM: ImmS} := SST {
@@ -336,23 +341,25 @@ Record State {IM: ImmS} := SST {
 \end{lstlisting}
 
 Each cluster associates each of its cores and task with a value that
-signals whether the task can be currently executed on that core (then
-we also say that the core is task-active w.r.t. a specific task; in
-particular, this can be used to implement TDMA). Alternatively, the
-value can represent a budget, while track is kept of how much of it
-has been used. Each core is (optionally) associated with the job that
-is running on it and the time at which it has been scheduled (this
-represents the processor state). Each task is optionally associated
-with a priority. Each job is associated with task and arrival time,
-affinity, base priority (possibly inherited from the task), optional
-budget, preemptiveness (P or NP), last enqueing time (possibly
-different from the arrival time in case of preemption), used budget
-(cumulative and since the last scheduling), received service
-(coinciding with cumulative used budget in absence of spinning), and
-list of the sections the job is currently in (each with its own local
-information). Resources are associated with lists of lock requests and
-of lock assignments. The last field records the last (previous)
-activation time.
+signals whether the task can be currently executed on that core (we
+then also say that the core is task-active for that specific task; in
+particular, this can be used to implement TDMA). More generally, the
+value can represent a budget, and track is kept of how much of it has
+been used. Each core is (optionally) associated with the job that is
+running on it and the time at which it has been scheduled (this
+environment represents the processor state). Each task is optionally
+associated with a priority. Each job is associated with task and
+arrival time, affinity, base priority (possibly inherited from the
+task), optional budget, preemptiveness (P or NP), last enqueing time
+(possibly different from the arrival time, in case the job has been
+previously preempted), used budget (cumulative and since the last
+scheduling), received service (coinciding with cumulative used budget
+in absence of spinning), and list of the sections the job is currently
+in (each with its own local information). Resources are associated
+with lists of lock requests and of lock assignments. The last field
+records the previous activation time and computed bounds for the next
+one (this ensures that the scheduler will be reactivated in a finite
+time).
 
 All this information ensures that also comparatively complex policies
 such as LLF (least laxity first) can be derived at each point in
@@ -373,33 +380,38 @@ the state. These include the definition of the base scheduling policy
 activation and budget policies (setting spatial restrictions and time
 budgets), and the locking protocol. In particular, locking protocols
 involve two elements. The first one is a notion of priority for the
-lock requests in the current state. The second one is a notion of
-priority update in the next state for the jobs that are granted the
-locks, usually employed to avoid priority inversions. For example, the
-request priority may be first-come-first-served, and the priority
-update may be defined by priority inheritance (the job which gets the
-lock gets the priority of the highest priority job that is waiting for
-that lock). Alternatively, request priority may coincide with job
-priority, while the priority of the accessing jobs may get boosted to
-the highest possible one (many variations are possible).
+lock requests in the current state (usually, either FIFO or the
+requesting job priority). The second one is a notion of priority
+update for the jobs that are granted the locks in the next state,
+usually employed to avoid priority inversions. For example, the
+request priority may be FIFO (i.e. first-come-first-served), and the
+priority update may be defined by priority inheritance (the job
+getting the lock inherits the priority of the highest priority job
+which is requesting it). Alternatively, request priority may coincide
+with job priority, while the priority of the accessing jobs may be
+boosted to the highest possible one (many variations on these two
+schemes are possible).
 
-Crucially, the FSKit model relies on the possibility, given the state,
+Crucially, the CSK model relies on the possibility, given the state,
 to compute the effective priority (possibly different from the base
 one) for each job, so that within each cluster, jobs can be ordered by
-their priority. This order, which can be partial, can always be turned
-into a total one relying on a default order on job identifiers. This
-is an important point as the generic scheduling algorithm relies on
-this order. 
+their priority. This order, which is generally partial, can always be
+turned into a total one relying on a default order, such as that on
+job identifiers. This is an important point as the generic scheduling
+algorithm relies on this ordering.
 
 
 \subsection{State update}
 
 The state information needs to be updated at each activation of the
-scheduler, by adding the newly arrived jobs and new lock requests,
-removing completed jobs and released locks, then updating all the
-state information. This is mostly incremental update, in some cases
-recomputation, but always depends only on the current state
-information (which essentially works as a form of memoization).
+scheduler, first by adding the newly arrived jobs and new lock
+requests, removing completed jobs and released locks, then proceeding
+to update all the other state information (first the methods, than the
+attributes). This means that most of the information needed by the
+scheduler is updated incrementally and stored pointwise w.r.t. the
+activations. This essentially works as a form of memoization, meant to
+make it possible to prove properties about single update steps rather
+than relying on inductive proofs for each attribute.
 
 Most of the updates acts separately on some environemnts, and are
 defined independently of each other as functions which we call
@@ -414,10 +426,11 @@ updating the priority with LLF).
 
 The set of the actions forms a small DSL. Clearly, we only need to
 update the information that is needed, and therefore in general we do
-not need all the actions. Under the assumption that we want to
-maintain all the information, we can group all the actions in a
-sequence of 'big actions', resulting in the following sequential
-program, which is executed each time the scheduler is activated. 
+not need to use all the actions. Under the assumption that we need to
+maintain at least a majority of the information, we can group the
+atomic actions in a sequence of 'big actions', resulting in the
+following sequential program, which is executed each time the
+scheduler is activated.
 
 
 \begin{lstlisting}
@@ -434,11 +447,11 @@ Definition SchedStateUpdate (MM: Model) (MD: ModelData) (t: time) :
 \lstinline{Arrival_manager} deals with the new
 arrivals. \lstinline{Observation_manager} updates time observations,
 e.g. received service. \lstinline{Method_update_manager} updates the
-current policies (methods) according to
+current policies (i.e. the methods) according to
 meta-policies. \lstinline{Attribute_update_manager} updates values
-(e.g. ptiorities) using the policies. \lstinline{Lock_manager} deals
-with the lock requests.  \lstinline{Scheduling_manager} includes a
-call to the scheduling algorithm that computes the new schedule and
+(e.g. priorities) using the policies. \lstinline{Lock_manager} deals
+with the lock requests. \lstinline{Scheduling_manager} includes a call
+to the scheduling algorithm that computes the new schedule and
 performs the context switches.
 
 
@@ -473,7 +486,7 @@ Definition modelframe_step (M: Model) (arv: Arrival_seq) (t1: time)
 The activation condition decides whether the scheduler is activated at
 that point (in which case \lstinline{SchedStateUpdate} is called and
 the frame data is reset to empty) or not, in which case the frame data
-is incrementally udpated.
+is incrementally udpated by the arrivals at that point in time.
 
 Given the Prosa-style definition of infinite arrival sequence
 
@@ -508,57 +521,119 @@ Definition Scheduler (M: Model) (arv: Arrival_seq) (t: time) :
 
 \subsection{Scheduling algorithm}
 
-At each round, the scheduler is meant to schedule the highest priority
-jobs that are not blocked in the current state (at most one, if the
-architecture is monocore, but generally an arbitrary large finite
-number). We will call this pointwise schedule, or state local schedule
-(sl schedule). At each activation round, the scheduling algorithm
-should find an sl schedule that satisfy this basic constraint. Doing
-this efficiently may depend very much on the specific model. In
-general, we can provide a declarative algorithm that computes all the
-possible sl schedules which are optimal from the point of view of the
-soundness criterion.
+At each round, the scheduler is meant to schedule jobs on the cores
+(at most one, if the architecture is monocore, but generally an
+arbitrarily large finite number). We will call this pointwise
+schedule, or state schedule. At each activation round, the scheduling
+algorithm should find a state schedule that satisfies a basic
+constraint, which we can call soundness criterion: it should schedule
+as many jobs as possible, starting with those that are not blocked and
+have higher priority, while respecting all the NP
+constraints.
 
-In order to that, first of all we rely on the fact that jobs can be
-ordered partially, using their effective priorities, and that the
-ordering can be made total using a default ordering on the job
-identifiers. We then build an abstract representation which associates
-each job with the set of the lock requests it needs to satisfy to run,
-and the set of cores on which it could run (hence e.g. excluding the
-cores on which its task is not active, or excluding any core on which
-it is not running in case it is non-preemptively executing). Each step
-in the algorithm consists in finding all the possible core assignments
-for a job. The algorithm will recurse on the ordered list of jobs,
-thus always trying to schedule the highest priority ones. This lead to
-generate a set of (partial) schedules. When a core assignment is found
-for a job, this is added to the given partial schedule so far. If the
-job can be scheduled somehow, the partial schedules in which it can be
-shceduled are returned, extended, while the partial schedules in which
-it cannot be scheduled are dropped. In case the job cannot be
-scheduled at all, all the partial schedules are returned, unchanged.
+Computing the schedule and performing the changes can
+depend very significantly on the specific model for efficiency.
+Nonetheless, we can provide a declarative, generic algorithm that
+computes all the possible sl schedules which are optimal from the
+point of view of the soundness criterion. This is desirable in order
+to prove scheduler soundness once and for all. Indeed, the core
+algorithm is non-deterministic, insofar as it returns a multiplicity
+of schedules, but this can be fixed by providing a specific policy to
+choose a single schedule out of the output non-empty list.
 
-The declarative algorithm returns the set of all and only the sl
-schedules which satisfy the optimality criterion (and this is what we
-want to prove). The model need then to supply a policy to choose a
-schedule, in order to make the scheduling deterministic as expected.
+%the highest priority
+%jobs that are not blocked in the current state (at most one, if the
+%architecture is monocore, but generally an arbitrarily large finite
+%number). We will call this pointwise schedule, or state schedule. At
+%each activation round, the scheduling algorithm should find a state
+%schedule that satisfies this basic constraint. Doing this efficiently
+%may depend very much on the specific model. In general, we can provide
+%a declarative algorithm that computes all the possible sl schedules
+%which are optimal from the point of view of the soundness criterion.
+
+The generic non-deterministic algorithm relies on the fact that jobs
+can be ordered, at least partially, using their effective priorities,
+and that the ordering can be made total using the default order on job
+identifiers (which are boxed natural numbers). We then build a
+structure which associates each job with the set of the lock requests
+the job needs to satisfy, and the set of cores on which it could run
+(hence e.g. excluding the cores which are in other clusters or in
+other affinities than those required by the job, and the cores which
+are not task-active for that job's task). The algorithm iterates
+head-first on the ordered list of the present jobs, keeping track of
+the partial schedule histories, each inclusive of the partial state
+schedules that have been defined, as well as of the cores and the
+locks that have been assigned so far. The algorithm also keeps into
+account currently non-preemptive jobs, which have been running since
+previous activations. 
+%or excluding any core on
+%which it is not running in case it is non-preemptively
+%executing).
+
+At each external step (i.e. given a job), the algorithm iterates on
+all the partial histories so far. At each step of this internal
+iteration, the algorithm tries first to satisfy the job's requests and
+then, if these can be granted, it iterates on the free cores to find
+all those that can be possibly assigned to the job compatibly with a
+given schedule history. If a core can be assigned to a job, the
+history is extended with the assignment. For each history then the
+internal algorithm produces a list of updated histories (which may be
+empty), and the results get concatenated together, resulting in the
+list of all the possible core assignments that include the scheduling
+of the given job (if there are any). The external step returns this
+list if it is not empty, thus dropping all the histories that do not
+allow for the new scheduling. Otherwise, it returns unchanged the list
+of histories that had been given as input.
+
+As the non-deterministic algorithm always tries to schedule
+higher-priority jobs first, and forgets about partial histories that
+fail to schedule the next job in the face of other histories,
+ultimately it returns the collection of the state schedules that are
+optimal w.r.t. the soundness criterion -- a point that can be formally
+proven.
+
+A policy is then needed to select a state schedule, and thus to
+resolve the non-determinism of the algorithm. An ideal policy could be
+one that minimises the number of context switches -- at the moment
+however we just take the head of the list.
+
+%all the
+%possible core assignments for a job. The algorithm will recurse on the
+%ordered list of jobs, thus always trying to schedule the highest
+%priority ones. This lead to generate a set of (partial)
+%schedules. When a core assignment is found for a job, this is added to
+%the given partial schedule so far. If the job can be scheduled
+%somehow, the partial schedules in which it can be shceduled are
+%returned, extended, while the partial schedules in which it cannot be
+%scheduled are dropped. In case the job cannot be scheduled at all, all
+%the partial schedules are returned, unchanged.
+
+%The declarative algorithm returns the set of all and only the sl
+%schedules which satisfy the optimality criterion (and this is what we
+%want to prove). The model need then to supply a policy to choose a
+%schedule, in order to make the scheduling deterministic as expected.
 
 The formulation of the algorithm is completely abstract and
-independent of the model representation. The parameters of the
+independent of the model representation, and it relies on abstract
+types for cores, jobs, locks and requests. The parameters of the
 abstract algorithm are then instantiated with model-based definitions.
 It is possible to give a similarly abstract definition of the
 soundness property, and carry out the essential part of the
 verification at the abstract level, independently of the model
-definitions. 
+definitions.
 
 
 \section{Verification}
 
 \subsection{Soundness property}
 
-The basic property we want to prove is one that expresses the
-correctness of the scheduler with respect to the scheduling policy it
-implements. This property can be expressed pointwise with respect to
-discrete time, as a property of the scheduler state.
+The basic property we want to prove expresses the correctness of the
+scheduler with respect to the scheduling policy it is expected to
+comply with. Notice that this property is inclusive of work
+conservation, insofar as it excludes the possibility of a job not
+being run while a an available core is left idle. This property can be
+expressed pointwise with respect to discrete time, as a property of
+the scheduler state.
 
 \begin{lstlisting}[escapeinside=!?]  
 Definition Soundness M (sst: @State M) (j: job_id) : Prop :=
@@ -573,12 +648,15 @@ Definition Soundness M (sst: @State M) (j: job_id) : Prop :=
                             was_already_blocked_by sst j j'). 
 \end{lstlisting}
 
-It can be read as saying that if a job is not scheduled, either every
-core on which it could run is occupied by a job that either has higher
-priority, or is not preemptible, or else the job is blocked by a job
-that either has higher priority, or has been assigned the critical
-lock at a previous time. The soundness of the scheduler can then be
-specified as follows.
+It can be read as saying that if a job is not scheduled, this is the
+case for one of two reasons. One of them, locally justifiable with
+respect to each core, is that every core on which the job could run is
+occupied by another job which either has higher priority or is not
+preemptible. The second reason, globally justifiable, is that the job
+is blocked by another job which either has higher priority, or has
+been assigned the critical lock at a previous activation time.
+
+The soundness of a scheduler state can then be specified as follows.
 
 \begin{lstlisting}[escapeinside=!?]  
 Definition apply_scheduling_OK M (sst: @State M) : Prop :=
@@ -587,9 +665,11 @@ Definition apply_scheduling_OK M (sst: @State M) : Prop :=
   Soundness M sst1.
 \end{lstlisting}
 
+The correctness of the scheduler then consists in proving that each
+state produced by the scheduler is sound.
+
 
 \subsection{Current state of the verification}
-
 
 The following function deals with all the possible schedulings of a
 job \lstinline{ji} (relative to all the partial schedules
