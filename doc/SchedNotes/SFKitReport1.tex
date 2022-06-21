@@ -683,8 +683,8 @@ Definition SoundState (M: Model) (sst: @State M) : Prop :=
                     Soundness M sst j.
 \end{lstlisting}
 
-The correctness of the scheduler then consists in proving that each
-state produced by the scheduler is pointwise sound.
+The pointwise soundness of the scheduler then consists in proving that
+each state produced by the scheduler is pointwise sound.
 
 \begin{lstlisting}[escapeinside=!?]  
   Definition Scheduler_POintwise_OK (MM: Model)
@@ -709,7 +709,7 @@ Definition SoundStep (MM: Model) (MD: ModelData) (t: time)
                present_items sst1 = update_present_items sst0 MD.
 \end{lstlisting}
 
-And so for the scheduler:
+And so we can define stepwise soundness for the scheduler:
 
 \begin{lstlisting}[escapeinside=!?]  
   Definition Scheduler_Stepwise_OK (MM: Model)
@@ -717,6 +717,17 @@ And so for the scheduler:
   forall mfr, OK _ mfr = Scheduler MM arv t ->
                SoundStep MM (snd mfr).
 \end{lstlisting}
+
+Finally, the soundness of the scheduler can be expressed as
+conjunction of pointwise and stepwise soundness.
+
+\begin{lstlisting}[escapeinside=!?]  
+  Definition Scheduler_OK (MM: Model) : Prop := 
+  forall (arv: Arrival_seq) (t: time),
+     Scheduler_pointwise_OK MM arv t /\
+     Scheduler_stepwise_OK MM arv t.  
+\end{lstlisting}
+
 
 
 %\begin{lstlisting}[escapeinside=!?]  
