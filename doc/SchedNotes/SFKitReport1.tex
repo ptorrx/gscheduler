@@ -400,20 +400,24 @@ turned into a total one relying on a default order, such as that on
 job identifiers. This is an important point as the generic scheduling
 algorithm relies on this ordering.
 
+Formally, the model is defined as a record inclusive of architecture,
+activation model, the above-mentioned priority and locking policies,
+load balancing policies, and a policy to resolve the non-determinism
+of the generic scheduling algorithm (see further on).
 
 \begin{lstlisting}
 Record Model : Type := MM {
-  (* 1 *)                           
+  (* architecture *)                           
   model_imms :> ImmS ;
-  (* 2 *)  
+  (* activation model *)  
   model_activation_pol :> ActPol ;
-  (* 3 *)
+  (* scheduling policies *)
   model_scheduling_pol :> SchedPolicies ;
-  (* 4 *)
+  (* locking protocols *)
   model_lock_protocol :> LockingProtocol ;
-  (* 5 *)
+  (* load balancing *)
   model_load_balance :> LoadBalance ;
-  (* 6 *)
+  (* deterministic policy *)
   model_det_pol :> DetPolicy ;
 }.
 \end{lstlisting}
@@ -645,16 +649,15 @@ definitions.
 
 \subsection{Soundness property}
 
-The basic property we want to prove expresses the correctness of the
+The basic property we want to prove is the correctness of the
 scheduler with respect to the scheduling policy it is expected to
-comply with. Notice that this property is inclusive of work
-conservation, insofar as it excludes the possibility of a job not
-being run while a an available core is left idle. This property can be
-expressed pointwise with respect to discrete time, as a property of
-the scheduler state (given a model \lstinline{M}).
+comply with. In CSK, this property can be expressed pointwise with
+respect to discrete time, as a property of the scheduler state and of
+state updates (given a model \lstinline{M}). The main property we need
+is state soundness (or pointwise soundness).
 
 \begin{lstlisting}[escapeinside=!?]  
-Definition Soundness M (sst: @State M) (j: job_id) : Prop :=
+Definition StateSoundness M (sst: @State M) (j: job_id) : Prop :=
      not (is_running sst j) ->
      (forall c: core_id, can_run_on_core sst j c ->
          exists j': job_id,                
@@ -666,13 +669,17 @@ Definition Soundness M (sst: @State M) (j: job_id) : Prop :=
                             was_already_blocked_by sst j j'). 
 \end{lstlisting}
 
-It can be read as saying that if a job is not scheduled, this is the
+This can be read as saying that if a job is not scheduled, this is the
 case for one of two reasons. One of them, locally justifiable with
 respect to each core, is that every core on which the job could run is
 occupied by another job which either has higher priority or is not
 preemptible. The second reason, globally justifiable, is that the job
 is blocked by another job which either has higher priority, or has
-been assigned the critical lock at a previous activation time.   
+been assigned the critical lock at a previous activation time.
+
+Notice that this property is inclusive of work conservation, insofar
+as it excludes the possibility of a job not being run while a an
+available core is left idle.
 
 The pointwise soundness of a scheduler state can then be specified as
 follows.
@@ -680,11 +687,11 @@ follows.
 \begin{lstlisting}[escapeinside=!?]  
 Definition SoundState (M: Model) (sst: @State M) : Prop :=
   forall j: job_id, In j (present_jobs sst) ->
-                    Soundness M sst j.
+                    StateSoundness M sst j.
 \end{lstlisting}
 
-The pointwise soundness of the scheduler then consists in proving that
-each state produced by the scheduler is pointwise sound.
+The pointwise soundness of the scheduler consists in proving that each
+state produced by the scheduler is pointwise sound.
 
 \begin{lstlisting}[escapeinside=!?]  
   Definition Scheduler_POintwise_OK (MM: Model)
@@ -693,14 +700,17 @@ each state produced by the scheduler is pointwise sound.
                SoundState MM (snd mfr).
 \end{lstlisting}
   
-We also need to ensure that at each scheduler state update, the
-present jobs those in the previous state, plus those that have arrived
-during the last time slice, less those that are complete. Similarly,
-the lock requests should be those in the previous state, plus those
-arrived during the last slice, less those that have been
-granted. Similarly, the locks should be those in the previous state,
-plus the newly assigned ones, less those that either are expired or
-have been released. Formally:
+We also need to ensure that in each scheduler state update, the
+present jobs equal those in the previous state, plus those that have
+arrived during the last time slice, less those that have been
+completed. Similarly, the lock requests should equal those in the
+previous state, plus those arrived during the last slice, less those
+that have been granted. Again similarly, the locks should equal those
+in the previous state, plus the newly assigned ones, less those that
+either are expired or have been released. Formally, assuming the
+definitions of \lstinline{present_items} and
+\lstinline{update_present_items} (yet to be given but comparatively
+straightforward)
 
 \begin{lstlisting}[escapeinside=!?]  
 Definition SoundStep (MM: Model) (MD: ModelData) (t: time)  
@@ -709,7 +719,7 @@ Definition SoundStep (MM: Model) (MD: ModelData) (t: time)
                present_items sst1 = update_present_items sst0 MD.
 \end{lstlisting}
 
-And so we can define stepwise soundness for the scheduler:
+Then we can define stepwise soundness for the scheduler:
 
 \begin{lstlisting}[escapeinside=!?]  
   Definition Scheduler_Stepwise_OK (MM: Model)
@@ -718,7 +728,7 @@ And so we can define stepwise soundness for the scheduler:
                SoundStep MM (snd mfr).
 \end{lstlisting}
 
-Finally, the soundness of the scheduler can be expressed as
+Finally, the soundness of the scheduler can be expressed as the
 conjunction of pointwise and stepwise soundness.
 
 \begin{lstlisting}[escapeinside=!?]  
@@ -748,14 +758,15 @@ conjunction of pointwise and stepwise soundness.
 
 \subsection{Current state of the verification}
 
-The following function deals with all the possible schedulings of a
-job \lstinline{ji} (relative to all the partial schedules
-\lstinline{zs}). It uses the \lstinline{all_neg_SJust} condition to
-cut off the narrowing in case ji can't be scheduled, and which is
-otherwise carried out by \lstinline{UnpackW1_list}. Notice that this
-condition could have been replaced by case on on
-\lstinline{UnpackW1_list gg}, which is empty iff the
-\lstinline{all_neg} condition is satisfied.
+The following function deals with the scheduling of a job
+\lstinline{ji} (relative to all the partial histories
+\lstinline{zs}). It returns all the possible partial schedules
+inclusive of \lstinline{ji}, if there are any. The
+\lstinline{all_neg_SJust} condition is used to cut off the pruning in
+case \lstinline{ji} can't be scheduled. The pruning is otherwise
+carried out by \lstinline{UnpackW1_list}. \lstinline{J} and
+\lstinline{C} are abstract types for jobs and cores, respectively,
+\lstinline{S} and \lstinline{I} for scheduling information.
 
 \begin{lstlisting}[escapeinside=!?]  
 Definition schedule_jobW {J I C S: Type}
@@ -769,7 +780,8 @@ Definition schedule_jobW {J I C S: Type}
                 | false => UnpackW1_list gg end).           
 \end{lstlisting}
 
-This is folded to be applied to all the jobs in the ordered ready list.
+This function is folded to apply it to all the jobs in the ordered
+ready-list.
 
 \begin{lstlisting}[escapeinside=!?]  
 Definition schedule_jfoldW {J I C S: Type}
@@ -779,7 +791,9 @@ Definition schedule_jfoldW {J I C S: Type}
   fold_leftRS (schedule_jobW FF cs) ws zs.
 \end{lstlisting}
 
-We can then define the abstract pointwise scheduler.
+We can then define the abstract pointwise scheduler (i.e. the
+algorithm that returns the list of the possible state
+schedules). \lstinline{L} is for locks, \lstinline{R} for requests.
 
 \begin{lstlisting}[escapeinside=!?]  
 Definition mk_schedule_jobsW {J R L C} {X1: BDT J} {X2: BDT C}
@@ -798,10 +812,10 @@ Definition mk_schedule_jobsW {J R L C} {X1: BDT J} {X2: BDT C}
                         cs000 ws (rs000, ls000, cs000))].
 \end{lstlisting}
 
-This calls the \lstinline{schedule_job_aux_opt}, which does the case
-analysis to decide whether the a job can be scheduled on a core, based
-on the job lock requests and the partial state info (which cores and
-locks have already been assigned). 
+This calls \lstinline{schedule_job_aux_opt}, the function that does
+the case analysis to decide whether the a job can be scheduled on a
+core, based on the job lock requests and the partial state info (which
+cores and locks have already been assigned).
 
 \begin{lstlisting}[escapeinside=!?]  
 Definition schedule_job_aux_opt {J R L C} {X1: BDT J} {X2: BDT C} 
@@ -843,16 +857,23 @@ Definition mk_instant_schedules_S (M: Model)
                     (SchedInfoCLG_env M tm jenv renv tenv lenv).
 \end{lstlisting}
 
+
 \subsection{Current proofs}
 
 The main challenge in the proof involves choosing the right level of
-abstraction, to make it possible to make proofs for
-\lstinline{schedule_job_aux_opt} and lift them up to
-\lstinline{mk_schedule_jobsW}. 
+abstraction, to make it possible to work on small steps. In
+particular, the main part of the proof is for
+\lstinline{schedule_job_aux_opt}, and we need to lift it up to
+\lstinline{mk_schedule_jobsW}.
 
-The following lemma gives a complete description of the output of
-\lstinline{ schedule_jobW}, in fact it gives its characterisitc
-formula.
+As an example of the current state of the proofs, the following lemma
+(which has been proven) gives a complete description of the output of
+\lstinline{schedule_jobW} in terms of its input, by saying that either
+the partial schedules remain unchanged (in case the job \lstinline{ji}
+cannot be scheduled), or else the new partial schedules will result
+from all and only the old ones which can be updated with a core
+assignment for \lstinline{ji}. The variable \lstinline{F} represents
+abstractly \lstinline{schedule_job_aux_opt}.
 
 
 \begin{lstlisting}[escapeinside=!?]  
