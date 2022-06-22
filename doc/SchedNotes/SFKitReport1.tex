@@ -766,7 +766,7 @@ carried out by \lstinline{UnpackW1_list}. \lstinline{J} and
 \lstinline{S} and \lstinline{I} for scheduling information.
 
 \begin{lstlisting}[escapeinside=!?]  
-Definition schedule_jobW {J I C S: Type}
+Definition schedule_job {J I C S: Type}
   (F: (J * I) -> S -> C -> RS (SRes J C S))
   (cs: list C) (zs: list (list (C * J) * S)) (ji: J * I) :
   RS (list (list (C * J) * S)) :=
