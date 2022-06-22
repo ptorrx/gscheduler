@@ -92,8 +92,8 @@ literate={->}{$\rightarrow$}{1} {=>}{$\Rightarrow$}{1} {forall}{$\forall$}{1}
 
 \begin{document}
 
-\title{Building a generic formally verified model of concurrent
-  real-time schedulers in Coq}
+\title{A generic model of concurrent real-time schedulers, formally
+  verified in Coq}
 %\title{Ensuring control-flow integrity by encryption using CompCert}
 %\title{A RISC-V-based CompCert backend with symbolic encryption}
 %\title{Extending the CompCert RISC-V backend with symbolic encryption}
@@ -113,7 +113,7 @@ literate={->}{$\rightarrow$}{1} {=>}{$\Rightarrow$}{1} {forall}{$\forall$}{1}
 %  version of the author's guide is available as \texttt{acmart.pdf}
 %  document}
 
-\author{Paolo Torrini, with Sophie Quinton and Pascal Fradet }
+\author{Paolo Torrini with Sophie Quinton and Pascal Fradet }
 %\authornote{Dr.~Trovato insisted his name be first.}
 %\orcid{1234-5678-9012}
 %\affiliation{%
@@ -151,63 +151,65 @@ other system components.
 
 While Prosa provides a framework for verified schedulability analysis,
 and it has already been used in the verification of concrete
-schedulers \cite{}, its abstractions are oriented to the mathematical
-definition of scheduling policies rather than toward the design
-specification of a scheduler. On the other hand, schedulers tend to
-share a common structure that can be captured abstractly and
+schedulers \cite{RTCSA21,CAV19}, its abstractions are oriented to the
+mathematical definition of scheduling policies rather than toward the
+design specification of a scheduler. On the other hand, schedulers
+tend to share a common structure that can be captured abstractly and
 instantiated modularly. Behavior properties that rely solely on the
 abstract structure can be proved once and for all, therefore making
-simpler the verification of specific schedulers. The experience in
-\cite{} suggests that there is significant gain to be made by
-providing a generic framework based on a suffifiently rich notion of
-scheduler state and on a functional characterisation of the scheduling
-algorithm, which is what the current formalization is about.
+simpler the verification of specific schedulers. Experience with
+CertikOS scheduler \cite{RTCSA21} suggests that there is significant
+gain to be made by providing a generic framework based on a
+suffifiently rich notion of scheduler state and on a functional
+characterisation of the scheduling algorithm, which is what the
+current formalization is about.
 
-CSK (concurrent scheduling kit) consists of a discrete-time model of a
-generic scheduler allowing for concurrency with locks. It relies on a
-set of parameters which can be instantiated according to particular
-scheduling models, and it uses a notion of scheduler state, formalised
-as a record type, to represent declaratively mutable scheduling
-information and its update. The generic model is implemented as an
-extensible set of funtions (here called actions) which can be used to
-update separately and (almost) independently different pieces of
-scheduling information, and on a monadic scheduling engine based on an
-abstract design which can be proved to satisfy a minimal correctness
-condition (the proof is not complete, but we have proved one of the
-main lemmas).
+GCS (generalised concurrent scheduling) consists of a discrete-time
+model of a generic scheduler allowing for concurrent access to
+resources regulated by locks. It relies on a set of parameters which
+can be instantiated according to particular scheduling models, and it
+uses a notion of scheduler state, formalised as a record type, to
+represent declaratively mutable scheduling information and its
+update. The generic model is implemented as an extensible set of
+funtions (here called actions) which can be used to update separately
+and (almost) independently different pieces of scheduling information,
+and on a monadic scheduling engine based on an abstract design which
+can be proven to satisfy a minimal correctness condition (the proof is
+not complete, but we have proven one of the main lemmas).
 
 The scheduling model includes a set of tasks, an architectural model,
 an event model and a policy model.
 
-The architectural model consists of the CPU architecture (includive of
+The architectural model consists of the CPU architecture (inclusive of
 number of cores and their speed, available resources and their mutual
 exclusion, affinities between cores and resources) and of the
-scheduling queue model (which may be either global, partitioned, or
-more generally clustered).
+ready-queue model (which may be either global, partitioned, or more
+generally clustered).
 
-The event model consists of the activation model of the scheduler
-(event based or quantum based). In principle, the scheduler could be
+The event model consists of the model of activationa of the scheduler
+(event based or quantum based). In fact, the scheduler could be
 implemented as more than one entity (e.g. processing of incoming
 interrupts and maintenance of the queues for the ready jobs, similarly
 for the lock requests, and actual scheduling with context switching),
-each of them with its own activations, but this is not covered by the
-current model. The induced trace model is based on a slicing of
-discrete time by the scheduler activations.
+each of them with its own activations, but this possibility is not
+covered by the current model. The induced trace model is based on a
+slicing of discrete time by the scheduler activations.
 
 The policy model includes functions that set priority and budget for
 tasks and/or jobs (scheduling policies), functions that determine
-which tasks can run on which cores (time partitioning policies),
-functions that set the priority of lock requests (locking protocols),
-functions that set or update the preemptive/non-preemptive character
-of jobs and tasks, migration and load-balancing policies.
+which tasks can run on which cores for how much time (spatio-temporal
+partitioning policies), functions that set the priority of lock
+requests (locking protocols), functions that set or update the
+preemptive/non-preemptive character of jobs and tasks, migration and
+load-balancing policies.
 
 Some scheduling policies may depend on specific time information,
 e.g. the arrival time of each job, or the last time it has been put on
 the ready queue, the available budget either for a job or for a task
 on a core. They may also depend on time partitioning (e.g. TDMA). The
 generic model supports locking protocols that udpate priorities based
-on lock assignment (priority boosting), but currently does not support
-spin locking (blocked jobs are bound to yield).
+on lock assignment (e.g. priority boosting), but currently does not
+support spin locking (blocked jobs are bound to yield).
 
 
 
@@ -238,7 +240,7 @@ As a design approach, we tend to use functions on identifiers to
 associate entities to immutable information (e.g. the task of a
 job). In order to store richer or mutable information about an entity,
 we use association lists (which we also call environments),
-e.g. \lstinline{list (JId * time)} for remaining budgets. When the
+e.g. \lstinline{list (job_id * time)} for remaining budgets. When the
 information is comparatively static, we tend to represent it using a
 record with multiple fields. When the pieces of information are highly
 dynamic and not really depending on each other, we prefer to associate
@@ -256,39 +258,33 @@ scheduling).
 
 \begin{lstlisting}
 Record Arch : Type := AA {
-
   (* 1: core list *)
   A_base_core_list : list core_id ;
-                          
   (* 2: maps cores to affinities *)
   A_core2affinities : core_id -> list aff_id ;
-  
   (* 3: maps cores to clusters *)
   A_core2cluster : core_id -> clus_id ;
-
   (* 4: maps affinities to resources *)  
   A_affinity2ress (a: aff_id) : list res_id ;
-
   (* 5: mutual exclusion
         (max number of simultaneously accessing jobs) *)
-  A_res_mutex (r: res_id) : option nat ;
-
+  A_res_mutex (r: res_id) : option nat ; 
   (* 6: cluster core speed *)
   A_core_speed (c: clus_id) : nat ;  
 }. 
 \end{lstlisting}
 
-Notice that while resources are statically and spatially associated
-with affinities, sections are statically associated with tasks (by
-defining relative bounds on their duration), and dynamically with jobs
-(a section identifies part of the execution of a job, compatibly with
-the static bounds).
+Resources are statically and spatially associated with
+affinities. Sections are statically associated with tasks (by defining
+relative bounds on their duration), and dynamically with jobs (a
+section identifies part of the execution of a job, compatibly with the
+static bounds).
 
 
 \subsection{Events}
 
 In order to generalize over the notion of job arrival, timer and lock
-request, we introduce a abstract datatype of events.
+request, we introduce a datatype of events.
 
 \begin{lstlisting}
 Variant Event : Type :=  ACT : Event 
@@ -299,19 +295,19 @@ Variant Event : Type :=  ACT : Event
 \end{lstlisting}
 
 Generic events include: scheduler activations, job arrivals (inclusive
-of default target core), job completions, section entering, section
-exiting. A section can be associated with access to a resource (i.e. a
-lock, in the case of concurrent access). Entering a section can be
-unconditional (in case no lock request is involved). In case there is
-a lock request, it needs to be handled by the lock manager, as soon as
-this component is activated. A lock request can be granted (allowing
-the job to enter the section) or denied (blocking the job
+of default target core), job completions, entering a section, exiting
+a section. A section can be associated with accessing a resource
+(i.e. a lock, in the case of concurrent access). Entering a section
+can be unconditional (in case no lock request is involved). In case
+there is a lock request, it needs to be handled by the lock manager,
+as soon as this component is activated. A lock request can be granted
+(allowing the job to enter the section) or denied (blocking the job
 execution). Realistic spin locking is not covered in the current model
 (that is, jobs cannot help themselved to the locks). Nonethess, with
 each section we can also specify a preemption policy (this includes:
 the job being preemptible or not by higher priority ones; the job
 being preempted or not as soon as it is blocked; though currently in
-the proofs we inist on blocked jobs to be preempted).
+the proofs we insist on blocked jobs to yield).
 
 Each lock is identified by a triple that consists of section
 (associated to a job), resource (in fact, more resources can be
@@ -328,9 +324,9 @@ Mutable information is associated to clusters, cores, tasks, jobs and
 resources in the forms of environments. All together, these give the
 notion of scheduler state as a record, parametrized by the immutable,
 architecture-related information. In an object-oriented perspective,
-some of the stored information may be thought of parameters (e.g. the
-priority function can be upadted), the rest as attributes (e.g. time
-values).
+some of the stored information can be thought of as parameters
+(e.g. the priority function, which in principle can be upadted), the
+rest as attributes (e.g. time values).
 
 \begin{lstlisting}
 Record State {IM: ImmS} := SST {
@@ -346,32 +342,32 @@ Each cluster associates each of its cores and task with a value that
 signals whether the task can be currently executed on that core (we
 then also say that the core is task-active for that specific task; in
 particular, this can be used to implement TDMA). More generally, the
-value can represent a budget, and track is kept of how much of it has
-been used. Each core is (optionally) associated with the job that is
-running on it and the time at which it has been scheduled (this
+value can represent a budget, while track is kept of how much of it
+has been used. Each core is (optionally) associated with the job that
+is running on it and the time at which it has been scheduled (this
 environment represents the processor state). Each task is optionally
 associated with a priority. Each job is associated with task and
 arrival time, affinity, base priority (possibly inherited from the
 task), optional budget, preemptiveness (P or NP), last enqueing time
 (possibly different from the arrival time, in case the job has been
-previously preempted), used budget (cumulative and since the last
-scheduling), received service (coinciding with cumulative used budget
-in absence of spinning), and list of the sections the job is currently
-in (each with its own local information). Resources are associated
-with lists of lock requests and of lock assignments. The last field
+preempted previously), used budget (cumulative and since the last
+scheduling), received service (same as cumulative used budget in
+absence of spinning), and list of the sections the job is currently in
+(each with its own local information). Resources are associated with
+lists of lock requests and lists of lock assignments. The last field
 records the previous activation time and computed bounds for the next
 one (this ensures that the scheduler will be reactivated in a finite
 time).
 
 All this information ensures that also comparatively complex policies
-such as LLF (least laxity first) can be derived at each point in
-discrete time from the current state of the scheduler. It also allows
-the definion of policies that combine spatial separation (by means of
-core task-activation) and temporal one (by means of budgets). Clearly,
-in case of simple policies, it may be unnecessary to maintain all the
-information. In the current form the framework defines the state as a
-record that includes all of it (this is going to be fixed in future
-using type classes). 
+such as LLF (least laxity first) can be derived at each point in time
+from the current state of the scheduler. It also allows the definion
+of policies that combine spatial separation (by means of core
+task-activation) and temporal one (by means of budgets). Clearly, in
+case of simple policies, it may be unnecessary to maintain all the
+information. The framework in its current form defines the state as a
+record that includes all of it (this is going to be fixed in future,
+using type classes).
 
 
 \subsection{Policies}
@@ -388,19 +384,19 @@ update for the jobs that are granted the locks in the next state,
 usually employed to avoid priority inversions. For example, the
 request priority may be FIFO (i.e. first-come-first-served), and the
 priority update may be defined by priority inheritance (the job
-getting the lock inherits the priority of the highest priority job
-which is requesting it). Alternatively, request priority may coincide
-with job priority, while the priority of the accessing jobs may be
-boosted to the highest possible one (many variations on these two
-schemes are possible).
+getting the lock inherits the priority of the highest priority
+requesting job). Alternatively, request priority may coincide with job
+priority, while the priority of the accessing jobs may be boosted to
+the highest possible one (many variations on these two schemes are
+possible).
 
-Crucially, the CSK model relies on the possibility, given the state,
-to compute the effective priority (possibly different from the base
-one) for each job, so that within each cluster, jobs can be ordered by
-their priority. This order, which is generally partial, can always be
-turned into a total one relying on a default order, such as that on
-job identifiers. This is an important point as the generic scheduling
-algorithm relies on this ordering.
+Crucially, the GCS model relies on the possibility, given the state,
+to compute a value that we call effective priority (possibly different
+from the base one) for each job, so that within each cluster, jobs can
+be ordered by their effective priority. This order, which is generally
+partial, can always be turned into a total one relying on a default
+order, such as that on job identifiers. This is an important point as
+the generic scheduling algorithm relies on this ordering.
 
 Formally, the model is defined as a record inclusive of architecture,
 activation model, the above-mentioned priority and locking policies,
@@ -437,24 +433,24 @@ activations. This essentially works as a form of memoization, meant to
 make it possible to prove properties about single update steps rather
 than relying on inductive proofs for each attribute.
 
-Most of the updates acts separately on some environemnts, and are
+Most of the updates act separately on some environemnts, and are
 defined independently of each other as functions which we call
 actions. These definitions are meant to be design specifications of
 concrete implementations, and for this reason they already deal with a
 notion of error, relying on an error monad \lstinline{RS} (analogous
-to option, but distinct from it in order to avoid confusion between
-partiality and errors). We also make use of a state monad. Actions are
-designed to be executed sequentially, with possible constraints on the
-order (e.g. updating the received service needs to be done before
-updating the priority with LLF).
+to option, but distinct from it in order to avoid confusion with
+partiality). We also make use of a state monad. Actions are designed
+to be executed sequentially, with possible constraints on the order
+(e.g. updating the received service needs to be done before updating
+the priority with LLF).
 
-The set of the actions forms a small DSL. Clearly, we only need to
-update the information that is needed, and therefore in general we do
-not need to use all the actions. Under the assumption that we need to
-maintain at least a majority of the information, we can group the
-atomic actions in a sequence of 'big actions', resulting in the
-following sequential program, which is executed each time the
-scheduler is activated.
+The set of the actions forms a small domain-specific
+language. Clearly, we only need to update the information that is
+needed, and therefore in general we do not need to use all the
+actions. Under the assumption that we need to maintain at least a
+majority of the information, we can group the atomic actions in a
+sequence of 'big actions', resulting in the following sequential
+program, which is executed each time the scheduler is activated.
 
 
 \begin{lstlisting}
@@ -479,7 +475,7 @@ to the scheduling algorithm that computes the new schedule and
 performs the context switches.
 
 
-\subsection{Scheduler}
+\subsection{The generic scheduler}
 
 Discrete time is sliced by the activations of the scheduler. The
 scheduler state determines the schedule in the slice that follows the
@@ -546,14 +542,13 @@ Definition Scheduler (M: Model) (arv: Arrival_seq) (t: time) :
 \subsection{Scheduling algorithm}
 
 At each round, the scheduler is meant to schedule jobs on the cores
-(at most one, if the architecture is monocore, but generally an
-arbitrarily large finite number). We will call this pointwise
-schedule, or state schedule. At each activation round, the scheduling
-algorithm should find a state schedule that satisfies a basic
-constraint, which we can call soundness criterion: it should schedule
-as many jobs as possible, starting with those that are not blocked and
-have higher priority, while respecting all the NP
-constraints.
+(in general, with multicore architectures, an arbitrarily large finite
+number). We will call this pointwise schedule, or state schedule. At
+each activation round, the scheduling algorithm should find a state
+schedule that satisfies a basic constraint, which we can call
+soundness criterion: it should schedule as many jobs as possible,
+starting with those that are not blocked and have higher priority,
+while respecting all the NP constraints.
 
 Computing the schedule and performing the changes can
 depend very significantly on the specific model for efficiency.
@@ -653,7 +648,7 @@ definitions.
 
 The basic property we want to prove is the correctness of the
 scheduler with respect to the scheduling policy it is expected to
-comply with. In CSK, this property can be expressed pointwise with
+comply with. In GCS, this property can be expressed pointwise with
 respect to discrete time, as a property of the scheduler state and of
 state updates (given a model \lstinline{M}). The main property we need
 is state soundness (or pointwise soundness).
@@ -758,7 +753,7 @@ conjunction of pointwise and stepwise soundness.
 
 
 
-\subsection{Current state of the verification}
+\subsection{Abstract algorithm}
 
 The following function deals with the scheduling of a job
 \lstinline{ji} (relative to all the partial histories
@@ -864,7 +859,7 @@ Definition mk_instant_schedules_S (M: Model)
 \end{lstlisting}
 
 
-\subsection{Current proofs}
+\subsection{Current state of the proofs}
 
 The main challenge in the proof involves choosing the right level of
 abstraction, to make it possible to work on small steps. In
@@ -976,28 +971,34 @@ prove soundness once and for all. This would greatly simplify the
 proof that specific schedulers comply with specific policies. The
 declarative character of the scheduling algorithm should make it
 comparatively easy also to prove that a concrete scheduler refines one
-of its instances.
+of its instances. 
 
 On the other hand, the data model is quite rich and complex, and it
 seems unreasonable to deploy it as a whole especially if dealing with
-auite simple scheduler, such as the one discussed in \cite{}. In fact,
-the notions of model and state should be modularized, by introducing
-appropriate type classes to serve as interfaces for the generic
-algorithm. The notion of state update has been defined modularly, in
-terms of separate actions. Different instances of the classes would
-then also be associated with different collections of actions.
+quite simple scheduler, such as the one discussed in
+\cite{RTCSA21}. In fact, the notions of model and state should be
+modularized, by introducing appropriate type classes to serve as
+interfaces for the generic algorithm. The notion of state update has
+been defined modularly, in terms of separate actions. Different
+instances of the classes would then also be associated with different
+collections of actions.
+
+Another improvement that could be achieved easily, is to consider
+separate system components for the scheduler, the lock manager,
+context switching, etc. and we could extend the model to symbolically
+cover spin locking.
 
 Concerning the relationship with Prosa, the GCS model has been
 developed relying on two fundamental notions that define a Prosa
 model: infinite arrival sequences and of infinite schedules, as
 functions of discrete time to sets of arrivals and processor states,
 respectively. In order to compare a GCS specific model and a Prosa one
-(an aspect briefly discussed in \cite{}), we simply need first to
-translate between the types of Prosa and GSM for arrival sequences and
-schedules, which differs mainly due to the use of MathComps in Prosa,
-and then to prove that the scheduling relation in GCS (with which the
-scheduler is complying, by soundness) holds only when the
-corresponding relation holds in Prosa.  
+(an aspect briefly discussed in \cite{RTCSA21}), we simply need first
+to translate between the types of Prosa and GSM for arrival sequences
+and schedules, which differs mainly due to the use of MathComps in
+Prosa, and then to prove that the scheduling relation in GCS (with
+which the scheduler is complying, by soundness) holds only when the
+corresponding relation holds in Prosa.
 
 
 \bibliographystyle{alpha} \bibliography{nano}
