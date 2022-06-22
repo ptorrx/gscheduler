@@ -783,7 +783,11 @@ Definition schedule_jobW {J I C S: Type}
 \end{lstlisting}
 
 This function is folded to apply it to all the jobs in the ordered
-ready-list.
+ready-list. We need to use a left fold, because the result is
+essentially obtained by accumulating the partial schedule changes,
+i.e. first we apply to the initial partial schedules the changes
+associated with the processing of the job which is head of the list,
+then we carry on with the recursive process.
 
 \begin{lstlisting}[escapeinside=!?]  
 Definition schedule_jfoldW {J I C S: Type}
@@ -906,8 +910,8 @@ Lemma AbsSoundness_schedule_jtocsW_main_aux_lemma_di2 {J I C S: Type}
 
 The following has been proved for \lstinline{schedule_job_aux_opt},
 stating that when the job cannot be scheduled on a core, either the
-core has already been assigned, is a core on which the job cannot run,
-or the job is blocked.
+core has already been assigned, or is a core on which the job cannot
+run, or the job is blocked.
 
 \begin{lstlisting}[escapeinside=!?]  
   Lemma LocAbsSoundness_job_step_U_base {J R L C}
@@ -931,6 +935,12 @@ or the job is blocked.
                 findE nps jX = None).
 \end{lstlisting}
 
+An important lemma, in order to generalize the proof to all the jobs
+in the ordered ready queue, is the following one, allowing for the
+decomposition of a left fold of a function (in this case
+\lstinline{schedule_jobW}) on a list extended to the right into the
+fold on the unextended list followed by the application of the
+function to the additional element.
 
 \begin{lstlisting}[escapeinside=!?]  
 Lemma fold_schedule_job_aux1_lemma2 {J I C S: Type}
@@ -947,10 +957,49 @@ Lemma fold_schedule_job_aux1_lemma2 {J I C S: Type}
        (fun zs1 => schedule_jobW FF cs zs1 ji).
 \end{lstlisting}
 
+These results still need to be bound together in order to prove first
+the abstract state soundness property for
+\lstinline{mk_schedule_jobsW}, and ultimately the soundness of the
+scheduler (\lstinline{Scheduler_OK}).
+
+Both in the case of state schedules and in that of traces, we are
+dealing with left folds, and this means that the top-level inductive
+proofs are not going to be by structural induction on the list on
+which the function is folded, but rather by induction of the length of
+the list, in order to be able to apply the induction hypothesis to a
+prefix of the input list.
+
+\section{Conclusion and further work}
+
+The main advantage of the generic model is to make it possible to
+prove soundness once and for all. This would greatly simplify the
+proof that specific schedulers comply with specific policies. The
+declarative character of the scheduling algorithm should make it
+comparatively easy also to prove that a concrete scheduler refines one
+of its instances.
+
+On the other hand, the data model is quite rich and complex, and it
+seems unreasonable to deploy it as a whole especially if dealing with
+auite simple scheduler, such as the one discussed in \cite{}. In fact,
+the notions of model and state should be modularized, by introducing
+appropriate type classes to serve as interfaces for the generic
+algorithm. The notion of state update has been defined modularly, in
+terms of separate actions. Different instances of the classes would
+then also be associated with different collections of actions.
+
+Concerning the relationship with Prosa, the GCS model has been
+developed relying on two fundamental notions that define a Prosa
+model: infinite arrival sequences and of infinite schedules, as
+functions of discrete time to sets of arrivals and processor states,
+respectively. In order to compare a GCS specific model and a Prosa one
+(an aspect briefly discussed in \cite{}), we simply need first to
+translate between the types of Prosa and GSM for arrival sequences and
+schedules, which differs mainly due to the use of MathComps in Prosa,
+and then to prove that the scheduling relation in GCS (with which the
+scheduler is complying, by soundness) holds only when the
+corresponding relation holds in Prosa.  
 
 
-
-\bibliographystyle{alpha}
-\bibliography{nano}
+\bibliographystyle{alpha} \bibliography{nano}
 
 \end{document}
