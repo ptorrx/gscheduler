@@ -92,7 +92,8 @@ literate={->}{$\rightarrow$}{1} {=>}{$\Rightarrow$}{1} {forall}{$\forall$}{1}
 
 \begin{document}
 
-\title{Building a formal scheduling kit (FSKit) in Coq}
+\title{Building a generic formally verified model of concurrent
+  real-time schedulers in Coq}
 %\title{Ensuring control-flow integrity by encryption using CompCert}
 %\title{A RISC-V-based CompCert backend with symbolic encryption}
 %\title{Extending the CompCert RISC-V backend with symbolic encryption}
@@ -112,7 +113,7 @@ literate={->}{$\rightarrow$}{1} {=>}{$\Rightarrow$}{1} {forall}{$\forall$}{1}
 %  version of the author's guide is available as \texttt{acmart.pdf}
 %  document}
 
-\author{Paolo Torrini, Pascal Fradet, Sophie Quinton }
+\author{Paolo Torrini, with Sophie Quinton and Pascal Fradet }
 %\authornote{Dr.~Trovato insisted his name be first.}
 %\orcid{1234-5678-9012}
 %\affiliation{%
@@ -137,8 +138,9 @@ literate={->}{$\rightarrow$}{1} {=>}{$\Rightarrow$}{1} {forall}{$\forall$}{1}
 \newcommand{\sylvainREP}[2]{\mybox{\sout{#1} {#2}}}
 
 \begin{abstract}
-We present ongoing work on the development of a functional model for
-generic schedulers in Coq.
+We present the development of a functional model for generic
+concurrent schedulers in Coq, a specification of its correcteness and
+ongoing work on its verification.
 \end{abstract}
 
 \section{Introduction}
@@ -887,13 +889,12 @@ Lemma AbsSoundness_schedule_jtocsW_main_aux_lemma_di2 {J I C S: Type}
                                   job_SRes dd = fst ji0)))
   (ssts0: list (list (C * J) * S)) 
   (ji: J * I) : 
-  (* try to schedule job ji with history ls and state
-  s on the cores cs *)  
+  (* try to schedule job ji on the cores cs *)  
   forall ssts1, OK _ ssts1 = schedule_jobW F cs ssts0 ji ->
-      (* can't do it: then returns input partial schedule *)       
+  (* can't do it: returns partial schedules unchanged *)       
       (ssts1 = ssts0) \/
-      (* otherwise, for each partial schedule it returns, the history
-      extends the input history with a new assignment *)            
+  (* otherwise, the partial schedules that are returned are exactly
+     those that can be extended with an assignment for ji *)            
       (forall st1, In st1 ssts1 <-> 
                      exists st0,
                        In st0 ssts0 /\
@@ -903,6 +904,48 @@ Lemma AbsSoundness_schedule_jtocsW_main_aux_lemma_di2 {J I C S: Type}
                              st1 = ((c, fst ji) :: (fst st0), xx)).
 \end{lstlisting}
 
+The following has been proved for \lstinline{schedule_job_aux_opt},
+stating that when the job cannot be scheduled on a core, either the
+core has already been assigned, is a core on which the job cannot run,
+or the job is blocked.
+
+\begin{lstlisting}[escapeinside=!?]  
+  Lemma LocAbsSoundness_job_step_U_base {J R L C}
+  ...
+  in forall sres sjust, 
+            OK _ sres = schedule_job_aux_opt  
+                   R2L LLf RRf proper_deletion
+                   nps ls000 (jX, jInf) (rs0, ls0, cs0) cc ->
+    (* the core cc cannot be assigned to the job *)
+    neg_SRes sres = true -> 
+    (* 1. either the core c is already taken *)
+    (sjust = TakenCore cc /\ InList cs0 cc = false) \/
+    (* 2. job jX cannot run on core c *)    
+    (sjust = BadCore cc /\ (InList cs0 cc = true /\
+                            InList cs_j cc = false)) \/
+    (* 3. job jX is preemptible and blocked *)            
+    (forall j1, sjust = Blocking j1 ->
+                LLf ls_j ls000 ls0 jX = inr j1 /\
+                InList cs0 cc = true /\
+                InList cs_j cc = true /\ 
+                findE nps jX = None).
+\end{lstlisting}
+
+
+\begin{lstlisting}[escapeinside=!?]  
+Lemma fold_schedule_job_aux1_lemma2 {J I C S: Type}
+  (FF: (J * I) -> S -> C -> RS (SRes J C S))
+  (K: forall ji0 c0 s0 dd,
+        OK _ dd = FF ji0 s0 c0 ->
+        (neg_SRes dd = true \/ (core_SRes dd = Some c0 /\
+                                  job_SRes dd = fst ji0)))
+  (cs: list C) (ws: list (J * I)) (zs: list (list (C * J) * S))
+  (ji: (J * I)) :
+
+    schedule_jfoldW FF cs (ws ++ [ji]) zs = 
+    RS_Bind (schedule_jfoldW FF cs ws zs)
+       (fun zs1 => schedule_jobW FF cs zs1 ji).
+\end{lstlisting}
 
 
 
