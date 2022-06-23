@@ -101,17 +101,23 @@ Definition SoundStep (MM: Model) (MD: ModelData) (t: time)
   forall sst1, OK _ sst1 = SchedStateUpdate MM MD t sst ->
                consecutive_states_agree_on_present_items sst sst1 MD.
 
-(*** Main scheduler spcification ***)
+(*** Main scheduler specification ***)
 Definition Scheduler_pointwise_OK (MM: Model)
                                   (arv: Arrival_seq) (t: time) : Prop :=
   forall mfr, OK _ mfr = Scheduler MM arv t ->
                SoundState MM (snd mfr).
   
 Definition Scheduler_stepwise_OK (MM: Model)
-                                  (arv: Arrival_seq) (t: time) : Prop :=
+                                 (arv: Arrival_seq) (t: time) : Prop :=
   forall mfr, OK _ mfr = Scheduler MM arv t ->
                SoundStep MM (fst mfr) t (snd mfr).
 
+Definition Scheduler_OK (MM: Model)
+                        (arv: Arrival_seq) (t: time) : Prop := 
+     Scheduler_pointwise_OK MM arv t /\
+     Scheduler_stepwise_OK MM arv t.  
+  
+  
 (**********************************************************************)
 
 (*

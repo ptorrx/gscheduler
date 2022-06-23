@@ -139,7 +139,7 @@ literate={->}{$\rightarrow$}{1} {=>}{$\Rightarrow$}{1} {forall}{$\forall$}{1}
 
 \begin{abstract}
 We present the development of a functional model for generic
-concurrent schedulers in Coq, a specification of its correcteness and
+concurrent schedulers in Coq, a specification of its correctness and
 ongoing work on its verification.
 \end{abstract}
 
@@ -160,7 +160,7 @@ abstract structure can be proved once and for all, therefore making
 simpler the verification of specific schedulers. Experience with
 CertikOS scheduler \cite{RTCSA21} suggests that there is significant
 gain to be made by providing a generic framework based on a
-suffifiently rich notion of scheduler state and on a functional
+sufficiently rich notion of scheduler state and on a functional
 characterisation of the scheduling algorithm, which is what the
 current formalization is about.
 
@@ -171,7 +171,7 @@ can be instantiated according to particular scheduling models, and it
 uses a notion of scheduler state, formalised as a record type, to
 represent declaratively mutable scheduling information and its
 update. The generic model is implemented as an extensible set of
-funtions (here called actions) which can be used to update separately
+functions (here called actions) which can be used to update separately
 and (almost) independently different pieces of scheduling information,
 and on a monadic scheduling engine based on an abstract design which
 can be proven to satisfy a minimal correctness condition (the proof is
@@ -186,7 +186,7 @@ exclusion, affinities between cores and resources) and of the
 ready-queue model (which may be either global, partitioned, or more
 generally clustered).
 
-The event model consists of the model of activationa of the scheduler
+The event model consists of the model of activations of the scheduler
 (event based or quantum based). In fact, the scheduler could be
 implemented as more than one entity (e.g. processing of incoming
 interrupts and maintenance of the queues for the ready jobs, similarly
@@ -207,7 +207,7 @@ Some scheduling policies may depend on specific time information,
 e.g. the arrival time of each job, or the last time it has been put on
 the ready queue, the available budget either for a job or for a task
 on a core. They may also depend on time partitioning (e.g. TDMA). The
-generic model supports locking protocols that udpate priorities based
+generic model supports locking protocols that update priorities based
 on lock assignment (e.g. priority boosting), but currently does not
 support spin locking (blocked jobs are bound to yield).
 
@@ -231,7 +231,7 @@ Variant job_id := JId (x: nat).
 Variant sec_id := SId (x: nat).
 \end{lstlisting}
 
-Each identifier type is defined as a separate dataype so that type
+Each identifier type is defined as a separate datatype so that type
 checking makes confusion impossible. Using type classes, we make
 decidable equality and Boolean equality available for each of these
 types.
@@ -258,18 +258,17 @@ scheduling).
 
 \begin{lstlisting}
 Record Arch : Type := AA {
-  (* 1: core list *)
+  (* core list *)
   A_base_core_list : list core_id ;
-  (* 2: maps cores to affinities *)
+  (* maps cores to affinities *)
   A_core2affinities : core_id -> list aff_id ;
-  (* 3: maps cores to clusters *)
+  (* maps cores to clusters *)
   A_core2cluster : core_id -> clus_id ;
-  (* 4: maps affinities to resources *)  
+  (* maps affinities to resources *)  
   A_affinity2ress (a: aff_id) : list res_id ;
-  (* 5: mutual exclusion
-        (max number of simultaneously accessing jobs) *)
+  (* mutual exclusion (max number of simultaneously accessing jobs) *)
   A_res_mutex (r: res_id) : option nat ; 
-  (* 6: cluster core speed *)
+  (* cluster core speed *)
   A_core_speed (c: clus_id) : nat ;  
 }. 
 \end{lstlisting}
@@ -303,7 +302,7 @@ there is a lock request, it needs to be handled by the lock manager,
 as soon as this component is activated. A lock request can be granted
 (allowing the job to enter the section) or denied (blocking the job
 execution). Realistic spin locking is not covered in the current model
-(that is, jobs cannot help themselved to the locks). Nonethess, with
+(that is, jobs cannot help themselves to the locks). Nonetheless, with
 each section we can also specify a preemption policy (this includes:
 the job being preemptible or not by higher priority ones; the job
 being preempted or not as soon as it is blocked; though currently in
@@ -325,7 +324,7 @@ resources in the forms of environments. All together, these give the
 notion of scheduler state as a record, parametrized by the immutable,
 architecture-related information. In an object-oriented perspective,
 some of the stored information can be thought of as parameters
-(e.g. the priority function, which in principle can be upadted), the
+(e.g. the priority function, which in principle can be updated), the
 rest as attributes (e.g. time values).
 
 \begin{lstlisting}
@@ -348,7 +347,7 @@ is running on it and the time at which it has been scheduled (this
 environment represents the processor state). Each task is optionally
 associated with a priority. Each job is associated with task and
 arrival time, affinity, base priority (possibly inherited from the
-task), optional budget, preemptiveness (P or NP), last enqueing time
+task), optional budget, preemptiveness (P or NP), last enqueueing time
 (possibly different from the arrival time, in case the job has been
 preempted previously), used budget (cumulative and since the last
 scheduling), received service (same as cumulative used budget in
@@ -361,7 +360,7 @@ time).
 
 All this information ensures that also comparatively complex policies
 such as LLF (least laxity first) can be derived at each point in time
-from the current state of the scheduler. It also allows the definion
+from the current state of the scheduler. It also allows the definition
 of policies that combine spatial separation (by means of core
 task-activation) and temporal one (by means of budgets). Clearly, in
 case of simple policies, it may be unnecessary to maintain all the
@@ -433,7 +432,7 @@ activations. This essentially works as a form of memoization, meant to
 make it possible to prove properties about single update steps rather
 than relying on inductive proofs for each attribute.
 
-Most of the updates act separately on some environemnts, and are
+Most of the updates act separately on some environments, and are
 defined independently of each other as functions which we call
 actions. These definitions are meant to be design specifications of
 concrete implementations, and for this reason they already deal with a
@@ -486,7 +485,8 @@ associated activation time. Such arrivals are recorded as
 \lstinline{ModelData} in the following structure:
 
 \begin{lstlisting}
-Definition ModelFrame (M: Model) : Type := ModelData * @State (model_imms M).
+Definition ModelFrame (M: Model) : Type :=
+                ModelData * @State (model_imms M).
 \end{lstlisting}
 
 The step function that represents the frame update at each point in
@@ -494,7 +494,8 @@ time is defined as follows.
 
 \begin{lstlisting}
 Definition modelframe_step (M: Model) (arv: Arrival_seq) (t1: time) 
-         (md: ModelData) (sst: @State (model_imms M)) : RS (ModelFrame M) := 
+                    (md: ModelData) (sst: @State (model_imms M)) :
+                                               RS (ModelFrame M) := 
    let md1 := add_instant_events arv t1 md                 
    in match activation_cond M sst md1 t1 with
       | false => OK _ (md1, sst)
@@ -506,7 +507,7 @@ Definition modelframe_step (M: Model) (arv: Arrival_seq) (t1: time)
 The activation condition decides whether the scheduler is activated at
 that point (in which case \lstinline{SchedStateUpdate} is called and
 the frame data is reset to empty) or not, in which case the frame data
-is incrementally udpated by the arrivals at that point in time.
+is incrementally updated by the arrivals at that point in time.
 
 Given the Prosa-style definition of infinite arrival sequence
 
@@ -519,7 +520,8 @@ the extended transition function.
 
 \begin{lstlisting}
 Fixpoint modelframe_rec (M: Model) (arv: Arrival_seq) (t d: time) 
-         (md: ModelData) : @State (model_imms M) -> RS (ModelFrame M) :=
+                        (md: ModelData) :
+                    @State (model_imms M) -> RS (ModelFrame M) :=
   let t1 := t + d
   in let F := modelframe_step M arv t1
   in match d with
@@ -553,7 +555,7 @@ while respecting all the NP constraints.
 Computing the schedule and performing the changes can
 depend very significantly on the specific model for efficiency.
 Nonetheless, we can provide a declarative, generic algorithm that
-computes all the possible sl schedules which are optimal from the
+computes all the possible state schedules which are optimal from the
 point of view of the soundness criterion. This is desirable in order
 to prove scheduler soundness once and for all. Indeed, the core
 algorithm is non-deterministic, insofar as it returns a multiplicity
@@ -683,18 +685,18 @@ follows.
 
 \begin{lstlisting}[escapeinside=!?]  
 Definition SoundState (M: Model) (sst: @State M) : Prop :=
-  forall j: job_id, In j (present_jobs sst) ->
-                    StateSoundness M sst j.
+  forall j: job_id, In j (present_jobs sst) -> StateSoundness M sst j.
 \end{lstlisting}
 
 The pointwise soundness of the scheduler consists in proving that each
-state produced by the scheduler is pointwise sound.
+state produced by the scheduler is sound (notice that only the input
+and output of the state update function are included in the scheduler
+trace, the intermediate states in the update process are not).
 
 \begin{lstlisting}[escapeinside=!?]  
-  Definition Scheduler_POintwise_OK (MM: Model)
-                                   (arv: Arrival_seq) (t: time) : Prop :=
-  forall mfr, OK _ mfr = Scheduler MM arv t ->
-               SoundState MM (snd mfr).
+  Definition Scheduler_pointwise_OK (MM: Model)
+                              (arv: Arrival_seq) (t: time) : Prop :=
+  forall mfr, OK _ mfr = Scheduler MM arv t -> SoundState MM (snd mfr).
 \end{lstlisting}
   
 We also need to ensure that in each scheduler state update, the
@@ -704,25 +706,27 @@ completed. Similarly, the lock requests should equal those in the
 previous state, plus those arrived during the last slice, less those
 that have been granted. Again similarly, the locks should equal those
 in the previous state, plus the newly assigned ones, less those that
-either are expired or have been released. Formally, assuming the
-definitions of \lstinline{present_items} and
-\lstinline{update_present_items} (yet to be given but comparatively
-straightforward)
+either are expired or have been released. We need to define a relation
+to express that the input state agrees with the output state, given
+the slice arrivals. We call this relation
+\lstinline{consecutive_states_agree_on_present_items} (yet to be given
+but conceptually straightforward), and use it in the definition of
+sound step.
 
 \begin{lstlisting}[escapeinside=!?]  
 Definition SoundStep (MM: Model) (MD: ModelData) (t: time)  
            (sst: @State MM) : Prop :=
   forall sst1, OK _ sst1 = SchedStateUpdate MM MD t sst ->
-               present_items sst1 = update_present_items sst0 MD.
+          consecutive_states_agree_on_present_items sst0 sst1 MD.
 \end{lstlisting}
 
 Then we can define stepwise soundness for the scheduler:
 
 \begin{lstlisting}[escapeinside=!?]  
   Definition Scheduler_Stepwise_OK (MM: Model)
-                                   (arv: Arrival_seq) (t: time) : Prop :=
+                              (arv: Arrival_seq) (t: time) : Prop :=
   forall mfr, OK _ mfr = Scheduler MM arv t ->
-               SoundStep MM (snd mfr).
+               SoundStep MM (fst mfr) t (snd mfr).
 \end{lstlisting}
 
 Finally, the soundness of the scheduler can be expressed as the
@@ -759,7 +763,7 @@ The following function deals with the scheduling of a job
 \lstinline{ji} (relative to all the partial histories
 \lstinline{zs}). It returns all the possible partial schedules
 inclusive of \lstinline{ji}, if there are any. The
-\lstinline{all_neg_SJust} condition is used to cut off the pruning in
+\lstinline{all_neg_answers} condition is used to cut off the pruning in
 case \lstinline{ji} can't be scheduled. The pruning is otherwise
 carried out by \lstinline{UnpackW1_list}. \lstinline{J} and
 \lstinline{C} are abstract types for jobs and cores, respectively,
@@ -770,11 +774,11 @@ Definition schedule_job {J I C S: Type}
   (F: (J * I) -> S -> C -> RS (SRes J C S))
   (cs: list C) (zs: list (list (C * J) * S)) (ji: J * I) :
   RS (list (list (C * J) * S)) :=
-  let FF := schedule_jallW F cs zs ji
+  let FF := schedule_jall F cs zs ji
   in RS_Bind FF (fun gg => RS_Ret match
-                               all_neg_SJust (map snd (map fst gg)) with
+                   all_neg_answers (map snd (map fst gg)) with
                 | true  => zs
-                | false => UnpackW1_list gg end).           
+                | false => Unpack_list gg end).           
 \end{lstlisting}
 
 This function is folded to apply it to all the jobs in the ordered
@@ -785,11 +789,11 @@ associated with the processing of the job which is head of the list,
 then we carry on with the recursive process.
 
 \begin{lstlisting}[escapeinside=!?]  
-Definition schedule_jfoldW {J I C S: Type}
+Definition schedule_jfold {J I C S: Type}
   (FF: (J * I) -> S -> C -> RS (SRes J C S))
   (cs: list C) (ws: list (J * I)) (zs: list (list (C * J) * S)) :
     RS (list (list (C * J) * S)) := 
-  fold_leftRS (schedule_jobW FF cs) ws zs.
+  fold_leftRS (schedule_job FF cs) ws zs.
 \end{lstlisting}
 
 We can then define the abstract pointwise scheduler (i.e. the
@@ -797,7 +801,7 @@ algorithm that returns the list of the possible state
 schedules). \lstinline{L} is for locks, \lstinline{R} for requests.
 
 \begin{lstlisting}[escapeinside=!?]  
-Definition mk_schedule_jobsW {J R L C} {X1: BDT J} {X2: BDT C}
+Definition mk_schedule_jobs {J R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list L -> list L -> list L -> J -> (list L + J)) 
          (RRf: list R -> list R -> list R) 
@@ -808,7 +812,7 @@ Definition mk_schedule_jobsW {J R L C} {X1: BDT J} {X2: BDT C}
          (cs000: list C)
          (ws: list (J * (list R * list C))) :
   RS (list (list (C * J) * (list R * list L * list C))) := 
-  schedule_all_jobsW 
+  schedule_all_jobs 
                 [(nil, (schedule_job_aux_opt R2L LLf RRf CCf nps ls000)
                         cs000 ws (rs000, ls000, cs000))].
 \end{lstlisting}
@@ -846,7 +850,7 @@ Definition mk_instant_schedules_S (M: Model)
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : 
     RS (list (CEnv job_id * (list ReqInfo * list LockInfo * list core_id))) :=
-  @mk_schedule_jobsW job_id _ _ _ _ _  
+  @mk_schedule_jobs job_id _ _ _ _ _  
                     (new_req2lock M tm jenv renv)
                     compatible_locks_union1
                     delete_reqs_eq
@@ -865,11 +869,11 @@ The main challenge in the proof involves choosing the right level of
 abstraction, to make it possible to work on small steps. In
 particular, the main part of the proof is for
 \lstinline{schedule_job_aux_opt}, and we need to lift it up to
-\lstinline{mk_schedule_jobsW}.
+\lstinline{mk_schedule_jobs}.
 
 As an example of the current state of the proofs, the following lemma
 (which has been proven) gives a complete description of the output of
-\lstinline{schedule_jobW} in terms of its input, by saying that either
+\lstinline{schedule_job} in terms of its input, by saying that either
 the partial schedules remain unchanged (in case the job \lstinline{ji}
 cannot be scheduled), or else the new partial schedules will result
 from all and only the old ones which can be updated with a core
@@ -878,8 +882,7 @@ abstractly \lstinline{schedule_job_aux_opt}.
 
 
 \begin{lstlisting}[escapeinside=!?]  
-Lemma AbsSoundness_schedule_jtocsW_main_aux_lemma_di2 {J I C S: Type}
-  {X: BDT J}    
+Lemma Characterise_schedule_jtocs {J I C S: Type} {X: BDT J}    
   (F: (J * I) -> S -> C -> RS (SRes J C S))
   (cs: list C)         
   (K: forall ji0 c0 s0 dd,
@@ -909,7 +912,7 @@ core has already been assigned, or is a core on which the job cannot
 run, or the job is blocked.
 
 \begin{lstlisting}[escapeinside=!?]  
-  Lemma LocAbsSoundness_job_step_U_base {J R L C}
+  Lemma Unscheduled_by_schedule_job_aux_opt {J R L C}
   ...
   in forall sres sjust, 
             OK _ sres = schedule_job_aux_opt  
@@ -933,12 +936,12 @@ run, or the job is blocked.
 An important lemma, in order to generalize the proof to all the jobs
 in the ordered ready queue, is the following one, allowing for the
 decomposition of a left fold of a function (in this case
-\lstinline{schedule_jobW}) on a list extended to the right into the
+\lstinline{schedule_job}) on a list extended to the right into the
 fold on the unextended list followed by the application of the
 function to the additional element.
 
 \begin{lstlisting}[escapeinside=!?]  
-Lemma fold_schedule_job_aux1_lemma2 {J I C S: Type}
+Lemma Simlpify_schedule_jfold {J I C S: Type}
   (FF: (J * I) -> S -> C -> RS (SRes J C S))
   (K: forall ji0 c0 s0 dd,
         OK _ dd = FF ji0 s0 c0 ->
@@ -946,15 +949,14 @@ Lemma fold_schedule_job_aux1_lemma2 {J I C S: Type}
                                   job_SRes dd = fst ji0)))
   (cs: list C) (ws: list (J * I)) (zs: list (list (C * J) * S))
   (ji: (J * I)) :
-
-    schedule_jfoldW FF cs (ws ++ [ji]) zs = 
-    RS_Bind (schedule_jfoldW FF cs ws zs)
-       (fun zs1 => schedule_jobW FF cs zs1 ji).
+    schedule_jfold FF cs (ws ++ [ji]) zs = 
+    RS_Bind (schedule_jfold FF cs ws zs)
+       (fun zs1 => schedule_job FF cs zs1 ji).
 \end{lstlisting}
 
 These results still need to be bound together in order to prove first
 the abstract state soundness property for
-\lstinline{mk_schedule_jobsW}, and ultimately the soundness of the
+\lstinline{mk_schedule_jobs}, and ultimately the soundness of the
 scheduler (\lstinline{Scheduler_OK}).
 
 Both in the case of state schedules and in that of traces, we are
@@ -983,10 +985,12 @@ been defined modularly, in terms of separate actions. Different
 instances of the classes would then also be associated with different
 collections of actions.
 
-Another improvement that could be achieved easily, is to consider
-separate system components for the scheduler, the lock manager,
-context switching, etc. and we could extend the model to symbolically
-cover spin locking.
+Another natural extension of the model, expectedly not hard to
+achieve, is to allow for separate components instead of a monolithic
+scheduler, e.g. by distinguishing between activations of the proper
+scheduler, of the lock manager, of the context switch manager, etc. It
+would then also seem natural to extend the model to symbolically cover
+spin locking.
 
 Concerning the relationship with Prosa, the GCS model has been
 developed relying on two fundamental notions that define a Prosa
@@ -994,8 +998,8 @@ model: infinite arrival sequences and of infinite schedules, as
 functions of discrete time to sets of arrivals and processor states,
 respectively. In order to compare a GCS specific model and a Prosa one
 (an aspect briefly discussed in \cite{RTCSA21}), we simply need first
-to translate between the types of Prosa and GSM for arrival sequences
-and schedules, which differs mainly due to the use of MathComps in
+to translate between the types of Prosa and SIM for arrival sequences
+and schedules, which differs mainly due to the use of Magma's in
 Prosa, and then to prove that the scheduling relation in GCS (with
 which the scheduler is complying, by soundness) holds only when the
 corresponding relation holds in Prosa.
