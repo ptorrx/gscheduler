@@ -64,7 +64,7 @@ Definition can_run_on_core {M: Model} (sst: @State M)
     in InList cs c = true end.                                   
 
 (*** Main state-level specification ***)
-Definition Soundness (M: Model) (sst: @State M) (j: job_id) : Prop :=
+Definition StateSoundness (M: Model) (sst: @State M) (j: job_id) : Prop :=
   let t := TM_time sst
   in not (is_running sst j) ->
      (forall c: core_id, can_run_on_core sst j c ->
@@ -76,27 +76,41 @@ Definition Soundness (M: Model) (sst: @State M) (j: job_id) : Prop :=
                            (has_gteq_priority sst j' j \/
                             has_been_blocked_by sst j j'). 
                           
-Definition Soundness_statement (M: Model) (sst: @State M) :
+Definition SoundState (M: Model) (sst: @State M) :
   Prop :=
   forall j: job_id, In j (present_jobs sst) ->
-                    Soundness M sst j.
+                    StateSoundness M sst j.
 
 (*** Main update-state specification (no known preconditions...) ***)
 Definition QM_apply_scheduling_OK (M: Model) (sst: @State M) :
   Prop :=
   forall sst1, OK _ sst1 = QM_apply_scheduling M sst ->
-               Soundness_statement M sst1.
+               SoundState M sst1.
 
 Definition SchedStateUpdate_OK (MM: Model) (MD: ModelData) (t: time)  
            (sst: @State MM) : Prop :=
   forall sst1, OK _ sst1 = SchedStateUpdate MM MD t sst ->
-               Soundness_statement MM sst1.
+               SoundState MM sst1.
+
+Definition consecutive_states_agree_on_present_items {MM}
+  (sst0 sst1: @State MM) (md: ModelData) : Prop.
+Admitted.
+
+Definition SoundStep (MM: Model) (MD: ModelData) (t: time)  
+           (sst: @State MM) : Prop :=
+  forall sst1, OK _ sst1 = SchedStateUpdate MM MD t sst ->
+               consecutive_states_agree_on_present_items sst sst1 MD.
 
 (*** Main scheduler spcification ***)
-Definition Scheduler_OK (MM: Model) (arv: Arrival_seq) (t: time) : Prop :=
+Definition Scheduler_pointwise_OK (MM: Model)
+                                  (arv: Arrival_seq) (t: time) : Prop :=
   forall mfr, OK _ mfr = Scheduler MM arv t ->
-               Soundness_statement MM (snd mfr).
+               SoundState MM (snd mfr).
   
+Definition Scheduler_stepwise_OK (MM: Model)
+                                  (arv: Arrival_seq) (t: time) : Prop :=
+  forall mfr, OK _ mfr = Scheduler MM arv t ->
+               SoundStep MM (fst mfr) t (snd mfr).
 
 (**********************************************************************)
 

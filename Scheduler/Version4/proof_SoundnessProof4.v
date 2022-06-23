@@ -102,7 +102,7 @@ Definition AbsSoundness_AN {J R L1 L2 C}
          (nps: list (J * C))
          (ws: list (J * (list R * list C))) (n: nat) : Prop :=
   forall ssts,
-    OK _ ssts = mk_schedule_jobsW R2L LLf RRf CCf nps rs0 ls0 cs0 ws -> 
+    OK _ ssts = mk_schedule_jobs R2L LLf RRf CCf nps rs0 ls0 cs0 ws -> 
   forall sst, In sst ssts -> 
   AbsSoundness_prefixAN R2L ff2 cs0 ls0 nps ws sst n.
 
@@ -151,7 +151,7 @@ Definition AbsSoundness_AN_step_2 {J R L1 L2 C}
          (nps: list (J * C))
          (ws: list (J * (list R * list C))) (n: nat) : Prop :=
   forall ssts,
-    OK _ ssts = mk_schedule_jobsW R2L LLf RRf CCf nps rs0 ls0 cs0 ws ->
+    OK _ ssts = mk_schedule_jobs R2L LLf RRf CCf nps rs0 ls0 cs0 ws ->
   (forall sst : list (C * J) * (list R * list (L1 * L2) * list C),
    In sst ssts ->
    AbsSoundness_prefixAN R2L ff2 cs0 ls0 nps ws sst n ->
@@ -174,7 +174,7 @@ Definition AbsSoundness_AN_step_3 {J R L1 L2 C}
   let j1 := fst ji
   in let ws1 := ws ++ [ji]                 
   in forall ssts,
-      OK _ ssts = mk_schedule_jobsW R2L LLf RRf CCf nps rs0 ls0 cs0 ws1 ->
+      OK _ ssts = mk_schedule_jobs R2L LLf RRf CCf nps rs0 ls0 cs0 ws1 ->
      forall sst : list (C * J) * (list R * list (L1 * L2) * list C),
      In sst ssts ->
      (forall j : J,
@@ -201,7 +201,7 @@ Definition AbsSoundness_AN_step_4 {J R L1 L2 C}
   let j1 := fst ji
   in let ws1 := ws ++ [ji]                 
   in forall ssts,
-      OK _ ssts = mk_schedule_jobsW R2L LLf RRf CCf nps rs0 ls0 cs0 ws1 ->
+      OK _ ssts = mk_schedule_jobs R2L LLf RRf CCf nps rs0 ls0 cs0 ws1 ->
      forall sst : list (C * J) * (list R * list (L1 * L2) * list C),
      In sst ssts ->
      (forall j : J,
@@ -233,7 +233,7 @@ Definition nodup_preserve_step {J R L1 L2 C}
      forall sst0 sst1 : list (C * J) * (list R * list (L1 * L2) * list C),
         In sst0 prf ->    
        forall ssts,
-         OK _ ssts = schedule_jobW
+         OK _ ssts = schedule_job
                        (schedule_job_aux_opt R2L LLf RRf CCf nps ls0)
                        cs0 prf ji ->
         In sst1 ssts ->
@@ -259,7 +259,7 @@ Definition AbsSoundness_preserve {J R L1 L2 C}
   in forall sst0 sst1 : list (C * J) * (list R * list (L1 * L2) * list C),
      In sst0 prf ->    
      forall ssts,
-       OK _ ssts = schedule_jobW
+       OK _ ssts = schedule_job
                        (schedule_job_aux_opt R2L LLf RRf CCf nps ls0)
                        cs0 prf ji ->
      In sst1 ssts ->
@@ -285,7 +285,7 @@ Definition AbsCoreSoundness_step {J R L1 L2 C}
      forall sst0 sst : list (C * J) * (list R * list (L1 * L2) * list C),
         In sst0 prf ->    
        forall ssts,
-         OK _ ssts = schedule_jobW
+         OK _ ssts = schedule_job
                        (schedule_job_aux_opt R2L LLf RRf CCf nps ls0)
                        cs0 prf ji ->
         In sst ssts ->
@@ -314,7 +314,7 @@ Definition AbsSoundness_step {J R L1 L2 C}
      forall sst0 sst1 : list (C * J) * (list R * list (L1 * L2) * list C),
         In sst0 prf ->    
        forall ssts,
-         OK _ ssts = schedule_jobW
+         OK _ ssts = schedule_job
                        (schedule_job_aux_opt R2L LLf RRf CCf nps ls0)
                        cs0 prf ji ->
         In sst1 ssts ->
@@ -362,21 +362,21 @@ Lemma unoptL_concat_aux_lemma {J I C S: Type}
   (ji: J * I) (ls: list (C * J)) (s: S), 
   let FF0 := unoptL (schedule_jtocs_intern F cs ji ls s)
   in let FF1 := unoptL (schedule_jtocs_intern F (c0 :: cs) ji ls s)  
-  in FF1 = unoptL [Unpack F ls ji s c0] ++ FF0.
+  in FF1 = unoptL [UnpackF F ls ji s c0] ++ FF0.
   intros.
   subst FF0.
   subst FF1.
-  unfold Unpack.
+  unfold UnpackF.
   remember (F ji s c0) as k1.
   destruct k1.
   destruct p.
   unfold schedule_jtocs_intern.
-  unfold Unpack.
+  unfold UnpackF.
   simpl.
   rewrite <- Heqk1; auto.
    
   unfold schedule_jtocs_intern.
-  unfold Unpack.
+  unfold UnpackF.
   simpl.
   rewrite <- Heqk1; auto.
 Qed.
@@ -448,7 +448,8 @@ assigns the given core to the given job. Lemma says: the states
 to schedule ji from state st0 = (ls,s) on any of the cs cores) are
 those obtained by extending st0 with each of the possible assignments
 *)
-Lemma AbsSoundness_schedule_jtocsW_intern_aux_lemma2_di {J I C S: Type}
+(* Lemma AbsSoundness_schedule_jtocsW_intern_aux_lemma2_di {J I C S: Type} *)
+Lemma Characterise_schedule_jtocs {J I C S: Type}
   {X: BDT J}    
   (F: (J * I) -> S -> C -> RS (SRes J C S)) 
   (cs: list C)         
@@ -458,8 +459,8 @@ Lemma AbsSoundness_schedule_jtocsW_intern_aux_lemma2_di {J I C S: Type}
         (neg_SRes dd = true \/ (core_SRes dd = Some c0 /\
                        job_SRes dd = fst ji0))) :   
   forall ssts, OK _ ssts =
-                    schedule_jtocsW F cs ji ls s -> 
-      (forall st1, In st1 (UnpackW1_list ssts) <->
+                    schedule_jtocs F cs ji ls s -> 
+      (forall st1, In st1 (Unpack_list ssts) <->
                     exists c xx, In c cs /\
                       OK _ (fst ji, SchedJob _ _ c, xx) = F ji s c /\ 
                         st1 = ((c, fst ji) :: ls, xx)).
@@ -484,9 +485,9 @@ Proof.
     (* cores a :: cs *)
     intros.
     rename H into ssts_Def.
-    unfold schedule_jtocsW in ssts_Def.
+    unfold schedule_jtocs in ssts_Def.
     simpl in ssts_Def.
-    unfold UnpackW in ssts_Def.
+    unfold Unpack in ssts_Def.
 
     remember (F ji s a) as k1.
     destruct ji as [jj1 ii1].
@@ -629,7 +630,7 @@ Proof.
         
         {
           intros.
-          unfold UnpackW1_list in H.
+          unfold Unpack_list in H.
           simpl in H.
         
           { eapply IHcs in H.
@@ -646,7 +647,7 @@ Proof.
             }
 
             {
-              unfold schedule_jtocsW.
+              unfold schedule_jtocs.
               rewrite HeqWS.
               reflexivity.
             }
@@ -668,7 +669,7 @@ Proof.
             inversion A2.
           }
           {
-            unfold UnpackW1_list.
+            unfold Unpack_list.
             simpl.
             eapply IHcs.
             { auto. }
@@ -812,7 +813,8 @@ Qed.
 (*************************************************************)
 
 
-Lemma AbsSoundness_schedule_jtocsW_main_aux_lemma_di2 {J I C S: Type}
+(* Lemma AbsSoundness_schedule_jtocsW_main_aux_lemma_di2 {J I C S: Type} *)
+Lemma Characterise_schedule_job {J I C S: Type}
   {X: BDT J}    
   (F: (J * I) -> S -> C -> RS (SRes J C S))
   (cs: list C)         
@@ -824,7 +826,7 @@ Lemma AbsSoundness_schedule_jtocsW_main_aux_lemma_di2 {J I C S: Type}
   (ji: J * I) : 
   (* try to schedule job ji with history ls and state
   s on the cores cs *)  
-  forall ssts1, OK _ ssts1 = schedule_jobW F cs ssts0 ji ->
+  forall ssts1, OK _ ssts1 = schedule_job F cs ssts0 ji ->
       (* can't do it: then returns input partial schedule *)       
       (ssts1 = ssts0) \/
       (* otherwise, for each partial schedule it returns, the history
@@ -837,10 +839,10 @@ Lemma AbsSoundness_schedule_jtocsW_main_aux_lemma_di2 {J I C S: Type}
                            F ji (snd st0) c /\ 
                              st1 = ((c, fst ji) :: (fst st0), xx)).
 Proof.
-  unfold schedule_jobW.
+  unfold schedule_job.
   intros.
   
-  remember (schedule_jallW F cs ssts0 ji) as ssts_k1.
+  remember (schedule_jall F cs ssts0 ji) as ssts_k1.
   destruct ssts_k1 as [ssts_k0 | ].
   
   Focus 2.
@@ -849,7 +851,7 @@ Proof.
   
   simpl in H.
 
-  remember (all_neg_SJust (map snd (map fst ssts_k0))) as cond1. 
+  remember (all_neg_answers (map snd (map fst ssts_k0))) as cond1. 
   destruct cond1.
 
   inversion H; subst.
@@ -861,15 +863,15 @@ Proof.
 
   intros.
   
-  unfold schedule_jallW in Heqssts_k1.
-  unfold UnpackW1_list. 
+  unfold schedule_jall in Heqssts_k1.
+  unfold Unpack_list. 
   eapply @concat_RS_lift_lemma0 with
       (T1 := (list (C * J) * S)%type)
       (T2 := (J * SJust J C * (list (C * J) * S))%type)
       (F := (fun xx : list (C * J) * S =>
-                     schedule_jtocsW F cs ji (fst xx) (snd xx)))
+                     schedule_jtocs F cs ji (fst xx) (snd xx)))
       (G := (fun x : J * SJust J C * (list (C * J) * S) =>
-               UnpackW_base (fst (snd x)) (snd (snd x)) (fst x)))
+               Unpack_base (fst (snd x)) (snd (snd x)) (fst x)))
       (ssts1 := ssts0) 
       (P := fun st0 st1 =>
     (exists (c : C) (xx : S),
@@ -882,13 +884,13 @@ Proof.
     (unoptL
        (map
           (fun x : J * SJust J C * (list (C * J) * S) =>
-             UnpackW_base (fst (snd x)) (snd (snd x)) (fst x)) ssts2x)) =
-             In st1a (UnpackW1_list ssts2x)) as Q1.
+             Unpack_base (fst (snd x)) (snd (snd x)) (fst x)) ssts2x)) =
+             In st1a (Unpack_list ssts2x)) as Q1.
   { reflexivity. }
   
   rewrite Q1.
 
-  eapply AbsSoundness_schedule_jtocsW_intern_aux_lemma2_di; eauto.
+  eapply Characterise_schedule_jtocs; eauto.
 Qed.
 
 (*************************************************************)
@@ -897,7 +899,7 @@ Qed.
 Lemma fold_left_error_lemma1 {J I C S: Type} FF cs ws : (fold_left
        (fun (y : RS (list (list (C * J) * S))) (x : J * I) =>
         match y with
-        | @OK _ z => schedule_jobW FF cs z x
+        | @OK _ z => schedule_job FF cs z x
         | @Error _ => Error (list (list (C * J) * S)) 
         end) ws (Error (list (list (C * J) * S))) =
                       Error (list (list (C * J) * S))).
@@ -908,7 +910,8 @@ Lemma fold_left_error_lemma1 {J I C S: Type} FF cs ws : (fold_left
   auto.
 Qed.
   
-Lemma fold_schedule_job_aux1_lemma2 {J I C S: Type}
+(* Lemma fold_schedule_job_aux1_lemma2 {J I C S: Type} *)
+Lemma Simplify_schedule_jfold {J I C S: Type}
   (FF: (J * I) -> S -> C -> RS (SRes J C S))
   (K: forall ji0 c0 s0 dd,
         OK _ dd = FF ji0 s0 c0 ->
@@ -917,9 +920,9 @@ Lemma fold_schedule_job_aux1_lemma2 {J I C S: Type}
   (cs: list C) (ws: list (J * I)) (zs: list (list (C * J) * S))
   (ji: (J * I)) :
 
-    schedule_jfoldW FF cs (ws ++ [ji]) zs = 
-    RS_Bind (schedule_jfoldW FF cs ws zs)
-       (fun zs1 => schedule_jobW FF cs zs1 ji).
+    schedule_jfold FF cs (ws ++ [ji]) zs = 
+    RS_Bind (schedule_jfold FF cs ws zs)
+       (fun zs1 => schedule_job FF cs zs1 ji).
 (*  forall qs,
     schedule_jfoldW FF cs (ws ++ [ji]) zs = OK _ qs -> 
     RS_Bind (schedule_jfoldW FF cs ws zs)
@@ -930,7 +933,7 @@ Proof.
   revert Heqn.
   revert cs ws ji.
 
-  unfold schedule_jfoldW.
+  unfold schedule_jfold.
   unfold fold_leftRS.
 (*  unfold RS_Bind. *)
 
@@ -958,7 +961,7 @@ Proof.
   inversion Heqn; subst.
   auto.
 
-  remember (schedule_jobW FF cs zs p) as W1.
+  remember (schedule_job FF cs zs p) as W1.
   destruct W1.
   
   specialize (IHn cs ws ji L1 a). 
@@ -989,7 +992,8 @@ Admitted.
 
 
 (* BASE RESULT: job unscheduled *)  
-Lemma LocAbsSoundness_job_step_U_base {J R L C}
+(* Lemma LocAbsSoundness_job_step_U_base {J R L C} *)
+Lemma Unscheduled_by_schedule_job_aux_opt {J R L C}
       {X1: BDT J} {X5: BDT C}
          (R2L: R -> L)
          (LLf: list L -> list L -> list L ->
@@ -1523,7 +1527,8 @@ Qed.
 
 
 (* BASE RESULT: job scheduled *)
-Lemma LocAbsSoundness_job_step_S_base {J R L C}
+(* Lemma LocAbsSoundness_job_step_S_base {J R L C} *)
+Lemma Scheduled_by_schedule_job_aux_opt {J R L C}
       {X1: BDT J} {X5: BDT C}
          (R2L: R -> L)
          (LLf: list L -> list L -> list L ->
@@ -2861,7 +2866,7 @@ Lemma AbsSoundness_schedule_jtocsW_main_aux_lemma_di {J I C S: Type}
   (ji: J * I) : 
   (* try to schedule job ji with history ls and state
   s on the cores cs *)  
-  forall ssts1, OK _ ssts1 = schedule_jobW F cs ssts0 ji ->
+  forall ssts1, OK _ ssts1 = schedule_job F cs ssts0 ji ->
       (* can't do it: then returns input partial schedule *)       
       (ssts1 = ssts0) \/
       (* otherwise, for each partial schedule it returns, the history
@@ -2874,10 +2879,10 @@ Lemma AbsSoundness_schedule_jtocsW_main_aux_lemma_di {J I C S: Type}
                            F ji (snd st0) c /\ 
                              st1 = ((c, fst ji) :: (fst st0), xx)).
 Proof.
-  unfold schedule_jobW.
+  unfold schedule_job.
   intros.
   
-  remember (schedule_jallW F cs ssts0 ji) as ssts_k1.
+  remember (schedule_jall F cs ssts0 ji) as ssts_k1.
   destruct ssts_k1 as [ssts_k0 | ].
   
   Focus 2.
@@ -2886,7 +2891,7 @@ Proof.
   
   simpl in H.
 
-  remember (all_neg_SJust (map snd (map fst ssts_k0))) as cond1. 
+  remember (all_neg_answers (map snd (map fst ssts_k0))) as cond1. 
   destruct cond1.
 
   inversion H; subst.
@@ -2898,15 +2903,15 @@ Proof.
 
   intros.
   
-  unfold schedule_jallW in Heqssts_k1.
-  unfold UnpackW1_list. 
+  unfold schedule_jall in Heqssts_k1.
+  unfold Unpack_list. 
   eapply @concat_RS_lift_lemma with
       (T1 := (list (C * J) * S)%type)
       (T2 := (J * SJust J C * (list (C * J) * S))%type)
       (F := (fun xx : list (C * J) * S =>
-                     schedule_jtocsW F cs ji (fst xx) (snd xx)))
+                     schedule_jtocs F cs ji (fst xx) (snd xx)))
       (G := (fun x : J * SJust J C * (list (C * J) * S) =>
-               UnpackW_base (fst (snd x)) (snd (snd x)) (fst x)))
+               Unpack_base (fst (snd x)) (snd (snd x)) (fst x)))
       (ssts1 := ssts0) 
       (P := fun st1 ssts0 =>
     (exists (st0 : list (C * J) * S) (c : C) (xx : S),
@@ -2920,8 +2925,8 @@ Proof.
     (unoptL
        (map
           (fun x : J * SJust J C * (list (C * J) * S) =>
-             UnpackW_base (fst (snd x)) (snd (snd x)) (fst x)) ssts2x)) =
-             In st1a (UnpackW1_list ssts2x)) as Q1.
+             Unpack_base (fst (snd x)) (snd (snd x)) (fst x)) ssts2x)) =
+             In st1a (Unpack_list ssts2x)) as Q1.
   { reflexivity. }
   
   rewrite Q1.
@@ -2960,7 +2965,7 @@ Proof.
   eapply iff_sym.
   eapply (iff_trans Q2).
   eapply iff_sym.
-  eapply AbsSoundness_schedule_jtocsW_intern_aux_lemma2_di; eauto.
+  eapply Characterise_schedule_jtocs; eauto.
 Qed.  
   
 
@@ -3277,7 +3282,7 @@ Lemma abs_is_running_simpl_lemma_Old {J I C S: Type}
         dd = F ji0 s0 c0 ->
         (dd = None \/ (Some_fst dd = Some c0 /\
                        Some_snd dd = Some (fst ji0)))) *) :   
-  forall ssts, ssts = schedule_jtocs F cs ji ls s ->
+  forall ssts, ssts = schedule_jtocsF F cs ji ls s ->
   forall sst1, In sst1 ssts ->  
    (exists c xx, In c cs /\ Some (c, fst ji, xx) = F ji s c /\ 
                                           sst1 = ((c, fst ji) :: ls, xx)) ->

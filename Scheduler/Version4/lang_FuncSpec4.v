@@ -552,13 +552,13 @@ Definition all_neg_SRes {J C S} (ls: list (SRes J C S)) : bool :=
                           else (T_eqb xs true)) true ls.
 
 
-Definition neg_SJust {J C} (s: SJust J C) : bool :=
+Definition neg_answer {J C} (s: SJust J C) : bool :=
   match s with
   | SchedJob _ => false
   | _ => true end.
 
-Definition all_neg_SJust {J C} (ls: list (SJust J C)) : bool :=
-  fold_right (fun x xs => if (T_eqb (neg_SJust x) true) then false
+Definition all_neg_answers {J C} (ls: list (SJust J C)) : bool :=
+  fold_right (fun x xs => if (T_eqb (neg_answer x) true) then false
                           else (T_eqb xs true)) true ls.
 
 
@@ -647,7 +647,7 @@ Definition schedule_job_aux_opt {J R L C} {X1: BDT J} {X2: BDT C}
 
 (* flattens the schedulings to options (Some if the job is sheduled,
 None of it isn't) *)
-Definition UnpackW_base {J C S: Type}
+Definition Unpack_base {J C S: Type}
            (ls: list (C * J)) (s: S) (jis: J * SJust J C) :
   (option (list (C * J) * S)) :=
   match (jis, s) with
@@ -655,7 +655,7 @@ Definition UnpackW_base {J C S: Type}
   | (j1, _, _) => None end.                        
 
 (* connector to brige over different types *)
-Definition UnpackW {J I C S: Type}
+Definition Unpack {J I C S: Type}
            (F: (J * I) -> S -> C -> RS (SRes J C S))
            (ji: J * I) (ls: list (C * J)) (s: S) (c: C) :
   RS ((J * SJust J C) * (list (C * J) * S)) :=
@@ -663,58 +663,58 @@ Definition UnpackW {J I C S: Type}
 
 (* deals with only one partial schedule (ls, s). Returns all the
 possible schedulings of ji on top of it. *)
-Definition schedule_jtocsW {J I C S: Type}
+Definition schedule_jtocs {J I C S: Type}
   (F: (J * I) -> S -> C -> RS (SRes J C S))
   (cs: list C)         
   (ji: J * I) (ls: list (C * J)) (s: S) :
   RS (list ((J * SJust J C) * (list (C * J) * S))) :=
-  let FF := UnpackW F ji ls s
+  let FF := Unpack F ji ls s
   in RS_lift_map FF cs.
 
 (* maps schedule_jtocsW to all the partial schedules zs *)
-Definition schedule_jallW {J I C S: Type}
+Definition schedule_jall {J I C S: Type}
   (F: (J * I) -> S -> C -> RS (SRes J C S))         
   (cs: list C) (zs: list (list (C * J) * S)) (ji: J * I) :
     RS (list ((J * SJust J C) * (list (C * J) * S))) :=
-  RS_concat (map (fun xx => schedule_jtocsW F cs ji (fst xx) (snd xx)) zs).
+  RS_concat (map (fun xx => schedule_jtocs F cs ji (fst xx) (snd xx)) zs).
 
 (* flattens the result of UnpackW_base by unopting the option list *)
-Definition UnpackW1_list {J C S: Type}
+Definition Unpack_list {J C S: Type}
           (jiss: list ((J * SJust J C) * (list (C * J) * S))) :
    list (list (C * J) * S) :=
-  unoptL (map (fun x => UnpackW_base (fst (snd x)) (snd (snd x)) (fst x)) jiss).
+  unoptL (map (fun x => Unpack_base (fst (snd x)) (snd (snd x)) (fst x)) jiss).
 
 (* deals with all the possible schedulings of a job ji (relative to all
 the partial schedules zs); uses the all_neg_SJust condition to cut off
 the narrowing in case ji can't be scheduled. Notice that this
 condition could have been replaced by case on on UnpackW1_list gg,
 which is empty iff the all_neg condition is satisfied. *)  
-Definition schedule_jobW {J I C S: Type}
+Definition schedule_job {J I C S: Type}
   (F: (J * I) -> S -> C -> RS (SRes J C S))
   (cs: list C) (zs: list (list (C * J) * S)) (ji: J * I) :
   RS (list (list (C * J) * S)) :=
-  let FF := schedule_jallW F cs zs ji
+  let FF := schedule_jall F cs zs ji
   in RS_Bind FF (fun gg => RS_Ret match
-                               all_neg_SJust (map snd (map fst gg)) with
+                               all_neg_answers (map snd (map fst gg)) with
                 | true  => zs
-                | false => UnpackW1_list gg end).           
+                | false => Unpack_list gg end).           
 
 (* deals with all the jobs in the ordered list ws to be scheduled,
 relative to the partial schedules zs. If applied to all the jobs,
 starting from the empty partial schedule, returns all the possible
 full schedules *)
-Definition schedule_jfoldW {J I C S: Type}
+Definition schedule_jfold {J I C S: Type}
   (FF: (J * I) -> S -> C -> RS (SRes J C S))
   (cs: list C) (ws: list (J * I)) (zs: list (list (C * J) * S)) :
     RS (list (list (C * J) * S)) := 
-  fold_leftRS (schedule_jobW FF cs) ws zs.
+  fold_leftRS (schedule_job FF cs) ws zs.
 
-Definition schedule_all_jobsW {J I C S: Type}
+Definition schedule_all_jobs {J I C S: Type}
   (FF: (J * I) -> S -> C -> RS (SRes J C S))
   (cs: list C) (ws: list (J * I)) (s: S) : RS (list (list (C * J) * S)) :=
-  schedule_jfoldW FF cs ws [(nil, s)].
+  schedule_jfold FF cs ws [(nil, s)].
 
-Definition mk_schedule_jobsW {J R L C} {X1: BDT J} {X2: BDT C}
+Definition mk_schedule_jobs {J R L C} {X1: BDT J} {X2: BDT C}
          (R2L: R -> L)
          (LLf: list L -> list L -> list L -> J -> (list L + J)) 
          (RRf: list R -> list R -> list R) 
@@ -725,7 +725,7 @@ Definition mk_schedule_jobsW {J R L C} {X1: BDT J} {X2: BDT C}
          (cs000: list C)
          (ws: list (J * (list R * list C))) :
   RS (list (list (C * J) * (list R * list L * list C))) := 
-  schedule_all_jobsW 
+  schedule_all_jobs 
                 (schedule_job_aux_opt R2L LLf RRf CCf nps ls000)
                 cs000 ws (rs000, ls000, cs000).
 
@@ -917,7 +917,7 @@ Definition AbsSoundness_statement {J R L1 L2 C}
          (nps: list (J * C))         
          (ws: list (J * (list R * list C))) : Prop :=
   forall ssts,
-    OK _ ssts = mk_schedule_jobsW R2L LLf RRf CCf nps rs0 ls0 cs0 ws -> 
+    OK _ ssts = mk_schedule_jobs R2L LLf RRf CCf nps rs0 ls0 cs0 ws -> 
     forall sst, In sst ssts -> 
       forall j: J, abs_is_pending ws j = true ->
                    AbsSoundness R2L ff2 cs0 ls0 nps ws sst j.             
@@ -974,7 +974,7 @@ Definition mk_instant_schedules_S (M: Model)
            (tm: TimeMod) (jenv: Job_envs) (renv: Res_envs) 
            (tenv: Task_env) (lenv: Clus_envs) (cenv: Core_env) : 
     RS (list (CEnv job_id * (list ReqInfo * list LockInfo * list core_id))) :=
-  @mk_schedule_jobsW job_id _ _ _ _ _  
+  @mk_schedule_jobs job_id _ _ _ _ _  
                     (new_req2lock M tm jenv renv)
                     compatible_locks_union1
                     delete_reqs_eq
@@ -1102,7 +1102,7 @@ Definition UnpackW0_list {J C S: Type}
           (jiss: list (SRes J C S * (list (C * J)))) :
    list (list (C * J) * S) :=
   unoptL (map (fun x =>
-                 UnpackW_base (snd x) (snd (fst x)) (fst (fst x))) jiss).
+                 Unpack_base (snd x) (snd (fst x)) (fst (fst x))) jiss).
 
 (* ls are the assignments so far; extends the assignments and returns
 the new state if the job can be scheduled on the core, otherwise drops
@@ -1434,7 +1434,7 @@ Definition cond_opt_output {J C Rs Ls}
   end.              
 
 
-Definition Unpack {J I C S: Type}
+Definition UnpackF {J I C S: Type}
            (F: (J * I) -> S -> C -> option ((C * J) * S))
            (ls: list (C * J)) (ji: J * I) (s: S) (c: C) :
   option (list (C * J) * S) :=
@@ -1446,7 +1446,7 @@ Definition schedule_jtocs_intern {J I C S: Type}
   (F: (J * I) -> S -> C -> option ((C * J) * S))
   (cs: list C)         
   (ji: J * I) (ls: list (C * J)) (s: S) :
-  list (option (list (C * J) * S)) := map (Unpack F ls ji s) cs.  
+  list (option (list (C * J) * S)) := map (UnpackF F ls ji s) cs.  
 
 (* If the job ji can be scheduled on some core, it returns the partial
 schedules generated by the updates. If ji cannot be scheduled on any
@@ -1454,7 +1454,7 @@ core, it returns the originary partial schedule. Notice that in case
 ji can be schedueld on some core, the originary schedule is not
 included in the updated ones. This corresponds to the idea: if the job
 can be scheduled, it has to be scheduled. *)
-Definition schedule_jtocs {J I C S: Type}
+Definition schedule_jtocsF {J I C S: Type}
   (F: (J * I) -> S -> C -> option ((C * J) * S))
   (cs: list C)         
   (ji: J * I) (ls: list (C * J)) (s: S) :
@@ -1467,22 +1467,22 @@ Definition schedule_jtocs {J I C S: Type}
 (*************************************************************************)
 
 
-Definition schedule_jall {J I C S: Type}
+Definition schedule_jallF {J I C S: Type}
   (F: (J * I) -> S -> C -> option ((C * J) * S))         
   (cs: list C) (zs: list (list (C * J) * S)) (ji: J * I) :
     list (list (C * J) * S) :=
-  concat (map (fun xx => schedule_jtocs F cs ji (fst xx) (snd xx)) zs).
+  concat (map (fun xx => schedule_jtocsF F cs ji (fst xx) (snd xx)) zs).
 
-Definition schedule_jfold {J I C S: Type}
+Definition schedule_jfoldF {J I C S: Type}
   (F: (J * I) -> S -> C -> option ((C * J) * S))         
   (cs: list C) (ws: list (J * I)) (zs: list (list (C * J) * S)) :
     list (list (C * J) * S) := 
-  fold_left (schedule_jall F cs) ws zs.
+  fold_left (schedule_jallF F cs) ws zs.
 
-Definition schedule_all_jobs (J I C S: Type)
+Definition schedule_all_jobsF (J I C S: Type)
   (F: (J * I) -> S -> C -> option ((C * J) * S))         
   (cs: list C) (ws: list (J * I)) (s: S) : list (list (C * J) * S) :=
-  schedule_jfold F cs ws [(nil, s)].
+  schedule_jfoldF F cs ws [(nil, s)].
 
 (*
 Definition mk_schedule_jobs {J R L C} {X1: BDT J} {X2: BDT C}
