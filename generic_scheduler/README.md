@@ -1,7 +1,6 @@
 # GCS: Generic Concurrent Scheduling Model
 
-Compiled with Coq 8.11.2.
-MathComp 1.10.0 used for Prosa, but the interface is currently missing.
+Compiled with Coq 8.11.2. MathComp 1.10.0 used for Prosa (2020 version). 
 
 utils_BaseAux: generic auxiliary functions.
 
@@ -26,6 +25,8 @@ lang_SchedLib: state update functions (actions)
 lang_FuncSpec: scheduling algorithm
 
 output_Traces: trace model
+
+output_ProsaInterface: interface with Prosa 
 
 spec_Soundness: specification of scheduler soundness
 
