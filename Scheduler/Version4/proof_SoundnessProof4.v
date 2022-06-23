@@ -1052,14 +1052,14 @@ Lemma LocAbsSoundness_job_step_U_base {J R L C}
     LocAbsCoreSoundness cs000 sst0 cc ->
     neg_SRes sres = true -> 
     (* 1. c is not in the free set (OV 2 3) *)
-    (forall cc1, sjust = TakenCore cc1 ->
-    InList cs0 cc = false) \/
+    (* sjust = TakenCore cc /\ *)
+    InList cs0 cc = false \/
     (* 2. jX cannot run on c (OV 1 3) *)    
-    (forall cc1, sjust = BadCore cc1 ->
+    (* sjust = BadCore cc /\ *)
     (InList cs0 cc = true /\
-     InList cs_j cc = false)) \/
+     InList cs_j cc = false) \/
     (* 3. jX is preemptible and blocked (OV 1 2) *)            
-    (forall j1, sjust = Blocking j1 ->
+    (forall j1, sjust = Blocking j1 -> 
                 LLf ls_j ls000 ls0 jX = inr j1 /\
                 InList cs0 cc = true /\
                 InList cs_j cc = true /\ 
@@ -1218,7 +1218,7 @@ Proof.
   }
 
   rewrite HeqacX; auto.
-
+  
   remember (InList cs0 cc)  as W.
   destruct W.
   assert (False).
