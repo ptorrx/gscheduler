@@ -94,34 +94,36 @@ Definition schedule_CI := schedule Core_env.
 Definition SchedState2Prosa M : ModelFrame M -> Core_env :=
   fun mf => ST_cenv (snd mf).
 
-Definition flatten_schedule M : (time -> RS (ModelFrame M)) ->
+(* flattens the schedule up to finite time t *)
+Definition flatten_schedule M : time -> (time -> RS (ModelFrame M)) ->
                                 RS (time -> ModelFrame M).
 Admitted.
 
 Definition Schedule2Prosa M : (time -> ModelFrame M) -> schedule_CI :=
   fun f t => SchedState2Prosa M (f t).
 
-(* Associates a Prosa schedule to a scheduler arrival sequence *)
+(* Associates a Prosa schedule to a scheduler arrival sequence up to time t *)
 Definition BuildProsaSchedule (M: Model)
-  (arv: Arrival_seq) : RS schedule_CI :=
-  let sched := flatten_schedule M (Scheduler M arv)
+  (t: time) (arv: Arrival_seq) : RS schedule_CI :=
+  let sched := flatten_schedule M t (Scheduler M arv)
   in RS_Bind sched (fun f => OK _ (Schedule2Prosa M f)).        
 
 (* use the scheduler to associate a Prosa schedule to a Prosa arrival
 sequence *)
-Definition ProsaModelImplementation (M: Model)
+Definition ProsaModelImplementation (M: Model) (t: time) 
   (arr_seq: arrival_sequence Job) : RS schedule_CI :=
   let arv := arr_seq_from_Prosa arr_seq
-  in BuildProsaSchedule M arv.
+  in BuildProsaSchedule M t arv.
 
-(* use a Prosa relation to analyse the input-output of the scheduler *)
+(* use a Prosa relation to analyse the input-output of the scheduler 
+  using a relation up to time t *)
 Definition GCSModelAnalysis (M: Model)
-  (R: arrival_sequence Job -> schedule_CI -> Prop)   
-  (arv: Arrival_seq) : Prop :=
+  (R: time -> arrival_sequence Job -> schedule_CI -> Prop)   
+  (arv: Arrival_seq) (t: time) : Prop :=
   let arr_seq := arr_seq_to_Prosa arv
-  in let sched := BuildProsaSchedule M arv
+  in let sched := BuildProsaSchedule M t arv
   in match sched with
-     | OK h => R arr_seq h
+     | OK h => R t arr_seq h
      | _ => False
      end.         
 

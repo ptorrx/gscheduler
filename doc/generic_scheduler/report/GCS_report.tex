@@ -92,8 +92,7 @@ literate={->}{$\rightarrow$}{1} {=>}{$\Rightarrow$}{1} {forall}{$\forall$}{1}
 
 \begin{document}
 
-\title{A generic model of concurrent real-time schedulers, formally
-  verified in Coq}
+\title{A generic model of concurrent real-time scheduling in Coq}
 %\title{Ensuring control-flow integrity by encryption using CompCert}
 %\title{A RISC-V-based CompCert backend with symbolic encryption}
 %\title{Extending the CompCert RISC-V backend with symbolic encryption}
@@ -113,7 +112,7 @@ literate={->}{$\rightarrow$}{1} {=>}{$\Rightarrow$}{1} {forall}{$\forall$}{1}
 %  version of the author's guide is available as \texttt{acmart.pdf}
 %  document}
 
-\author{Paolo Torrini with Sophie Quinton and Pascal Fradet }
+\author{Paolo Torrini, with Sophie Quinton and Pascal Fradet }
 %\authornote{Dr.~Trovato insisted his name be first.}
 %\orcid{1234-5678-9012}
 %\affiliation{%
@@ -138,9 +137,10 @@ literate={->}{$\rightarrow$}{1} {=>}{$\Rightarrow$}{1} {forall}{$\forall$}{1}
 \newcommand{\sylvainREP}[2]{\mybox{\sout{#1} {#2}}}
 
 \begin{abstract}
-We present the development of a functional model for generic
-concurrent schedulers in Coq, a specification of its correctness and
-ongoing work on its verification.
+We present ongoing work on the development in Coq of a functional
+model for generic concurrent schedulers, on a specification of its
+correctness, on its formal verification and on its interface with the
+Prosa schedulability analysis library.
 \end{abstract}
 
 \section{Introduction}
@@ -966,14 +966,59 @@ which the function is folded, but rather by induction of the length of
 the list, in order to be able to apply the induction hypothesis to a
 prefix of the input list.
 
-\section{Conclusion and further work}
+
+\section{Prosa interface}
+
+Concerning the relationship with Prosa, the GCS model has been
+developed relying on two fundamental notions that define a Prosa
+model: infinite arrival sequences and of infinite schedules, as
+functions of discrete time to sets of arrivals and processor states,
+respectively. In order to compare a GCS specific model and a Prosa one
+(an aspect briefly discussed in \cite{RTCSA21}), we simply need first
+to translate between the types of Prosa and SIM for arrival sequences
+and schedules, which differs mainly due to the use of MathComps in
+Prosa, and then to prove that the scheduling relation in GCS (with
+which the scheduler is complying, by soundness) holds only when the
+corresponding relation holds in Prosa (currently still work in
+progress).
+
+Given a GCS model, and provided it corresponds to a Prosa
+specification (e.g. Prosa does not currently support locking
+protocols), we can use GCS to implement a Prosa scheduler (up to a
+finite time, in order to take possible errors into account)
+
+\begin{lstlisting}[escapeinside=!?]  
+Definition BuildProsaSchedule (M: Model)
+  (t: time) (arv: Arrival_seq) : RS schedule_CI :=
+  let sched := flatten_schedule M t (Scheduler M arv)
+  in RS_Bind sched (fun f => OK _ (Schedule2Prosa M f)).        
+\end{lstlisting}
+
+Conversely, we can use Prosa and a Prosa-defined relation to analyse
+the input-output relation in the scheduler, given a specific model and
+up to given a finite time.
+
+\begin{lstlisting}[escapeinside=!?]  
+Definition GCSModelAnalysis (M: Model)
+  (R: time -> arrival_sequence Job -> schedule_CI -> Prop)   
+  (arv: Arrival_seq) (t: time) : Prop :=
+  let arr_seq := arr_seq_to_Prosa arv
+  in let sched := BuildProsaSchedule M t arv
+  in match sched with
+     | OK h => R t arr_seq h
+     | _ => False
+     end.         
+\end{lstlisting}
+
+
+\section{Conclusions and further work}
 
 The main advantage of the generic model is to make it possible to
 prove soundness once and for all. This would greatly simplify the
 proof that specific schedulers comply with specific policies. The
 declarative character of the scheduling algorithm should make it
 comparatively easy also to prove that a concrete scheduler refines one
-of its instances. 
+of its instances.
 
 On the other hand, the data model is quite rich and complex, and it
 seems unreasonable to deploy it as a whole especially if dealing with
@@ -991,18 +1036,6 @@ scheduler, e.g. by distinguishing between activations of the proper
 scheduler, of the lock manager, of the context switch manager, etc. It
 would then also seem natural to extend the model to symbolically cover
 spin locking.
-
-Concerning the relationship with Prosa, the GCS model has been
-developed relying on two fundamental notions that define a Prosa
-model: infinite arrival sequences and of infinite schedules, as
-functions of discrete time to sets of arrivals and processor states,
-respectively. In order to compare a GCS specific model and a Prosa one
-(an aspect briefly discussed in \cite{RTCSA21}), we simply need first
-to translate between the types of Prosa and SIM for arrival sequences
-and schedules, which differs mainly due to the use of Magma's in
-Prosa, and then to prove that the scheduling relation in GCS (with
-which the scheduler is complying, by soundness) holds only when the
-corresponding relation holds in Prosa.
 
 
 \bibliographystyle{alpha} \bibliography{rtproofs}

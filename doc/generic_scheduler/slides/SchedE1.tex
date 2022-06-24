@@ -1,0 +1,801 @@
+\documentclass[mathsans,xcolor=svgnames,c]{beamer}
+\usetheme{Madrid}
+%\usetheme{Luebeck}
+%\usetheme{AnnArbor}
+%\usetheme{Malmoe}
+%\usetheme{Marburg}
+%\usetheme{Goettingen}
+%\usetheme{Hannover}
+
+
+\usecolortheme[named=Indigo]{structure}
+%\usefonttheme{serif}
+\usetheme{default}
+\usenavigationsymbolstemplate{}
+\usepackage{graphicx}
+\RequirePackage{etex}
+
+%\usepackage{continuations}
+\usepackage{latexsym}
+\usepackage{ifthen}
+\newboolean{shortversion}
+\setboolean{shortversion}{true}
+
+\usepackage{mathtools} % subsumes amsmath
+%\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{stmaryrd}
+\usepackage{mathdots}
+\usepackage{subfig}
+\usepackage{framed}
+\usepackage{proof}
+\usepackage{bussproofs}
+\usepackage{helvet}
+\usepackage{palatino}
+\usepackage{inconsolata}
+\usepackage{tikz}
+\usepackage{multido}
+\usepackage{tabularx}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\usepackage{varwidth}
+\usepackage{comment}
+\usepackage{verbatim}
+
+%\usepackage[pdf]{pstricks}
+\usepackage{epstopdf}
+
+\usepackage{pgf}
+\usepackage{tikz-cd}
+
+\usepackage{forest}
+\usepackage{array}
+\usepackage{listings,lstcoq2}
+
+\usetikzlibrary{matrix,shapes,arrows}
+%\usetikzlibrary{cd}
+
+
+%% Colours
+\definecolor{Navy}{RGB}{0,0,128}
+\definecolor{CornflowerBlue}{RGB}{100,149,237}
+\definecolor{Indigo}{RGB}{75, 0, 130}
+\definecolor{DeepPink}{RGB}{255,20,147}
+\definecolor{Salmon}{RGB}{250, 128, 114}
+\definecolor{Firebrick}{RGB}{178, 34, 34}
+\definecolor{DarkOrange}{RGB}{255, 140, 0}
+\definecolor{Orange}{RGB}{255, 165, 0}
+\definecolor{Green}{RGB}{0, 128, 0}
+\newcommand{\hicolour}{Firebrick}
+\newcommand{\themecolour}{Indigo}
+%\newcommand{\hi}[1]{\textcolor{\hicolour}{#1}}
+\newcommand{\hitheme}[1]{\textcolor{\themecolour}{#1}}
+%\newcommand{\blue}[1]{\textcolor{CornflowerBlue}{#1}}
+\newcommand{\redX}[1]{\textcolor{Crimson}{#1}}
+%\newcommand{\purple}[1]{\textcolor{DarkMagenta}{#1}}
+\newcommand{\orange}[1]{\textcolor{Orange}{#1}}
+\newcommand{\navy}[1]{\textcolor{Navy}{#1}}
+\newcommand{\fgreen}[1]{\textcolor{ForestGreen}{#1}}
+\newcommand{\dred}[1]{\textcolor{DarkRed}{#1}}
+
+
+\newcommand{\cdtype}[1]{\textcolor{Purple}{\bf{#1}}}
+\newcommand{\cdcons}[1]{\textcolor{DarkOrchid}{#1}}
+\newcommand{\cddest}[1]{\textcolor{ForestGreen}{#1}}
+\newcommand{\ctfunc}[1]{\textcolor{Navy}{\bf{#1}}}
+\newcommand{\cdfunc}[1]{\textcolor{RoyalBlue}{#1}}
+\newcommand{\ckword}[1]{\textcolor{Black}{\msf{#1}}}
+\newcommand{\cbin}[1]{\textcolor{Black}{\bf{#1}}}
+
+
+%% Syntax macros
+\newcommand{\synt}[1]{\hitheme{\textup{\sffamily #1}}}
+\newcommand{\bsynt}[1]{\blue{\textup{\sffamily #1}}}
+\newcommand{\rsynt}[1]{\red{\textup{\sffamily #1}}}
+\newcommand{\psynt}[1]{\purple{\textup{\sffamily #1}}}
+\newcommand{\osynt}[1]{\orange{\textup{\sffamily #1}}}
+
+\newcommand{\K}{$\mathbb{K}$}
+\def\CC{{C\nolinebreak[4]\hspace{-.05em}\raisebox{.4ex}{\tiny\bf ++}}}
+
+%% Relation macros
+\newcommand{\rto}{\to\!\!\!\!\to}
+\newcommand{\bulletarrow}[1]{\xrightarrow{#1}\smash{\!\!^{\bullet}\;}}
+\newcommand{\rtoarrow}[1]{\xrightarrow{#1}\!\!\!\!\to}
+
+%% Mark
+\newcommand\mrk[2][gray!50]{{%
+  \setlength{\fboxsep}{0pt}%
+  \colorbox{#1}{#2\strut}%
+}}
+
+%% Wide itemize
+\newenvironment{wideitemize}{\itemize\addtolength{\itemsep}{0.5em}}{\enditemize}
+
+%% Beamer templating
+\setbeamertemplate{frametitle}[default][center]
+\setbeamertemplate{footline}{
+  \centerline{\textcolor{gray}{\insertframenumber/\inserttotalframenumber}
+  \vspace{1mm}}}
+
+% newmacros
+
+%\newcommand{\escmathcom}[3]{ \newcommand{#1}[#2]{\mbox{#3}}}
+%\escmathcom{\msf}{1}{$\mathsf{#1}$}
+\escmathcom{\bsf}{1}{$\mathbf{#1}$}
+
+\escmathcom{\defeq}{0}{$ \ := \ $}
+\escmathcom{\dtdef}{0}{$ \ =_{dt} \ $}
+
+
+%\tikzcdset{every label/.append style = {font = \small}}
+
+\title{\sf A Coq framework for CPU scheduling}
+
+\author{\sf \Large Paolo Torrini \\ \quad \\ }
+%  \large joint work with Sophie Quinton and Pascal Fradet}
+
+\institute{\sf \large INRIA-Alpes Grenoble \\
+  \quad \\ }
+
+\date{\sf \small SPADES Seminar 07.12.2021 }
+
+\begin{document}
+
+\begin{frame}[plain]
+  \titlepage
+\end{frame}
+
+%\begin{frame}
+%\tableofcontents
+%\end{frame}
+
+
+\begin{frame}{Scheduling model}
+
+  CPU scheduler: concretely, schedules jobs on the processor
+  \\ \quad \\
+
+  Abstractly: an algorithm that processes a stream of events
+  and produces job schedules, according to a \blue{scheduling model}
+  inclusive of
+\begin{enumerate}
+  \item system architecture (e.g. a machine with two cores where
+    scheduling is global)
+  \item event model (e.g. quantum-based activation of the scheduler,
+    set of periodic tasks, mutual exclusive access to given resources)
+  \item scheduling policy (an ordering of incoming jobs based on a
+    notion of priority, e.g. FIFO)
+\end{enumerate}    
+     
+\end{frame}
+
+
+\begin{frame}{Generic scheduler}  
+
+  Generic scheduler: abstract algorithm parametric in the model \\ 
+  \quad \\
+
+  Scheduling model $M$ \\ \quad \\
+  
+  Particular scheduler: any implementation of $M$  \\ \quad \\
+
+  Instance scheduler: instantiation of the generic scheduler with $M$
+
+\end{frame}
+
+
+\begin{frame}{Verified scheduling}
+
+Overall scheduler soundness
+  \begin{itemize}  
+  \item \blue{compliance}: (soundness) the scheduling algorithm is
+    sound w.r.t. an abstract property that specifies what it means to
+    comply with the model
+  \item\blue{functional correctness}: the algorithm returns valid
+    outputs for valid inputs
+  \end{itemize}    
+   \quad \\ \quad \\
+  
+\pause  
+  
+Soundness of the generic scheduler: property of the abstract algorithm
+\\ \quad \\
+
+\pause
+
+Soundness of a particular scheduler: two alternatives 
+  \begin{itemize}
+  \item (direct) prove soundness w.r.t. the specific model
+  \item (parametric)
+    \begin{enumerate}
+    \item instantiate generic soundness proof
+    \item refine instance scheduler to particular one
+    \end{enumerate}
+  \end{itemize}  
+  
+\end{frame}
+
+
+
+\begin{frame}{Verified schedulability}
+  
+  Schedulability: mathematical property of task sets with additional
+  constraints w.r.t. the scheduling model \\ \quad \\
+
+  Schedulability model: generally more abstract than the scheduling
+  model
+  \begin{itemize}
+  \item less precise about some events, e.g. scheduler activation
+  \item include constraints, e.g. deadlines    
+  \end{itemize}
+ \quad \\ \quad \\
+
+  Connection with Prosa: interfacing the scheduling model and the
+  schedulability one 
+  
+\end{frame}
+
+
+
+\begin{frame}[fragile]{\sf Formal development}
+
+\begin{center}
+\includegraphics[height=19em]{plan2}
+\end{center}
+  
+\end{frame}
+
+
+
+\begin{frame}[fragile]{Generic approach}
+
+  \begin{lstlisting}
+    ArrSeq := Time -> Events
+    JobSched := Time -> State  
+    Scheduler := ArrSeq -> JobSched
+  \end{lstlisting}    
+
+\pause   
+  
+  \begin{lstlisting}
+    Model := ...
+    GenScheduler := Model -> Scheduler
+  \end{lstlisting}    
+
+\pause 
+  
+  \begin{lstlisting}
+    gen_scheduler :: GenScheduler
+    inst_M_scheduler, partcl_M_scheduler :: Scheduler
+    M :: Model
+  \end{lstlisting}    
+
+\pause 
+  
+  \begin{lstlisting}
+    inst_M_scheduler := gen_scheduler M
+    partcl_M_scheduler = inst_M_scheduler 
+  \end{lstlisting}    
+
+\end{frame}
+ 
+
+\begin{frame}{Scheduler structure}
+
+\begin{center}
+\includegraphics[height=18em]{schedmod2}
+\end{center}
+
+\end{frame}
+
+
+
+\begin{frame}[fragile]{Architecture}
+
+  Processor architecture: finite set $C$ of \blue{cores} \\ \quad \\
+
+  \blue{Clusters}: partition $L$ over $C$ \\ \quad \\
+
+  \blue{Affinities}: set $A$ of subsets of $C$ \\ \quad \\
+
+  \blue{Resources}: set $R$ of identifiers, associated with affinities
+  \\ \quad \\
+  
+  \pause
+
+  \begin{itemize}
+  \item clusters: allows for clustered (hence also global /
+    partitioned) scheduling
+  \item affinities: related to accessing resources
+  \item resources: access may be mutually exclusive (locks)
+  \end{itemize}
+  
+\end{frame}
+
+
+
+\begin{frame}[fragile]{Tasks and jobs}
+
+  \blue{Tasks}: static information (e.g. cost, period, sections)
+  \\ \quad \\
+  
+  \blue{Jobs}: instances of tasks, associated with dynamic information
+  (e.g. arrival time and core) \\ \quad \\
+
+  \blue{Sections}:
+  \begin{itemize}
+  \item bounded w.r.t. cost (earliest and latest start, min and max
+    length)
+  \item preemptive or non-preemptive
+  \item associated with set of resources (locks needed to access)
+  \end{itemize}  
+  
+\end{frame}
+
+
+
+\begin{frame}[fragile]{Events}
+
+Events associated with time in the arrival sequence \\ \quad \\
+
+\begin{lstlisting}
+Variant Event : Type :=
+(* SCHEDULER ACTIVATES *)
+  | ACT : Event
+(* JOB ARRIVES *)
+  | JA : core_id -> job_id -> Event
+(* JOB COMPLETES (OR ABORTS) *)  
+  | JC : job_id -> Event
+(* JOB EXECUTION ENTERS A SECTION:
+   if duration is defined, actually a TIMER *)  
+  | EN : core_id -> job_id -> sec_id -> option duration -> Event
+(* JOB EXECUTION EXITS A SECTION:
+  access time to identify LOCK *)    
+  | EX : core_id -> job_id -> sec_id -> time -> Event.  
+\end{lstlisting}
+  
+\end{frame}
+
+
+\begin{frame}{\sf Activations}
+
+  CPU time (clock) vs. scheduler activation time \\
+
+  \quad \\
+  
+  Different models of scheduler activation:
+  \begin{itemize}
+  \item quantum based: activated at regular intervals
+  \item event based: sporadically activated by some of the events
+
+\pause
+    
+\item neutral approach:
+\begin{itemize}
+\item activations triggered by special events
+\item time slices 
+\end{itemize}  
+\end{itemize}
+\quad \\ \quad \\
+  
+\pause
+
+Arrivals are processed at scheduler activation, hence incoming data
+corresponds to arrivals over the last slice.
+
+\end{frame}
+
+%\quad \\
+  
+%\begin{center}
+%\includegraphics[height=2em]{time1}
+%\end{center}
+
+  
+%\quad \\
+%  
+%  W.r.t. response time analysis: \\ \quad match different ways
+%  (e.g. quantum-based vs. task-based) \\ \quad to account for scheduling
+ % overheads (e.g. jitter, context switching)
+  
+
+
+\begin{frame}{Activation trace model}
+
+\small 
+Abstract model 'sliced' by scheduler activations:
+
+\quad \\
+  
+\begin{center}
+\includegraphics[height=11em]{simul3}
+\end{center}
+
+\quad \\
+
+\small Scheduler state: \\
+\quad determined by: previous state + \\
+\quad \quad jobs arrivals, lock requests, release notifications
+(in previous slice); \\
+\quad determines: scheduling (in following slice). \\
+
+%\quad \\
+
+%\small Work progress: affected by lock requests (in same slice).
+
+\end{frame}
+
+
+\begin{frame}[fragile]{Policies}
+
+  Ordering: \blue{scheduling priorities} (task / job) \\ \quad \\
+
+  Time bounds: \blue{budgets}:
+  \begin{itemize}
+  \item job level: each job may have a budget
+  \item core-task level: each task may have a budget on a core
+  \end{itemize}
+  \quad \\ \quad \\
+
+  Spatial bounds:
+  \begin{itemize}
+  \item preemptive / non-preemptive   
+  \item \blue{task-active cores} (cores on which a task can
+    run; similarly, core-active tasks)
+  \end{itemize} 
+
+\end{frame}
+
+
+\begin{frame}[fragile]{More policies}
+
+  Locking protocols:
+  \begin{itemize}
+  \item set priority for lock assignment \\ (e.g. scheduling priority,
+    FCFS)
+  \item may change priority and bounds w.r.t. a critical section
+    \\ (e.g. NP section, dedicated core, boosting the scheduling
+    priority, inheriting priority from concurrent jobs)
+  \end{itemize}
+  \quad \\ \quad \\
+  
+  Migration: load-balancing policies
+  \begin{itemize}
+   \item job-level, task-level, within a cluster, between clusters  
+  \end{itemize}
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{\sf Scheduling policies}
+    
+    \begin{itemize}
+    \item task-based:
+      \begin{itemize}
+        \item FP: fixed task priority 
+        \item TDMA (generalised): based on core budgets and switching
+          core-active tasks
+      \end{itemize}
+\quad \\ \quad \\
+ 
+    \item job-based:
+      \begin{itemize}
+        \item FCFS: based on enqueueing order (enqueueing time)
+        \item EDF: based on arrival time
+        \item RR: based on job budget and enqueueing time   
+        \item LLF: based on arrival time and received service
+          $\msf{laxity} \ = \ (\msf{abs\_deadline} -
+ \msf{curr\_time}) - \msf{due\_service}$ 
+    \end{itemize}
+  \end{itemize} 
+      
+\end{frame}
+
+
+
+\begin{frame}[fragile]{Statefulness}
+
+  In order to avoid recomputation, useful to maintain
+  scheduling-relevant data (info):
+  \begin{enumerate}
+  \item remaining budgets (for jobs and task-cores) 
+  \item job enqueueing time
+  \item job received service
+  \item list of section info (a job may access any number of sections,
+    also in non-nested way)
+  \end{enumerate} 
+  
+\end{frame}
+
+
+
+\begin{frame}[fragile]{The scheduler state}
+
+States depend on a \lstinline{Fixed} part (architecture and task
+set).  \\ \quad \\
+
+With clustered scheduling we could have a list of ready-queues. \\ We
+rather opt for a flat representation based on association lists
+mapping identifiers to property values. \\ \quad \\
+
+Jobs are associated with scheduling-relevant information
+(\lstinline{JobInfo}) \\ \quad \\
+
+Here we present a 'maximal' state record: specific models may not need
+all the fields. 
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{The scheduler state (code)}
+
+\begin{lstlisting}
+Record State {IM: Fixed} := SST {
+(* task priorities *)    
+  ST_task_state   : Env2 task_id clus_id nat ;
+(* processor state, i.e. the jobs currently running *)  
+  ST_core_state   : Env core_id job_id ;
+(* cluster state with task-cores and associated budgets *)  
+  ST_clus_state   : Env clus_id task_active 
+                   * Env clus_id task_core_budget ;
+(* the job state (implicitly representing the ready-queues) *)  
+  ST_job_state   : Env job_id JobInfo ;
+(* resource state: list of requests and of assigned locks *)                   
+  ST_res_state   : Requests * Locks ;  
+  }.
+\end{lstlisting}
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{State update}
+
+At each activation, the scheduler
+\begin{enumerate}
+\item process the new events
+\item updates the state information based on observed events
+  (e.g. updates the received service)
+\item recomputes the methods (in case some event triggers a
+  reconfiguration, e.g. a change in limit budgets)
+\item use the current methods to recompute all the attributes
+  (e.g. the comprehensive job priority)
+\item updates the lock and section-local information (before actually
+  assigning the locks)
+\item applies the scheduling algorithm, which assigns locks and
+  schedules jobs on cores
+\end{enumerate}  
+  
+\end{frame}
+
+\begin{frame}[fragile]{State update (monadic code)}
+
+\begin{lstlisting}[escapeinside=!?]  
+Definition SchedStateUpdate (M: Model) (SD: SliceData) (t: Time) :
+  SA State :=
+  Arrival_Manager M SD t
+  >> Observation_Manager M SD
+  >> Method_Update_Manager M
+  >> Attribute_Update_Manager M
+  >> Lock_Manager M SD
+  >> Scheduling_Manager M SD.                       
+\end{lstlisting}
+\quad \\ \quad \\
+
+where
+\begin{lstlisting}[escapeinside=!?]  
+SA T = T -> RS T
+\end{lstlisting}
+and RS is similar to \lstinline{option}
+
+\end{frame}
+
+
+\begin{frame}[fragile]{Scheduler definition}
+
+Computes the state at each instant \lstinline{t} from the initial
+state, unfolding an accumulating iteration. \\ \quad \\
+
+\begin{lstlisting}[escapeinside=!?]  
+(* the generic scheduler *)
+Definition Scheduler M (arv: ArrSeq) (t: Time) :
+  RS (ModelFrame M) :=
+  modelframe_rec M arv 0 t InitSliceData (InitSchedState M).
+\end{lstlisting} \quad \\ \quad \\
+
+\begin{lstlisting}[escapeinside=!?]  
+(* modelframe_step calls SchedStateUpdate at ACT times *)
+Fixpoint modelframe_rec M (arv: ArrSeq) (t d: Time) 
+         (md: SliceData) : @State M -> RS (ModelFrame M) :=
+  let F := modelframe_step M arv (t + d)
+  in match d with
+     | 0 => F md 
+     | S n => fun sst =>
+                  Bind (modelframe_rec M arv t n md sst) F
+     end.
+\end{lstlisting}
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{Scheduling algorithm as search problem}
+
+Difficult to get a straightforward deterministic \blue{generic}
+algorithm (interaction of affinities and locks make it
+problematic). Approach: a non-deterministic one to be made
+deterministic by a choice policy. \\ \quad \\
+  
+State space representation: order jobs by comprehensive priority,
+associate each job id with its requests and the cores it can run on
+\begin{lstlisting}[escapeinside=!?]  
+Definition ordered_sched_info M (t: Time)
+     (jenv: Job_state) (renv: Res_state)
+     (tenv: Task_state) (cenv: Core_state) (lenv: Clus_state) :
+  Env job_id (Requests * list core_id) := ...
+\end{lstlisting}
+\quad \\ \quad \\
+
+\end{frame}
+
+
+\begin{frame}[fragile]{Scheduling algorithm}
+
+Traverse the state space: compute list of possible schedules, with
+residual requests and free cores
+\begin{lstlisting}[escapeinside=!?]  
+Definition compute_point_schedules M (t: Time)
+    (jenv: Job_state) (renv: Res_state)  
+    (tenv: Task_state) (cenv: Core_state)
+    (ord_sch_inf: Env job_id (list ReqInfo * list core_id)) : 
+    list (Core_state * Res_state * list core_id) := ...
+\end{lstlisting}
+\quad \\ \quad \\
+
+Choose one of the schedules based on a policy 
+\begin{lstlisting}[escapeinside=!?]  
+Definition choose_point_schedule M  
+    (scheds: list (Core_state * Res_state * list core_id)) : 
+    option (Core_state * Res_state) := ... 
+\end{lstlisting}
+\quad \\ \quad \\
+
+Put everything together (called by \lstinline{Scheduler_Manager})
+\begin{lstlisting}[escapeinside=!?]  
+Definition apply_scheduling M : @State M -> RS State := ... 
+\end{lstlisting}
+
+\end{frame}
+
+
+\begin{frame}[fragile]{Compliance property}
+
+\begin{lstlisting}[escapeinside=!?]  
+Definition Soundness M (sst: @State M) (j: job_id) : Prop :=
+     not (is_running sst j) ->
+     (forall c: core_id, can_run_on_core sst j c ->
+         exists j': job_id,                
+                        (is_running_on_core sst j' c) /\
+                        (has_gteq_priority sst j' j \/
+                         is_not_preemptible sst j'))
+     \/ exists j': job_id, is_blocked_by sst j j' /\
+                           (has_gteq_priority sst j' j \/
+                            was_already_blocked_by sst j j'). 
+\end{lstlisting}
+\quad \\ \quad \\
+
+\begin{lstlisting}[escapeinside=!?]  
+Definition apply_scheduling_OK M (sst: @State M) : Prop :=
+  forall sst1, OK _ sst1 = apply_scheduling M sst ->
+  forall j: job_id, In j (present_jobs sst) ->
+  Soundness M sst1.
+\end{lstlisting}
+
+\end{frame}
+
+
+\begin{frame}[fragile]{Abstract algorithm}
+
+Parametricity approach: we forget concrete types and use type
+variables. Level of detail compatible with proof of soundness
+property. Concrete algorithm by instantiation. \\ \quad \\
+
+\begin{lstlisting}[escapeinside=!?]  
+Definition abs_compute_point_schedules
+         {J R L C} {X1: BDT J} {X2: BDT C}
+         (R2L: R -> L)
+         (LLf: list L -> list L -> list L -> J -> (list L + J)) 
+         (RRf: list R -> list R -> list R) 
+         (CCf: C -> list C -> option (list C))
+         (cs0: list C)
+         (rs0: list R)
+         (ls0: list L) 
+         (nps: list (J * C))
+         (rdq: Env J (list R * list C)) :
+  list (Env C J * (list R * list L * list C)) := 
+  fold_left (try_schedule_job ...) rdq nil.
+\end{lstlisting}
+   
+\end{frame}
+
+
+\begin{frame}[fragile]{Abstract algorithm (rationale)}
+
+Take the highest priority job, explore all possibilities (if its
+requests can be met, try scheduling it on any core on which it can
+run). \\ \quad \\
+  
+\begin{lstlisting}
+  Definition try_schedule_job {J R L C}
+         ...
+         (cs0: list C)
+         ...
+         (sst: list (Env C J * (list R * list L * list C)))
+         (jj: (J * (list R * list C))) :
+  list (Env C J * (list R * list L * list C)) :=
+  concat (map (try_schedule_job_on_core ... sst jj) cs0).
+\end{lstlisting}
+  
+\end{frame}
+
+
+
+
+\begin{frame}[fragile]{Abstract soundness}
+  
+\begin{lstlisting}[escapeinside=!?]  
+Definition AbsSoundness {J R L1 L2 C}
+         ... 
+         (nps: list (J * C))
+         (readq: Env J (list R * list C)) 
+         (sst: (Env C J * (list R * list (L1 * L2) * list C)))
+         (j: J) : Prop :=
+    not (abs_is_running sst j = true) ->
+    forall c: C, abs_can_run_on_core readq j c ->
+    (exists j': J,
+         (abs_is_running_on_core sst j' c) /\
+         (abs_has_gteq_priority readq j' j \/
+          abs_is_not_preemptible nps j'))
+    \/ (exists j': J,
+        abs_is_blocked_by_hpj R2L rs0 ls0 ff2 ff4 readq sst j j'
+        \/ abs_was_already_blocked_by R2L rs0 ls0 ff2 readq j j'). 
+\end{lstlisting}
+
+\end{frame}
+
+
+\begin{frame}[fragile]{Verification}
+
+Main step lemma (proven). To be lifted up to the top-level abstract
+algorithm and mapped to the concrete one.
+\begin{lstlisting}[escapeinside=!?]  
+Lemma AbsSoundness_job_step_lemma {J R L1 L2 C}
+         ...
+         (nps: list (J * C))
+         (readq: Env J (list R * list C))
+         (sst0: list (Env C J * (list R * list (L1 * L2) * list C)))
+         (j: J) (jnf: (list R * list C)) ... : Prop :=
+     findE readq j = Some jnf ->       
+     forall (sst1 : Env C J * (list R * list (L1 * L2) * list C)),    
+       In sst1 (try_schedule_job ... nps sst0 (j, jnf)) ->
+       AbsSoundness ... nps readq sst1 j1. 
+\end{lstlisting}
+  
+\end{frame}
+
+
+\begin{frame}[fragile]{Conclusion and future work}
+
+\begin{itemize}
+\item modularize the model and the scheduler definition using type classes
+\item interface with Prosa
+\item consider other properties (possibly more specific)   
+\item case study: connect with EDF scheduler in RTCSA '21 paper (Guo,
+  Rieg, Torrini)
+\end{itemize}
+  
+\end{frame}
+
+\end{document}
+
+
